@@ -1,0 +1,57 @@
+{
+  "schema": "V076WarehousePressureApprovedFirstCompletionSourceInventoryV1",
+  "created_utc": "2026-10-01T16:10:25.2957346Z",
+  "original_actual_run": "natural-first-chapter-004-1600",
+  "original_run_status": "PASS",
+  "original_run_checks": 69,
+  "original_run_direct_gameplay_commands": 0,
+  "original_run_fixture_progress_count": 0,
+  "original_progress_fingerprint": "4bad15c686c3e6dc2cc82b89cc7f65f1db7bc4046eef8a4894d25cf923e0a7d7",
+  "approved_copy_profile": "natural-second-goods-138",
+  "approved_copy_run_status": "FAIL",
+  "copy_run_is_not_gameplay_pass_evidence": true,
+  "selected_save_files": [
+    {
+      "source": "E:\\SpaceSyndicateData\\profiles\\ae850e00e6a28132\\validation\\natural-second-goods-138\\appdata-roaming\\Godot\\app_userdata\\太空辛迪加\\v076_chapter_progress\\chapter-progress-00000001-1790788006867000-22672816.save",
+      "original_source": "E:\\SpaceSyndicateData\\profiles\\ae850e00e6a28132\\validation\\natural-first-chapter-004-1600\\appdata-roaming\\Godot\\app_userdata\\太空辛迪加\\v076_chapter_progress\\chapter-progress-00000001-1790788006867000-22672816.save",
+      "relative_profile_path": "appdata-roaming\\Godot\\app_userdata\\太空辛迪加\\v076_chapter_progress\\chapter-progress-00000001-1790788006867000-22672816.save",
+      "bytes": 1888,
+      "sha256": "3B4AB01FE258EADD1DCC3F04D6EE37F571B8C20894279550E2892559AEB75D0F",
+      "expected_completed_chapter_ids": [
+        "chapter.01.first_starter_facility"
+      ],
+      "expected_revision": 1
+    },
+    {
+      "source": "E:\\SpaceSyndicateData\\profiles\\ae850e00e6a28132\\validation\\natural-second-goods-138\\appdata-roaming\\Godot\\app_userdata\\太空辛迪加\\v076_chapter_progress\\chapter-progress-00000001-1790788021290000-37096868.save",
+      "original_source": "E:\\SpaceSyndicateData\\profiles\\ae850e00e6a28132\\validation\\natural-first-chapter-004-1600\\appdata-roaming\\Godot\\app_userdata\\太空辛迪加\\v076_chapter_progress\\chapter-progress-00000001-1790788021290000-37096868.save",
+      "relative_profile_path": "appdata-roaming\\Godot\\app_userdata\\太空辛迪加\\v076_chapter_progress\\chapter-progress-00000001-1790788021290000-37096868.save",
+      "bytes": 1888,
+      "sha256": "3B4AB01FE258EADD1DCC3F04D6EE37F571B8C20894279550E2892559AEB75D0F",
+      "expected_completed_chapter_ids": [
+        "chapter.01.first_starter_facility"
+      ],
+      "expected_revision": 1
+    }
+  ],
+  "evidence_files": [
+    {
+      "path": "E:\\SpaceSyndicateData\\evidence\\ae850e00e6a28132\\combat-animation-20260930\\natural-first-chapter-004-1600\\manifest.json",
+      "bytes": 20500,
+      "sha256": "A5014A0F3199814C49898EF9124C4BC702A7334CE03579D5E3ED4906E82DA145"
+    },
+    {
+      "path": "E:\\SpaceSyndicateData\\evidence\\ae850e00e6a28132\\combat-animation-20260930\\natural-second-goods-138\\manifest.json",
+      "bytes": 2285,
+      "sha256": "E489E29BCD627EDC2060383A9D17253113DE7385316236F242A140CC593E6A9D"
+    },
+    {
+      "path": "E:\\SpaceSyndicateData\\evidence\\ae850e00e6a28132\\combat-animation-20260930\\natural-second-goods-138\\real-progress-prerequisite.json",
+      "bytes": 1387,
+      "sha256": "FADD5108927CF874CD97FFA1408F518F6A05C37ED030782CD94D3CAC9ECF6877"
+    }
+  ],
+  "excluded_later_save_files_reason": "Original and copy profiles later acquired further chapter progress. Copy exactly the two recorded revision-1 files, never the whole profile.",
+  "engine_execution_count": 0,
+  "data_copy_count": 0
+}

@@ -40,6 +40,108 @@ const RECEIPT_KEYS := [
 	"solar_threshold", "map_fingerprint", "display_names_by_region",
 ]
 
+
+# This memo contains only immutable genesis geometry, never live legal/HP/markers.
+# The original normalization calls and original uncached body remain in place.
+const _GEOMETRY_MEMO_SOURCE_DIGEST := "B356A8F2340C82EE2C28F6E8AE0B40B997DB936ED939D2AAE9DDB2C1422E3167"
+var _geometry_cache_key := PackedByteArray()
+var _geometry_cache_surface: Dictionary = {}
+var _geometry_cache_witness: Dictionary = {}
+var _geometry_cache_hits: int = 0
+var _geometry_cache_misses: int = 0
+
+
+func _geometry_memo_context(receipt: Dictionary) -> PackedByteArray:
+	var shape := receipt.duplicate()
+	shape.erase("sun_direction")
+	shape.erase("initial_sun_direction")
+	shape.erase("solar_threshold")
+	# Native recursive equality prevents lossy encoding or Object/nil aliasing.
+	# Exact type bytes additionally distinguish typed-empty metadata; neither
+	# comparison can be substituted by map_id/revision/fingerprint alone.
+	if not _geometry_cache_witness.is_empty() and shape == _geometry_cache_witness:
+		var bytes := var_to_bytes(shape)
+		if bytes == _geometry_cache_key:
+			for key in ["sun_direction", "initial_sun_direction", "solar_threshold"]:
+				if receipt.has(key) and not _geometry_memo_native_value_safe(receipt.get(key), 0, [300000, 16 * 1024 * 1024], {}):
+					return PackedByteArray()
+			return bytes
+	# A changed shape performs the complete original eligibility gate, never
+	# authorizes authority state, and populates only one owned geometry entry.
+	if not _geometry_memo_native_value_safe(receipt, 0, [300000, 16 * 1024 * 1024], {}):
+		return PackedByteArray()
+	var bytes := var_to_bytes(shape)
+	return bytes if bytes.size() <= 16 * 1024 * 1024 else PackedByteArray()
+
+func _geometry_memo_unicode_scalar_allowed(scalar: int) -> bool:
+	return scalar > 0 and scalar <= 0x10ffff and not (scalar >= 0xd800 and scalar <= 0xdfff)
+
+
+func _geometry_memo_native_value_safe(value: Variant, depth: int, budget: Array, seen_strings: Dictionary) -> bool:
+	if depth > 48 or budget.size() != 2:
+		return false
+	budget[0] = int(budget[0]) - 1
+	budget[1] = int(budget[1]) - 32
+	if int(budget[0]) < 0 or int(budget[1]) < 0:
+		return false
+	match typeof(value):
+		TYPE_NIL, TYPE_BOOL, TYPE_INT:
+			return true
+		TYPE_FLOAT:
+			return is_finite(float(value))
+		TYPE_VECTOR2, TYPE_VECTOR3, TYPE_VECTOR4:
+			return value.is_finite()
+		TYPE_VECTOR2I, TYPE_VECTOR3I, TYPE_VECTOR4I:
+			return true
+		TYPE_STRING, TYPE_STRING_NAME:
+			var text := str(value)
+			budget[1] = int(budget[1]) - 4 * text.length()
+			if int(budget[1]) < 0:
+				return false
+			if seen_strings.has(text):
+				return true
+			for index in range(text.length()):
+				if not _geometry_memo_unicode_scalar_allowed(text.unicode_at(index)):
+					return false
+			seen_strings[text] = true
+			return true
+		TYPE_ARRAY:
+			var array := value as Array
+			if array.is_read_only() or (array.is_typed() and (
+				array.get_typed_builtin() in [TYPE_OBJECT, TYPE_CALLABLE, TYPE_SIGNAL, TYPE_RID]
+				or not array.get_typed_class_name().is_empty() or array.get_typed_script() != null
+			)):
+				return false
+			for item: Variant in array:
+				if not _geometry_memo_native_value_safe(item, depth + 1, budget, seen_strings):
+					return false
+			return true
+		TYPE_DICTIONARY:
+			var dictionary := value as Dictionary
+			if dictionary.is_read_only() or (dictionary.is_typed() and (
+				dictionary.get_typed_key_builtin() in [TYPE_OBJECT, TYPE_CALLABLE, TYPE_SIGNAL, TYPE_RID]
+				or dictionary.get_typed_value_builtin() in [TYPE_OBJECT, TYPE_CALLABLE, TYPE_SIGNAL, TYPE_RID]
+				or not dictionary.get_typed_key_class_name().is_empty() or not dictionary.get_typed_value_class_name().is_empty()
+				or dictionary.get_typed_key_script() != null or dictionary.get_typed_value_script() != null
+			)):
+				return false
+			for key: Variant in dictionary:
+				if not _geometry_memo_native_value_safe(key, depth + 1, budget, seen_strings) \
+						or not _geometry_memo_native_value_safe(dictionary.get(key), depth + 1, budget, seen_strings):
+					return false
+			return true
+		TYPE_PACKED_BYTE_ARRAY, TYPE_PACKED_INT32_ARRAY, TYPE_PACKED_INT64_ARRAY, TYPE_PACKED_FLOAT32_ARRAY, TYPE_PACKED_FLOAT64_ARRAY, TYPE_PACKED_VECTOR2_ARRAY, TYPE_PACKED_VECTOR3_ARRAY, TYPE_PACKED_VECTOR4_ARRAY, TYPE_PACKED_STRING_ARRAY:
+			budget[1] = int(budget[1]) - var_to_bytes(value).size()
+			if int(budget[1]) < 0:
+				return false
+			for item: Variant in value:
+				if not _geometry_memo_native_value_safe(item, depth + 1, budget, seen_strings):
+					return false
+			return true
+	return false
+
+
+
 var _build_count := 0
 var _last_surface_payload: Dictionary = {}
 
@@ -150,6 +252,30 @@ func build_map_snapshot(
 
 func build_authoritative_surface(map_genesis_receipt: Variant, public_projection: Dictionary = {}) -> Dictionary:
 	var receipt := _receipt_dictionary(map_genesis_receipt)
+
+	var memo_key := PackedByteArray()
+	# Refuse derived scripts before dispatching a potentially overridden helper.
+	# Object normalization remains twice per build, including reentrant callbacks.
+	if OS.get_environment("V076_PLANET_STATIC_GEOMETRY_MEMO") == "1" and map_genesis_receipt is Dictionary and Thread.is_main_thread():
+		var native: Script = load("res://scripts/presentation/v074/v074_planet_presentation_adapter_v1.gd") as Script
+		if get_script() == native and native != null:
+			var normalized := native.source_code.replace(
+				'const _GEOMETRY_MEMO_SOURCE_DIGEST := "%s"' % _GEOMETRY_MEMO_SOURCE_DIGEST,
+				'const _GEOMETRY_MEMO_SOURCE_DIGEST := ""')
+			if normalized.sha256_text().to_upper() == _GEOMETRY_MEMO_SOURCE_DIGEST:
+				memo_key = _geometry_memo_context(map_genesis_receipt as Dictionary)
+		if not memo_key.is_empty() and memo_key == _geometry_cache_key and not _geometry_cache_surface.is_empty():
+			var fresh_sun := _current_sun_direction(receipt, public_projection)
+			if fresh_sun.length_squared() < 0.9:
+				return {}
+			var detached := _geometry_cache_surface.duplicate(true)
+			detached["sun_direction"] = fresh_sun
+			detached["solar_threshold"] = float(public_projection.get("solar_threshold", receipt.get("solar_threshold", 0.0)))
+			detached["terrain_surface_samples"] = detached["hit_test_cells"]
+			_geometry_cache_hits += 1
+			return detached
+		_geometry_cache_misses += 1
+
 	var region_ids := _string_array(receipt.get("region_ids", []))
 	if region_ids.size() < 1 or int(receipt.get("region_count", region_ids.size())) != region_ids.size():
 		return {}
@@ -182,7 +308,7 @@ func build_authoritative_surface(map_genesis_receipt: Variant, public_projection
 	var current_sun := _current_sun_direction(receipt, public_projection)
 	if current_sun.length_squared() < 0.9:
 		return {}
-	return {
+	var result: Dictionary = {
 		"schema": "V074AuthoritativePlanetSurfaceV1",
 		"ruleset_id": RULESET_ID,
 		"map_id": str(receipt.get("map_id", "")),
@@ -213,6 +339,17 @@ func build_authoritative_surface(map_genesis_receipt: Variant, public_projection
 		"presentation_generated_geometry_count": 0,
 		"presentation_generated_terrain_count": 0,
 	}
+	if not memo_key.is_empty():
+		_geometry_cache_key = memo_key.duplicate()
+		_geometry_cache_witness = receipt.duplicate(true)
+		_geometry_cache_witness.erase("sun_direction")
+		_geometry_cache_witness.erase("initial_sun_direction")
+		_geometry_cache_witness.erase("solar_threshold")
+		_geometry_cache_surface = result.duplicate(true)
+		# Overwrite in place to preserve the native Dictionary key order.
+		_geometry_cache_surface["sun_direction"] = Vector3.ZERO
+		_geometry_cache_surface["solar_threshold"] = 0.0
+	return result
 
 
 func last_authoritative_surface() -> Dictionary:
@@ -791,7 +928,31 @@ func _projection_rows(public_projection: Dictionary, key: String) -> Array:
 	if public_projection.has(key) and public_projection.get(key) is Array:
 		return public_projection.get(key) as Array
 	var facility_contention := public_projection.get("facility_contention", {}) as Dictionary
-	return facility_contention.get(key, []) as Array if facility_contention.get(key, []) is Array else []
+	if facility_contention.has(key):
+		return facility_contention.get(key, []) as Array if facility_contention.get(key, []) is Array else []
+	if key != "public_facility_slots":
+		return []
+	# This is the sealed, viewer-authorized public map DTO already produced
+	# by V074PlayerMapProjectionAdapter; do not reopen raw facility authority.
+	var map_projection_value: Variant = public_projection.get("map_player_projection")
+	if not (map_projection_value is Dictionary):
+		return []
+	var map_projection: Dictionary = map_projection_value as Dictionary
+	if typeof(map_projection.get("schema_version")) != TYPE_INT or map_projection.get("schema_version") != 1 \
+			or map_projection.get("projection_id") != "v074.player_map_projection.v1" \
+			or map_projection.get("adapter_id") != "v074.player_map_projection_adapter.v1" \
+			or map_projection.get("ruleset_id") != RULESET_ID \
+			or map_projection.get("visibility_scope_id") != "viewer_authorized_plus_public_map":
+		return []
+	var viewer_value: Variant = public_projection.get("viewer_id")
+	var fingerprint_value: Variant = public_projection.get("map_fingerprint")
+	if not (viewer_value is String) or (viewer_value as String).is_empty() \
+			or map_projection.get("viewer_id") != viewer_value \
+			or not (fingerprint_value is String) or (fingerprint_value as String).is_empty() \
+			or map_projection.get("map_fingerprint") != fingerprint_value:
+		return []
+	var slots_value: Variant = map_projection.get(key)
+	return slots_value as Array if slots_value is Array else []
 
 
 func _legal_regions(public_projection: Dictionary, selected_card_id: String) -> Dictionary:

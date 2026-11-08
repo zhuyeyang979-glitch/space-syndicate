@@ -1,0 +1,45 @@
+{
+  "schema": "V076NativeColdQualificationV1",
+  "scope": "local_native_save_cold_process_20261016_v1",
+  "unique_source_count": 772,
+  "parts": [
+    {
+      "path": "res://data/v076/native_run_cold_qa_sources_part_a_v1.json",
+      "sha256": "9a68be1ddf0614af0efc110648117545e2bdc8783e2301176317a4070be8b847"
+    },
+    {
+      "path": "res://data/v076/native_run_cold_qa_sources_part_b_v1.json",
+      "sha256": "f5cc6d771fcd1fb0a0ed8f9019026650e49b6e69cab294053bd890e239375364"
+    },
+    {
+      "path": "res://data/v076/native_run_cold_qa_sources_part_c_v1.json",
+      "sha256": "d633150ac748be371bfba88779174744bc7b9ca4b6d5633cc91ef92283a76cb2"
+    },
+    {
+      "path": "res://data/v076/native_run_cold_qa_sources_part_d_v1.json",
+      "sha256": "dfa3c21514a71d1c4b7ab76634e933c9b22eefb7d9fd3bec233960ead05b0235"
+    }
+  ],
+  "auxiliary_sources": [
+    {
+      "path": "assets/third_party/commercial/planet/naejimer_planet_generator/processed/space_syndicate_planet_body.gdshader",
+      "sha256": "95df2bf040e6b5472b0a691e52093a2d3358cd74fdb681acda0f20d07bff34ed"
+    },
+    {
+      "path": "assets/third_party/commercial/planet/naejimer_planet_generator/processed/space_syndicate_planet_clouds.gdshader",
+      "sha256": "8751acd99f14af7342a6961c7fa0dbe22d0a1fdeaf860eae48ff123ab6d8a31e"
+    },
+    {
+      "path": "assets/third_party/commercial/planet/naejimer_planet_generator/processed/space_syndicate_planet_atmosphere.gdshader",
+      "sha256": "86030732ad2333086878aa61cc621631ef00c7cd7818d92b8941d1804810d62a"
+    },
+    {
+      "path": "shaders/v074_planet_surface.gdshader",
+      "sha256": "653cb8885397a7728d0486dc0b96b5eccea0d79a5a1b2213ef1f5e15a4ecdc52"
+    },
+    {
+      "path": "shaders/card_illustration_treatment.gdshader",
+      "sha256": "97b766c11998fd7e64566ef132011836d3a8bb9bd0934726e555644c84319b83"
+    }
+  ]
+}

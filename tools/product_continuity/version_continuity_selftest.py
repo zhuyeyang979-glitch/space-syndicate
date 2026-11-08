@@ -3,6 +3,9 @@
 
 from __future__ import annotations
 
+import argparse
+import hashlib
+import re
 import json
 import copy
 import subprocess
@@ -15,6 +18,9 @@ if __package__ in {None, ""}:
 
 from product_surface_reachability_audit import (  # noqa: E402
     CHECK_NAME,
+    Edge,
+    MAIN_RESOURCE_ROLES,
+    _regular_source,
     REACHABLE_SURFACES,
     UNREACHABLE_SURFACES,
     audit_repository,
@@ -23,6 +29,7 @@ from product_surface_reachability_audit import (  # noqa: E402
     is_interesting_resource,
     parse_project_main_scene,
     parse_resource_edges,
+    main_resource_contract_failures,
     repo_root,
     resource_to_path,
 )
@@ -47,6 +54,435 @@ def _assert_true(failures: list[str], name: str, condition: bool) -> None:
 def _assert_contains(failures: list[str], name: str, values: list[str], expected: str) -> None:
     if not any(expected == value or expected in value for value in values):
         failures.append(f"{name}: expected={expected!r} values={values!r}")
+
+
+def source_boundary_selftest(root: Path, failures: list[str], *, case_results: list[dict] | None = None,
+                             probe_results: dict | None = None) -> int:
+    """In-memory fixtures only: never create another project or cache tree."""
+    from types import SimpleNamespace
+    from unittest.mock import patch
+    import product_surface_reachability_audit as module
+
+    count = 0
+
+    def case(name, check):
+        nonlocal count
+        count += 1
+        failure_start = len(failures)
+        try:
+            if not check():
+                failures.append("source_boundary:" + name)
+        except Exception as exc:
+            failures.append("source_boundary:" + name + ":" + repr(exc))
+        if case_results is not None:
+            case_results.append({"case": "source_boundary:" + name,
+                                 "pass": len(failures) == failure_start})
+
+    def rejected(action, code):
+        try:
+            action()
+        except module.AuditInputError as exc:
+            return code in str(exc)
+        return False
+
+    def git_paths(payload, *, root_text=None, code=0):
+        responses = [
+            SimpleNamespace(returncode=0, stdout=((root_text or str(root)) + "\n").encode()),
+            SimpleNamespace(returncode=code, stdout=payload),
+        ]
+        with patch.object(module.subprocess, "run", side_effect=responses) as run:
+            result = module._git_source_paths(root)
+            if run.call_args_list[1].args[0][-5:] != ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]:
+                raise AssertionError("git inventory flags changed")
+            return result
+
+    case("nul_chinese_and_spaces", lambda: git_paths("project.godot\0scenes/新 游戏.tscn\0".encode()) ==
+         ("project.godot", "scenes/新 游戏.tscn"))
+    case("case_identity_collision", lambda: rejected(lambda: git_paths(b"a.gd\0A.gd\0"), "SOURCE_PATH_CASE_COLLISION"))
+    case("unterminated_git_output", lambda: rejected(lambda: git_paths(b"project.godot"), "NOT_NUL_TERMINATED"))
+    case("invalid_git_utf8", lambda: rejected(lambda: git_paths(b"\xff.gd\0"), "SOURCE_INVENTORY_UNAVAILABLE"))
+    case("git_command_failure", lambda: rejected(lambda: git_paths(b"", code=128), "SOURCE_INVENTORY_GIT_FAILED"))
+    case("wrong_git_root", lambda: rejected(lambda: git_paths(b"", root_text=str(root.parent)), "ROOT_MISMATCH"))
+    for resource in ("res://../outside.gd", "res:///Windows/example.gd",
+                     "res://C:/outside.gd", "res://scripts\\outside.gd",
+                     "res://scripts/./x.gd", "res://scripts//x.gd", "user://x.gd"):
+        case("reject_alias:" + resource, lambda value=resource: rejected(
+            lambda: module.resource_to_path(root, value), "PATH" if value.startswith("res://") else "SCHEME"))
+
+    def fresh_inventory():
+        responses = [
+            SimpleNamespace(returncode=0, stdout=(str(root) + "\n").encode()),
+            SimpleNamespace(returncode=0, stdout=b"project.godot\0"),
+            SimpleNamespace(returncode=0, stdout=(str(root) + "\n").encode()),
+            SimpleNamespace(returncode=0, stdout=b"project.godot\0scenes/new.tscn\0"),
+        ]
+        with patch.object(module.subprocess, "run", side_effect=responses):
+            first, second = module._git_source_paths(root), module._git_source_paths(root)
+            return "scenes/new.tscn" not in first and "scenes/new.tscn" in second
+    case("fresh_snapshot_each_audit", fresh_inventory)
+
+    base = {
+        "project.godot": b'[application]\nrun/main_scene="res://scenes/main.tscn"\n',
+        "scenes/main.tscn": b'[gd_scene format=3]\n[node name="Main" type="Control"]\n',
+    }
+
+    def graph(documents, listed=None):
+        inventory = tuple(sorted(documents if listed is None else listed))
+        reads = []
+        def regular(project, resource):
+            path = module.resource_to_path(project, resource)
+            if resource.removeprefix("res://") not in documents:
+                raise module.AuditInputError("SOURCE_FILE_MISSING:" + resource)
+            return path
+        def read_bytes(path):
+            relative = path.relative_to(root).as_posix()
+            reads.append(relative)
+            data = documents[relative]
+            if isinstance(data, Exception):
+                raise data
+            return data
+        with patch.object(module, "_git_source_paths", return_value=inventory), \
+             patch.object(module, "_regular_source", side_effect=regular), \
+             patch.object(Path, "read_bytes", autospec=True, side_effect=read_bytes):
+            snapshot = module._source_snapshot(root)
+            result = module.collect_graph(root, snapshot)
+            return snapshot, result, reads
+
+    def linked(path, payload):
+        result = dict(base)
+        result["scenes/main.tscn"] += ('[ext_resource type="Resource" path="res://' + path + '" id="1"]\n').encode()
+        result[path] = payload
+        return result
+
+    def ignored_cache():
+        documents = {**base, ".codex-godot/editor_doc_cache.res": b"RSRC\0\xff"}
+        snapshot, result, reads = graph(documents, tuple(base))
+        return len(result) == 4 and ".codex-godot/editor_doc_cache.res" not in reads and not snapshot.opaque_resources
+    case("ignored_unreferenced_cache_not_read", ignored_cache)
+    case("tracked_ignored_name_not_exempt", lambda: "res://.codex-godot/tracked.gd" in graph(
+        {**base, ".codex-godot/tracked.gd": b"extends Node\n"})[1][0])
+    case("untracked_nonignored_script_included", lambda: "res://scripts/new.gd" in graph(
+        {**base, "scripts/new.gd": b"extends Node\n"})[1][0])
+    case("tracked_missing_script_rejected", lambda: rejected(
+        lambda: graph(base, tuple(base) + ("scripts/missing.gd",)), "SOURCE_FILE_MISSING"))
+    case("tracked_missing_binary_asset_rejected", lambda: rejected(
+        lambda: graph(base, tuple(base) + ("assets/missing.png",)), "SOURCE_FILE_MISSING"))
+    case("ignored_but_referenced_rejected", lambda: rejected(
+        lambda: graph(linked(".codex-godot/private.gd", b"extends Node\n"), tuple(base)),
+        "REFERENCED_RESOURCE_NOT_IN_INVENTORY"))
+    case("missing_reference_rejected", lambda: rejected(
+        lambda: graph({"project.godot": base["project.godot"],
+                       "scenes/main.tscn": b'[ext_resource path="res://scripts/missing.gd"]'}),
+        "SOURCE_FILE_MISSING"))
+    case("case_alias_reference_rejected", lambda: rejected(
+        lambda: graph({"project.godot": base["project.godot"],
+                       "scenes/main.tscn": b'[ext_resource path="res://scripts/NEW.gd"]',
+                       "scripts/new.gd": b"extends Node\n"}),
+        "SOURCE_FILE_MISSING"))
+    case("out_of_root_reference_rejected", lambda: rejected(
+        lambda: graph({"project.godot": base["project.godot"],
+                       "scenes/main.tscn": b'[ext_resource path="res://../outside.gd"]'}),
+        "NONCANONICAL_RESOURCE_PATH"))
+    for payload in (b"RSRC\0payload", b"RSCCpayload", b"\xffbinary"):
+        case("referenced_binary_rejected:" + repr(payload), lambda data=payload: rejected(
+            lambda: graph(linked("resources/world.res", data)), "REFERENCED_OPAQUE_RESOURCE"))
+    case("unreachable_opaque_classified", lambda: graph({**base, "resources/unused.res": b"RSRC\0"})[0].opaque_resources ==
+         ("res://resources/unused.res",))
+    case("ordinary_binary_asset_not_text", lambda: "assets/image.png" not in graph(linked("assets/image.png", b"\x89PNG\0"))[2])
+    case("invalid_script_encoding_rejected", lambda: rejected(
+        lambda: graph({**base, "scripts/new.gd": b"\xff"}), "SOURCE_INVALID_TEXT"))
+    case("unreadable_source_rejected", lambda: rejected(
+        lambda: graph({**base, "scripts/new.gd": PermissionError("fixture")}), "SOURCE_READ_FAILED"))
+
+    def symlink_rejected():
+        with patch.object(Path, "is_symlink", side_effect=lambda: True):
+            return rejected(lambda: module._regular_source(root, "res://scripts/example.gd"), "SOURCE_PATH_ALIAS")
+    case("symlink_alias_rejected", symlink_rejected)
+    def missing_source_rejected():
+        with patch.object(Path, "is_file", return_value=False):
+            return rejected(lambda: module._regular_source(root, "res://scripts/example.gd"), "SOURCE_FILE_MISSING")
+    case("regular_source_checks_presence", missing_source_rejected)
+
+    def structured_failure():
+        with patch.object(module, "_source_snapshot", side_effect=module.AuditInputError("fixture")):
+            result = module.audit_repository(root)
+            if probe_results is not None:
+                probe_results["nested_readonly_gate_failure_probe_run"] = True
+            gate_result = run_gate(root)
+        return (result["status"] == "FAIL_STATIC" and result["read_only"] is True
+                and result["godot_full_reproof_run"] is False
+                and result["surface_reachability"] == [] and "fixture" in result["failures"][0]
+                and gate_result["status"] == "FAIL_STATIC"
+                and "PRODUCTION_SURFACE_REACHABILITY_AUDIT_FAILED" in gate_result["failures"])
+    case("structured_failure_reaches_existing_consumer", structured_failure)
+    def shared_inventory():
+        with patch.object(module, "_git_source_paths", wraps=module._git_source_paths) as inventory:
+            if probe_results is not None:
+                probe_results["actual_shared_inventory_audit_run"] = True
+            result = module.audit_repository(root)
+        return result["status"] == "PASS_STATIC" and inventory.call_count == 1
+    case("all_three_scans_share_one_fresh_inventory", shared_inventory)
+    return count
+
+
+def main_resource_contract_selftest(main_scene_edges, failures) -> int:
+    # Negative mutations operate on copied edges, not production scene bytes.
+    case_count = 0
+    from dataclasses import replace
+    contract_target = "res://scripts/runtime/card_codex_public_snapshot_service.gd"
+    contract_edge = next(edge for edge in main_scene_edges if edge.target == contract_target)
+    contract_negatives = {
+        "missing": [edge for edge in main_scene_edges if edge is not contract_edge],
+        "wrong_target": [replace(edge, target="res://scripts/runtime/card_codex_public_source_adapter.gd")
+                         if edge is contract_edge else edge for edge in main_scene_edges],
+        "unexpected": main_scene_edges + [replace(contract_edge, target="res://scripts/runtime/game_runtime_coordinator.gd")],
+        "duplicate": main_scene_edges + [contract_edge],
+        "retired_main": [replace(edge, target="res://scripts/main.gd")
+                         if edge is contract_edge else edge for edge in main_scene_edges],
+    }
+    for name, bad_edges in contract_negatives.items():
+        case_count += 1
+        _assert_true(failures, "main_resource_contract_rejects_" + name,
+                     bool(main_resource_contract_failures(bad_edges)))
+
+    extra = _main13_contract_cases(repo_root(), failures)
+    case_count += len(extra["cases"])
+    return case_count
+
+
+# Independent approved oracle: never derive fixture edges from MAIN_RESOURCE_ROLES.
+_MAIN13_LITERAL_ROLES = (
+    ("bootstrap", "res://scripts/v075_runtime/v075_application_bootstrap.gd"),
+    ("runtime_composition", "res://scenes/runtime/V075RuntimeComposition.tscn"),
+    ("game_screen", "res://scenes/ui/v075/V075SampleGameScreen.tscn"),
+    ("loading_overlay", "res://scenes/ui/v075/V075NewGameLoadingOverlay.tscn"),
+    ("menu_lifecycle", "res://scenes/runtime/MenuLifecycleApplicationFlowController.tscn"),
+    ("compendium_flow", "res://scripts/runtime/compendium_application_flow_controller.gd"),
+    ("navigation_port", "res://scripts/runtime/compendium_navigation_port.gd"),
+    ("navigation_owner", "res://scripts/runtime/codex_navigation_runtime_controller.gd"),
+    ("readonly_query", "res://scripts/presentation/compendium_readonly_query_port.gd"),
+    ("public_source", "res://scripts/runtime/card_codex_public_source_service.gd"),
+    ("public_snapshot", "res://scripts/runtime/card_codex_public_snapshot_service.gd"),
+    ("chapter_coordinator", "res://scripts/v076/chapter/v076_chapter_coordinator.gd"),
+    ("combat_reopen_header_bridge", "res://scripts/ui/v076/v076_combat_reopen_header_bridge.gd"),
+)
+_MAIN13_MAIN_SHA256 = "6224984c80953c2cc01a067a35dcd4959539bd5916c022e6cec91cf99b76edcd"
+_MAIN13_ROLE_BINDINGS = (
+    ("chapter_coordinator", "V076ChapterCoordinator", "12_chapter",
+     "res://scripts/v076/chapter/v076_chapter_coordinator.gd",
+     "7090f9f39b90176aeb00ec53c670974d9e328eb329d95f8405bba153cc9ddbfe"),
+    ("combat_reopen_header_bridge", "CombatReopenHeaderBridge", "13_combat_reopen",
+     "res://scripts/ui/v076/v076_combat_reopen_header_bridge.gd",
+     "3922011e2e995f6d137f62e6bb56bc4dd0f34c1ff344baeeed9f97d05079707d"),
+)
+_MAIN13_TOOL_PATHS = (
+    "tools/product_continuity/product_surface_reachability_audit.py",
+    "tools/product_continuity/version_continuity_selftest.py",
+)
+
+
+def _main13_binding(text: str, role: str, node_name: str,
+                    resource_id: str, script_path: str) -> dict:
+    resources, nodes, current = [], [], None
+    for line_number, line in enumerate(text.splitlines(), 1):
+        stripped = line.strip()
+        if stripped.startswith("["):
+            current = None
+            attributes = re.findall(r'([A-Za-z_][A-Za-z0-9_]*)="([^"]*)"', stripped)
+            values = dict(attributes)
+            unique_attributes = len(values) == len(attributes)
+            if stripped.startswith("[ext_resource "):
+                resources.append((values, line_number, unique_attributes))
+            elif stripped.startswith("[node "):
+                current = {"attributes": values, "line": line_number,
+                           "unique_attributes": unique_attributes, "scripts": []}
+                nodes.append(current)
+        elif current is not None and re.match(r"^script\s*=", stripped):
+            match = re.fullmatch(r'script\s*=\s*ExtResource\("([^"]+)"\)', stripped)
+            current["scripts"].append((match.group(1) if match else None, line_number))
+    declarations = [entry for entry in resources if entry[0].get("path") == script_path]
+    targets = [entry for entry in nodes if entry["attributes"].get("name") == node_name]
+    declaration = declarations[0] if len(declarations) == 1 else None
+    target = targets[0] if len(targets) == 1 else None
+    scripts = target["scripts"] if target is not None else []
+    binding_ok = bool(
+        declaration is not None and declaration[2]
+        and declaration[0].get("type") == "Script"
+        and declaration[0].get("id") == resource_id
+        and target is not None and target["unique_attributes"]
+        and target["attributes"].get("type") == "Node"
+        and target["attributes"].get("parent") == "."
+        and len(scripts) == 1 and scripts[0][0] == resource_id
+    )
+    return {"role": role, "node_name": node_name,
+            "parent": target["attributes"].get("parent") if target is not None else None,
+            "node_type": target["attributes"].get("type") if target is not None else None,
+            "resource_id": resource_id, "script_path": script_path,
+            "resource_line": declaration[1] if declaration is not None else None,
+            "node_line": target["line"] if target is not None else None,
+            "script_line": scripts[0][1] if len(scripts) == 1 else None,
+            "binding_ok": binding_ok}
+
+
+def _main13_contract_cases(root: Path, failures: list[str]) -> dict:
+    cases = []
+    def check(name, actual, expected):
+        passed = actual == expected
+        cases.append({"case": "main13:" + name, "pass": bool(passed)})
+        if not passed:
+            failures.append("main13:" + name + ": expected=" + repr(expected)
+                            + " actual=" + repr(actual))
+
+    source = "res://scenes/main.tscn"
+    literal = [Edge(source, path, index + 1, "ext_resource")
+               for index, (_, path) in enumerate(_MAIN13_LITERAL_ROLES)]
+    check("independent_literal_shape",
+          (len(literal), len(dict(_MAIN13_LITERAL_ROLES)), len({edge.target for edge in literal})),
+          (13, 13, 13))
+    check("approved_role_identities", MAIN_RESOURCE_ROLES, dict(_MAIN13_LITERAL_ROLES))
+    baseline = main_resource_contract_failures(literal)
+    check("independent_literal_positive", baseline, [])
+    negatives_run = baseline == []
+    if negatives_run:
+        check("independent_literal_reordered_positive",
+              main_resource_contract_failures(list(reversed(literal))), [])
+        for index, (role, path) in enumerate(_MAIN13_LITERAL_ROLES):
+            item = (source, path, "ext_resource")
+            check("missing:" + role,
+                  main_resource_contract_failures(literal[:index] + literal[index + 1:]),
+                  ["MAIN_RESOURCE_CONTRACT_MISSING:" + repr([item])])
+            check("duplicate:" + role,
+                  main_resource_contract_failures(literal + [literal[index]]),
+                  ["MAIN_RESOURCE_CONTRACT_UNEXPECTED_OR_DUPLICATE:" + repr([item])])
+        unknown = "res://scripts/v076/unapproved_main_composition_role.gd"
+        unknown_item = (source, unknown, "ext_resource")
+        check("unknown_fourteenth",
+              main_resource_contract_failures(literal + [Edge(source, unknown, 99, "ext_resource")]),
+              ["MAIN_RESOURCE_CONTRACT_UNEXPECTED_OR_DUPLICATE:" + repr([unknown_item])])
+        for index in (11, 12):
+            role, path = _MAIN13_LITERAL_ROLES[index]
+            missing = "MAIN_RESOURCE_CONTRACT_MISSING:" + repr([(source, path, "ext_resource")])
+            for label, replacement in (
+                    ("unknown_equal_count", Edge(source, unknown, 99, "ext_resource")),
+                    ("wrong_source", Edge("res://scenes/other.tscn", path, 99, "ext_resource")),
+                    ("wrong_kind", Edge(source, path, 99, "scene_resource"))):
+                unexpected = (replacement.source, replacement.target, replacement.kind)
+                check(label + ":" + role,
+                      main_resource_contract_failures(literal[:index] + [replacement] + literal[index + 1:]),
+                      [missing, "MAIN_RESOURCE_CONTRACT_UNEXPECTED_OR_DUPLICATE:" + repr([unexpected])])
+        retired = Edge(source, "res://scripts/main.gd", 99, "ext_resource")
+        check("retired_main_is_not_a_role",
+              main_resource_contract_failures(literal[:10] + [retired] + literal[11:]),
+              ["MAIN_RESOURCE_CONTRACT_MISSING:" + repr([(source, literal[10].target, "ext_resource")]),
+               "MAIN_RESOURCE_CONTRACT_UNEXPECTED_OR_DUPLICATE:"
+               + repr([(source, retired.target, "ext_resource")])])
+        missing_new = sorted((source, path, "ext_resource")
+                             for _, path in _MAIN13_LITERAL_ROLES[11:])
+        check("legacy_eleven_rejected", main_resource_contract_failures(literal[:11]),
+              ["MAIN_RESOURCE_CONTRACT_MISSING:" + repr(missing_new)])
+
+    raw, text, read_error = b"", "", None
+    try:
+        raw = _regular_source(root, source).read_bytes()
+        text = raw.decode("utf-8-sig")
+    except (OSError, ValueError) as exc:
+        read_error = type(exc).__name__ + ":" + str(exc)
+    check("actual_main_readable", read_error, None)
+    main_sha = hashlib.sha256(raw).hexdigest()
+    check("actual_main_whole_sha256", main_sha, _MAIN13_MAIN_SHA256)
+    actual_edges = parse_resource_edges(source, text)
+    check("actual_main_contract", main_resource_contract_failures(actual_edges), [])
+    check("actual_main_has_thirteen_edges", len(actual_edges), 13)
+    bindings = []
+    for role, node_name, resource_id, script_path, expected_sha in _MAIN13_ROLE_BINDINGS:
+        binding = _main13_binding(text, role, node_name, resource_id, script_path)
+        script_sha, script_error = None, None
+        try:
+            script_sha = hashlib.sha256(_regular_source(root, script_path).read_bytes()).hexdigest()
+        except (OSError, ValueError) as exc:
+            script_error = type(exc).__name__ + ":" + str(exc)
+        binding.update(script_sha256=script_sha, expected_script_sha256=expected_sha,
+                       script_read_error=script_error)
+        bindings.append(binding)
+        check("actual_node_binding:" + role, binding["binding_ok"], True)
+        check("actual_script_whole_sha256:" + role,
+              (script_error, script_sha), (None, expected_sha))
+    return {"cases": cases, "negative_cases_run": negatives_run,
+            "main_scene": {"path": "scenes/main.tscn", "sha256": main_sha},
+            "role_bindings": bindings}
+
+
+def main13_contract_report(root: Path) -> dict:
+    failures, cases = [], []
+    def tool_hashes():
+        result = {}
+        for path in _MAIN13_TOOL_PATHS:
+            result[path] = hashlib.sha256(_regular_source(root, "res://" + path).read_bytes()).hexdigest()
+        return result
+    before, current = {}, {}
+    try:
+        before = tool_hashes()
+    except (OSError, ValueError) as exc:
+        failures.append("main13:source_before:" + repr(exc))
+    contract = {"cases": [], "negative_cases_run": False, "main_scene": {}, "role_bindings": []}
+    try:
+        contract = _main13_contract_cases(root, failures)
+        cases.extend(contract["cases"])
+    except Exception as exc:
+        failures.append("main13:contract_exception:" + repr(exc))
+        cases.append({"case": "main13:contract_exception", "pass": False})
+    boundary_cases, boundary_rows = 0, []
+    probe_results = {"nested_readonly_gate_failure_probe_run": False,
+                     "actual_shared_inventory_audit_run": False}
+    try:
+        boundary_cases = source_boundary_selftest(root, failures, case_results=boundary_rows,
+                                                  probe_results=probe_results)
+    except Exception as exc:
+        failures.append("main13:source_boundary_exception:" + repr(exc))
+        boundary_rows.append({"case": "source_boundary:unhandled_exception", "pass": False})
+    cases.extend(boundary_rows)
+    if boundary_cases != 34 or len(boundary_rows) != 34:
+        failures.append("main13:expected_exactly_34_original_source_boundary_cases")
+    try:
+        current = tool_hashes()
+    except (OSError, ValueError) as exc:
+        failures.append("main13:source_after:" + repr(exc))
+    stable = bool(set(before) == set(_MAIN13_TOOL_PATHS) and current == before)
+    cases.append({"case": "main13:current_tool_sources_stable", "pass": stable})
+    if not stable:
+        failures.append("main13:current_tool_sources_stable")
+    return {
+        "schema": "space_syndicate.v076.main13_contract_selftest.v1",
+        "scope": "MAIN13_CONTRACT_AND_SOURCE_BOUNDARY_ONLY",
+        "status": "PASS" if not failures else "FAIL",
+        "case_count": len(cases), "failure_count": len(failures),
+        "main_contract_case_count": len(contract["cases"]),
+        "source_boundary_case_count": boundary_cases,
+        "cases": cases, "failures": failures,
+        "current_sources": current,
+        "main_scene": contract["main_scene"], "role_bindings": contract["role_bindings"],
+        "negative_cases_run": contract["negative_cases_run"],
+        "full_selftest_run": False, "full_continuity_selftest_run": False,
+        "independent_full_gate_cli_run": False,
+        "nested_readonly_gate_failure_probe_run": probe_results["nested_readonly_gate_failure_probe_run"],
+        "actual_shared_inventory_audit_run": probe_results["actual_shared_inventory_audit_run"],
+        "production_green": False, "human_green": False,
+        "required_gate_changed": False, "executed_task_count": 0,
+    }
+
+
+def main13_contract_only(root: Path | None = None) -> int:
+    report = main13_contract_report(repo_root() if root is None else root)
+    print(json.dumps(report, ensure_ascii=True, indent=2, sort_keys=True))
+    return 0 if report["status"] == "PASS" else 1
+
+
+def cli(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--main13-contract-only", action="store_true",
+                        help="Read-only 13-role/source-boundary checks; not the full self-test or admission.")
+    args = parser.parse_args(argv)
+    return main13_contract_only() if args.main13_contract_only else main()
 
 
 def main() -> int:
@@ -91,7 +527,7 @@ def main() -> int:
 
     main_scene_edges = parse_resource_edges("res://scenes/main.tscn", main_text)
     case_count += 1
-    _assert_equal(failures, "main_edge_count", len(main_scene_edges), 5)
+    _assert_equal(failures, "main_resource_role_contract", main_resource_contract_failures(main_scene_edges), [])
     case_count += 1
     _assert_equal(
         failures,
@@ -127,6 +563,8 @@ def main() -> int:
         main_scene_edges[4].target if len(main_scene_edges) > 4 else None,
         "res://scenes/runtime/MenuLifecycleApplicationFlowController.tscn",
     )
+
+    case_count += main_resource_contract_selftest(main_scene_edges, failures)
 
     bootstrap_edges = parse_resource_edges("res://scripts/v075_runtime/v075_application_bootstrap.gd", bootstrap_text)
     case_count += 1
@@ -416,7 +854,10 @@ def main() -> int:
     case_count += 1
     _assert_equal(failures, "full_gate_has_no_failures", gate_report["failure_count"], 0)
 
+    boundary_cases = source_boundary_selftest(root, failures)
+    case_count += boundary_cases
     report = {
+        "source_boundary_case_count": boundary_cases,
         "check_name": CHECK_NAME,
         "status": "PASS" if not failures else "FAIL",
         "case_count": case_count,
@@ -429,4 +870,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(cli())

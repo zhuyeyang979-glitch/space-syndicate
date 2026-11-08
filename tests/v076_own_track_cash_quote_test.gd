@@ -1,0 +1,239 @@
+extends SceneTree
+
+# Contract fixtures + a real normal-genesis acquisition through Composition/Flow.
+# No natural input, full-loop, visual, performance, or player-fun acceptance.
+const CashOwner := preload("res://scripts/v073_runtime/v073_sample_runtime_owner.gd")
+const Owner := preload("res://scripts/v075_runtime/v075_runtime_owner.gd")
+const Screen := preload("res://scripts/ui/v075/v075_sample_game_screen.gd")
+const TrackButton := preload("res://scripts/ui/v074/v074_track_card_button.gd")
+const Feedback := preload("res://scripts/ui/v076/v076_player_action_feedback.gd")
+const Composition := preload("res://scenes/runtime/V075RuntimeComposition.tscn")
+const TrackCore := preload("res://scripts/v07_semantic/v07_unified_card_track_core.gd")
+
+var _checks := 0
+var _failures: Array[String] = []
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _expect(value: bool, message: String) -> void:
+	_checks += 1
+	if not value:
+		_failures.append(message)
+
+
+func _run() -> void:
+	_test_cash_authority()
+	_test_private_display_contract()
+	await _test_formal_purchase()
+	print(JSON.stringify({
+		"status": "PASS" if _failures.is_empty() else "FAIL",
+		"checks": _checks,
+		"failures": _failures,
+		"test_kind": "own_track_cash_quote_contract_and_formal_acquisition",
+		"natural_gameplay": false,
+		"visual_acceptance": false,
+		"performance_acceptance": false,
+		"human_fun_proven": false,
+	}))
+	quit(0 if _failures.is_empty() else 1)
+
+
+func _test_cash_authority() -> void:
+	var cash := CashOwner.CashParticipant.new("player.quote.unit")
+	var checkpoint := cash.capture_checkpoint_v1()
+	var quote := cash.normal_card_cash_quote_v1()
+	_expect(int(quote.get("cash_price", -1)) == 1 and int(quote.get("credits_remaining", -1)) == 24, "quote_exposes_existing_one_cash_price_and_own_credits")
+	_expect(bool(quote.get("credits_affordable", false)) and str(quote.get("acquisition_route", "")) == "personal_discard", "quote_is_cash_affordable_and_states_discard_route")
+	quote["cash_price"] = 99
+	_expect(int(cash.normal_card_cash_quote_v1().get("cash_price", -1)) == 1 and cash.normal_card_cash_quote_v1() == cash.normal_card_cash_quote_v1() and cash.capture_checkpoint_v1() == checkpoint, "repeated_quote_and_consumer_mutation_leave_authority_checkpoint_unchanged")
+	for index in range(24):
+		var before := cash.capture_checkpoint_v1()
+		var live_quote := cash.normal_card_cash_quote_v1()
+		var prepared := cash.prepare_acquisition_v1({"participant_role": "cash", "transaction_id": "quote.unit.%d" % index})
+		if not bool(prepared.get("accepted", false)):
+			_expect(false, "existing_cash_budget_allows_purchase_%d" % index)
+			return
+		var reservation_id := str(prepared.get("reservation_id", ""))
+		var committed := cash.commit_prepared_acquisition_v1(reservation_id, {"receipt_fingerprint": "quote.unit.track.%d" % index})
+		var after := cash.capture_checkpoint_v1()
+		_expect(bool(committed.get("accepted", false)) and int(before.get("credits", -1)) - int(after.get("credits", -1)) == int(live_quote.get("cash_price", -2)), "commit_%d_debits_exact_displayed_quote" % index)
+		var repeated := cash.commit_prepared_acquisition_v1(reservation_id, {"receipt_fingerprint": "quote.unit.track.%d" % index})
+		_expect(repeated == committed and cash.capture_checkpoint_v1() == after, "commit_%d_replay_is_exact_once" % index)
+	var empty_quote := cash.normal_card_cash_quote_v1()
+	_expect(int(empty_quote.get("credits_remaining", -1)) == 0 and not bool(empty_quote.get("credits_affordable", true)), "exhausted_cash_quote_reports_unaffordable")
+	_expect(str(empty_quote.get("disabled_text", "")).contains("现金不足") and str(empty_quote.get("disabled_reason", "")) == "fixed_purchase_credit_unavailable", "cash_disabled_reason_has_specific_player_text")
+	var rejected := cash.prepare_acquisition_v1({"participant_role": "cash", "transaction_id": "quote.unit.empty"})
+	_expect(not bool(rejected.get("accepted", true)) and str(rejected.get("reason_code", "")) == str(empty_quote.get("disabled_reason", "")), "existing_prepare_rejection_matches_quote_without_new_fee_semantics")
+	_expect(Feedback.text_for_reason(str(empty_quote.get("disabled_reason", "")), false, "track.acquire").contains("现金不足") and Feedback.text_for_reason("participant_prepare_rejected.cash.fixed_purchase_credit_unavailable", false, "track.acquire").contains("现金不足"), "direct_and_router_cash_rejections_are_readable")
+
+
+func _test_private_display_contract() -> void:
+	var viewer_id := "player.quote.own"
+	var rival_id := "player.quote.rival"
+	var cash := CashOwner.CashParticipant.new(viewer_id)
+	var rival_cash := CashOwner.CashParticipant.new(rival_id)
+	var owner := Owner.new()
+	var player_ids: Array[String] = [viewer_id, rival_id]
+	owner.set("_player_ids", player_ids)
+	owner.set("_cash_by_player", {viewer_id: cash, rival_id: rival_cash})
+	var normal := {"instance_id": "own.normal", "card_kind": "normal_card", "card_definition_id": "monster.blue_edge_knight.life.rank_4", "primary_asset_cost": 5, "claimable": true}
+	var commodity := {"instance_id": "own.commodity", "card_kind": "commodity_card", "claimable": true}
+	var snapshot := {
+		"viewer_id": viewer_id,
+		"phase": "submission",
+		"unified_track": {
+			"viewer_actor_id": viewer_id,
+			"projection_fingerprint": "untouched.core.seal",
+			"source_projection_fingerprint": "untouched.core.source.seal",
+			"public_facts": {"hidden_track_items": ["hidden.face"]},
+			"viewer_private_facts": {"own_segment_items": [normal, commodity]},
+		},
+	}
+	var before := snapshot.duplicate(true)
+	var authority_before := cash.capture_checkpoint_v1()
+	var sidecar := owner.call("_v076_own_track_purchase_quotes", viewer_id, snapshot) as Dictionary
+	_expect(snapshot == before and cash.capture_checkpoint_v1() == authority_before, "quote_sidecar_does_not_mutate_signed_projection_or_cash_authority")
+	var quotes := sidecar.get("quotes_by_source_id", {}) as Dictionary
+	_expect(quotes.size() == 1 and quotes.has("own.normal") and not quotes.has("own.commodity") and not quotes.has("hidden.face"), "quote_keys_are_only_normal_items_in_viewers_visible_own_segment")
+	_expect((owner.call("_v076_own_track_purchase_quotes", rival_id, snapshot) as Dictionary).is_empty() and (owner.call("_v076_own_track_purchase_quotes", "unknown.viewer", snapshot) as Dictionary).is_empty(), "mismatched_and_unknown_viewers_get_no_private_quote")
+	snapshot["v076_own_track_purchase_quotes"] = sidecar
+	var screen := Screen.new()
+	screen.set("_v075_snapshot", snapshot)
+	var local_quote := screen.call("_own_track_cash_quote", normal) as Dictionary
+	_expect(int(local_quote.get("cash_price", -1)) == 1 and int(normal.get("primary_asset_cost", -1)) == 5, "cash_purchase_price_is_not_the_five_asset_play_cost")
+	_expect(str(screen.call("_own_track_purchase_cost_text", local_quote)) == "现金 1（余款 24）", "affordable_quote_keeps_concise_authoritative_price_and_current_cash")
+	var exact_cash_quote := local_quote.duplicate(true)
+	exact_cash_quote["credits_remaining"] = int(exact_cash_quote.get("cash_price", 0))
+	exact_cash_quote["credits_affordable"] = true
+	_expect(str(screen.call("_own_track_purchase_cost_text", exact_cash_quote)) == "现金 1（余款 1）", "exact_cash_quote_has_no_false_shortfall")
+	var surplus_cash_quote := local_quote.duplicate(true)
+	surplus_cash_quote["credits_remaining"] = int(surplus_cash_quote.get("cash_price", 0)) + 9
+	surplus_cash_quote["credits_affordable"] = true
+	_expect(str(screen.call("_own_track_purchase_cost_text", surplus_cash_quote)) == "现金 1（余款 10）", "surplus_cash_quote_has_no_false_shortfall")
+	var refreshed_failed_quote := local_quote.duplicate(true)
+	refreshed_failed_quote["cash_price"] = 4
+	refreshed_failed_quote["credits_remaining"] = 1
+	refreshed_failed_quote["credits_affordable"] = false
+	_expect(str(screen.call("_own_track_purchase_cost_text", refreshed_failed_quote)) == "需要¥4｜现有¥1｜还差¥3", "refreshed_failed_quote_recomputes_exact_shortfall_from_new_authoritative_fields")
+	_expect((screen.call("_own_track_cash_quote", {"instance_id": "rival.normal", "card_kind": "normal_card"}) as Dictionary).is_empty(), "screen_rejects_quote_lookup_for_non_own_source")
+	var original_track := (snapshot.get("unified_track", {}) as Dictionary).duplicate(true)
+	var compatible := screen.call("_parent_compatibility_snapshot", snapshot) as Dictionary
+	var display_track := compatible.get("unified_track", {}) as Dictionary
+	var display_items := (display_track.get("viewer_private_facts", {}) as Dictionary).get("own_segment_items", []) as Array
+	var display_normal := display_items[0] as Dictionary
+	_expect((display_normal.get("normal_card_cash_quote", {}) as Dictionary) == local_quote and not (display_items[1] as Dictionary).has("normal_card_cash_quote"), "retained_card_renderer_receives_own_normal_quote_without_commodity_cash_fee")
+	_expect((snapshot.get("unified_track", {}) as Dictionary) == original_track and not display_track.has("projection_fingerprint") and str(display_track.get("presentation_source_projection_fingerprint", "")) == "untouched.core.seal", "display_copy_is_not_presented_as_a_new_signed_core_projection")
+	(display_normal.get("normal_card_cash_quote", {}) as Dictionary)["cash_price"] = 777
+	_expect(int(((sidecar.get("quotes_by_source_id", {}) as Dictionary).get("own.normal", {}) as Dictionary).get("cash_price", -1)) == 1 and (snapshot.get("unified_track", {}) as Dictionary) == original_track, "renderer_quote_mutation_cannot_change_owner_or_canonical_projection")
+	var button := TrackButton.new()
+	var display_payload := normal.duplicate(true)
+	display_payload["normal_card_cash_quote"] = local_quote
+	button.configure(display_payload, "蓝锋骑士", "5 生命资产", null, Color.WHITE, "L4")
+	_expect((button.get("_meta") as Label).text.contains("现金 1") and not (button.get("_meta") as Label).text.contains("5 生命资产"), "actual_track_button_face_uses_cash_price_from_own_payload")
+	_expect(button.tooltip_text.contains("余款 24") and button.tooltip_text.contains("弃牌堆") and button.tooltip_text.contains("打出资产费另计"), "track_tooltip_makes_price_and_dbg_acquisition_route_readable")
+	var exhausted := cash.capture_checkpoint_v1()
+	exhausted["credits"] = 0
+	cash.rollback_v1(exhausted) # Explicit fixture only; no production/gameplay grant.
+	snapshot["v076_own_track_purchase_quotes"] = owner.call("_v076_own_track_purchase_quotes", viewer_id, snapshot)
+	screen.set("_v075_snapshot", snapshot)
+	_expect(str(screen.call("_track_acquisition_rejection_reason", normal)) == "fixed_purchase_credit_unavailable", "current_action_explains_existing_cash_unaffordability")
+	display_payload["normal_card_cash_quote"] = screen.call("_own_track_cash_quote", normal)
+	var exhausted_quote := display_payload.get("normal_card_cash_quote", {}) as Dictionary
+	var exact_shortfall_text := str(screen.call("_own_track_purchase_cost_text", exhausted_quote))
+	_expect(exact_shortfall_text == "需要¥1｜现有¥0｜还差¥1", "exhausted_quote_formats_exact_needed_current_and_shortfall")
+	button.configure(display_payload, "蓝锋骑士", "", null, Color.WHITE, "L4")
+	_expect(button.tooltip_text.contains("现金不足") and (button.get("_meta") as Label).text.contains("现金不足") and str(button.get_meta("human_claimability_label", "")) == "不可取得", "retained_card_refresh_shows_specific_cash_disabled_feedback")
+	var action_panel := PanelContainer.new()
+	var action_title := Label.new()
+	var action_details := Label.new()
+	var action_reason := Label.new()
+	var action_confirm := Button.new()
+	var action_cancel := Button.new()
+	for action_node in [action_panel, action_title, action_details, action_reason, action_confirm, action_cancel]:
+		screen.add_child(action_node)
+	screen.set("_current_action_panel", action_panel)
+	screen.set("_current_action_title", action_title)
+	screen.set("_current_action_details", action_details)
+	screen.set("_current_action_reason", action_reason)
+	screen.set("_current_action_confirm_button", action_confirm)
+	screen.set("_current_action_cancel_button", action_cancel)
+	screen.set("_selected_track_item", normal)
+	screen.set("_current_action_mode", "purchase")
+	screen.call("_update_current_action_panel")
+	_expect(action_details.text.contains(exact_shortfall_text) and action_reason.text == exact_shortfall_text and action_confirm.disabled, "normal_player_action_panel_shows_exact_shortfall_and_keeps_purchase_disabled")
+	_expect(not action_details.text.contains("fixed_purchase_credit_unavailable") and not action_reason.text.contains("fixed_purchase_credit_unavailable"), "normal_player_action_panel_hides_developer_reason_codes")
+	snapshot["phase"] = "maintenance"
+	screen.set("_v075_snapshot", snapshot)
+	_expect(str(screen.call("_track_acquisition_rejection_reason", normal)) == "track_acquisition_outside_submission", "phase_rejection_keeps_precedence_over_cash_readout")
+	button.free()
+	screen.free()
+	owner.free()
+
+
+func _test_formal_purchase() -> void:
+	var flow := Composition.instantiate()
+	root.add_child(flow)
+	await process_frame
+	var started := _submit(flow, "new_game.start", {"player_count": 4, "seed": 900626424, "map_seed": 900626424, "region_count": 16, "geography_complexity": "STANDARD", "land_ocean_profile": "BALANCED"})
+	_expect(bool(started.get("accepted", false)), "formal_normal_genesis_starts_without_track_cash_or_card_injection")
+	if not bool(started.get("accepted", false)):
+		flow.queue_free()
+		await process_frame
+		return
+	var runtime := flow.get_node("V075RuntimeOwner")
+	var viewer_id := str(runtime.call("local_player_id"))
+	var snapshot := runtime.call("player_snapshot", viewer_id) as Dictionary
+	var core := runtime.get("_track_core") as RefCounted
+	var cash := (runtime.get("_cash_by_player") as Dictionary).get(viewer_id) as RefCounted
+	var before_core_projection := core.call("player_projection_v1", viewer_id) as Dictionary
+	_expect((snapshot.get("unified_track", {}) as Dictionary) == before_core_projection and TrackCore.fingerprint(before_core_projection, "projection_fingerprint") == str(before_core_projection.get("projection_fingerprint", "")), "price_sidecar_leaves_actual_core_projection_and_seal_valid")
+	var own_items := (before_core_projection.get("viewer_private_facts", {}) as Dictionary).get("own_segment_items", []) as Array
+	var ordinary := {}
+	var commodity := {}
+	for item_variant in own_items:
+		var item := item_variant as Dictionary
+		if not bool(item.get("claimable", false)):
+			continue
+		if str(item.get("card_kind", "")) == "normal_card" and ordinary.is_empty():
+			ordinary = item
+		if str(item.get("card_kind", "")) == "commodity_card" and commodity.is_empty():
+			commodity = item
+	_expect(not ordinary.is_empty() and not commodity.is_empty(), "known_normal_genesis_exposes_real_normal_and_commodity_acquisitions")
+	if ordinary.is_empty() or commodity.is_empty():
+		flow.queue_free()
+		await process_frame
+		return
+	var quotes := (snapshot.get("v076_own_track_purchase_quotes", {}) as Dictionary).get("quotes_by_source_id", {}) as Dictionary
+	var ordinary_id := str(ordinary.get("instance_id", ""))
+	var displayed_quote := quotes.get(ordinary_id, {}) as Dictionary
+	var before_cash := cash.call("capture_checkpoint_v1") as Dictionary
+	var before_hand := _private_dbg_counts(snapshot)
+	var bought := _submit(flow, "track.acquire", {"source_instance_id": ordinary_id})
+	var after_cash := cash.call("capture_checkpoint_v1") as Dictionary
+	var after_snapshot := runtime.call("player_snapshot", viewer_id) as Dictionary
+	var after_hand := _private_dbg_counts(after_snapshot)
+	_expect(bool(bought.get("accepted", false)) and not displayed_quote.is_empty() and int(before_cash.get("credits", -1)) - int(after_cash.get("credits", -1)) == int(displayed_quote.get("cash_price", -2)), "actual_formal_normal_purchase_debits_exact_displayed_one_cash_quote")
+	_expect(int(after_hand.get("discard", -1)) == int(before_hand.get("discard", -1)) + 1 and int(after_hand.get("hand", -1)) == int(before_hand.get("hand", -1)), "actual_cash_purchase_enters_discard_without_filling_hand")
+	var after_quotes := (after_snapshot.get("v076_own_track_purchase_quotes", {}) as Dictionary).get("quotes_by_source_id", {}) as Dictionary
+	_expect(not after_quotes.has(ordinary_id), "purchase_invalidation_removes_consumed_source_from_cached_own_quotes")
+	for quote_variant in after_quotes.values():
+		_expect(int((quote_variant as Dictionary).get("credits_remaining", -1)) == int(after_cash.get("credits", -2)), "remaining_own_quotes_refresh_after_real_cash_commit")
+	var before_commodity_cash := cash.call("capture_checkpoint_v1") as Dictionary
+	var claimed := _submit(flow, "track.acquire", {"source_instance_id": str(commodity.get("instance_id", ""))})
+	_expect(bool(claimed.get("accepted", false)) and (cash.call("capture_checkpoint_v1") as Dictionary) == before_commodity_cash, "formal_commodity_acquisition_remains_free_and_preserves_cash_checkpoint")
+	var public_after := runtime.call("player_snapshot", viewer_id) as Dictionary
+	_expect(not (public_after.get("canonical_player_projection", {}) as Dictionary).has("v076_own_track_purchase_quotes") and not JSON.stringify((public_after.get("unified_track", {}) as Dictionary).get("public_facts", {})).contains("credits_remaining"), "private_price_and_cash_do_not_enter_canonical_or_public_facts")
+	flow.queue_free()
+	await process_frame
+
+
+func _private_dbg_counts(snapshot: Dictionary) -> Dictionary:
+	var facts := (snapshot.get("personal_dbg", {}) as Dictionary).get("facts", {}) as Dictionary
+	return {"hand": (facts.get("hand", []) as Array).size(), "discard": (facts.get("discard", []) as Array).size()}
+
+
+func _submit(flow: Node, kind: String, parameters: Dictionary) -> Dictionary:
+	return flow.call("submit_intent", flow.call("issue_intent", kind, parameters)) as Dictionary

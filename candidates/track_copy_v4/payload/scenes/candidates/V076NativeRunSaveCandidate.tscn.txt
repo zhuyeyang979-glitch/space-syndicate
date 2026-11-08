@@ -1,0 +1,63 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/v076/save/v076_native_run_save_candidate_controller.gd" id="1_controller"]
+
+[node name="NativeRunSaveCandidate" type="Node"]
+script = ExtResource("1_controller")
+application_flow_path = NodePath("../V075RuntimeComposition")
+menu_lifecycle_path = NodePath("../CommercialMenuLifecycleApplicationFlowController")
+game_screen_path = NodePath("../V075GameScreen")
+source_manifest_path = "res://data/v076/native_run_candidate_sources_track_copy_v4.json"
+
+[node name="CanvasLayer" type="CanvasLayer" parent="."]
+layer = 90
+
+[node name="SavePanel" type="PanelContainer" parent="CanvasLayer"]
+offset_left = -440.0
+offset_top = -126.0
+offset_right = -16.0
+offset_bottom = -16.0
+anchors_preset = 3
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_top = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 0
+grow_vertical = 0
+
+[node name="Margin" type="MarginContainer" parent="CanvasLayer/SavePanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 8
+
+[node name="Rows" type="VBoxContainer" parent="CanvasLayer/SavePanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Buttons" type="HBoxContainer" parent="CanvasLayer/SavePanel/Margin/Rows"]
+layout_mode = 2
+
+[node name="SaveCandidateButton" type="Button" parent="CanvasLayer/SavePanel/Margin/Rows/Buttons"]
+layout_mode = 2
+text = "保存局面"
+disabled = true
+
+[node name="LoadCandidateButton" type="Button" parent="CanvasLayer/SavePanel/Margin/Rows/Buttons"]
+layout_mode = 2
+text = "读取存档"
+disabled = true
+
+[node name="CandidateLabel" type="Label" parent="CanvasLayer/SavePanel/Margin/Rows/Buttons"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Track Copy V4 · 独立存档"
+horizontal_alignment = 2
+
+[node name="SaveStatusLabel" type="Label" parent="CanvasLayer/SavePanel/Margin/Rows"]
+layout_mode = 2
+custom_minimum_size = Vector2(400, 50)
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 2
+text = "正在验证本机候选来源……"

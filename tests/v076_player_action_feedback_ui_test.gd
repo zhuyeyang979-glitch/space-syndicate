@@ -1,0 +1,406 @@
+extends SceneTree
+
+const Feedback := preload("res://scripts/ui/v076/v076_player_action_feedback.gd")
+const SurfaceScene := preload("res://scenes/ui/v075/V075SampleGameScreen.tscn")
+const InteractiveCardScene := preload("res://scenes/ui/v075/V075InteractiveCardFace.tscn")
+const ProductionTrackButton := preload("res://scripts/ui/v074/v074_track_card_button.gd")
+const IntentBuilder := preload("res://scripts/v075_runtime/v075_application_flow.gd")
+
+var _checks := 0
+var _failures: Array[String] = []
+var _intents: Array[Dictionary] = []
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	_expect(Feedback.text_for_reason("submission_locked_with_full_asset_reservation", true, "submission.lock") == "行动已锁定，等待结算。", "lock success explains waiting instead of exposing the reservation reason")
+	_expect(Feedback.text_for_reason("card_action_prebound", true, "card.queue") == "行动已提交，等待结算。", "a submitted card is not described as already resolved")
+	_expect(Feedback.text_for_reason("submission_already_locked", true, "submission.lock") == "行动已锁定，等待结算。", "repeated lock retains its existing state explanation")
+	_expect(Feedback.text_for_reason("queue_binding_locked", false).contains("暂时不能"), "locked actions explain why edits are unavailable")
+	_expect(Feedback.text_for_reason("full_queue_unaffordable", false, "card.queue").contains("资产不足") and Feedback.text_for_reason("full_queue_unaffordable", false, "card.queue").contains("手牌"), "asset shortage explains the retained card")
+	_expect(Feedback.text_for_reason("target_not_legal_for_card", false).contains("重新选择"), "illegal target gives the player a next step")
+	_expect(Feedback.text_for_reason("track_acquisition_outside_submission", false) == "当前阶段不能取得卡牌", "unavailable acquisition preserves the current production phase feedback")
+	var full_slot_reason := "participant_prepare_rejected.commodity_slot.commodity_inventory_full"
+	var full_slot_text := "商品库存已满（5/5），暂时不能免费领取新商品。"
+	_expect(Feedback.text_for_reason(full_slot_reason, false, "track.acquire") == full_slot_text, "actual natural019 full commodity rejection explains five free slots without inventing a release mechanism")
+	_expect(Feedback.text_for_reason("normal_card_purchased_to_discard", true).contains("弃牌堆"), "known purchase destination is retained")
+	_expect(Feedback.text_for_reason("maintenance_already_finished", true).contains("下一阶段"), "post-combat maintenance explains the next step")
+	_expect(Feedback.text_for_reason("future_private_failure_code", false, "track.acquire").contains("重新选择") and not Feedback.text_for_reason("future_private_failure_code", false, "track.acquire").contains("future_private"), "unknown acquisition failures use safe player feedback")
+	_expect(Feedback.text_for_reason("future_accepted_reason", true) == "操作已受理。", "unknown acceptance does not invent completed damage or settlement")
+	var authored := "区域 region.012 当前不可用，请重新选择。"
+	_expect(Feedback.display_message(authored, false) == authored, "already authored Chinese feedback is preserved")
+	_expect(not Feedback.display_message("v075_runtime_composition_not_ready", false).contains("v075_"), "inherited raw toasts receive player text")
+	# Reasons below come from the current normal V076 military bridge, not
+	# from synthetic aliases or obsolete V075 public-batch military actions.
+	var current_paths: Array[Dictionary] = [
+		{"reason": "v076_production_military_direct_action_not_ready", "hint": "准备完成"},
+		{"reason": "v076_production_military_submission_window_closed", "hint": "出牌阶段"},
+		{"reason": "v076_production_military_option_stale", "hint": "重新选择"},
+		{"reason": "v076_production_military_card_not_in_hand", "hint": "不在手牌"},
+		{"reason": "v076_production_military_card_already_dispatched", "hint": "已有派遣任务"},
+		{"reason": "available_unreserved_assets_insufficient", "hint": "可用资产不足"},
+		{"reason": "combat_target_binding_invalid_or_stale", "hint": "重新选择"},
+	]
+	for path in current_paths:
+		var reason := str(path.get("reason"))
+		var message := Feedback.text_for_reason(reason, false, "combat.military_mission.select")
+		_expect(message.contains(str(path.get("hint"))) and not message.contains(reason), "current military rejection explains next step: " + reason)
+	var military_submitted := "v076_production_military_direct_action_submitted"
+	_expect(Feedback.text_for_reason(military_submitted, true).contains("等待攻击结果") and not Feedback.text_for_reason(military_submitted, true).contains("已命中"), "direct action acceptance does not claim damage or completed settlement")
+	root.size = Vector2i(1600, 960)
+	var screen := SurfaceScene.instantiate() as Control
+	root.add_child(screen)
+	await process_frame
+	await process_frame
+	screen.application_intent_requested.connect(func(intent: Dictionary) -> void:
+		_intents.append(intent.duplicate(true))
+	)
+	var locked_receipt := {
+		"intent_kind": "submission.lock",
+		"accepted": true,
+		"reason_code": "submission_locked_with_full_asset_reservation",
+		"actor_id": "player.local",
+		"action_count": 2,
+	}
+	var original_receipt := JSON.stringify(locked_receipt)
+	var authority_view_before := JSON.stringify(screen.get("_v075_snapshot"))
+	screen.call("apply_receipt", locked_receipt)
+	var status := screen.get("_action_status") as Label
+	_expect(status.text == "行动已锁定，等待结算。", "the actual inherited receipt path cannot restore raw status after localized toast")
+	_expect(JSON.stringify(locked_receipt) == original_receipt, "display does not rewrite caller receipt or reason")
+	_expect(JSON.stringify(screen.get("_v075_snapshot")) == authority_view_before and _intents.is_empty(), "feedback does not change authority view or submit another intent")
+	var full_slot_receipt := {"intent_kind": "track.acquire", "accepted": false, "reason_code": full_slot_reason, "intent_id": "feedback.fixture.commodity-full"}
+	var original_full_slot_receipt := JSON.stringify(full_slot_receipt)
+	screen.call("apply_receipt", full_slot_receipt)
+	_expect(status.text == full_slot_text and not status.text.contains("participant_prepare_rejected"), "actual screen receipt path explains the full commodity inventory without leaking the nested enum")
+	_expect(JSON.stringify(full_slot_receipt) == original_full_slot_receipt and JSON.stringify(screen.get("_v075_snapshot")) == authority_view_before and _intents.is_empty(), "full-slot display preserves the original receipt and authority view without sending an intent")
+	_expect(str(screen.call("_purchase_rejection_text", full_slot_reason)) == full_slot_text, "the fixed purchase tray uses the same full-slot explanation")
+
+	var unavailable_supply: Array[Dictionary] = [
+		{"reason": "track_replacement_locked_until_next_scroll", "text": "该供牌位暂未开放，等供牌轨移动后再试。"},
+		{"reason": "source_not_in_actor_visible_segment", "text": "这张卡已不在你的可见供牌区，请重新选卡。"},
+	]
+	for supply_case in unavailable_supply:
+		var supply_reason: String = str(supply_case["reason"])
+		var supply_text: String = str(supply_case["text"])
+		_expect(Feedback.text_for_reason(supply_reason, false, "track.acquire") == supply_text, "current supply rejection has a specific player instruction: " + supply_reason)
+		var supply_receipt := {"intent_kind": "track.acquire", "accepted": false, "reason_code": supply_reason,
+			"intent_id": "feedback.fixture.supply", "detail": {"hidden_card_id": "SECRET_SUPPLY_CARD", "hidden_owner": "SECRET_SUPPLY_OWNER"}}
+		var supply_before := JSON.stringify(supply_receipt)
+		screen.call("apply_receipt", supply_receipt)
+		_expect(status.text == supply_text and not status.text.contains(supply_reason) and not status.text.contains("SECRET_SUPPLY"), "actual receipt display preserves supply privacy and explains its rejection")
+		_expect(str(screen.call("_purchase_rejection_text", supply_reason)) == supply_text, "fixed purchase tray shares the same supply explanation")
+		_expect(JSON.stringify(supply_receipt) == supply_before and JSON.stringify(screen.get("_v075_snapshot")) == authority_view_before and _intents.is_empty(), "supply feedback preserves receipt and authority state without another intent")
+
+	screen.call("_show_toast", "target_not_legal", false)
+	_expect(status.text == "该目标不可用，请重新选择。", "inherited target-feedback callback localizes its toast")
+	_expect(not str(screen.call("_purchase_rejection_text", "future_private_failure_code")).contains("future"), "purchase fallback cannot expose spaced internal vocabulary")
+	_expect(str(screen.call("_submission_asset_rejection_text", "full_queue_unaffordable")).contains("手牌"), "existing affordability UI still explains the card's location")
+	var military_receipt := {"intent_kind": "combat.military_mission.select", "accepted": true, "reason_code": military_submitted}
+	var original_military := JSON.stringify(military_receipt)
+	screen.call("apply_receipt", military_receipt)
+	_expect(status.text == "军队直接行动已提交，等待攻击结果。", "actual application receipt path shows direct action submitted instead of generic acceptance")
+	_expect(JSON.stringify(military_receipt) == original_military and JSON.stringify(screen.get("_v075_snapshot")) == authority_view_before and _intents.is_empty(), "military acceptance display keeps original receipt and authority view without sending intent")
+	var stale_receipt := {"intent_kind": "combat.military_mission.select", "accepted": false, "reason_code": "v076_production_military_option_stale"}
+	screen.call("apply_receipt", stale_receipt)
+	_expect(status.text.contains("重新选择") and not status.text.contains("v076_"), "actual military stale selection gives reselection instruction")
+	var fault_receipt := {"reason_code": "future_private_fault_code", "detail": {"hidden_card_id": "hidden.fixture.card", "target_id": "hidden.fixture.target"}}
+	var original_fault := JSON.stringify(fault_receipt)
+	screen.call("present_runtime_fault", fault_receipt)
+	_expect(status.text == "对局运行遇到问题，请重新打开试玩后重试。" and not status.text.contains("future_private") and not status.text.contains("hidden.fixture"), "actual runtime fault status cannot expose a raw enum or nested private detail")
+	_expect(JSON.stringify(fault_receipt) == original_fault and JSON.stringify(screen.get("_v075_snapshot")) == authority_view_before and _intents.is_empty(), "fault display leaves immutable diagnostic receipt and authority view unchanged without sending intent")
+	screen.call("present_runtime_fault", {"reason_code": "initialization_failed_and_cleanup_failed"})
+	_expect(status.text == "对局准备未完成，请关闭并重新打开试玩。", "confirmed cleanup failure offers restart instruction without exposing internal enum")
+	await _test_purchase_click_flow(screen)
+	screen.queue_free()
+	await process_frame
+	print("V076_PLAYER_ACTION_FEEDBACK_UI|fixture_class=UI_FEEDBACK_FIXTURE|passed=%d|total=%d|natural_gameplay=false|human_green=false|production_green=false|details=%s" % [_checks - _failures.size(), _checks, JSON.stringify(_failures)])
+	quit(0 if _failures.is_empty() else 1)
+
+
+func _expect(condition: bool, message: String) -> void:
+	_checks += 1
+	if not condition:
+		_failures.append(message)
+
+
+func _purchase_snapshot(item: Dictionary, affordable: bool = true, scroll_sequence: int = 1) -> Dictionary:
+	var source_id: String = str(item.get("instance_id", ""))
+	return {
+		"phase": "submission", "viewer_id": "player.local", "batch_number": 1,
+		"unified_track": {"viewer_actor_id": "player.local", "public_facts": {"scroll_sequence": scroll_sequence},
+			"viewer_private_facts": {"own_segment_items": [] if item.is_empty() else [item.duplicate(true)]}},
+		"v076_own_track_purchase_quotes": {"schema_version": "v076.own_track_purchase_quotes.v1", "viewer_id": "player.local",
+			"quotes_by_source_id": {source_id: {"schema_version": "v076.normal_card_cash_quote.v1", "cash_price": 1,
+				"credits_remaining": 1 if affordable else 0, "credits_affordable": affordable, "disabled_reason": "" if affordable else "fixed_purchase_credit_unavailable"}}},
+	}
+
+func _track_interruption_state(screen: Control) -> Dictionary:
+	var arrangement := screen.get("_central_public_action_arrangement") as Control
+	var region_popup := screen.get("_region_popup") as Control
+	return {
+		"selected_card_id": str(screen.get("_selected_card_id")),
+		"selected_card_definition_id": str(screen.get("_selected_card_definition_id")),
+		"selected_card_color": str(screen.get("_selected_card_color")),
+		"selected_card_type": str(screen.get("_selected_card_type")),
+		"selected_track_item": (screen.get("_selected_track_item") as Dictionary).duplicate(true),
+		"selected_commodity_item": (screen.get("_selected_commodity_item") as Dictionary).duplicate(true),
+		"pending_confirm_binding": (screen.get("_pending_confirm_binding") as Dictionary).duplicate(true),
+		"pending_target_event": (screen.get("_pending_target_event") as Dictionary).duplicate(true),
+		"selected_region_id": str(screen.get("_selected_region_id")),
+		"facility_context": (screen.get("_v076_facility_target_context") as Dictionary).duplicate(true),
+		"facility_generation": int(screen.get("_v076_facility_target_generation")),
+		"facility_resume_scheduled": bool(screen.get("_v076_facility_target_resume_scheduled")),
+		"current_action_mode": str(screen.get("_current_action_mode")),
+		"current_action_source_surface": str(screen.get("_current_action_source_surface")),
+		"action_submission_pending": bool(screen.get("_action_submission_pending")),
+		"region_popup_visible": region_popup.visible,
+		"monster_mode_popup_card_id": str(screen.get("_monster_mode_popup_card_id")),
+		"target_selection_collapse_active": bool(arrangement.get("_target_selection_collapse_active")),
+		"track_card_activation_count": int(screen.get("_track_card_activation_count")),
+		"track_purchase_hover_source_id": str(screen.get("_track_purchase_hover_source_id")),
+		"last_public_ui_surface": str(screen.get("_last_public_ui_surface")),
+	}
+
+
+func _test_targeted_hand_interrupted_by_track_input(
+	screen: Control,
+	click: InputEventMouseButton
+) -> void:
+	var initial_checks := _checks
+	var initial_failures := _failures.size()
+	var canonical_item := {
+		"instance_id": "track.fixture.canonical",
+		"definition_id": "facility.factory.energy.rank_1",
+		"card_kind": "normal_card",
+		"primary_color": "energy",
+		"claimable": true,
+	}
+	screen.call("apply_snapshot", _purchase_snapshot(canonical_item, true, 4))
+	var binding := {
+		"card_instance_id": "hand.fixture.targeted",
+		"card_definition_id": "facility.market.technology.rank_1",
+		"target_slot_id": "slot.region.001.market.technology",
+		"target_region_id": "region.001",
+		"facility_type": "market",
+		"industry_id": "technology",
+		"facility_action_mode": "BUILD_NEW",
+	}
+	screen.set("_selected_card_id", binding.get("card_instance_id"))
+	screen.set("_selected_card_definition_id", binding.get("card_definition_id"))
+	screen.set("_selected_card_color", "technology")
+	screen.set("_selected_card_type", "market")
+	screen.set("_pending_confirm_binding", binding.duplicate(true))
+	screen.set("_pending_target_event", {
+		"card_definition_id": binding.get("card_definition_id"),
+		"region_id": binding.get("target_region_id"),
+		"source_surface": "planet_map",
+	})
+	screen.set("_selected_region_id", binding.get("target_region_id"))
+	screen.set("_v076_facility_target_context", {
+		"binding": binding.duplicate(true),
+		"option": binding.duplicate(true),
+		"source_surface": "planet_map",
+	})
+	screen.set("_v076_facility_target_resume_scheduled", true)
+	screen.set("_current_action_mode", "card_play")
+	screen.set("_current_action_source_surface", "planet_map")
+	screen.set("_action_submission_pending", false)
+	screen.set("_track_purchase_hover_source_id", "track.fixture.hover")
+	screen.set("_monster_mode_popup_card_id", "hand.fixture.stale-popup")
+	var region_popup := screen.get("_region_popup") as Control
+	region_popup.visible = true
+	var arrangement := screen.get("_central_public_action_arrangement") as Control
+	arrangement.call("collapse_for_target_selection")
+	screen.call("_update_current_action_panel")
+	var presentation_events: Array[Dictionary] = []
+	var event_sink := func(event_type: String, payload: Dictionary) -> void:
+		presentation_events.append({
+			"event_type": event_type,
+			"payload": payload.duplicate(true),
+		})
+	screen.playtest_presentation_event.connect(event_sink)
+	var track_button := ProductionTrackButton.new()
+	track_button.activated.connect(Callable(screen, "_on_track_card_activated"))
+	root.add_child(track_button)
+	await process_frame
+	var invalid_payloads: Array[Dictionary] = [
+		{
+			"instance_id": "track.fixture.stale",
+			"definition_id": "SECRET_STALE_DEFINITION",
+			"card_kind": "normal_card",
+			"primary_color": "SECRET_STALE_COLOR",
+			"claimable": true,
+		},
+		{
+			"instance_id": "track.fixture.foreign",
+			"definition_id": "SECRET_FOREIGN_DEFINITION",
+			"card_kind": "normal_card",
+			"primary_color": "SECRET_FOREIGN_COLOR",
+			"claimable": true,
+			"owner_id": "player.other",
+		},
+		{
+			"instance_id": "",
+			"definition_id": "SECRET_EMPTY_ID_DEFINITION",
+			"card_kind": "normal_card",
+			"primary_color": "SECRET_EMPTY_ID_COLOR",
+			"claimable": true,
+		},
+		{},
+	]
+	for invalid_payload in invalid_payloads:
+		track_button.call(
+			"configure",
+			invalid_payload,
+			"过期供牌",
+			"当前投影外",
+			null,
+			Color("#64748b"),
+			""
+		)
+		var state_before := JSON.stringify(_track_interruption_state(screen))
+		var intents_before := _intents.size()
+		var events_before := presentation_events.size()
+		track_button.call("_gui_input", click)
+		_expect(
+			JSON.stringify(_track_interruption_state(screen)) == state_before
+			and _intents.size() == intents_before
+			and presentation_events.size() == events_before,
+			"stale, foreign and empty-id production track input preserves the complete active target state"
+		)
+	var stale_payload := canonical_item.duplicate(true)
+	stale_payload["definition_id"] = "SECRET_STALE_DEFINITION"
+	stale_payload["primary_color"] = "SECRET_STALE_COLOR"
+	stale_payload["private_owner_id"] = "SECRET_PRIVATE_OWNER"
+	track_button.call(
+		"configure",
+		stale_payload,
+		"缓存供牌",
+		"字段将重校验",
+		null,
+		Color("#64748b"),
+		""
+	)
+	var activation_before := int(screen.get("_track_card_activation_count"))
+	var intents_before_valid := _intents.size()
+	presentation_events.clear()
+	track_button.call("_gui_input", click)
+	var selected_track := screen.get("_selected_track_item") as Dictionary
+	var pending_contexts := screen.get("_pending_deck_acquisition_contexts") as Dictionary
+	var pending_context := pending_contexts.get(
+		canonical_item.get("instance_id"),
+		{}
+	) as Dictionary
+	var pending_projection := pending_context.get("card_projection", {}) as Dictionary
+	var track_event := screen.get("_pending_track_event") as Dictionary
+	var seen_event := {}
+	for event in presentation_events:
+		if str(event.get("event_type", "")) == "track_offer_seen":
+			seen_event = event.get("payload", {}) as Dictionary
+	_expect(
+		str(screen.get("_selected_card_id")).is_empty()
+		and (screen.get("_pending_confirm_binding") as Dictionary).is_empty()
+		and (screen.get("_pending_target_event") as Dictionary).is_empty()
+		and str(screen.get("_selected_region_id")).is_empty()
+		and (screen.get("_v076_facility_target_context") as Dictionary).is_empty()
+		and not bool(screen.get("_v076_facility_target_resume_scheduled"))
+		and not region_popup.visible
+		and str(screen.get("_monster_mode_popup_card_id")).is_empty()
+		and not bool(arrangement.get("_target_selection_collapse_active")),
+		"a valid production track click clears every old hand-target and popup state and restores the public arrangement"
+	)
+	_expect(
+		int(screen.get("_track_card_activation_count")) == activation_before + 1
+		and _intents.size() == intents_before_valid + 1
+		and str(_intents.back().get("intent_kind", "")) == "track.acquire"
+		and str((_intents.back().get("parameters", {}) as Dictionary).get("source_instance_id", "")) == str(canonical_item.get("instance_id")),
+		"the valid switch counts one activation and emits exactly one acquisition for the canonical source"
+	)
+	_expect(
+		str(selected_track.get("definition_id", "")) == str(canonical_item.get("definition_id"))
+		and str(selected_track.get("primary_color", "")) == str(canonical_item.get("primary_color"))
+		and str(pending_projection.get("definition_id", "")) == str(canonical_item.get("definition_id"))
+		and str(track_event.get("card_definition_id", "")) == str(canonical_item.get("definition_id"))
+		and str(seen_event.get("card_definition_id", "")) == str(canonical_item.get("definition_id"))
+		and not JSON.stringify([selected_track, pending_projection, track_event, seen_event]).contains("SECRET_"),
+		"a stale-but-still-present payload is accepted only through the canonical own-segment projection without private-field leakage"
+	)
+	var purchase_intent_id := str(_intents.back().get("intent_id", ""))
+	screen.call("apply_receipt", {
+		"intent_kind": "track.acquire",
+		"intent_id": purchase_intent_id,
+		"accepted": false,
+		"reason_code": "source_not_in_actor_visible_segment",
+	})
+	var intents_after_rejection := _intents.size()
+	screen.call("_confirm_current_action")
+	_expect(
+		_intents.size() == intents_after_rejection
+		and str(screen.get("_current_action_mode")) == "idle"
+		and (screen.get("_selected_track_item") as Dictionary).is_empty(),
+		"direct Confirm after acquisition rejection cannot replay the cleared hand target"
+	)
+	if screen.playtest_presentation_event.is_connected(event_sink):
+		screen.playtest_presentation_event.disconnect(event_sink)
+	track_button.queue_free()
+	await process_frame
+	print("V076_TRACK_TARGET_INTERRUPTION|checks=%d|failures=%d|real_track_button=true|authority_mutation=false" % [_checks - initial_checks, _failures.size() - initial_failures])
+
+
+func _test_purchase_click_flow(screen: Control) -> void:
+	# Use the original typed intent builder; it has no configured rules owner here.
+	var builder := IntentBuilder.new()
+	screen.set("_flow", builder)
+	var initial_checks := _checks
+	var initial_failures := _failures.size()
+	_intents.clear()
+	var item := {"instance_id": "track.fixture.purchase", "card_kind": "normal_card", "primary_color": "energy", "claimable": true}
+	var face := InteractiveCardScene.instantiate() as Control
+	root.add_child(face)
+	face.call("configure", item, {"name": "测试供牌", "type": "设施", "cost": "现金1", "effect": "购买交互控件验证"}, false)
+	face.connect("activated", Callable(screen, "_on_track_card_activated"))
+	await process_frame
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = Vector2(12, 12)
+	screen.call("apply_snapshot", _purchase_snapshot(item))
+	face.call("_gui_input", click)
+	_expect(_intents.size() == 1 and _intents[0].get("intent_kind") == "track.acquire", "real card input adapter emits one purchase intent")
+	_expect(bool(screen.get("_action_submission_pending")), "purchase enters waiting before a final receipt")
+	face.call("_gui_input", click)
+	_expect(_intents.size() == 1, "second click while pending does not emit another purchase")
+	var first_id: String = str(_intents[0].get("intent_id", "")) if not _intents.is_empty() else ""
+	screen.call("apply_receipt", {"intent_kind": "track.acquire", "intent_id": first_id, "accepted": false, "reason_code": "source_not_in_actor_visible_segment"})
+	_expect(not bool(screen.get("_action_submission_pending")) and str(screen.get("_current_action_mode")) == "idle", "final rejection restores idle interaction")
+	_expect((screen.get("_selected_track_item") as Dictionary).is_empty() and (screen.get("_pending_deck_acquisition_contexts") as Dictionary).is_empty(), "rejection clears the old source and pending presentation context")
+	face.call("_gui_input", click)
+	_expect(_intents.size() == 2 and str(_intents[1].get("intent_id", "")) != first_id, "retry uses a new intent rather than replaying the rejected request")
+	var retry_id: String = str(_intents[1].get("intent_id", "")) if _intents.size() > 1 else ""
+	screen.call("apply_receipt", {"intent_kind": "track.acquire", "intent_id": retry_id, "accepted": false, "reason_code": "fixed_purchase_credit_unavailable"})
+	screen.call("apply_snapshot", _purchase_snapshot(item, false))
+	face.call("_gui_input", click)
+	_expect(_intents.size() == 2 and not bool(screen.get("_action_submission_pending")), "displayed cash shortage blocks acquisition without creating a request")
+	var hint := screen.get("_current_action_reason") as Label
+	_expect(
+		hint.text == "需要¥1｜现有¥0｜还差¥1",
+		"purchase tray displays the authoritative price, current cash and shortfall"
+	)
+	screen.call("apply_snapshot", _purchase_snapshot(item, true, 2))
+	_expect(hint.text != Feedback.text_for_reason("fixed_purchase_credit_unavailable", false), "new affordable projection removes the old shortage hint")
+	screen.call("apply_snapshot", _purchase_snapshot({}, true, 3))
+	_expect(str(screen.get("_current_action_mode")) == "idle" and (screen.get("_selected_track_item") as Dictionary).is_empty() and not hint.visible, "supply leaving the visible segment clears old selection and actionable hint")
+	var before_stale_click := _intents.size()
+	face.call("_gui_input", click)
+	_expect(_intents.size() == before_stale_click and not bool(screen.get("_action_submission_pending")), "stale card payload cannot buy a source missing from the current projection")
+	await _test_targeted_hand_interrupted_by_track_input(screen, click)
+	face.queue_free()
+	await process_frame
+	_intents.clear()
+	screen.set("_flow", null)
+	builder.free()
+	print("V076_PURCHASE_CLICK_FLOW|checks=%d|failures=%d|natural_gameplay=false|authority_mutation=false" % [_checks - initial_checks, _failures.size() - initial_failures])

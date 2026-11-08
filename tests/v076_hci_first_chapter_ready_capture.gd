@@ -1,0 +1,223 @@
+extends "res://tests/v076_natural_first_chapter_capture.gd"
+
+# This run's readiness leaf; original parent and budgets remain unchanged.
+const ChapterReadyHelper := preload("res://tests/v076_natural_chapter_publication_ready_helper.gd")
+const CURRENT_CHAPTER_READY_HELPER_SHA := "d9181a2e7b16fafcf99c89812fa494864bbbe19191311b0a8fd51c250ce338a9"
+const FIRST_REPLAY_PARENT_SHA := "278264061c852837192a08555afb620782f4b72a665661ea6c3185e1630f4d8b"
+const CURRENT_REPLAY_DEFAULT_FLAGS := {
+	"SPACE_SYNDICATE_EXPERIMENTAL_MAP_WORKER": "1",
+	"SPACE_SYNDICATE_EXPERIMENTAL_AI_TICK_PENDING": "1",
+	"SPACE_SYNDICATE_EXPERIMENTAL_PRIVATE_DAMAGE_PENDING": "1",
+	"V076_PARALLEL_PUBLIC_LANES_EXPERIMENT": "1",
+	"SPACE_SYNDICATE_EXPERIMENTAL_BATCH_MAINTENANCE_PENDING": "1",
+	"V076_SCREEN_PROJECTION_STEPS": "1",
+	"V076_MILITARY_CLAIM_SCOPED_WITHDRAWAL": "1",
+	"V076_MILITARY_PROJECTION_CONTINUATION": "1",
+	"SPACE_SYNDICATE_DIAGNOSTIC_BOUNDARY_PROFILE": "0",
+	"V076_MAP_MOTION_CPU_PROFILE": "0",
+	"V076_KERNEL_COMPLETE_SUCCESS_VALIDATION": "1",
+	"V076_CARD_DETAIL_OWNED_CLOSE_PREFILTER": "1",
+	"V076_NATIVE_REGISTRATION_REUSE": "1",
+	"V076_MONSTER_MODE_SAME_CALL_STATE_READ": "1",
+	"V076_PLANET_STATIC_GEOMETRY_MEMO": "0",
+	"V076_MONSTER_SINGLE_CARD_PREBIND_BATCH": "0",
+	"V076_KERNEL_COMMAND_HASH_CHAIN_REUSE": "0",
+	"V076_NATIVE_PREPARE_LOCAL_READS": "0",
+	"V076_NATIVE_PREPARE_LOCAL_FULL_HASH": "0",
+	"V076_BOUNDED_PUBLIC_RAIL_RENDER": "0",
+	"V076_SINGLE_EMBEDDED_PLANET_PAYLOAD": "0",
+	"V076_STATIC_DISTRICT_NODE_REUSE": "0",
+	"V076_PLANET_BOUNDED_UI_REFRESH": "0",
+	"V076_EXPANDED_PLAYFIELD_LAYOUT": "0"
+}
+const CURRENT_REPLAY_SOURCE_BINDINGS := {
+	"res://scenes/main.tscn": "6224984c80953c2cc01a067a35dcd4959539bd5916c022e6cec91cf99b76edcd",
+	"res://scenes/runtime/V075RuntimeComposition.tscn": "d64ce37daa3634a97ce6fb3cfb5d4b40182839832d62922c7999441762f9f0b9",
+	"res://scenes/ui/map/PlanetDistrictNode.tscn": "58dd92d0a3f94f648fc9eb750fc49736d6c955f50e8249008b73604023446349",
+	"res://scenes/ui/MenuOverlay.tscn": "71e0e1adfdd23977bdf65746f2d0a71b142b87754c62b8ea25898930338052bb",
+	"res://scenes/ui/PlanetBoard.tscn": "f187ef008cf4fd60130261f92a008781cad73ed189fa134c81ed42f91b3b4273",
+	"res://scenes/ui/PlanetMapView.tscn": "ba9c576444a90a083700b3e0022e8b6b83d7e943b3cc16e70b7662d72e578b07",
+	"res://scenes/ui/V073SampleGameScreen.tscn": "2d9ad96839d15bb4642e1538ef4eab8f6182cf30f15b14e22ebacc861d5262e9",
+	"res://scenes/ui/v075/V075SampleGameScreen.tscn": "3a5e3a6582da139f5f7edb78e4aae1b67ab963a9d57b4f483d629861270da884",
+	"res://scenes/ui/v076/v076_chapter_goal_readable_layout.tscn": "eccd01b111a88883f936b8cef6ba2deda814f6feb47c35584915f4cf758fcef1",
+	"res://scenes/ui/v076/v076_vertical_supply_rail_layout.tscn": "c67f8489bcd5443ae1dee0345560781ddd71487e97e1e0cdfc18379ff501f59b",
+	"res://scenes/ui/v076/V076ChapterSelectionPanel.tscn": "136091f659023328b2e6ea64066f095cf302500866699b0e47f97c56897d9e4c",
+	"res://scenes/ui/v076/V076WarehousePracticeReadOnlyOverlay.tscn": "865fe1e8d82b59772c522696c869e38172c7079422dd346aacb8356bcfad0286",
+	"res://scripts/CardUI.gd": "6fe462f252c521819445f41c64339f46806195a904eb8e92be6e9fc444320a57",
+	"res://scripts/presentation/v074/v074_planet_presentation_adapter_v1.gd": "e0034baea043d9458b2ee876977510d470d1aca5819422e88f5803be6b89ff96",
+	"res://scripts/presentation/v076_batch_combat_maintenance_pending.gd": "b9ef5f9281f69add7797be3b3bbf47e818ca4d4fdff63855a095c661bc3dc1e3",
+	"res://scripts/presentation/v076_combat_attack_stage.gd": "43bd2f0abf765fee1830056cea8c950da9ed6eaecc72778840229b6ed8174be5",
+	"res://scripts/presentation/v076_facility_damage_plan_worker_job.gd": "84abcc5c341d79f6681e4a5efed6c90ea560f71d55774dfe6dacc7c53eb6edd2",
+	"res://scripts/presentation/v076_facility_damage_plan.gd": "26cd08fad019f723830e0ad3b304f52920be9f26ed6a2e3309ec82baaba8e816",
+	"res://scripts/presentation/v076_native_actor_acquisition_checkpoint.gd": "b716766eb83c253604c0d46412df3b9e5bc8784a9345e9b42cc8423ae483018b",
+	"res://scripts/presentation/v076_native_rollback_pre_read_stager.gd": "f0af8fd6648dfac764d8d90a0ed86d0f96430354c1d0cafe2fd44b183d2cd19e",
+	"res://scripts/presentation/v076_parallel_public_resolution_lanes.gd": "cd08f4c6f2eca6f9d0bc8627c105ebfeb8673108fd2765c18311096e273af04a",
+	"res://scripts/presentation/v076_player_snapshot_tail.gd": "2d4ea044ca14bc1d3de0907f309753856abccc38acbef5d3ea65ea8edc18b288",
+	"res://scripts/presentation/v076_presentation_animation_director.gd": "12a70d31e5c65704393bc211c3aae2594caaac900c441102b1fd0d205637183d",
+	"res://scripts/presentation/v076_public_dbg_monster_arrangement.gd": "61abd97ce3303b05d42e829ec549a3684bf073ebbd66db4a173a4acc40b9dcf4",
+	"res://scripts/ui/bottom_countdown_bar.gd": "2939bafd762e9c1dc343ab66db2155f7d35220681f468e958b6249d083cc1ed8",
+	"res://scripts/ui/map/planet_city_marker.gd": "fb1500da5d9ecd8902f72928a96f6b73e9ae589eab4fba0b7b57cb5cf0e23b51",
+	"res://scripts/ui/map/planet_district_node.gd": "df907533864d385c0e69c1709924a3f3fa3ea69850edc2215d8080926bc0c06c",
+	"res://scripts/ui/menu_overlay.gd": "645f0571e2108199a0587b0093e0338be4955f901fcc2ddbd667ae26e01cff25",
+	"res://scripts/ui/menu_root_lobby.gd": "279c922fc6fbbe99ebab39de61dcebc7017fe9409b472aae66068c3f009f3b95",
+	"res://scripts/ui/planet_board.gd": "a01fafe307ebd895fe201828209e0429ba02ed63e4d7a3d5f5f4879334feb56c",
+	"res://scripts/ui/planet_map_view.gd": "1f945cbe13fe0ef39311d79326f8acccaba08982312a57d29528267f53425e16",
+	"res://scripts/ui/v073/v073_sample_game_screen.gd": "6fb50ef3c639efc1b9ee51f79b1cf5cbe914c9739c80c33a97e15a0bd3e29b56",
+	"res://scripts/ui/v074/v074_asset_pip_group.gd": "840189034cbe404aba6257169438e9bf6d4967b586e3918fcebdbec623d4d709",
+	"res://scripts/ui/v074/v074_sample_game_screen.gd": "0eb38127fef11651bb45b999417c02b8b6d8e10015a9096c2682edd5e2d60603",
+	"res://scripts/ui/v075/v075_combat_player_surface.gd": "990b5816261d57ca3e59c829902c8a9f51b898b760a13a1fbb3549da0d621c4a",
+	"res://scripts/ui/v075/v075_new_game_loading_overlay.gd": "00b4816eb8a82447bdaa9e8dbebcd9b075412c43c97259926cf547cd29762e44",
+	"res://scripts/ui/v075/v075_public_action_arrangement.gd": "8757cb226416b9669975fe6f8c33e2e0b331c248919d87274fcfdefdc31650c5",
+	"res://scripts/ui/v075/v075_sample_game_screen.gd": "924582b87349b7a5c17691776b7454e200c98af3a1f84a7a25bba34ecfa4edce",
+	"res://scripts/ui/v076/v076_chapter_goal_readable_layout.gd": "40287a02bbcac4db25dd49fb5b276b3a8441746ad4a8a2337943c71bfca775ea",
+	"res://scripts/ui/v076/v076_chapter_selection_panel.gd": "94df3bc9980986675c274ccb5ece515a71d526253c5abfe85737e31d113767e3",
+	"res://scripts/ui/v076/v076_combat_reopen_header_bridge.gd": "3922011e2e995f6d137f62e6bb56bc4dd0f34c1ff344baeeed9f97d05079707d",
+	"res://scripts/ui/v076/v076_combat_window_focus_policy.gd": "2187af7d695950611d361925d4b19ba8c06991dd111875b0cbf3060069d42691",
+	"res://scripts/ui/v076/v076_expanded_playfield_layout.gd": "c7280bc665a3d858c8a89eb3353c79e2e04e5075d21a9dac69677c13c53d2d02",
+	"res://scripts/ui/v076/v076_monster_confirm_edge_observer.gd": "4216be2d84457e4d9a48538369eb77ca1d86591d52f31d1ca71c686b9a098ceb",
+	"res://scripts/ui/v076/v076_monster_target_commitment.gd": "ca0ec8fd1aa0e83e6496075b6219083a77902c9a2236c912d18078d29e192b85",
+	"res://scripts/ui/v076/v076_planet_focus_zoom_controller.gd": "c31c41f00e0ad9374c2f5a7bb0c882f71a8e48a66ad51e6a4edad73968222aac",
+	"res://scripts/ui/v076/v076_readable_card_detail.gd": "0c9937b4e4de5b7215fcbad5561f1610a8a61c0661df4ff1bd339d6f17fefd89",
+	"res://scripts/ui/v076/v076_vertical_supply_rail_layout.gd": "833ee5418ec7c6f1d05e0efd9db8430e14c4d4c443d61546e7e32011b1e7e972",
+	"res://scripts/ui/v076/v076_warehouse_practice_readonly_overlay.gd": "3e09c38c3d079cf9b8db75e9cd9905fb8cdce81e6bf572e00ffa1fb061753216",
+	"res://scripts/v07_adapters/v07_canonical_data_codec.gd": "f193745779d7fedccbb18bb880545eff48985c7cca8a360d686cd51ce58cbdd9",
+	"res://scripts/v07_semantic/v07_asset_batch_core.gd": "e3f3c34d025e9111a398ef74cdf45c825781cd5e542557b4fb0155ed04b06ead",
+	"res://scripts/v07_semantic/v07_dbg_deck_core.gd": "09a9fe7ef7ada808ef281f235a248c279036cd532b7d3068501c50e4ea14e50e",
+	"res://scripts/v07_semantic/v07_track_acquisition_authority_port.gd": "bcd344bbc47235e461838f57c66b14cc8258df7f7fc3e8621a799e201e94fe86",
+	"res://scripts/v07_semantic/v07_unified_card_track_core.gd": "1537ffd8ef9514ff28a50d32ce80976a5a73a55ef370289041db7dcac0a75d7d",
+	"res://scripts/v073_runtime/v073_sample_runtime_owner.gd": "73fb4e32ce74663cf89b44731d5ee2e10295fb5c9476d22ff931283e0cbce7ab",
+	"res://scripts/v074/ai/v074_dynamic_map_ai_observation_adapter.gd": "b0afb6891956c818f3bddd1491195e5c5cceb16f722dbc6528b4b7364aa1bfbd",
+	"res://scripts/v074/facility/v074_facility_runtime_core.gd": "30a5bf10275113db848f71acb9c7407d1a0fc56809a1fae82c74cd65790a031f",
+	"res://scripts/v074/track/v074_shared_sushi_track_core.gd": "9f96d2d6ccdee44508709f5117e1988220f31ee5281ab6a5414f6591be046cfb",
+	"res://scripts/v074/warehouse/v074_warehouse_card_catalog.gd": "e1d39c7793aa2c61cd3e8dd3fe984159458c831d75aeab38a2a001fa5b5e509c",
+	"res://scripts/v074/warehouse/v074_warehouse_runtime_policy.gd": "8270bda05e0d518959e14d824910fd9a2665732ef13ccff61cc829bb4601d285",
+	"res://scripts/v075_runtime/v075_application_flow.gd": "4130d84e01105e970864a1135b67b55807df5bb2c6011a6bf63273d706188e02",
+	"res://scripts/v075_runtime/v075_runtime_owner.gd": "f533ecd81da07d7f3c14fea0d3db8a536f88c34dd52e3b865b8f804737e1cad3",
+	"res://scripts/v075/ai/v075_combat_ai_adapter.gd": "5864188be9236d5efde8d123260e972dd1c6b23ddafb467d077f32f07ed12ef5",
+	"res://scripts/v075/cards/v075_card_definition_registry.gd": "0a06f99a7ed010595865ed7d1c339fe15516586891e60c2c912729a745d92932",
+	"res://scripts/v075/combat/v075_facility_combat_damage_bridge.gd": "053299b83b352cb12df92dcb197e55247f80db769540d6d06af73d0e3e69878a",
+	"res://scripts/v075/military/v075_military_mission_core.gd": "ce8899f979da72dbeb3c62ec42d2acbad9eaf8cd53366c26c35f0037a972442b",
+	"res://scripts/v075/monster/v075_monster_source_core.gd": "d3f9f9d47aa9def1436f44aa88ce1bc644de0583e2f9da230b16d454c1038850",
+	"res://scripts/v075/runtime/v075_combat_runtime_owner.gd": "b150dd4f3bbadc2395b114e78b52c24d2bae2147a8f14cb74b8d11e2dc5b56a0",
+	"res://scripts/v075/runtime/v075_public_action_batch_core.gd": "bb75f1eec3d5f5f0af6f22e916f6ee92d0ebb2489cc7085163a2428730a5e994",
+	"res://scripts/v076/chapter/v076_chapter_catalog.gd": "30724bd5dded81709fae8892b3f22b295736f4eda760991124e6c4243455701b",
+	"res://scripts/v076/chapter/v076_chapter_commodity_supply_profile.gd": "cafe4581931147dee96a4ea77ff454891a37a0e9ebe7dffb6cfae451859fd62b",
+	"res://scripts/v076/chapter/v076_chapter_coordinator.gd": "7090f9f39b90176aeb00ec53c670974d9e328eb329d95f8405bba153cc9ddbfe",
+	"res://scripts/v076/chapter/v076_chapter_objective_adapter.gd": "d1c4b8e87cea5137e0aea1df0307cc700102b90c160340e0166bb03a0370b058",
+	"res://scripts/v076/chapter/v076_chapter_progress.gd": "bad541ed2d9f8fa13101678fd63ad2aad6dce2fd52ca6ca0de6320353b63a655",
+	"res://scripts/v076/chapter/v076_chapter_runtime_setup_contract.gd": "a496ad01e4f0de9c0a48bb3c975fa8313cb6a13ea69188c49a22f974adf0b319",
+	"res://scripts/v076/chapter/v076_chapter_second_revision1_compatibility.gd": "eaba7a74c032edaf948055ceadd17e52315d63330dfb2a25b6c29c3831043a80",
+	"res://scripts/v076/chapter/v076_chapter_warehouse_pressure_preset.gd": "412b3539df0166388fdd0ebc970ab967b865eb1e30186aa138a2a115eca89df9",
+	"res://scripts/v076/chapter/v076_integrated_chapter_objective.gd": "795f8aa27d2f76e878d857e40653481b65d9f9dac91a5e6cafe2abc437082c6c",
+	"res://scripts/v076/chapter/v076_military_chapter_objective.gd": "222c6675e3f72b7e887081afa86ca3db5fac4bdaa310aafd398c9e319e3f7c68",
+	"res://scripts/v076/chapter/v076_military_chapter_witness.gd": "185b0912b82a71f49a6ba5d1883dab0f870a8fa8747f15ff8b297a81eca107a6",
+	"res://scripts/v076/chapter/v076_monster_chapter_objective.gd": "aafbb4d228bd7e4dfc5da826024d9207abf35f33e0f6319bc8ee8cd663c31ecf",
+	"res://scripts/v076/diagnostics/v076_ai_observation_witness_hashes.gd": "69fbbf71b8930b1a12c9e2d8eaa19e35cc6b40edca02968e92a6b417ca77e827",
+	"res://scripts/v076/direct_action/v076_military_withdrawal_identity.gd": "c9236c66578dd1b8dc821d1acbda8cad81e29c22db11480aa807e63b1b2cfffb",
+	"res://scripts/v076/direct_action/v076_private_direct_action_input_owner_v1.gd": "a69c16d54e2c978ccff4468f459c15d10926ab3869e8fb462313d49e1d3fe734",
+	"res://scripts/v076/direct_action/v076_v075_production_adapter_v1.gd": "986ad371f0effd6a25ca6ea9fce5ffe1f52e3f92a856b5a7e1a3880f61950cd6",
+	"res://scripts/v076/simulation/v076_authority_success_validator.gd": "72c27279dcca4cfcd0cd86695af02caea5d5a54e0afa7064f89ed31558541a72",
+	"res://scripts/v076/simulation/v076_deterministic_kernel.gd": "4edf2b638198dcfb642e85f33ce0e5358bcd9a2a30b05ddbc77cacff4a92e639",
+	"res://tools/launch_local_playtest.ps1": "68aad96828031abaf93fc2d93aa822e68c7e6edcec8c6b2b5b1d1307701080c3",
+	"res://tools/run_natural_army_mode_sections_pair.ps1": "75777b047198e48a7bdccf7766a44884b17f19413c7a5263839f766f94821e10",
+	"res://tests/v076_natural_combat_animation_capture.gd": "62ef1551eb3d39b1ca148ad385194b118aa760ef4f57d24ac145246b8bf30ed6",
+	"res://tests/v076_natural_loop_playability_capture.gd": "8c357ddc235081d15fffacdd5954e544d4659714ff8b5912e5ada9ac534e864f",
+	"res://tests/v076_natural_first_chapter_capture.gd": "278264061c852837192a08555afb620782f4b72a665661ea6c3185e1630f4d8b",
+	"res://tests/v076_natural_first_chapter_replay_capture.gd": "dd23924700edf23f7398a2c67453317606158475250df6e1156bbdb91c8c327c",
+	"res://tests/v076_natural_second_chapter_capture.gd": "6833e2e888f17776073aac368519df0c791ad51088c7539ec706e6e7c97cd57e",
+	"res://tests/v076_natural_second_chapter_commodity_chain_capture.gd": "a719008d1f6d3f43f33803fddbe8e4c43a2abb626af9e33af73348edc708bed4",
+	"res://tests/v076_natural_second_chapter_warehouse_resume_capture.gd": "5f588fc92cc69d882e577cbdbd6464516902a7a7d5cabb12c75dd329cfedf971",
+	"res://tests/v076_natural_second_chapter_replay_capture.gd": "1e18a6ba4b2feaad73251ec5bd74187f8e01543f24d5be0b401701c7e3fa866a"
+}
+
+var _current_chapter_ready: Dictionary = {"schema": "V076NaturalChapterReadinessV1", "scope": "GUI publication boundaries under original budgets", "maximum_scalar_rows": 32, "wait_budget_extended": false, "force_hold_release": false, "authority_writes": 0, "extra_gestures": 0, "shared_phase_deadlines": {}, "rows": []}
+
+func _current_chapter_pace_control_note(stage: String, name: String, expected_phase: String, deadline: int) -> void:
+	var button := _visible_button(name)
+	var loader := _application.get_node_or_null("V075NewGameLoadingOverlay") as Control
+	var hovered := root.gui_get_hovered_control()
+	var state := ChapterReadyHelper.observe(self, expected_phase, deadline)
+	state["loader_exists"] = is_instance_valid(loader)
+	state["loader_visible"] = is_instance_valid(loader) and loader.is_visible_in_tree()
+	state["requested_button_name"] = name
+	state["button_valid"] = is_instance_valid(button)
+	state["button_path"] = str(button.get_path()) if is_instance_valid(button) else ""
+	state["button_rect"] = str(button.get_global_rect()) if is_instance_valid(button) else ""
+	state["parent_cached_centre_if_clicked_now"] = str(button.get_global_rect().get_center()) if is_instance_valid(button) else ""
+	state["button_visible"] = button.is_visible_in_tree() if is_instance_valid(button) else false
+	state["button_disabled"] = button.disabled if is_instance_valid(button) else true
+	state["button_live"] = _loop_control_live(button) if is_instance_valid(button) else false
+	state["root_mouse_position"] = str(root.get_mouse_position())
+	state["hover_path"] = str(hovered.get_path()) if is_instance_valid(hovered) else ""
+	state["hover_rect"] = str(hovered.get_global_rect()) if is_instance_valid(hovered) else ""
+	state["hover_matches_button"] = is_instance_valid(button) and is_instance_valid(hovered) and (hovered == button or button.is_ancestor_of(hovered))
+	ChapterReadyHelper.note(_current_chapter_ready, stage, state)
+
+
+func _loop_set_speed(name: String, multiplier: int) -> bool:
+	# Only Pause uses the initial/submission readiness contract. Other pace
+	# requests retain the original legal resolving behavior and exact budget.
+	if name != "PauseButton" or multiplier != 0:
+		return await super._loop_set_speed(name, multiplier)
+	# Original single real GUI gesture and 20-second acknowledgement budget.
+	# Readiness and acknowledgement share this one deadline, never reset it.
+	var expected_phase := _loop_phase()
+	var deadline := mini(ChapterReadyHelper.phase_deadline(self, _current_chapter_ready, expected_phase), Time.get_ticks_msec() + 20000)
+	_current_chapter_pace_control_note("before_original_" + name + "_ready_wait", name, expected_phase, deadline)
+	if not await ChapterReadyHelper.wait_ready(self, _current_chapter_ready, "before_original_" + name, expected_phase, deadline):
+		return false
+	_current_chapter_pace_control_note("before_original_" + name + "_single_pointer", name, expected_phase, deadline)
+	var pace := _screen.get("_pacing_state") as Dictionary
+	if int(pace.get("effective_multiplier", -1)) == multiplier:
+		return true
+	var button := _visible_button(name)
+	if button == null or not await _loop_click(button, "normal_%s" % name):
+		_current_chapter_pace_control_note("original_" + name + "_single_pointer_failed_no_retry", name, expected_phase, deadline)
+		return false
+	_current_chapter_pace_control_note("after_original_" + name + "_single_pointer", name, expected_phase, deadline)
+	while Time.get_ticks_msec() < deadline:
+		pace = _screen.get("_pacing_state") as Dictionary
+		var state := ChapterReadyHelper.observe(self, expected_phase, deadline)
+		if int(pace.get("effective_multiplier", -1)) == multiplier and bool(state.get("ready", false)):
+			ChapterReadyHelper.note(_current_chapter_ready, "original_" + name + "_acknowledged", state)
+			_current_chapter_pace_control_note("original_" + name + "_ack_controls", name, expected_phase, deadline)
+			return true
+		if not bool(state.get("binding_ready", false)) or not bool(state.get("fault_free", false)) or not bool(state.get("phase_preserved", false)):
+			break
+		await process_frame
+	ChapterReadyHelper.note(_current_chapter_ready, "original_" + name + "_ack_failed", ChapterReadyHelper.observe(self, expected_phase, deadline))
+	return false
+
+
+
+var _hci_source_evidence: Dictionary = {}
+
+func _run() -> void:
+	var parent_sha := FileAccess.get_sha256("res://tests/v076_natural_first_chapter_capture.gd")
+	var helper_sha := FileAccess.get_sha256("res://tests/v076_natural_chapter_publication_ready_helper.gd")
+	var actual_sources: Dictionary = {}
+	var actual_flags: Dictionary = {}
+	var source_ok := CURRENT_REPLAY_SOURCE_BINDINGS.size() == 97
+	var flags_ok := CURRENT_REPLAY_DEFAULT_FLAGS.size() == 24
+	for path in CURRENT_REPLAY_SOURCE_BINDINGS:
+		actual_sources[path] = FileAccess.get_sha256(path)
+		source_ok = source_ok and actual_sources[path] == CURRENT_REPLAY_SOURCE_BINDINGS[path]
+	for name in CURRENT_REPLAY_DEFAULT_FLAGS:
+		actual_flags[name] = OS.get_environment(name)
+		flags_ok = flags_ok and actual_flags[name] == CURRENT_REPLAY_DEFAULT_FLAGS[name]
+	_hci_source_evidence = {"schema": "V076HciFirstChapterReadyLeafV1", "driver": get_script().resource_path, "driver_sha256": FileAccess.get_sha256(get_script().resource_path), "parent_sha256": parent_sha, "helper_sha256": helper_sha, "bound_source_count": CURRENT_REPLAY_SOURCE_BINDINGS.size(), "actual_bound_sources": actual_sources, "actual_flags": actual_flags, "exact_sources": source_ok, "exact_flags": flags_ok, "single_original_pointer": true, "parent_budgets_unchanged": true}
+	if parent_sha != FIRST_REPLAY_PARENT_SHA or helper_sha != CURRENT_CHAPTER_READY_HELPER_SHA or not source_ok or not flags_ok:
+		_fail("HCI readiness requires exact parent/helper, 97 current sources and 24 launcher flags")
+		await _finish()
+		return
+	await super._run()
+
+func _finish() -> void:
+	if _finished:
+		return
+	var pause_rows: Array[Dictionary] = []
+	for row in _input_trace:
+		if str(row.get("purpose", "")) == "normal_PauseButton":
+			pause_rows.append(row.duplicate(true))
+	_chapter_timeline.append({"stage": "hci_first_ready_leaf_evidence", "source_binding": _hci_source_evidence, "GUI_publication_readiness": _current_chapter_ready.duplicate(true), "full_pause_pointer_rows": pause_rows, "shared_absolute_deadline_msec": _deadline_msec, "phase_budget_msec": _loop_phase_budget_ms, "no_direct_pacing_intent": true, "no_extra_pointer_retry": true})
+	await super._finish()

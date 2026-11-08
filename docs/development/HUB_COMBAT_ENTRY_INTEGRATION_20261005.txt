@@ -1,0 +1,59 @@
+太空辛迪加：桌面 Hub 战斗反馈入口集成（2026-10-05）
+
+当前结论
+按本轮后续明确授权完成一个本机入口集成修复：原桌面“太空辛迪加·试玩”可在统一选择页进入明确命名的战斗反馈候选，正常教学第四章可以触达；返回教学章节后继续保留候选与已完成进度。保留标准、可续档商品经济、错峰仓储练习三个既有入口。
+本轮无上传、Library、附件、Figma、Git 写入、提交、推送、PR、发布或远端写入。原有脏工作、冻结 Gen9/10 记录均保留；没有清理、重置或移动工作树。没有操作 FONTHEX/SolidWorks 进程或前台焦点。新增证据在 E:，项目文件仍在原 D:。
+版本依据：HEAD c74093a01092a991562cca0d5ee89c12e364e9cf，分支 codex/v076-generation9-platform-qualification-7a2e10c7-001；当前 main.tscn 组合 V075RuntimeComposition/V075SampleGameScreen，运行规则版本 v0.7.5，新增为 V076 本机候选，不构成规则切换或发布验收。
+
+最短试玩路线
+桌面“太空辛迪加·试玩” → 原 Launch Local Playtest.cmd → 统一选择页“进入战斗反馈候选” → 菜单“教学章节” → 第四章“军队与设施攻防”。
+首次试玩仍须真实完成前三章；第四章没有自动解锁。已有标准入口的章节进度可以沿用。
+第四章：从公开供牌轨购买潜航舰队 → 先入弃牌堆 → 完成正常维护/抽牌取回 → 建立 Starter 经济并取得能源 → 选择军队手牌、合法敌方设施区域 → 确认 2 能源 → 观察蓄力、光束、命中、设施总伤害与军队撤回 → 章节结果“返回章节选择”。
+本轮两尺寸复现：track.card.00000033，军队手牌 dbg.player.local.000013，batch1 购买，batch4 抽回并出手，region.000；实际费用消费、执行和撤退各一次，分配总伤害5，目标设施数3。不是固定现金购价承诺。
+菜单标题和顶部版本明确为战斗反馈候选；本局不支持中途存档，只自动保存章节完成进度。标准与战斗入口共用 local-playtest 章节配置；商品经济 Save V3 使用自己的候选入口和配置，不能跨入口混用存档。仓储仍按既有第一章前置进入第二章练习。
+返回章节、重试/新章节及“结束练习”重建场景保持 CombatFeedbackMain。已结束自由对局的“新游戏”替换目标也修正为该候选，但本轮只有源审查/加载检查，未完成整局后实测此按钮。
+
+实际控件证据
+实际桌面快捷方式的二进制目标和工作目录已核对，SHA 7350DD32F9A9A315AC6C9A487A60654B5F3D61BD02EBA39CB2F929B98B393F9C；快捷方式与原 CMD 字节未改。验证直接启动该实际 CMD 的 Hidden 子进程，没有执行 OS 双击或前台焦点恢复。
+1280×800 与 1600×960 的统一 Hub 最终验证均 PASS：四条入口都实际按钮进入、菜单正确、正常退出回 Hub；新配置第四章仍锁定，商品经济源校验接受。它只验入口/标题/存档说明，未冒充商品经济实际存读操作。
+Hub报告：
+E:/SpaceSyndicateData/evidence/ae850e00e6a28132/hci/hub1280-final/runtime-gui/hub-gui-report.json
+E:/SpaceSyndicateData/evidence/ae850e00e6a28132/hci/hub1600-final/runtime-gui/hub-gui-report.json
+两尺寸 C4 最终验证均 PASS：实际 CMD → Hub 战斗按钮 → 教学章节按钮 → 第四章 → 公开购买 → 正常维护/抽回 → 军队手牌 → 原 OptionButton 选目标 → 确认付款 → 原生战斗回执 → 演出 Tween 完成 → 章节结果 → 实际“返回章节选择”按钮 → 新候选场景读回已完成进度 → 正常返回 Hub/退出。
+使用既有 Funplay runtime bridge 的 normalInputEvent 鼠标、按键与拖动；未调用业务 API/setter、emit_signal 或注入手牌/资产/解锁。Consumer 到 Surface 的同一回执及 Stage 事件/载荷匹配，视觉完成去重0、权威动画变更0，章节等待 fallback0。
+C4报告（均 normal_exit_verified=true，外层 script error/diagnostic0、残留项目 runtime0）：
+E:/SpaceSyndicateData/evidence/ae850e00e6a28132/hci/c4-1280i/runtime-gui/combat-hub-c4-gui-report.json
+SHA 0FA7FFAE9A8446317CF9FA33EC5C367AF06171643EEC72028CEF18AF3C908FE4
+E:/SpaceSyndicateData/evidence/ae850e00e6a28132/hci/c4-1600a/runtime-gui/combat-hub-c4-gui-report.json
+SHA 595F280919B9988225DD288F3037DD6C85BC8D5E424BE51E9BF25B5AB75FF8D9
+相邻 runtime-gui 目录中的 military-native-goal、combat-fourth-result、combat-return-chapters PNG 已实际查看：命中/设施结果可见，随后出现结果正文，回章节后“已完成/重新挑战”无遮挡。只覆盖这一条军队教学路线。
+
+前三章与失败保留
+本轮从隔离配置自然完成 C1/C2/C3，没有人工改解锁字段。C1、当前商品版 C2、C3 使用场景验收脚本的正常输入桥；不能称为从桌面一次连续完整 C1–C4 通关。
+C1：E:/SpaceSyndicateData/evidence/ae850e00e6a28132/hci/prereq-c1-ready/manifest.json
+C2：E:/SpaceSyndicateData/evidence/ae850e00e6a28132/hci/prereq-c2-commodity/manifest.json
+C3：E:/SpaceSyndicateData/evidence/ae850e00e6a28132/hci/prereq-c3-bound-stills/manifest.json
+C3 首次真实完成后，整体验证因漏传既有 small-stills 参数触发截图预算 FAIL；其进度保留，随后用正确参数从同一进度重玩并 PASS。不能把首次整体验证改成 PASS。
+实际取得的 C1–C3 revision3 存档 SHA E842B44951A237FA379D130CFEF3CC9F63EE9C6776F8E1971EFDD0749551E0AB，完整二进制复制到 C4 两尺寸新隔离启动配置，SHA 相同；只适配测试器与启动器各自 APPDATA 路径，不修改保存内容。最终 C4 保存 revision4 并读回。
+早期 C4 a–h 失败及过时 C2 GDP 驱动失败仍保留原 FAIL。g/h 返回验证错误后留下的本轮子进程已用既有正常控件关闭，恢复报告：
+E:/SpaceSyndicateData/evidence/ae850e00e6a28132/hci/c4-1280g-recovery5/normal-recovery-report.json
+E:/SpaceSyndicateData/evidence/ae850e00e6a28132/hci/c4-1280h-recovery1/normal-recovery-report.json
+没有改写原失败报告，也没有强杀其他进程。未运行的第三章薄封装无 PASS。旧五章1172只属历史冻结版本。
+
+源、MCP 与边界
+8个生产变更：Hub 场景/表面/路由、CombatFeedbackMain、候选菜单/屏幕/Bootstrap、既有候选章节协调器；仅入口、文案、候选场景保留，没有改原费用/进度时点/战斗规则或军队性能算法。没有改 main.gd，也没有复制 monolith。
+生产、验证脚本、工具与 UID 均经真实 Godot MCP write_file 写入，并完整 read_file UTF8 字节匹配磁盘 SHA；原始成功/失败操作均在：
+E:/SpaceSyndicateData/evidence/ae850e00e6a28132/hub-combat-integration-20261005/mcp
+当前24条源/UID完整读回：
+E:/SpaceSyndicateData/evidence/ae850e00e6a28132/hub-combat-integration-20261005/source-pre-docs.json
+经济 Save V3 清单 data/v076/native_run_candidate_sources_ui_v3.json：116/116 匹配，missing0/drift0；清单 SHA 21D837E97DE70A5E1BA1694DCD2232713BCD21F069A1F666C738281D70319554。
+旧战斗181源冻结清单当前174匹配、7有授权变化：Hub3、CombatMain、章节候选协调器，以及本轮两个 Hub 验证文件；3个新增候选脚本在旧清单之外。不能宣称181源不变或旧验证自动继承。
+必要既有 source guards 均通过：ui_text_smoke_test.gd、visual_snapshot.gd、smoke_test.gd --check-only；script error/diagnostic0、正常退出。结果在：
+E:/SpaceSyndicateData/evidence/ae850e00e6a28132/hub-combat-integration-20261005/final-guards
+没有全量产品/正式 release 回归、第五章重验或性能复测。入口/回执功能通过不代表整体可玩性或商业化通过。
+本轮 MCP editor get_play_state 为未播放，现有 console 仅4行启动记录、错误0；不能作为候选运行证据。enter_play_mode 没有 Hidden/no-focus 参数，本轮按不得抢同机 FONTHEX 前台限制未启动 editor MCP play，也没有可声称的 MCP 运行/stop PASS。实际 Hidden CMD 控件/回执链证据与此限制分开报告。
+docs/development_log.md 超出现有 MCP read_file 500000 字符上限，无法完整字节读回，因此未改大日志；当前记录和旧战斗指南的前置更新均用 MCP 写入/完整读回，不创建绕过 MCP 的工具。
+
+仍未通过与唯一下一目标
+军队严重卡顿仍 FAIL；已有无像素采样最大帧342.259ms，最大长帧主体尚未完整归属。本轮未测改善、未做性能重构。下一项最值得实际修的是军队战斗长帧阻碍，用同一真实路线与明确帧时标准建立可归属验证，再做最小修复。
+全类型怪兽、手牌正文截断、其他窗口、Windows 前台恢复、所有暂停/加速与整体乐趣仍未全面验收；不授予流畅、初步商业化、Ready、merge、tag、cutover、Human Green 或生产绿色。

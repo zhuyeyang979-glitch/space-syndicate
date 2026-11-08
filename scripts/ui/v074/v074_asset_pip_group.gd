@@ -10,6 +10,11 @@ var _model: Dictionary = {}
 var _color_id := ""
 var _display_name := ""
 var _rendered_projected_refresh_pip_count := 0
+var _readable_display_enabled := false
+var _readable_rows: VBoxContainer
+var _readable_name: Label
+var _readable_value: Label
+var _readable_original: Dictionary = {}
 
 
 func configure(
@@ -20,6 +25,12 @@ func configure(
 	accent_color: Color,
 	model: Dictionary
 ) -> void:
+	# A fresh projection still owns the model and original pip controls.
+	# Discard only references to the old presentation wrapper before rebuilding.
+	_readable_original.clear()
+	_readable_rows = null
+	_readable_name = null
+	_readable_value = null
 	_clear_children()
 	_color_id = color_id
 	_display_name = display_name
@@ -99,10 +110,155 @@ func configure(
 			accent_color
 		))
 
+	if _readable_display_enabled:
+		_enable_readable_display()
+
+
+func set_readable_display_enabled(enabled: bool) -> void:
+	## Presentation only: use this group's already-authorized owner model.
+	## No authority query, projection mutation, fee change, or pip recreation.
+	if enabled == _readable_display_enabled:
+		if enabled and not is_instance_valid(_readable_rows):
+			_enable_readable_display()
+		return
+	_readable_display_enabled = enabled
+	if enabled:
+		_enable_readable_display()
+	else:
+		_restore_readable_display()
+
+
+func readable_display_snapshot() -> Dictionary:
+	var font_name := _readable_name.get_theme_font_size("font_size") if is_instance_valid(_readable_name) else 0
+	var font_value := _readable_value.get_theme_font_size("font_size") if is_instance_valid(_readable_value) else 0
+	var expected_value := "%d/%d" % [
+		int(_model.get("available", 0)), int(_model.get("cap", Presenter.ASSET_CAP)),
+	]
+	return {
+		"enabled": _readable_display_enabled,
+		"name_font_size": font_name,
+		"value_font_size": font_value,
+		"name_font_height": _readable_name.get_theme_font("font").get_height(font_name) if is_instance_valid(_readable_name) else 0.0,
+		"value_font_height": _readable_value.get_theme_font("font").get_height(font_value) if is_instance_valid(_readable_value) else 0.0,
+		"value_matches_available_model": _readable_value.text == expected_value if is_instance_valid(_readable_value) else not _readable_display_enabled,
+		"minimum": get_combined_minimum_size(),
+		"rect": get_global_rect(),
+		"original_pip_row_restored": get_node_or_null("PipRow") != null,
+		"original_style_restored": _readable_original.is_empty(),
+	}
+
+
+func _enable_readable_display() -> void:
+	if is_instance_valid(_readable_rows):
+		return
+	var row := get_node_or_null("PipRow") as HBoxContainer
+	if row == null:
+		return
+	var identity_icon := row.get_node_or_null("IdentityIcon") as TextureRect
+	var anchors: Array[float] = []
+	var offsets: Array[float] = []
+	for side in range(4):
+		anchors.append(row.get_anchor(side))
+		offsets.append(row.get_offset(side))
+	_readable_original = {
+		"row": row, "index": row.get_index(),
+		"anchors": anchors, "offsets": offsets,
+		"row_minimum": row.custom_minimum_size, "row_visible": row.visible,
+		"row_horizontal": row.size_flags_horizontal, "row_vertical": row.size_flags_vertical,
+		"minimum": custom_minimum_size,
+		"had_panel_override": has_theme_stylebox_override("panel"),
+		"panel_style": get_theme_stylebox("panel"),
+		"identity_icon": identity_icon,
+		"identity_minimum": identity_icon.custom_minimum_size if identity_icon != null else Vector2.ZERO,
+	}
+	var original_style := get_theme_stylebox("panel") as StyleBoxFlat
+	if original_style != null:
+		var readable_style := original_style.duplicate() as StyleBoxFlat
+		readable_style.bg_color = Color("#0b1624")
+		add_theme_stylebox_override("panel", readable_style)
+	_readable_rows = VBoxContainer.new()
+	_readable_rows.name = "ReadableAssetRows"
+	_readable_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_readable_rows.add_theme_constant_override("separation", 1)
+	remove_child(row)
+	add_child(_readable_rows)
+	var header := HBoxContainer.new()
+	header.name = "ReadableResourceHeader"
+	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_theme_constant_override("separation", 4)
+	_readable_rows.add_child(header)
+	_readable_name = Label.new()
+	_readable_name.name = "ReadableResourceName"
+	_readable_name.text = _display_name
+	_readable_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_readable_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_readable_name.add_theme_font_size_override("font_size", 14)
+	_readable_name.add_theme_color_override("font_color", Color("#dceaf7"))
+	header.add_child(_readable_name)
+	_readable_value = Label.new()
+	_readable_value.name = "ReadableResourceValue"
+	_readable_value.text = "%d/%d" % [
+		int(_model.get("available", 0)), int(_model.get("cap", Presenter.ASSET_CAP)),
+	]
+	_readable_value.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_readable_value.tooltip_text = "可用资产 / 上限；黄色锁定槽为已预留资产"
+	_readable_value.add_theme_font_size_override("font_size", 16)
+	_readable_value.add_theme_color_override("font_color", Color("#f5fbff"))
+	header.add_child(_readable_value)
+	# The original six pips retain availability, reservation and refresh cues.
+	# Compact only the redundant identity icon; restore its 16px original on OFF.
+	if identity_icon != null:
+		identity_icon.custom_minimum_size = PIP_SIZE
+	_readable_rows.add_child(row)
+	custom_minimum_size = Vector2((_readable_original["minimum"] as Vector2).x, 0.0)
+	update_minimum_size()
+	queue_sort()
+
+
+func _restore_readable_display() -> void:
+	if _readable_original.is_empty():
+		return
+	var row := _readable_original.get("row") as HBoxContainer
+	var identity_icon := _readable_original.get("identity_icon") as TextureRect
+	if is_instance_valid(row):
+		var row_parent := row.get_parent()
+		if row_parent != self:
+			if row_parent != null:
+				row_parent.remove_child(row)
+			if is_instance_valid(_readable_rows) and _readable_rows.get_parent() == self:
+				remove_child(_readable_rows)
+			add_child(row)
+		var row_index := mini(int(_readable_original["index"]), get_child_count() - 1)
+		if row.get_index() != row_index:
+			move_child(row, row_index)
+		row.custom_minimum_size = _readable_original["row_minimum"] as Vector2
+		row.size_flags_horizontal = int(_readable_original["row_horizontal"])
+		row.size_flags_vertical = int(_readable_original["row_vertical"])
+		for side in range(4):
+			row.set_anchor(side, float((_readable_original["anchors"] as Array)[side]), false, false)
+			row.set_offset(side, float((_readable_original["offsets"] as Array)[side]))
+		row.visible = bool(_readable_original["row_visible"])
+	if is_instance_valid(identity_icon):
+		identity_icon.custom_minimum_size = _readable_original["identity_minimum"] as Vector2
+	custom_minimum_size = _readable_original["minimum"] as Vector2
+	if bool(_readable_original["had_panel_override"]):
+		add_theme_stylebox_override("panel", _readable_original["panel_style"] as StyleBox)
+	else:
+		remove_theme_stylebox_override("panel")
+	if is_instance_valid(_readable_rows):
+		_readable_rows.queue_free()
+	_readable_rows = null
+	_readable_name = null
+	_readable_value = null
+	_readable_original.clear()
+	update_minimum_size()
+	queue_sort()
+
 
 func debug_snapshot() -> Dictionary:
 	return {
 		"schema": "V074AssetPipGroupDebugV1",
+		"readability": readable_display_snapshot(),
 		"color_id": _color_id,
 		"display_name": _display_name,
 		"pip_slot_count": (

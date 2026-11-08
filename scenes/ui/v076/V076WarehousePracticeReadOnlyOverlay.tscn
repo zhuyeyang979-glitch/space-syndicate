@@ -1,0 +1,59 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/v076/v076_warehouse_practice_readonly_overlay.gd" id="1"]
+
+[node name="WarehousePracticeReadOnlyOverlay" type="VBoxContainer"]
+custom_minimum_size = Vector2(276, 128)
+layout_mode = 2
+mouse_filter = 1
+theme_override_constants/separation = 4
+script = ExtResource("1")
+tooltip_text = "本方实际商品数据。仓库共享容量，自动按真实需求和吞吐出货；库存尚未售出时不计GDP。"
+
+[node name="PracticeHeader" type="HBoxContainer" parent="."]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="PracticeCandidateLabel" type="Label" parent="PracticeHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+text = "错峰仓储 · 策略练习"
+mouse_filter = 2
+
+[node name="PracticeDetailsToggle" type="Button" parent="PracticeHeader"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "收起"
+tooltip_text = "本方实际商品数据。仓库共享容量，自动按真实需求和吞吐出货；库存尚未售出时不计GDP。"
+
+[node name="PracticeHint" type="Label" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(276, 66)
+theme_override_font_sizes/font_size = 12
+text = "选择商品用途与安装时机；建仓只是备选，不是通关要求。"
+autowrap_mode = 3
+mouse_filter = 2
+
+[node name="PracticeNumbersScroll" type="ScrollContainer" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(276, 64)
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="PracticeNumbers" type="Label" parent="PracticeNumbersScroll"]
+custom_minimum_size = Vector2(248, 0)
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "等待本方实际商品数据。"
+size_flags_horizontal = 3
+autowrap_mode = 3
+mouse_filter = 2
+
+[node name="PracticeReadTimer" type="Timer" parent="."]
+unique_name_in_owner = true
+wait_time = 1.0

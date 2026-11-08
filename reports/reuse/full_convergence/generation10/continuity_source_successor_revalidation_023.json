@@ -1,0 +1,87 @@
+{
+  "schema": "space_syndicate.v076.fixture_tool_source_successor.v2",
+  "kind": "FINITE_FOUR_SOURCE_FIXTURE_SUCCESSOR_NOT_WORKTREE_ADMISSION",
+  "project_identity": "17151af3e3831ae9",
+  "historical_full_code_mcp_status": "FAIL_UNPROVEN",
+  "flags": {
+    "required_gate_complete": false,
+    "asset_release_complete": false,
+    "production_green": false,
+    "human_green": false,
+    "qualification_changed": false,
+    "uid_files_modified": false,
+    "workspace_delta_approved": false
+  },
+  "authorization": {
+    "path": "reports/reuse/full_convergence/generation10/main_composition_13_role_authorization_002.json",
+    "sha256": "ab33e646aabc9206d8982089976270b0de983e3b2911f13c97e26e0c78ae8804"
+  },
+  "uid_rebinding_authorization": {
+    "path": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_authorization_002.json",
+    "sha256": "bb02c97472e8dfcbf6ac96befb965781801077d392ee323c580a371bc2be757a"
+  },
+  "predecessor": {
+    "path": "reports/reuse/full_convergence/generation10/continuity_source_successor_revalidation_022.json",
+    "sha256": "494a28c6df414b85b4cb153afc58d6eb2ff72dbce5de39cce03c7711a4c0f7dc"
+  },
+  "boundary_successor": {
+    "path": "reports/reuse/full_convergence/generation10/continuity_source_boundary_successor_003.json",
+    "sha256": "b87da54799ddaee707f331e7c9e6ed0f1d83d82faeb26f866b5826e7ae14bf0c"
+  },
+  "uid_snapshot": {
+    "path": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_snapshot_001.json",
+    "sha256": "6368d7123c2b12c62f7028f790164fdda7e981043fce3b5526357fda1f875286"
+  },
+  "current_sources": {
+    "tools/invoke_local_development.ps1": "bb92351a1f0ab24aa3de1761ff925a6ed504544f17b401beaa66c6548180edad",
+    "tools/product_continuity/current_work_baseline_successor.py": "49af2aa55ec8591d21a496f427909053e0d6faa1a9194c4d0a3dab02c067c468",
+    "tools/product_continuity/current_work_baseline_successor_selftest.py": "a368800ba037b2c0655f83605ebdf2be9d0cedcebc39dadcdc2f045fd0e06e7d",
+    "tools/product_continuity/current_work_continuation.py": "92f160a9f0e5e17395c387ce9cc69f3ace3d2a005312ae17060857f708094ba0",
+    "tools/product_continuity/current_work_continuation_selftest.py": "0f98a8a0b4bafbaa77c03fc5d40776869359db6eca738a7d9d7380fd2a5b9b0a",
+    "tools/product_continuity/current_work_development_lane_selftest.py": "e81fe0c6dc090ec2d693b866b22d9a3d1ee4df2af379412fcea969af5bad7b41",
+    "tools/v076/v076_full_code_mcp_provenance.py": "c57948d3f3f4397ded97f7ec260d3e813f59085f6100166ef156124405f5205c",
+    "tools/v076/v076_full_code_mcp_provenance_selftest.py": "531711158af85490390b519135c59dba432bd426ca5121a276183950527d1ad8"
+  },
+  "source_documents": [
+    {
+      "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/test-fixture-finite-successor-20261017T052728Z/064-CONSUMABLE-FINAL-FOUR-SOURCE-MCP-DOCUMENT.json",
+      "sha256": "76791a2959e90c29ef24421b249388a6923cfc8b3e4a07bfc2109e7dbe3b5e28"
+    }
+  ],
+  "uid_authorization_source_document": {
+    "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/test-fixture-finite-successor-20261017T052728Z/027-uid-AUTH002-MCP-SOURCE-DOCUMENT.json",
+    "sha256": "b5d7d231d1637fe27d0743559f2c5b6dfec196348ddc9d31051f06e62072ae7d"
+  },
+  "independent_direct_review": {
+    "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/test-fixture-finite-successor-20261017T052728Z/INDEPENDENT-FINITE-FIXTURE-SOURCE-REVIEW-20261017-REV2.json",
+    "sha256": "d4f48afc5d0df961a2ccebed3a6be1d1829b0fe18d72731d73999c9812d36637"
+  },
+  "focused_checks": {
+    "v1_contract": {
+      "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/test-fixture-finite-successor-20261017T052728Z/056-ACTUAL-V1-CONTRACT-ENVELOPE.json",
+      "sha256": "94b85f68dfbf163757e37ae3f165e522681c05a05ff82787ce9951a8b9bf5daf"
+    },
+    "v2_contract": {
+      "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/test-fixture-finite-successor-20261017T052728Z/057-ACTUAL-V2-CONTRACT-ENVELOPE.json",
+      "sha256": "baa8340491fcee8eeaa18c261cec7031dc6fe649547df4d43e6c49c87935194f"
+    },
+    "continuation_overlay": {
+      "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/test-fixture-finite-successor-20261017T052728Z/058-ACTUAL-CONTINUATION-OVERLAY-ENVELOPE.json",
+      "sha256": "d44392b70466401ad2b264aa694b2b561401b721f58b703ec3d57d4f599631c4"
+    }
+  },
+  "default_suite_checks": {
+    "version_continuity": {
+      "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/test-fixture-finite-successor-20261017T052728Z/059-ACTUAL-CONTINUITY-DEFAULT-ENVELOPE.json",
+      "sha256": "799a220d923f3f316aebc2b1738a37f8e20db59f5dc22b013792ff22b4b06c01"
+    },
+    "continuation": {
+      "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/test-fixture-finite-successor-20261017T052728Z/060-ACTUAL-CONTINUATION-DEFAULT-ENVELOPE.json",
+      "sha256": "95fa6b8d4210bc7b7f45b7ebb842dd85feff9864ae0478c76bcbfbcfaa41b8d9"
+    },
+    "development": {
+      "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/test-fixture-finite-successor-20261017T052728Z/061-ACTUAL-DEVELOPMENT-DEFAULT-ENVELOPE.json",
+      "sha256": "d556881d4e0fec01509f9ce378c59e66aed5f96f414aa9cd84ba11718eb6563c"
+    }
+  }
+}

@@ -159,12 +159,12 @@ func _run_case(case_id: String) -> Dictionary:
 			notes = "empty postgame state remains readable and actionable"
 		"summary_read_order_contract":
 			var text := str(fixture.get("summary_text", ""))
-			passed = text.contains("游戏结束") and text.contains("胜者：测试玩家") and text.contains("Top-N个人归属GDP") and text.contains("准确现金总账") and text.contains("复盘只展示已授权")
+			passed = text.contains("游戏结束") and text.contains("胜者：测试玩家") and text.contains("前K区商品产值") and text.contains("准确现金") and text.contains("复盘只展示已授权")
 			flags["summary_checked"] = true
 			notes = "one scene service composes the full public postgame read order"
 		"header_chip_contract":
 			var chips := board.get("chips", []) as Array
-			passed = chips.size() == 3 and str((chips[0] as Dictionary).get("text", "")) == "胜者:测试玩家" and str((chips[1] as Dictionary).get("text", "")) == "控区4" and str((chips[2] as Dictionary).get("text", "")) == "Top-N 130/min"
+			passed = chips.size() == 3 and str((chips[0] as Dictionary).get("text", "")) == "胜者:测试玩家" and str((chips[1] as Dictionary).get("text", "")) == "控区4" and str((chips[2] as Dictionary).get("text", "")) == "前K区 130/min"
 			flags["board_checked"] = true
 			notes = "winner, goal, and city-clearance chips follow supplied facts"
 		"winner_kpi_contract":

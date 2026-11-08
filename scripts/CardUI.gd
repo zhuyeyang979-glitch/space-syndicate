@@ -12,8 +12,10 @@ signal card_clicked(card_data: Dictionary)
 @export var accent_color: Color = Color(0.45, 0.65, 0.95, 1.0)
 @export var presentation_mode: String = "full"
 
+const PlayerActionFeedback := preload("res://scripts/ui/v076/v076_player_action_feedback.gd")
 const PRESENTATION_MINI_HAND := "mini_hand"
 const PRESENTATION_DOCK_MINI := "dock_mini"
+const READABLE_PROFILE_META := &"v076_readable_card_profile"
 const PRESENTATION_INSPECTOR_FULL := "inspector_full"
 const PRESENTATION_CODEX_FULL := "codex_full"
 const CARD_FEEL_V3_STATE_KEYS := ["hovered", "selected", "dragging", "pressed", "returning", "disabled", "drop_valid", "drop_invalid", "resolving"]
@@ -26,6 +28,9 @@ const ALLOWED_ILLUSTRATION_PREFIXES := [
 	"res://assets/third_party/superpowers_cc0/",
 ]
 
+var _dock_name_in_rows := false
+var _dock_detail_hint: Label
+var _readable_profile := false
 var _card_data: Dictionary = {}
 var _interaction_state: Dictionary = {
 	"hovered": false,
@@ -53,6 +58,39 @@ var _interaction_state: Dictionary = {
 @onready var effect_label: Label = %EffectLabel
 @onready var type_label: Label = %TypeLabel
 @onready var stat_label: Label = %StatLabel
+
+func set_readable_profile(enabled: bool) -> void:
+	if enabled == _readable_profile:
+		_sync_readable_profile_marker()
+		return
+	_readable_profile = enabled
+	_sync_readable_profile_marker()
+	if not is_node_ready():
+		return
+	# The semantic wrapper may have installed its complete authorized tooltip.
+	# Rebuilding presentation must not replace that text with the base face hint.
+	var authorized_tooltip := tooltip_text
+	_apply_data()
+	tooltip_text = authorized_tooltip
+
+
+func readable_profile_enabled() -> bool:
+	return _readable_profile and _is_dock_mini_card()
+
+
+func _sync_readable_profile_marker() -> void:
+	var enabled := readable_profile_enabled()
+	if enabled:
+		set_meta(READABLE_PROFILE_META, true)
+	else:
+		remove_meta(READABLE_PROFILE_META)
+	var wrapper := get_parent()
+	if wrapper != null and wrapper.has_method("card_face"):
+		if enabled:
+			wrapper.set_meta(READABLE_PROFILE_META, true)
+		else:
+			wrapper.remove_meta(READABLE_PROFILE_META)
+
 
 func _ready() -> void:
 	clip_contents = true
@@ -131,9 +169,11 @@ func _gui_input(event: InputEvent) -> void:
 func _apply_data() -> void:
 	if not is_node_ready():
 		return
+	_sync_readable_profile_marker()
 	theme = PREMIUM_CARD_THEME if _is_premium_skin() else DEFAULT_CARD_THEME
 	var display_type := _player_facing_type_label(card_type)
 	var hand_mini := _is_mini_hand_card()
+	var dock_mini := _is_dock_mini_card()
 	var inspector_full := _is_inspector_full_card()
 	var type_glyph := _card_type_glyph(display_type)
 	# A production hand card has a narrow header. Runtime cost descriptions can
@@ -143,8 +183,9 @@ func _apply_data() -> void:
 	# tooltip and inspector, but use one compact, typed token in hand density.
 	cost_label.text = _compact_cost_text() if hand_mini else cost_text
 	name_label.text = _short_card_text(card_name, 12) if hand_mini else card_name
-	effect_label.text = _mini_effect_line() if hand_mini else (_inspector_full_effect_text() if inspector_full else effect_text)
-	type_label.text = _mini_route_text(display_type) if hand_mini else (_inspector_full_route_text(display_type) if inspector_full else display_type)
+	effect_label.text = _dock_effect_line() if dock_mini else (_mini_effect_line() if hand_mini else (_inspector_full_effect_text() if inspector_full else effect_text))
+	type_label.text = display_type if dock_mini else (_mini_route_text(display_type) if hand_mini else (_inspector_full_route_text(display_type) if inspector_full else display_type))
+	type_label.tooltip_text = _mini_route_text(display_type) if hand_mini else display_type
 	stat_label.text = _mini_rank_text() if hand_mini else stats_text
 	if route_glyph_label != null:
 		route_glyph_label.text = type_glyph
@@ -156,6 +197,10 @@ func _apply_data() -> void:
 	_apply_card_art(display_type, hand_mini)
 	if art_view != null:
 		art_label.text = _short_card_text(_mini_status_text(), 10) if hand_mini else ""
+	# Dedicated miniature semantics are in the existing rows, not on the art.
+	art_label.visible = not dock_mini
+	if dock_mini:
+		art_label.text = ""
 	_render_keyword_chips(hand_mini, inspector_full)
 	_make_descendants_mouse_transparent()
 	set_meta("card_presentation_spec", _presentation_spec())
@@ -285,7 +330,8 @@ func _apply_density_for_size() -> void:
 	# retain a readable art cue and semantic rows without requiring Hover.
 	# Keep the smaller hand density for narrow cards, but reserve explicit room
 	# for the target/legal chips below the art.
-	art_panel.custom_minimum_size = Vector2(0, 38 if dock_mini else (30 if hand_mini else (104 if codex_full else (58 if inspector_full else (28 if is_mini_card else (42 if compact else 70))))))
+	var dock_art_height := clampf(size.y - 108.0, 12.0, 48.0)
+	art_panel.custom_minimum_size = Vector2(0, dock_art_height if dock_mini else (30 if hand_mini else (104 if codex_full else (58 if inspector_full else (28 if is_mini_card else (42 if compact else 70))))))
 	if keyword_chip_rail != null:
 		# The previous dock_mini branch hid every chip, making target and
 		# legality hover-only.  Keep a compact two-chip rail; the helper below
@@ -294,8 +340,8 @@ func _apply_density_for_size() -> void:
 		keyword_chip_rail.custom_minimum_size = Vector2(0, 18 if dock_mini else (18 if hand_mini else (22 if compact else 24)))
 		keyword_chip_rail.add_theme_constant_override("h_separation", 3 if hand_mini else 4)
 		keyword_chip_rail.add_theme_constant_override("v_separation", 1 if hand_mini else 2)
-	effect_label.custom_minimum_size = Vector2(0, 28 if dock_mini else (34 if hand_mini else (96 if codex_full else (92 if inspector_full else (34 if is_mini_card else (42 if compact else 58))))))
-	effect_label.max_lines_visible = 2 if dock_mini else (3 if hand_mini else (5 if codex_full else (7 if inspector_full else (3 if is_mini_card else (3 if compact else 4)))))
+	effect_label.custom_minimum_size = Vector2(0, 16 if dock_mini else (34 if hand_mini else (96 if codex_full else (92 if inspector_full else (34 if is_mini_card else (42 if compact else 58))))))
+	effect_label.max_lines_visible = 1 if dock_mini else (3 if hand_mini else (5 if codex_full else (7 if inspector_full else (3 if is_mini_card else (3 if compact else 4)))))
 	effect_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	effect_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	stat_label.custom_minimum_size = Vector2(22, 0) if is_mini_card else (Vector2(26, 0) if compact else Vector2(36, 0))
@@ -303,11 +349,138 @@ func _apply_density_for_size() -> void:
 	cost_label.add_theme_font_size_override("font_size", font_size)
 	if route_glyph_label != null:
 		route_glyph_label.add_theme_font_size_override("font_size", font_size)
-	name_label.add_theme_font_size_override("font_size", font_size + (1 if hand_mini else 0))
+	name_label.add_theme_font_size_override("font_size", font_size + (2 if dock_mini else (1 if hand_mini else 0)))
 	art_label.add_theme_font_size_override("font_size", 8 if hand_mini else font_size)
 	effect_label.add_theme_font_size_override("font_size", font_size)
 	type_label.add_theme_font_size_override("font_size", font_size)
+	type_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if dock_mini else TextServer.OVERRUN_NO_TRIMMING
 	stat_label.add_theme_font_size_override("font_size", font_size)
+	effect_label.visible = true
+	_apply_dock_text_layout(dock_mini)
+	if readable_profile_enabled():
+		_apply_readable_dock_layout()
+
+
+func _apply_readable_dock_layout() -> void:
+	# Names, typed costs and the current state outrank decorative or long text.
+	# Full effects and restrictions remain in the unchanged tooltip/detail DTO.
+	name_label.add_theme_font_size_override("font_size", 14)
+	name_label.custom_minimum_size.y = 16.0
+	cost_label.add_theme_font_size_override("font_size", 12)
+	var cost_badge := get_node_or_null("CardFrame/CardMargin/CardRows/Header/CostBadge") as Control
+	if cost_badge != null:
+		cost_badge.custom_minimum_size.y = 22.0
+	if route_glyph_label != null:
+		route_glyph_label.add_theme_font_size_override("font_size", 12)
+	type_label.add_theme_font_size_override("font_size", 12)
+	stat_label.add_theme_font_size_override("font_size", 12)
+	keyword_chip_rail.custom_minimum_size.y = 20.0
+	_refresh_readable_keyword_widths()
+	art_panel.visible = size.y >= 150.0
+	art_panel.custom_minimum_size = Vector2(0.0, 16.0 if art_panel.visible else 0.0)
+	effect_label.visible = size.y >= 132.0
+	effect_label.text = _dock_effect_line()
+	effect_label.add_theme_font_size_override("font_size", 12)
+	effect_label.custom_minimum_size = Vector2(0.0, 16.0)
+	effect_label.max_lines_visible = 1
+	effect_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+
+
+func _refresh_readable_keyword_widths() -> void:
+	# configure can precede the hand's final size. Refresh only existing chip
+	# widths after resize so a zero-width first pass cannot permanently clip state.
+	for child in keyword_chip_rail.get_children():
+		var chip := child as Control
+		if chip == null:
+			continue
+		var label := chip.find_child("CardFaceKeywordChipLabel", true, false) as Label
+		if label == null:
+			continue
+		var font := label.get_theme_font("font")
+		var text_width := float(label.text.length()) * 12.0
+		if font != null:
+			text_width = font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		chip.custom_minimum_size.x = clampf(text_width + 8.0, 28.0, maxf(28.0, minf(size.x - 12.0, 110.0)))
+
+
+func _apply_dock_text_layout(dock_mini: bool) -> void:
+	var rows := get_node_or_null("CardFrame/CardMargin/CardRows") as VBoxContainer
+	var header := get_node_or_null("CardFrame/CardMargin/CardRows/Header") as HBoxContainer
+	var cost_badge := get_node_or_null("CardFrame/CardMargin/CardRows/Header/CostBadge") as Control
+	if rows == null or header == null or cost_badge == null:
+		return
+	if dock_mini:
+		if not is_instance_valid(_dock_detail_hint):
+			_dock_detail_hint = Label.new()
+			_dock_detail_hint.name = "CardDetailHint"
+			_dock_detail_hint.text = "预览 · 右键全文"
+			_dock_detail_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_dock_detail_hint.add_theme_font_size_override("font_size", 10)
+			_dock_detail_hint.add_theme_color_override("font_color", Color("#95b7c9"))
+			rows.add_child(_dock_detail_hint)
+			var footer := rows.get_node_or_null("Footer")
+			if footer != null:
+				rows.move_child(_dock_detail_hint, footer.get_index())
+		# At the exact 116px compact hand height, every authoritative semantic
+		# row fits but this repeated interaction hint would push the frame four
+		# pixels past its owner. The unchanged tooltip and right-click route retain
+		# the full-detail affordance; taller cards keep the visible hint.
+		_dock_detail_hint.visible = size.y > 116.0
+		if not _dock_name_in_rows:
+			_dock_name_in_rows = true
+			name_label.reparent(rows, false)
+			rows.move_child(name_label, 0)
+		rows.add_theme_constant_override("separation", 2)
+		# A dedicated full-width title and a separate cost row avoid the old
+		# glyph/cost/name competition. Preserve complete DTO strings.
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		name_label.text = card_name
+		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		name_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		name_label.max_lines_visible = -1
+		name_label.custom_minimum_size = Vector2(0, 14)
+		name_label.add_theme_font_size_override("font_size", 12)
+		# dock_mini also satisfies _is_mini_hand_card(): its legacy density
+		# shrinks wrapped Labels to their zero-width minimum. Reset the inner
+		# cost Label itself, not just its expanding badge, before text shaping.
+		cost_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cost_label.size_flags_vertical = Control.SIZE_FILL
+		cost_label.text = cost_text
+		cost_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cost_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		cost_label.max_lines_visible = -1
+		cost_label.add_theme_font_size_override("font_size", 10)
+		cost_badge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cost_badge.custom_minimum_size = Vector2(0, 20)
+		if route_glyph_badge != null:
+			route_glyph_badge.custom_minimum_size = Vector2(18, 20)
+		var restriction := str(_card_data.get("disabled_reason", _card_data.get("block_reason", ""))).strip_edges()
+		if not restriction.is_empty():
+			restriction = PlayerActionFeedback.display_message(restriction, false)
+		var has_restriction := bool(_card_data.get("disabled", false)) and not restriction.is_empty()
+		# At 116px tall, textual semantics take priority over decorative art.
+		var text_reserve := 148.0 if has_restriction else 132.0
+		art_panel.visible = size.y > text_reserve
+		art_panel.custom_minimum_size = Vector2(0, maxf(0.0, size.y - text_reserve))
+		effect_label.add_theme_font_size_override("font_size", 10 if size.y <= 132.0 else 12)
+		if has_restriction:
+			effect_label.text = restriction
+			effect_label.max_lines_visible = -1
+			effect_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	else:
+		if is_instance_valid(_dock_detail_hint):
+			_dock_detail_hint.hide()
+		if _dock_name_in_rows:
+			_dock_name_in_rows = false
+			name_label.reparent(header, false)
+		name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		name_label.max_lines_visible = -1
+		name_label.custom_minimum_size = Vector2.ZERO
+		cost_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+		cost_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		art_panel.visible = true
 
 
 func _compact_cost_text() -> String:
@@ -336,7 +509,7 @@ func _apply_card_art(display_type: String, hand_mini: bool) -> void:
 	if kind == "":
 		kind = card_type
 	var route := str(_card_data.get("route", _card_data.get("family", display_type))).strip_edges()
-	art_view.call("set_card", card_name, kind, route, accent_color, _rank_number(), hand_mini, _art_stats_text(display_type))
+	art_view.call("set_card", card_name, kind, route, accent_color, _rank_number(), hand_mini, _art_stats_text(display_type), not _is_dock_mini_card())
 	art_view.set_meta("card_face_visual_anchor", true)
 
 
@@ -596,6 +769,13 @@ func _presentation_spec() -> String:
 	return "full"
 
 
+func _dock_effect_line() -> String:
+	# Preserve every clause of the existing short effect and the original full
+	# tooltip. Do not prepend another type/use-case label inside this small row.
+	var line := str(_card_data.get("summary", _card_data.get("short_effect", effect_text))).replace("\n", " ").strip_edges()
+	return _short_card_text(line, 48) if not line.is_empty() else _card_use_case_text()
+
+
 func _mini_effect_line() -> String:
 	var explicit := str(_card_data.get("summary", _card_data.get("short_effect", ""))).strip_edges()
 	var use_case := _card_use_case_text()
@@ -614,23 +794,23 @@ func _render_keyword_chips(hand_mini: bool, inspector_full: bool) -> void:
 	var entries := _card_keyword_entries()
 	var dock_mini := _is_dock_mini_card()
 	if dock_mini:
-		# Existing semantic producers already provide use-case, target, and
-		# legality entries in that order.  For the compact production face,
-		# expose target + legality (the use-case is repeated in the short effect)
-		# and avoid a wrapped rail that would clip the effect row.
+		# Match the two semantic roles separately. A use-case containing
+		# "目标" must not displace the actual target or legality state.
 		var prioritized: Array = []
-		for entry_variant in entries:
-			if not (entry_variant is Dictionary):
+		var semantic_fields: Array = ["legality_state"] if readable_profile_enabled() else ["target_type", "legality_state"]
+		for field in semantic_fields:
+			var expected := str(_card_data.get(field, "")).strip_edges()
+			if expected.is_empty():
 				continue
-			var entry := entry_variant as Dictionary
-			var text := str(entry.get("text", ""))
-			if text.contains("区域") or text.contains("怪兽") or text.contains("玩家") or text.contains("目标") or text in ["可出牌", "不可用", "可查看"]:
-				prioritized.append(entry)
-		if prioritized.size() >= 2:
-			entries = prioritized.slice(0, 2)
+			for entry_variant in entries:
+				if entry_variant is Dictionary and str((entry_variant as Dictionary).get("text", "")).strip_edges() == expected:
+					_append_keyword_entry_if_new(prioritized, entry_variant as Dictionary)
+					break
+		if not prioritized.is_empty():
+			entries = prioritized
 		else:
 			entries = entries.slice(0, 2)
-	var limit := 2 if dock_mini else (4 if hand_mini else (8 if inspector_full else 6))
+	var limit := (1 if readable_profile_enabled() else 2) if dock_mini else (4 if hand_mini else (8 if inspector_full else 6))
 	for index in range(mini(limit, entries.size())):
 		var entry := entries[index] as Dictionary
 		_add_keyword_chip(entry, hand_mini)
@@ -714,30 +894,35 @@ func _keyword_target_text(target: String) -> String:
 
 
 func _add_keyword_chip(entry: Dictionary, hand_mini: bool) -> void:
+	var dock_mini := _is_dock_mini_card()
 	var text := str(entry.get("text", "")).strip_edges()
+	if dock_mini and not readable_profile_enabled():
+		text = _short_card_text(text, 5)
 	if text == "":
 		return
 	var accent := _variant_color(entry.get("accent", Color("#cbd5e1")), Color("#cbd5e1"))
 	var chip := PanelContainer.new()
 	chip.name = "CardFaceKeywordChip"
-	chip.custom_minimum_size = Vector2(clampf(float(text.length()) * (8.0 if hand_mini else 9.0) + 14.0, 28.0, 82.0), 16 if hand_mini else 18)
+	chip.custom_minimum_size = Vector2(clampf(float(text.length()) * (9.0 if dock_mini else (8.0 if hand_mini else 9.0)) + (8.0 if dock_mini else 14.0), 28.0, 82.0), 18 if dock_mini else (16 if hand_mini else 18))
+	if readable_profile_enabled():
+		chip.custom_minimum_size = Vector2(clampf(float(text.length()) * 12.0 + 10.0, 28.0, maxf(28.0, minf(size.x - 12.0, 110.0))), 20.0)
 	chip.tooltip_text = str(entry.get("tooltip", ""))
 	chip.add_theme_stylebox_override("panel", _keyword_chip_style(accent))
 	keyword_chip_rail.add_child(chip)
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 5)
+	margin.add_theme_constant_override("margin_left", 3 if dock_mini else 5)
 	margin.add_theme_constant_override("margin_top", 1)
-	margin.add_theme_constant_override("margin_right", 5)
+	margin.add_theme_constant_override("margin_right", 3 if dock_mini else 5)
 	margin.add_theme_constant_override("margin_bottom", 1)
 	chip.add_child(margin)
 	var label := Label.new()
 	label.name = "CardFaceKeywordChipLabel"
-	label.text = _short_card_text(text, 8 if hand_mini else 10)
+	label.text = text if readable_profile_enabled() else _short_card_text(text, 8 if hand_mini else 10)
 	label.tooltip_text = chip.tooltip_text
 	label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	label.clip_text = true
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	label.add_theme_font_size_override("font_size", 7 if hand_mini else 8)
+	label.add_theme_font_size_override("font_size", 12 if readable_profile_enabled() else (9 if dock_mini else (7 if hand_mini else 8)))
 	label.add_theme_color_override("font_color", accent.lightened(0.18))
 	margin.add_child(label)
 

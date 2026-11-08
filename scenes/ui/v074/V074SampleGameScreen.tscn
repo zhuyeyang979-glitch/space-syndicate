@@ -17,7 +17,7 @@ theme_override_constants/separation = 8
 unique_name_in_owner = true
 
 [node name="Mode" parent="OverlayLayer/StartOverlay/Center/Panel/Margin/Rows" index="2" unique_id=690375635]
-text = "NEW GAME · AUTHORITATIVE MAP GENESIS"
+text = "新游戏 · 创建星球"
 
 [node name="SeedInput" parent="OverlayLayer/StartOverlay/Center/Panel/Margin/Rows/SeedRow" parent_id_path=PackedInt32Array(667818305) index="1" unique_id=195792094]
 custom_minimum_size = Vector2(250, 0)
@@ -100,7 +100,7 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.45, 0.8, 0.75, 1)
-text = "16 regions · STANDARD · BALANCED"
+text = "16 个区域 · 标准 · 均衡"
 text_overrun_behavior = 3
 
 [node name="RegeneratePreviewButton" type="Button" parent="OverlayLayer/StartOverlay/Center/Panel/Margin/Rows/PlayerButtons/V074SettingsStack/PreviewRow" index="1" unique_id=901233548]

@@ -1,6 +1,8 @@
 extends RefCounted
 class_name V075PublicActionBatchCore
 
+const FrozenContext := preload("res://scripts/presentation/v076_frozen_native_read_context.gd")
+
 const FacilityCore := preload(
 	"res://scripts/v074/facility/v074_facility_runtime_core.gd"
 )
@@ -9,7 +11,128 @@ const SCHEMA_VERSION := 1
 const RULESET_ID := "v0.7.5"
 const CONTRACT_ID := "v075.public_action_batch.core_authority.v1"
 const MAX_ACTIONS_PER_PLAYER := 5
-const ACTION_DOMAINS := ["facility", "monster", "military"]
+const PLAYER_QUEUE_READ_MODEL_ID := "v075.public_action_batch.viewer_queue_read_model.v1"
+const ACTION_DOMAINS := ["facility", "monster", "military", "commodity"]
+const COMMODITY_ACTION_FIELDS: Array[String] = [
+	"action_domain", "action_id", "actor_id", "local_action_index", "target_slot_id",
+	"commodity_install_binding", "commodity_reservation_id", "asset_cost", "commodity_action_mode",
+]
+const COMMODITY_CARD_FIELDS: Array[String] = [
+	"instance_id", "owner_player_id", "commodity_id", "primary_color", "level", "locked",
+	"available_from_batch_id", "source_track_instance_ids", "claim_receipt_ids",
+]
+const COMMODITY_FACILITY_FIELDS: Array[String] = [
+	"slot_id", "facility_id", "facility_generation", "slot_generation", "owner_id", "facility_type",
+	"industry_id", "region_id", "region_revision", "rank", "damage_revision",
+]
+const COMMODITY_COST_FIELDS: Array[String] = ["life", "energy", "industry", "technology", "commerce", "shipping", "any"]
+
+
+# Authority-private builder. Source ownership, inventory availability, Native escrow
+# and asset reservation remain RuntimeOwner/Bridge responsibilities. This DTO only
+# freezes the exact validated ordinary-batch binding; it never consumes a card.
+static func capture_read_context() -> Dictionary:
+	if not Thread.is_main_thread():
+		return {}
+	var facility_context: Dictionary = FacilityCore.capture_read_context()
+	if facility_context.is_empty():
+		return {}
+	return FrozenContext.detached_read_only({
+		"schema_version": 1,
+		"context_id": "v076.public_action_batch.native_read_context.v1",
+		"program_context": _read_program_context(),
+		"facility_context": facility_context,
+	})
+
+
+static func read_context_validation_report(value: Variant) -> Dictionary:
+	var valid: bool = _read_context_valid(value)
+	return {"valid": valid, "reason_code": "none" if valid else "public_action_read_context_invalid"}
+
+
+static func _read_context_valid(value: Variant) -> bool:
+	if not (value is Dictionary) or not FrozenContext.is_frozen_data(value):
+		return false
+	var context: Dictionary = value as Dictionary
+	return FrozenContext.has_exact_fields(context, ["schema_version", "context_id", "program_context", "facility_context"]) \
+		and typeof(context.get("schema_version")) == TYPE_INT and context.get("schema_version") == 1 \
+		and context.get("context_id") == "v076.public_action_batch.native_read_context.v1" \
+		and context.get("program_context") == _read_program_context() \
+		and bool(FacilityCore.read_context_validation_report(context.get("facility_context")).get("valid", false))
+
+
+static func validation_report_with_context(state: Variant, read_context: Dictionary) -> Dictionary:
+	if not _read_context_valid(read_context):
+		return {"valid": false, "error_count": 1, "errors": ["public_action_read_context_invalid"], "reason_code": "public_action_read_context_invalid"}
+	return validation_report(state, read_context)
+
+
+static func player_queue_read_model_with_context(state: Dictionary, viewer_id: String, read_context: Dictionary) -> Dictionary:
+	if not _read_context_valid(read_context):
+		return {}
+	return player_queue_read_model(state, viewer_id, read_context)
+
+
+static func player_projection_with_context(state: Dictionary, viewer_id: String, read_context: Dictionary) -> Dictionary:
+	if not _read_context_valid(read_context):
+		return {}
+	return player_projection(state, viewer_id, read_context)
+
+
+static func public_projection_with_context(state: Dictionary, read_context: Dictionary) -> Dictionary:
+	if not _read_context_valid(read_context):
+		return {}
+	return public_projection(state, read_context)
+
+
+static func _facility_report_for_read(value: Variant, read_context: Variant) -> Dictionary:
+	if read_context == null:
+		return FacilityCore.validation_report(value)
+	return FacilityCore.validation_report_with_context(value, (read_context as Dictionary).get("facility_context") as Dictionary)
+
+
+static func _facility_slot_report_for_read(value: Variant, read_context: Variant) -> Dictionary:
+	if read_context == null:
+		return FacilityCore.slot_validation_report(value)
+	return FacilityCore.slot_validation_report_with_context(value, (read_context as Dictionary).get("facility_context") as Dictionary)
+
+
+static func _read_program_context() -> Dictionary:
+	return {
+		"SCHEMA_VERSION": SCHEMA_VERSION,
+		"RULESET_ID": RULESET_ID,
+		"CONTRACT_ID": CONTRACT_ID,
+		"MAX_ACTIONS_PER_PLAYER": MAX_ACTIONS_PER_PLAYER,
+		"PLAYER_QUEUE_READ_MODEL_ID": PLAYER_QUEUE_READ_MODEL_ID,
+		"ACTION_DOMAINS": ACTION_DOMAINS,
+		"COMMODITY_ACTION_FIELDS": COMMODITY_ACTION_FIELDS,
+		"COMMODITY_CARD_FIELDS": COMMODITY_CARD_FIELDS,
+		"COMMODITY_FACILITY_FIELDS": COMMODITY_FACILITY_FIELDS,
+		"COMMODITY_COST_FIELDS": COMMODITY_COST_FIELDS,
+	}
+
+
+static func build_commodity_install_action(
+	action_id: String,
+	actor_id: String,
+	local_index: int,
+	binding: Dictionary,
+	reservation_id: String,
+	asset_cost: Dictionary
+) -> Dictionary:
+	var facility: Dictionary = binding.get("facility", {}) if binding.get("facility") is Dictionary else {}
+	var action: Dictionary = {
+		"action_domain": "commodity",
+		"action_id": action_id,
+		"actor_id": actor_id,
+		"local_action_index": local_index,
+		"target_slot_id": str(facility.get("slot_id", "")),
+		"commodity_install_binding": binding.duplicate(true),
+		"commodity_reservation_id": reservation_id,
+		"asset_cost": asset_cost.duplicate(true),
+		"commodity_action_mode": "commodity." + str(binding.get("mode", "")),
+	}
+	return action if _commodity_action_error(action).is_empty() else {}
 
 
 static func lock_batch(
@@ -29,6 +152,8 @@ static func lock_batch(
 	var queues := {}
 	var seen_action_ids := {}
 	var facility_target_slots_at_batch_lock := {}
+	var seen_commodity_instances: Dictionary = {}
+	var seen_commodity_reservations: Dictionary = {}
 	for player_id in players:
 		var queue_variant: Variant = player_local_queues.get(player_id)
 		if not (queue_variant is Array):
@@ -54,6 +179,16 @@ static func lock_batch(
 			):
 				return {}
 			action["action_domain"] = domain
+			if domain == "commodity":
+				if not _commodity_action_error(action).is_empty() or not _commodity_slot_matches(action, facility_slots):
+					return {}
+				var binding: Dictionary = action.get("commodity_install_binding", {}) as Dictionary
+				var instance_id: String = str((binding.get("card", {}) as Dictionary).get("instance_id", ""))
+				var reservation_id: String = str(action.get("commodity_reservation_id", ""))
+				if seen_commodity_instances.has(instance_id) or seen_commodity_reservations.has(reservation_id):
+					return {}
+				seen_commodity_instances[instance_id] = true
+				seen_commodity_reservations[reservation_id] = true
 			seen_action_ids[action_id] = true
 			queue.append(action)
 			if domain == "facility":
@@ -145,6 +280,8 @@ static func _resolve_next_validated(
 		return {"accepted": false, "reason_code": "public_action_cursor_invalid"}
 	var entry := queue[cursor] as Dictionary
 	var action := entry.get("action", {}) as Dictionary
+	if str(entry.get("action_domain", "")) == "commodity" and not _commodity_entry_error(entry).is_empty():
+		return {"accepted": false, "reason_code": "commodity_delegate_action_invalid"}
 	var action_id := str(entry.get("action_id", ""))
 	var processed := state.get("processed_action_ids", {}) as Dictionary
 	if processed.has(action_id):
@@ -213,6 +350,13 @@ static func _resolve_next_validated(
 			"exact_once": true,
 			"action_binding": action.duplicate(true),
 		}
+		if domain == "commodity":
+			# A pending authority delegate is not installation success. The Owner
+			# commits/revalidates the reserved Bridge transaction and constructs the
+			# final public allowlist before committing this proposed batch cursor.
+			receipt["outcome_id"] = "commodity_action_pending"
+			receipt["reason_code"] = "commodity_action_ready_for_authority"
+			receipt["normal_card_destination"] = "commodity_install_authority"
 		receipt["receipt_fingerprint"] = _fingerprint(receipt)
 	next["resolution_cursor"] = cursor + 1
 	next["revision"] = int(next.get("revision", 0)) + 1
@@ -308,18 +452,97 @@ static func replace_facility_slots(
 		return {}
 	return replace_facility_substate(state, sealed_facility)
 
-static func facility_substate(state: Dictionary) -> Dictionary:
-	if not bool(validation_report(state).get("valid", false)):
+
+# A same-call ownership slice; it is not a trusted-state or certificate API.
+# Mutable/unsupported inputs retain the complete original public entry path.
+# RO flags alone are insufficient (Array/Dictionary.assign can bypass them),
+# so a qualified caller tree is detached again into this helper's unaliased
+# local ownership before its one full old-state report is reused. This call
+# has no await, signal, Object/Callable payload or outward local-root alias.
+static func replace_facility_slots_readonly_transaction(
+	state: Dictionary,
+	facility_slots: Array,
+	read_context: Variant = null
+) -> Dictionary:
+	if read_context != null and (not _read_context_valid(read_context) or not FrozenContext.is_frozen_data(state)):
+		return {}
+	if not FrozenContext.is_frozen_data(state):
+		return replace_facility_slots(state, facility_slots)
+	var owned_state: Dictionary = FrozenContext.detached_read_only(state)
+	if owned_state.is_empty():
+		return replace_facility_slots(state, facility_slots)
+	if not bool(validation_report(owned_state, read_context).get("valid", false)):
+		return {}
+	# This exact detached root has just passed the original complete report.
+	# Its nested facility state was included in that report; no old-state
+	# mutation or external alias can occur before the fresh replacement below.
+	var current: Dictionary = (
+		owned_state.get("facility_substate", {}) as Dictionary
+	).duplicate(true)
+	if current.is_empty():
+		return {}
+	var current_slots := current.get("facility_slots", {}) as Dictionary
+	var replacement_slots := {}
+	for slot_variant in facility_slots:
+		if not (slot_variant is Dictionary):
+			return {}
+		var slot := (slot_variant as Dictionary).duplicate(true)
+		if not bool(_facility_slot_report_for_read(slot, read_context).get(
+			"valid",
+			false
+		)):
+			return {}
+		var slot_id := str(slot.get("slot_id", ""))
+		if slot_id.is_empty() or replacement_slots.has(slot_id):
+			return {}
+		replacement_slots[slot_id] = slot
+	if replacement_slots.size() != current_slots.size():
+		return {}
+	for slot_id_variant in current_slots.keys():
+		if not replacement_slots.has(str(slot_id_variant)):
+			return {}
+	var next_facility := current.duplicate(true)
+	next_facility["facility_slots"] = replacement_slots
+	next_facility.erase("state_fingerprint")
+	var sealed_facility := FacilityCore._seal(
+		next_facility,
+		"state_fingerprint"
+	)
+	if sealed_facility.is_empty() or not bool(
+		_facility_report_for_read(sealed_facility, read_context).get(
+			"valid",
+			false
+		)
+	):
+		return {}
+	# Preserve replace_facility_substate's NEW-state report and binding in
+	# their original order. Only its repeated report of owned_state is reused.
+	var facility_report := _facility_report_for_read(sealed_facility, read_context)
+	if not bool(facility_report.get("valid", false)):
+		return {}
+	if str(sealed_facility.get("batch_id", "")) != str(owned_state.get("batch_id", "")):
+		return {}
+	var next := owned_state.duplicate(true)
+	next["facility_substate"] = sealed_facility.duplicate(true)
+	next["revision"] = int(next.get("revision", 0)) + 1
+	return _seal(next)
+
+static func facility_substate(state: Dictionary, read_context: Variant = null) -> Dictionary:
+	if not bool(validation_report(state, read_context).get("valid", false)):
 		return {}
 	return (state.get("facility_substate", {}) as Dictionary).duplicate(true)
 
 
-static func player_projection(state: Dictionary, viewer_id: String) -> Dictionary:
-	if not bool(validation_report(state).get("valid", false)):
+static func player_projection(state: Dictionary, viewer_id: String, read_context: Variant = null) -> Dictionary:
+	if not bool(validation_report(state, read_context).get("valid", false)):
 		return {}
-	var projection := FacilityCore.player_projection(
+	# The full report above validated this exact facility substate, its hash,
+	# the outer hash, slots, and ledgers in this same synchronous call. Build
+	# the unchanged viewer DTO without validating that substate a second time.
+	var projection := FacilityCore._viewer_projection_from_validated_state(
 		state.get("facility_substate", {}) as Dictionary,
-		viewer_id
+		viewer_id,
+		FacilityCore.PLAYER_PROJECTION_ID
 	)
 	if projection.is_empty():
 		return {}
@@ -337,6 +560,119 @@ static func player_projection(state: Dictionary, viewer_id: String) -> Dictionar
 		(state.get("player_local_queues", {}) as Dictionary).get(viewer_id, []) as Array
 	).duplicate(true)
 	return projection
+
+
+# Separate bounded production read contract. The full historical player DTO
+# remains available via player_projection(); never claim its missing fields.
+static func player_queue_read_model(state: Dictionary, viewer_id: String, read_context: Variant = null) -> Dictionary:
+	# The legacy full report consumes these roots. Reject wrong-shaped callers
+	# before any typed casts; this public narrow API never accepts unchecked DTOs.
+	if not (state.get("player_ids") is Array) or not (state.get("facility_substate") is Dictionary) or not (state.get("anonymous_global_queue") is Array):
+		return {}
+	if not ((state.get("facility_substate") as Dictionary).get("player_ids") is Array):
+		return {}
+	# Fresh full validation includes pure data, outer/facility seals, slots,
+	# ledgers and cursor in this exact call. No header-only or trusted flag API.
+	if not bool(validation_report(state, read_context).get("valid", false)):
+		return {}
+	var players: Array = state.get("player_ids", []) as Array
+	var facility_state: Dictionary = state.get("facility_substate", {}) as Dictionary
+	if not _stable_id(viewer_id) or not players.has(viewer_id) or not (facility_state.get("player_ids", []) as Array).has(viewer_id):
+		return {}
+	var public_queue: Array = state.get("anonymous_global_queue", []) as Array
+	if public_queue.size() > players.size() * MAX_ACTIONS_PER_PLAYER:
+		return {}
+	var rows: Array = []
+	for row_variant in public_queue:
+		if not (row_variant is Dictionary):
+			return {}
+		var row: Dictionary = row_variant as Dictionary
+		for field in ["queue_index", "local_action_index"]:
+			if typeof(row.get(field)) != TYPE_INT:
+				return {}
+		for field in ["anonymous_action_id", "action_domain", "resolution_status", "public_reason_code"]:
+			if typeof(row.get(field)) != TYPE_STRING:
+				return {}
+		# Fixed scalar allowlist. No actor, hand, targets, private instance IDs,
+		# or facility authority trees can cross through additional row keys.
+		rows.append({
+			"queue_index": row.get("queue_index"),
+			"anonymous_action_id": row.get("anonymous_action_id"),
+			"local_action_index": row.get("local_action_index"),
+			"action_domain": row.get("action_domain"),
+			"resolution_status": row.get("resolution_status"),
+			"public_reason_code": row.get("public_reason_code"),
+		})
+	var result: Dictionary = {
+		"schema_version": 1,
+		"ruleset_id": RULESET_ID,
+		"contract_id": PLAYER_QUEUE_READ_MODEL_ID,
+		"viewer_id": viewer_id,
+		"batch_id": str(state.get("batch_id", "")),
+		"state_revision": int(state.get("revision", 0)),
+		"facility_substate_revision": int(facility_state.get("revision", 0)),
+		"status": str(state.get("status", "")),
+		"resolution_cursor": int(state.get("resolution_cursor", 0)),
+		"anonymous_global_queue": rows,
+		"complete_hidden_order_disclosed": false,
+	}
+	result["projection_fingerprint"] = _fingerprint(result)
+	return result if bool(player_queue_read_model_validation_report(result, players.size() * MAX_ACTIONS_PER_PLAYER).get("valid", false)) else {}
+
+
+static func player_queue_read_model_validation_report(value: Variant, maximum_public_rows: int) -> Dictionary:
+	var reason: String = _player_queue_read_model_error(value, maximum_public_rows)
+	return {"valid": reason.is_empty(), "reason_code": "player_queue_read_model_valid" if reason.is_empty() else reason}
+
+
+static func _player_queue_read_model_error(value: Variant, maximum_public_rows: int) -> String:
+	if not (value is Dictionary) or maximum_public_rows < 0:
+		return "queue_read_model_shape_invalid"
+	var model: Dictionary = value as Dictionary
+	var fields: Array[String] = [
+		"schema_version", "ruleset_id", "contract_id", "viewer_id", "batch_id",
+		"state_revision", "facility_substate_revision", "status", "resolution_cursor",
+		"anonymous_global_queue", "complete_hidden_order_disclosed", "projection_fingerprint",
+	]
+	if not _exact_keys(model, fields):
+		return "queue_read_model_fields_invalid"
+	if typeof(model.get("schema_version")) != TYPE_INT or model.get("schema_version") != 1 or model.get("ruleset_id") != RULESET_ID or model.get("contract_id") != PLAYER_QUEUE_READ_MODEL_ID:
+		return "queue_read_model_contract_invalid"
+	if not _stable_id(model.get("viewer_id")) or not _stable_id(model.get("batch_id")):
+		return "queue_read_model_identity_invalid"
+	for field in ["state_revision", "facility_substate_revision"]:
+		if typeof(model.get(field)) != TYPE_INT or int(model.get(field)) < 1:
+			return "queue_read_model_revision_invalid"
+	if model.get("status") not in ["resolution_ready", "resolved"] or typeof(model.get("complete_hidden_order_disclosed")) != TYPE_BOOL or model.get("complete_hidden_order_disclosed") != false:
+		return "queue_read_model_visibility_invalid"
+	var rows_value: Variant = model.get("anonymous_global_queue")
+	if not (rows_value is Array) or (rows_value as Array).size() > maximum_public_rows:
+		return "queue_read_model_rows_invalid"
+	var rows: Array = rows_value as Array
+	if typeof(model.get("resolution_cursor")) != TYPE_INT or int(model.get("resolution_cursor")) < 0 or int(model.get("resolution_cursor")) > rows.size():
+		return "queue_read_model_cursor_invalid"
+	var cursor: int = int(model.get("resolution_cursor"))
+	if (model.get("status") == "resolved" and cursor != rows.size()) or (model.get("status") == "resolution_ready" and cursor >= rows.size()):
+		return "queue_read_model_status_invalid"
+	var row_fields: Array[String] = ["queue_index", "anonymous_action_id", "local_action_index", "action_domain", "resolution_status", "public_reason_code"]
+	for index in range(rows.size()):
+		if not (rows[index] is Dictionary) or not _exact_keys(rows[index] as Dictionary, row_fields):
+			return "queue_read_model_row_fields_invalid"
+		var row: Dictionary = rows[index] as Dictionary
+		if typeof(row.get("queue_index")) != TYPE_INT or row.get("queue_index") != index or typeof(row.get("local_action_index")) != TYPE_INT or int(row.get("local_action_index")) < 0 or int(row.get("local_action_index")) >= MAX_ACTIONS_PER_PLAYER:
+			return "queue_read_model_row_index_invalid"
+		if not _stable_id(row.get("anonymous_action_id")) or typeof(row.get("action_domain")) != TYPE_STRING or row.get("action_domain") not in ACTION_DOMAINS or typeof(row.get("resolution_status")) != TYPE_STRING or row.get("resolution_status") != ("resolved" if index < cursor else "pending"):
+			return "queue_read_model_row_state_invalid"
+		if not _stable_id(row.get("public_reason_code")):
+			return "queue_read_model_row_reason_invalid"
+	if not _pure_data(model):
+		return "queue_read_model_not_pure_data"
+	var seal: Variant = model.get("projection_fingerprint")
+	if not (seal is String) or not FacilityCore._fingerprint_valid(seal):
+		return "queue_read_model_seal_invalid"
+	var unsealed: Dictionary = model.duplicate(true)
+	unsealed.erase("projection_fingerprint")
+	return "" if _fingerprint(unsealed) == seal else "queue_read_model_seal_invalid"
 
 
 static func ai_observation(state: Dictionary, viewer_id: String) -> Dictionary:
@@ -364,11 +700,14 @@ static func ai_observation(state: Dictionary, viewer_id: String) -> Dictionary:
 	return observation
 
 
-static func public_projection(state: Dictionary) -> Dictionary:
-	if not bool(validation_report(state).get("valid", false)):
+static func public_projection(state: Dictionary, read_context: Variant = null) -> Dictionary:
+	if not bool(validation_report(state, read_context).get("valid", false)):
 		return {}
-	var projection := FacilityCore.public_projection(
+	var projection: Dictionary = FacilityCore.public_projection(
 		state.get("facility_substate", {}) as Dictionary
+	) if read_context == null else FacilityCore.public_projection_with_context(
+		state.get("facility_substate", {}) as Dictionary,
+		(read_context as Dictionary).get("facility_context") as Dictionary
 	)
 	if projection.is_empty():
 		return {}
@@ -384,7 +723,9 @@ static func public_projection(state: Dictionary) -> Dictionary:
 	return projection
 
 
-static func validation_report(value: Variant) -> Dictionary:
+static func validation_report(value: Variant, read_context: Variant = null) -> Dictionary:
+	if read_context != null and not _read_context_valid(read_context):
+		return {"valid": false, "error_count": 1, "errors": ["public_action_read_context_invalid"], "reason_code": "public_action_read_context_invalid"}
 	var errors: Array[String] = []
 	if not (value is Dictionary) or not _pure_data(value):
 		return {"valid": false, "error_count": 1, "errors": ["state_not_pure_data"]}
@@ -443,8 +784,8 @@ static func validation_report(value: Variant) -> Dictionary:
 					errors.append("exact_once_ledger_binding_invalid")
 					break
 				seen_receipt_ids[receipt_id] = true
-		var facility_report := FacilityCore.validation_report(
-			state.get("facility_substate", {}) as Dictionary
+		var facility_report := _facility_report_for_read(
+			state.get("facility_substate", {}) as Dictionary, read_context
 		)
 		if not bool(facility_report.get("valid", false)):
 			errors.append("facility_substate_invalid")
@@ -463,7 +804,7 @@ static func validation_report(value: Variant) -> Dictionary:
 				var slot_variant: Variant = target_slots.get(action_id_variant)
 				if (
 					not (slot_variant is Dictionary)
-					or not bool(FacilityCore.slot_validation_report(slot_variant).get(
+					or not bool(_facility_slot_report_for_read(slot_variant, read_context).get(
 						"valid",
 						false
 					))
@@ -474,6 +815,9 @@ static func validation_report(value: Variant) -> Dictionary:
 				):
 					errors.append("facility_target_slot_invalid")
 					break
+		var commodity_error: String = _commodity_batch_binding_error(state)
+		if not commodity_error.is_empty():
+			errors.append(commodity_error)
 		var unsealed := state.duplicate(true)
 		unsealed.erase("state_fingerprint")
 		if str(state.get("state_fingerprint", "")) != _fingerprint(unsealed):
@@ -674,6 +1018,179 @@ static func _resolve_facility_entry(
 	}
 
 
+static func _commodity_action_error(action: Dictionary) -> String:
+	if not _exact_keys(action, COMMODITY_ACTION_FIELDS) or not _pure_data(action):
+		return "commodity_action_fields_invalid"
+	if action.get("action_domain") != "commodity" or not _stable_id(action.get("action_id")) or not _stable_id(action.get("actor_id")):
+		return "commodity_action_identity_invalid"
+	if typeof(action.get("local_action_index")) != TYPE_INT or int(action.get("local_action_index")) < 0 or int(action.get("local_action_index")) >= MAX_ACTIONS_PER_PLAYER:
+		return "commodity_action_index_invalid"
+	if not _stable_id(action.get("commodity_reservation_id")) or not (action.get("commodity_install_binding") is Dictionary) or not (action.get("asset_cost") is Dictionary):
+		return "commodity_action_binding_invalid"
+	var cost: Dictionary = action.get("asset_cost", {}) as Dictionary
+	if not _exact_keys(cost, COMMODITY_COST_FIELDS):
+		return "commodity_action_cost_fields_invalid"
+	# The first reversible integration profile has no additional installation
+	# asset charge. Future fees require an explicit separate rules/config change.
+	for color: String in COMMODITY_COST_FIELDS:
+		if typeof(cost.get(color)) != TYPE_INT or cost.get(color) != 0:
+			return "commodity_action_cost_not_zero_profile"
+	var binding: Dictionary = action.get("commodity_install_binding", {}) as Dictionary
+	var binding_fields: Array[String] = ["owner_id", "card", "facility", "mode"]
+	if not _exact_keys(binding, binding_fields) or binding.get("owner_id") != action.get("actor_id") or not (binding.get("card") is Dictionary) or not (binding.get("facility") is Dictionary):
+		return "commodity_action_source_binding_invalid"
+	var card: Dictionary = binding.get("card", {}) as Dictionary
+	if not _exact_keys(card, COMMODITY_CARD_FIELDS) or card.get("owner_player_id") != action.get("actor_id") or card.get("primary_color") not in COMMODITY_COST_FIELDS.slice(0, 6):
+		return "commodity_action_card_fields_invalid"
+	for field: String in ["instance_id", "commodity_id"]:
+		if not _commodity_identifier(card.get(field)):
+			return "commodity_action_card_identity_invalid"
+	if not _commodity_integer(card.get("level"), 1, 3) or not _commodity_integer(card.get("available_from_batch_id"), 1, 1000000000) or typeof(card.get("locked")) != TYPE_BOOL or card.get("locked") != false:
+		return "commodity_action_card_availability_invalid"
+	for field: String in ["source_track_instance_ids", "claim_receipt_ids"]:
+		if not _commodity_unique_ids(card.get(field), int(card.get("level"))):
+			return "commodity_action_card_lineage_invalid"
+	var facility: Dictionary = binding.get("facility", {}) as Dictionary
+	if not _exact_keys(facility, COMMODITY_FACILITY_FIELDS) or facility.get("owner_id") != action.get("actor_id") or facility.get("industry_id") != card.get("primary_color"):
+		return "commodity_action_facility_fields_invalid"
+	for field: String in ["slot_id", "facility_id", "region_id"]:
+		if not _commodity_identifier(facility.get(field)):
+			return "commodity_action_facility_identity_invalid"
+	for field: String in ["facility_generation", "slot_generation", "region_revision", "rank", "damage_revision"]:
+		if not _commodity_integer(facility.get(field), 0, 1000000):
+			return "commodity_action_facility_version_invalid"
+	if int(facility.get("rank")) < 1 or binding.get("mode") not in ["production", "demand"] or action.get("commodity_action_mode") != "commodity." + str(binding.get("mode")):
+		return "commodity_action_mode_invalid"
+	if facility.get("facility_type") != ("factory" if binding.get("mode") == "production" else "market") or action.get("target_slot_id") != facility.get("slot_id"):
+		return "commodity_action_target_invalid"
+	return ""
+
+
+static func _commodity_entry_error(entry: Dictionary) -> String:
+	var fields: Array[String] = ["anonymous_action_id", "action_id", "actor_id", "local_action_index", "action_domain", "action"]
+	if not _exact_keys(entry, fields) or not _stable_id(entry.get("anonymous_action_id")) or not (entry.get("action") is Dictionary):
+		return "commodity_queue_entry_fields_invalid"
+	var action: Dictionary = entry.get("action", {}) as Dictionary
+	var error: String = _commodity_action_error(action)
+	if not error.is_empty():
+		return error
+	for field: String in ["action_id", "actor_id", "local_action_index", "action_domain"]:
+		if entry.get(field) != action.get(field):
+			return "commodity_queue_entry_binding_invalid"
+	return ""
+
+
+static func _commodity_batch_binding_error(state: Dictionary) -> String:
+	var queue: Array = state.get("authority_queue", []) as Array
+	# Detect only this newly introduced domain before reading new contracts. The
+	# original legacy validator/diagnostic behavior is otherwise byte-preserved.
+	var contains_commodity: bool = false
+	for entry_variant: Variant in queue:
+		if entry_variant is Dictionary:
+			var row: Dictionary = entry_variant as Dictionary
+			var candidate: Dictionary = row.get("action", {}) if row.get("action") is Dictionary else {}
+			if row.get("action_domain") == "commodity" or candidate.get("action_domain") == "commodity" or candidate.has("commodity_install_binding"):
+				contains_commodity = true
+	var queues_variant: Variant = state.get("player_local_queues")
+	if queues_variant is Dictionary:
+		for local_variant: Variant in (queues_variant as Dictionary).values():
+			if local_variant is Array:
+				for action_variant: Variant in local_variant as Array:
+					if action_variant is Dictionary and ((action_variant as Dictionary).get("action_domain") == "commodity" or (action_variant as Dictionary).has("commodity_install_binding")):
+						contains_commodity = true
+	if not contains_commodity:
+		return ""
+	if not (queues_variant is Dictionary) or not (state.get("player_ids") is Array) or not (state.get("anonymous_global_queue") is Array):
+		return "commodity_batch_source_shape_invalid"
+	var local_queues: Dictionary = queues_variant as Dictionary
+	var public_rows: Array = state.get("anonymous_global_queue", []) as Array
+	var seen_action_ids: Dictionary = {}
+	var seen_instances: Dictionary = {}
+	var seen_reservations: Dictionary = {}
+	for index: int in range(queue.size()):
+		if not (queue[index] is Dictionary):
+			continue # Original validation owns legacy entries.
+		var entry: Dictionary = queue[index] as Dictionary
+		var action: Dictionary = entry.get("action", {}) if entry.get("action") is Dictionary else {}
+		if entry.get("action_domain") != "commodity" and action.get("action_domain") != "commodity" and not action.has("commodity_install_binding"):
+			continue
+		var error: String = _commodity_entry_error(entry)
+		if not error.is_empty():
+			return error
+		var owner_id: String = str(entry.get("actor_id", ""))
+		var local_index: int = int(entry.get("local_action_index", -1))
+		if not (state.get("player_ids", []) as Array).has(owner_id) or not (local_queues.get(owner_id) is Array):
+			return "commodity_queue_actor_invalid"
+		var local: Array = local_queues.get(owner_id, []) as Array
+		if local_index >= local.size() or not (local[local_index] is Dictionary) or local[local_index] != action:
+			return "commodity_queue_frozen_binding_invalid"
+		var binding: Dictionary = action.get("commodity_install_binding", {}) as Dictionary
+		var instance_id: String = str((binding.get("card", {}) as Dictionary).get("instance_id", ""))
+		var reservation_id: String = str(action.get("commodity_reservation_id", ""))
+		if seen_instances.has(instance_id) or seen_reservations.has(reservation_id):
+			return "commodity_queue_duplicate_escrow"
+		seen_instances[instance_id] = true
+		seen_reservations[reservation_id] = true
+		seen_action_ids[str(action.get("action_id", ""))] = true
+		var public_fields: Array[String] = ["queue_index", "anonymous_action_id", "local_action_index", "action_domain", "resolution_status", "public_reason_code"]
+		if index >= public_rows.size() or not (public_rows[index] is Dictionary) or not _exact_keys(public_rows[index] as Dictionary, public_fields):
+			return "commodity_queue_public_fields_invalid"
+		var row: Dictionary = public_rows[index] as Dictionary
+		if typeof(row.get("queue_index")) != TYPE_INT or typeof(row.get("local_action_index")) != TYPE_INT or row.get("queue_index") != index or row.get("anonymous_action_id") != entry.get("anonymous_action_id") or row.get("local_action_index") != local_index or row.get("action_domain") != "commodity":
+			return "commodity_queue_public_binding_invalid"
+		var is_resolved: bool = index < int(state.get("resolution_cursor", -1))
+		if row.get("resolution_status") != ("resolved" if is_resolved else "pending") or row.get("public_reason_code") != ("commodity_action_ready_for_authority" if is_resolved else "pending_anonymous_resolution"):
+			return "commodity_queue_public_status_invalid"
+	for owner_variant: Variant in local_queues.keys():
+		var local_variant: Variant = local_queues.get(owner_variant)
+		if not (local_variant is Array):
+			continue
+		var local: Array = local_variant as Array
+		for local_index: int in range(local.size()):
+			if not (local[local_index] is Dictionary):
+				continue
+			var action: Dictionary = local[local_index] as Dictionary
+			if action.get("action_domain") == "commodity" or action.has("commodity_install_binding"):
+				if not _commodity_action_error(action).is_empty() or action.get("actor_id") != owner_variant or action.get("local_action_index") != local_index or not seen_action_ids.has(str(action.get("action_id", ""))):
+					return "commodity_queue_local_binding_invalid"
+	return ""
+
+
+static func _commodity_slot_matches(action: Dictionary, slots: Array) -> bool:
+	var binding: Dictionary = action.get("commodity_install_binding", {}) as Dictionary
+	var facility: Dictionary = binding.get("facility", {}) as Dictionary
+	for value: Variant in slots:
+		if not (value is Dictionary) or (value as Dictionary).get("slot_id") != action.get("target_slot_id"):
+			continue
+		var slot: Dictionary = value as Dictionary
+		if slot.get("occupancy") != "occupied" or not bool(FacilityCore.slot_validation_report(slot).get("valid", false)):
+			return false
+		for field: String in COMMODITY_FACILITY_FIELDS:
+			if slot.get(field) != facility.get(field):
+				return false
+		return true
+	return false
+
+
+static func _commodity_identifier(value: Variant) -> bool:
+	return typeof(value) == TYPE_STRING and not str(value).is_empty() and str(value).length() <= 256
+
+
+static func _commodity_integer(value: Variant, minimum: int, maximum: int) -> bool:
+	return typeof(value) == TYPE_INT and int(value) >= minimum and int(value) <= maximum
+
+
+static func _commodity_unique_ids(value: Variant, count: int) -> bool:
+	if not (value is Array) or (value as Array).size() != count:
+		return false
+	var seen: Dictionary = {}
+	for item: Variant in value as Array:
+		if not _commodity_identifier(item) or seen.has(item):
+			return false
+		seen[item] = true
+	return true
+
+
 static func _seal(value: Dictionary) -> Dictionary:
 	var result := value.duplicate(true)
 	result.erase("state_fingerprint")
@@ -702,6 +1219,10 @@ static func _authority_owned_state_header_valid(state: Dictionary) -> bool:
 		or not (state.get("facility_substate") is Dictionary)
 		or str(state.get("state_fingerprint", "")).length() != 64
 	):
+		return false
+	# New commodity bindings retain full closed/data/queue checks even on the
+	# existing Owner-custody fast path. Legacy domains keep their exact behavior.
+	if not _commodity_batch_binding_error(state).is_empty():
 		return false
 	var unsealed := state.duplicate(false)
 	unsealed.erase("state_fingerprint")
@@ -753,6 +1274,14 @@ static func _authority_owned_state_header_valid(state: Dictionary) -> bool:
 
 
 static func _fingerprint(value: Variant) -> String:
+	if _pure_data(value):
+		# A fresh complete type/depth walk precedes this call-local snapshot.
+		# Do not reuse this proof, expose an unchecked serializer, or retain state.
+		var local_value: Variant = value
+		if value is Dictionary or value is Array:
+			local_value = value.duplicate(true)
+		return JSON.stringify(local_value, "", true).sha256_text().to_lower()
+	# Preserve the existing standalone behavior for all unknown or deeper input.
 	return JSON.stringify(_canonical(value)).sha256_text().to_lower()
 
 

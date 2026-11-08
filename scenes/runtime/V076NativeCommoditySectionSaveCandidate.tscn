@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/v076/economy/v076_native_commodity_section_save_owner.gd" id="1_native_section_owner"]
+
+[node name="V076NativeCommoditySectionSaveCandidate" type="Node"]
+editor_description = "Isolated NativeCore section save/restore candidate. Authority-secret Bench surface; does not restore the whole run, enable Continue, or mutate the active game Owner."
+script = ExtResource("1_native_section_owner")

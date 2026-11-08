@@ -1,6 +1,8 @@
 extends RefCounted
 class_name V074FacilityRuntimeCore
 
+const FrozenContext := preload("res://scripts/presentation/v076_frozen_native_read_context.gd")
+
 const FacilityTypes := preload(
 	"res://scripts/v074/facility/v074_facility_type_registry.gd"
 )
@@ -185,6 +187,101 @@ const FORBIDDEN_RUNTIME_FIELDS := [
 ]
 
 
+static func capture_read_context() -> Dictionary:
+	if not Thread.is_main_thread():
+		return {}
+	var warehouse_context: Dictionary = WarehouseRuntime.capture_read_context()
+	if warehouse_context.is_empty():
+		return {}
+	return FrozenContext.detached_read_only({
+		"schema_version": 1,
+		"context_id": "v076.facility.native_read_context.v1",
+		"program_context": _read_program_context(),
+		"facility_type_registry": FacilityTypes.registry_contract(),
+		"warehouse_context": warehouse_context,
+	})
+
+
+static func read_context_validation_report(value: Variant) -> Dictionary:
+	var valid: bool = _read_context_valid(value)
+	return {"valid": valid, "reason_code": "none" if valid else "facility_read_context_invalid"}
+
+
+static func _read_context_valid(value: Variant) -> bool:
+	if not (value is Dictionary) or not FrozenContext.is_frozen_data(value):
+		return false
+	var context: Dictionary = value as Dictionary
+	return FrozenContext.has_exact_fields(context, ["schema_version", "context_id", "program_context", "facility_type_registry", "warehouse_context"]) \
+		and typeof(context.get("schema_version")) == TYPE_INT and context.get("schema_version") == 1 \
+		and context.get("context_id") == "v076.facility.native_read_context.v1" \
+		and context.get("program_context") == _read_program_context() \
+		and context.get("facility_type_registry") == FacilityTypes.registry_contract() \
+		and bool(WarehouseRuntime.read_context_validation_report(context.get("warehouse_context")).get("valid", false))
+
+
+static func validation_report_with_context(state: Variant, read_context: Dictionary) -> Dictionary:
+	if not _read_context_valid(read_context):
+		return {"valid": false, "reason_code": "facility_read_context_invalid"}
+	var reason: String = _state_error(state, read_context.get("warehouse_context"))
+	return {"valid": reason.is_empty(), "reason_code": "none" if reason.is_empty() else reason}
+
+
+static func slot_validation_report_with_context(slot: Variant, read_context: Dictionary) -> Dictionary:
+	if not _read_context_valid(read_context):
+		return {"valid": false, "reason_code": "facility_read_context_invalid"}
+	var reason: String = _slot_error(slot as Dictionary, read_context.get("warehouse_context")) if slot is Dictionary else "facility_slot_not_dictionary"
+	return {"valid": reason.is_empty(), "reason_code": "none" if reason.is_empty() else reason}
+
+
+static func player_projection_with_context(state: Dictionary, viewer_id: String, read_context: Dictionary) -> Dictionary:
+	if not _read_context_valid(read_context) or _state_error(state, read_context.get("warehouse_context")) != "":
+		return {}
+	return _viewer_projection_from_validated_state(state, viewer_id, PLAYER_PROJECTION_ID)
+
+
+static func public_projection_with_context(state: Dictionary, read_context: Dictionary) -> Dictionary:
+	if not _read_context_valid(read_context):
+		return {}
+	return public_projection(state, read_context.get("warehouse_context"))
+
+
+static func _read_program_context() -> Dictionary:
+	return {
+		"SCHEMA_VERSION": SCHEMA_VERSION,
+		"STATE_VERSION": STATE_VERSION,
+		"RULESET_ID": RULESET_ID,
+		"BALANCE_PROFILE_ID": BALANCE_PROFILE_ID,
+		"CORE_AUTHORITY_ID": CORE_AUTHORITY_ID,
+		"AI_OBSERVATION_ID": AI_OBSERVATION_ID,
+		"PLAYER_PROJECTION_ID": PLAYER_PROJECTION_ID,
+		"FACILITY_ACTION_INTENT_ID": FACILITY_ACTION_INTENT_ID,
+		"RECEIPT_ID": RECEIPT_ID,
+		"SAVE_STATE_ID": SAVE_STATE_ID,
+		"PUBLIC_PROJECTION_ID": PUBLIC_PROJECTION_ID,
+		"RESOLUTION_ORDER_MODE": RESOLUTION_ORDER_MODE,
+		"RESOLUTION_ORDER_SOURCE": RESOLUTION_ORDER_SOURCE,
+		"INVALID_TARGET_POLICY_ID": INVALID_TARGET_POLICY_ID,
+		"MAX_ACTIONS_PER_PLAYER": MAX_ACTIONS_PER_PLAYER,
+		"MAX_FACILITY_RANK": MAX_FACILITY_RANK,
+		"MAX_SAFE_INTEGER": MAX_SAFE_INTEGER,
+		"FACILITY_ACTION_MODES": FACILITY_ACTION_MODES,
+		"FACILITY_TYPES": FACILITY_TYPES,
+		"INDUSTRIES": INDUSTRIES,
+		"COLORS": COLORS,
+		"ORIGIN_CLASSES": ORIGIN_CLASSES,
+		"OCCUPANCY_VALUES": OCCUPANCY_VALUES,
+		"TYPED_RESOLUTION_RESULTS": TYPED_RESOLUTION_RESULTS,
+		"STATE_FIELDS": STATE_FIELDS,
+		"ACTION_FIELDS": ACTION_FIELDS,
+		"SLOT_FIELDS": SLOT_FIELDS,
+		"AUTHORITY_QUEUE_FIELDS": AUTHORITY_QUEUE_FIELDS,
+		"PUBLIC_QUEUE_FIELDS": PUBLIC_QUEUE_FIELDS,
+		"RECEIPT_FIELDS": RECEIPT_FIELDS,
+		"SAVE_FIELDS": SAVE_FIELDS,
+		"FORBIDDEN_RUNTIME_FIELDS": FORBIDDEN_RUNTIME_FIELDS,
+	}
+
+
 static func contract_snapshot() -> Dictionary:
 	return {
 		"schema_version": SCHEMA_VERSION,
@@ -265,8 +362,11 @@ static func build_empty_slot(
 	region_revision: int,
 	facility_type: String,
 	industry_id: String,
-	slot_generation: int
+	slot_generation: int,
+	read_context: Variant = null
 ) -> Dictionary:
+	if read_context != null and not _read_context_valid(read_context):
+		return {}
 	var slot_id := facility_slot_id(region_id, facility_type, industry_id)
 	if slot_id.is_empty() or not _nonnegative_integer(region_revision) \
 			or not _nonnegative_integer(slot_generation):
@@ -308,14 +408,19 @@ static func build_occupied_slot(
 	rank: int,
 	damage_revision: int,
 	damage_points: int,
-	solar_efficiency_state: String = "dark"
+	solar_efficiency_state: String = "dark",
+	read_context: Variant = null
 ) -> Dictionary:
+	if read_context != null and not _read_context_valid(read_context):
+		return {}
+	var warehouse_context: Variant = null if read_context == null else (read_context as Dictionary).get("warehouse_context")
 	var slot := build_empty_slot(
 		region_id,
 		region_revision,
 		facility_type,
 		industry_id,
-		slot_generation
+		slot_generation,
+		read_context
 	)
 	if slot.is_empty() or not _stable_id(facility_id) or not _stable_id(owner_id) \
 			or not _nonnegative_integer(facility_generation) \
@@ -330,7 +435,7 @@ static func build_occupied_slot(
 	slot["rank"] = rank
 	slot["damage_revision"] = damage_revision
 	slot["damage_points"] = damage_points
-	slot = WarehouseRuntime.decorate_slot(slot, solar_efficiency_state)
+	slot = WarehouseRuntime.decorate_slot(slot, solar_efficiency_state, warehouse_context)
 	return slot
 
 
@@ -638,8 +743,12 @@ static func lock_batch(
 	frozen_hidden_lead_order_at_batch_lock: Array,
 	player_local_queues: Dictionary,
 	facility_slots: Array,
-	production_runtime_connected: bool = false
+	production_runtime_connected: bool = false,
+	read_context: Variant = null
 ) -> Dictionary:
+	if read_context != null and not _read_context_valid(read_context):
+		return {}
+	var warehouse_context: Variant = null if read_context == null else (read_context as Dictionary).get("warehouse_context")
 	var normalized_players := _string_id_array(player_ids, false)
 	var normalized_order := _string_id_array(
 		frozen_hidden_lead_order_at_batch_lock,
@@ -655,7 +764,7 @@ static func lock_batch(
 		if not (slot_variant is Dictionary):
 			return {}
 		var slot := (slot_variant as Dictionary).duplicate(true)
-		if _slot_error(slot) != "":
+		if _slot_error(slot, warehouse_context) != "":
 			return {}
 		var slot_id := str(slot.get("slot_id", ""))
 		if slots.has(slot_id):
@@ -803,8 +912,8 @@ static func resolve_next(state: Dictionary) -> Dictionary:
 	}
 
 
-static func public_projection(state: Dictionary) -> Dictionary:
-	if _state_error(state) != "":
+static func public_projection(state: Dictionary, warehouse_context: Variant = null) -> Dictionary:
+	if _state_error(state, warehouse_context) != "":
 		return {}
 	var projection := {
 		"schema_version": SCHEMA_VERSION,
@@ -1177,7 +1286,20 @@ static func _viewer_projection(
 	viewer_id: String,
 	contract_id: String
 ) -> Dictionary:
-	if _state_error(state) != "" or not (state.get("player_ids") as Array).has(viewer_id):
+	if _state_error(state) != "":
+		return {}
+	return _viewer_projection_from_validated_state(state, viewer_id, contract_id)
+
+
+static func _viewer_projection_from_validated_state(
+	state: Dictionary,
+	viewer_id: String,
+	contract_id: String
+) -> Dictionary:
+	# Private construction seam for the exact same Dictionary validated in the
+	# current synchronous call. Callers must finish full state validation first;
+	# do not expose this as an input API or reuse validation across transitions.
+	if not (state.get("player_ids") as Array).has(viewer_id):
 		return {}
 	var projection := {
 		"schema_version": SCHEMA_VERSION,
@@ -1254,7 +1376,7 @@ static func _action_by_id(
 	return {}
 
 
-static func _state_error(value: Variant) -> String:
+static func _state_error(value: Variant, warehouse_context: Variant = null) -> String:
 	if not (value is Dictionary) or not _is_pure_data(value):
 		return "state_not_pure_data"
 	var state := value as Dictionary
@@ -1313,7 +1435,7 @@ static func _state_error(value: Variant) -> String:
 	for slot_id_variant in (slots_variant as Dictionary).keys():
 		var slot_id := str(slot_id_variant)
 		var slot_variant: Variant = (slots_variant as Dictionary).get(slot_id_variant)
-		if not (slot_variant is Dictionary) or _slot_error(slot_variant as Dictionary) != "" \
+		if not (slot_variant is Dictionary) or _slot_error(slot_variant as Dictionary, warehouse_context) != "" \
 				or (slot_variant as Dictionary).get("slot_id") != slot_id:
 			return "facility_slot_invalid"
 	var expected_queue := _build_authority_queue(
@@ -1441,7 +1563,7 @@ static func _action_error(action: Dictionary) -> String:
 	return ""
 
 
-static func _slot_error(slot: Dictionary) -> String:
+static func _slot_error(slot: Dictionary, warehouse_context: Variant = null) -> String:
 	if not _is_pure_data(slot) or not _exact_fields(slot, SLOT_FIELDS) \
 			or not _stable_id(slot.get("region_id")) \
 			or not _nonnegative_integer(slot.get("region_revision")) \
@@ -1484,7 +1606,7 @@ static func _slot_error(slot: Dictionary) -> String:
 			or not _nonnegative_integer(slot.get("damage_points")):
 		return "occupied_facility_slot_invalid"
 	if str(slot.get("facility_type", "")) == "warehouse":
-		return WarehouseRuntime.slot_runtime_error(slot)
+		return WarehouseRuntime.slot_runtime_error(slot, warehouse_context)
 	for field_name in [
 		"capacity",
 		"base_ingress_throughput",
@@ -1661,23 +1783,7 @@ static func _fingerprint(value: Variant) -> String:
 static func _canonical_json(value: Variant) -> String:
 	if not _is_pure_data(value):
 		return ""
-	if value == null or value is String or value is bool or value is int:
-		return JSON.stringify(value)
-	if value is Array:
-		var parts: Array[String] = []
-		for item_variant in value as Array:
-			parts.append(_canonical_json(item_variant))
-		return "[" + ",".join(parts) + "]"
-	var source := value as Dictionary
-	var keys: Array[String] = []
-	for key_variant in source.keys():
-		keys.append(str(key_variant))
-	keys.sort()
-	var members: Array[String] = []
-	for key in keys:
-		members.append(JSON.stringify(key) + ":" + _canonical_json(source.get(key)))
-	return "{" + ",".join(members) + "}"
-
+	return JSON.stringify(value, "", true)
 
 static func _fingerprint_valid(value: Variant) -> bool:
 	if not (value is String) or str(value).length() != 64:

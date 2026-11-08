@@ -600,6 +600,33 @@ static func prebind_card_mode(
 	var definition := normalize_definition(raw_definition)
 	if state_error != "":
 		return _bind_failure(state_error)
+	return _prebind_card_mode_from_same_call_state(state, request, definition)
+
+
+## One read-only preview call audits the complete state once, then preserves
+## every request's original position, seal, target validation and failure.
+## No validated token, across-call cache, callbacks or authority writes.
+static func prebind_card_modes_same_call(
+	state: Dictionary,
+	requests: Array[Dictionary],
+	raw_definition: Dictionary
+) -> Array[Dictionary]:
+	var state_error := _state_error(state)
+	var definition := normalize_definition(raw_definition)
+	var results: Array[Dictionary] = []
+	for request: Dictionary in requests:
+		results.append(
+			_bind_failure(state_error) if state_error != ""
+			else _prebind_card_mode_from_same_call_state(state, request, definition)
+		)
+	return results
+
+
+static func _prebind_card_mode_from_same_call_state(
+	state: Dictionary,
+	request: Dictionary,
+	definition: Dictionary
+) -> Dictionary:
 	if definition.is_empty() or not _is_pure_data(request):
 		return _bind_failure("monster_card_definition_invalid")
 	for field_name in [
@@ -2327,8 +2354,25 @@ static func _mode_context(
 		request.get("target_source_instance_id", "")
 	)
 	var target_region_id := str(request.get("target_region_id", ""))
-	var controlled := controlled_sources_for_player(state, owner_id)
-	var capacity := capacity_for_player(state, owner_id)
+	# This private function is reached only after the complete state audit in
+	# prebind_card_mode or resolve_prebound_card. No yield, callback or mutation
+	# occurs between that audit and these reads. Public queries keep their audit.
+	var same_call_reads := OS.get_environment("V076_MONSTER_MODE_SAME_CALL_STATE_READ") == "1"
+	var controlled: Array = []
+	var capacity := -1
+	if same_call_reads:
+		for source_variant in (state.get("sources", {}) as Dictionary).values():
+			var source := source_variant as Dictionary
+			if str(source.get("owner_player_id", "")) == owner_id and CONTROLLED_STATUSES.has(str(source.get("status", ""))):
+				controlled.append(source.duplicate(true))
+		controlled.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
+			return str(left.get("source_instance_id", "")) < str(right.get("source_instance_id", ""))
+		)
+		var semantic := (state.get("character_capacity_semantics", {}) as Dictionary).get(owner_id, {}) as Dictionary
+		capacity = CapacityPort.effective_capacity(semantic)
+	else:
+		controlled = controlled_sources_for_player(state, owner_id)
+		capacity = capacity_for_player(state, owner_id)
 	var same_family_count := 0
 	for source_variant in controlled:
 		var controlled_source := source_variant as Dictionary
@@ -2339,7 +2383,11 @@ static func _mode_context(
 			same_family_count += 1
 	var target := {}
 	if not target_id.is_empty():
-		target = source_snapshot(state, target_id)
+		if same_call_reads:
+			var source_variant: Variant = (state.get("sources", {}) as Dictionary).get(target_id, {})
+			target = (source_variant as Dictionary).duplicate(true) if source_variant is Dictionary else {}
+		else:
+			target = source_snapshot(state, target_id)
 	if mode == MODE_DEPLOY_NEW:
 		if not target_id.is_empty():
 			return {"reason_code": "monster_deploy_target_source_forbidden"}

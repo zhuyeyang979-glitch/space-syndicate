@@ -119,6 +119,7 @@ func _run() -> void:
 	root.content_scale_size = TEST_VIEWPORT
 	root.size = TEST_VIEWPORT
 	await _settle_frames(3)
+	_test_visible_rect_clipping()
 
 	var screen := SCREEN_SCENE.instantiate()
 	_expect(screen != null, "production V075 GameScreen instantiates")
@@ -488,11 +489,15 @@ func _run() -> void:
 			and start_rect.has_area()
 			and mid_rect.has_area()
 			and end_rect.has_area()
-			and not _rect_close(start_rect, mid_rect)
 		)
 		_expect(
 			rect_sequence_green,
-			"%s retains actual start/mid/end Rect evidence" % receipt_id
+			"%s retains actual start/mid/end window Rect evidence" % receipt_id
+		)
+		var attack_stage := evidence.get("attack_stage", {}) as Dictionary
+		_expect(
+			_attack_stage_sequence_green(attack_stage, str(evidence.get("event_kind", ""))),
+			"%s retains actor-stage phases, public combatants, attack and result evidence" % receipt_id
 		)
 		var anchor_parity := (
 			_rect_close(source_anchor_rect, expected_source)
@@ -521,7 +526,20 @@ func _run() -> void:
 				and _rect_close(stable_rect, final_rect, 1.5),
 			"%s window remains stable after its animation completes" % receipt_id
 		)
-		if final_rect.intersection(map_rect).has_area():
+		# Raw rectangles stay above as the geometry/stability evidence. Occlusion
+		# measures rendered pixels after real viewport and ancestor clipping.
+		var window_panel := surface.find_child(
+			"CombatObservatoryWindow_%s" % receipt_id.sha256_text().left(12),
+			true,
+			false
+		) as Control
+		_expect(window_panel != null, "%s retains its live panel for visibility measurement" % receipt_id)
+		var visible_rect := _visible_observatory_control_rect(window_panel)
+		print("PHASE5_OBSERVATORY_VISIBILITY|receipt=%s|raw=%s|visible=%s|map=%s|clip_chain=%s" % [
+			receipt_id, final_rect, visible_rect, map_rect,
+			_observatory_clip_chain(window_panel),
+		])
+		if visible_rect.intersection(map_rect).has_area():
 			_critical_map_occlusion_count += 1
 
 	_expect(
@@ -789,6 +807,142 @@ func _install_fixture_map(map_view: Control) -> void:
 	)
 
 
+# Panel geometry remains useful for layout and anchor evidence, but a panel
+# pulse is no longer the attack animation. Read actual actor/effect samples.
+# The existing movement fixture stays a movement fixture; only the two attack
+# receipts must show attack travel, target recoil and a live impact effect.
+func _attack_stage_sequence_green(stage: Dictionary, event_kind: String) -> bool:
+	if (
+		not bool(stage.get("presentation_only", false))
+		or not bool(stage.get("public_only", false))
+		or not bool(stage.get("finished", false))
+		or int(stage.get("gameplay_mutation_count", -1)) != 0
+		or int(stage.get("rng_draw_delta", -1)) != 0
+		or str(stage.get("source_label", "")).strip_edges().is_empty()
+		or str(stage.get("target_label", "")).strip_edges().is_empty()
+		or str(stage.get("outcome_label", "")).strip_edges().is_empty()
+	):
+		return false
+	var samples := stage.get("phase_samples", []) as Array
+	var phases: Array[String] = []
+	var samples_by_phase: Dictionary = {}
+	var previous_msec := -1
+	for sample_variant in samples:
+		if not (sample_variant is Dictionary):
+			return false
+		var sample := sample_variant as Dictionary
+		var phase := str(sample.get("phase", ""))
+		var sampled_msec := int(sample.get("elapsed_msec", -1))
+		var source_rect := sample.get("source_rect", Rect2()) as Rect2
+		var target_rect := sample.get("target_rect", Rect2()) as Rect2
+		if not source_rect.has_area() or not target_rect.has_area():
+			return false
+		if sampled_msec < 0 or sampled_msec < previous_msec:
+			return false
+		previous_msec = sampled_msec
+		phases.append(phase)
+		samples_by_phase[phase] = sample
+	if phases != ["windup", "attack", "impact", "state", "settled"]:
+		return false
+	if event_kind == "monster_moved":
+		return true
+	if event_kind not in ["monster_trample_resolved", "military_region_assault"]:
+		return false
+	var initial := samples_by_phase.get("windup", {}) as Dictionary
+	var impact := samples_by_phase.get("impact", {}) as Dictionary
+	var state := samples_by_phase.get("state", {}) as Dictionary
+	return (
+		float(impact.get("beam_progress", 0.0)) > 0.9
+		and float(impact.get("impact_strength", 0.0)) > 0.5
+		and not _rect_close(
+			initial.get("source_rect", Rect2()) as Rect2,
+			impact.get("source_rect", Rect2()) as Rect2
+		)
+		and not _rect_close(
+			initial.get("target_rect", Rect2()) as Rect2,
+			state.get("target_rect", Rect2()) as Rect2
+		)
+	)
+
+
+# A ScrollContainer can place retained windows left of its viewport while
+# scrolling to the selected receipt. Those raw bounds cannot obscure the map
+# if the pixels are clipped. Keep the raw bounds for all other assertions.
+func _visible_observatory_control_rect(control: Control) -> Rect2:
+	if not is_instance_valid(control) or not control.is_visible_in_tree():
+		return Rect2()
+	var visible := _root_viewport_observatory_control_rect(control).intersection(root.get_visible_rect())
+	var ancestor := control.get_parent()
+	while ancestor != null:
+		if ancestor is Window:
+			var window := ancestor as Window
+			if window != root and window.is_embedded():
+				visible = visible.intersection(Rect2(Vector2(window.position), Vector2(window.size)))
+			# A child Window is its own viewport; sidebar clips do not cross it.
+			break
+		if ancestor is Control and (ancestor as Control).clip_contents:
+			visible = visible.intersection(_root_viewport_observatory_control_rect(ancestor as Control))
+		ancestor = ancestor.get_parent()
+	return visible
+
+
+func _root_viewport_observatory_control_rect(control: Control) -> Rect2:
+	if not is_instance_valid(control):
+		return Rect2()
+	var transform := control.get_global_transform_with_canvas()
+	var minimum := transform * Vector2.ZERO
+	var maximum := minimum
+	for corner in [Vector2(control.size.x, 0.0), control.size, Vector2(0.0, control.size.y)]:
+		var point: Vector2 = transform * (corner as Vector2)
+		minimum = Vector2(minf(minimum.x, point.x), minf(minimum.y, point.y))
+		maximum = Vector2(maxf(maximum.x, point.x), maxf(maximum.y, point.y))
+	var window := control.get_viewport() as Window
+	var offset := Vector2.ZERO
+	if is_instance_valid(window) and window != root and window.is_embedded():
+		offset = Vector2(window.position)
+	return Rect2(minimum + offset, maximum - minimum)
+
+
+func _observatory_clip_chain(control: Control) -> Array:
+	var clips: Array = []
+	if not is_instance_valid(control):
+		return clips
+	var ancestor := control.get_parent()
+	while ancestor != null:
+		if ancestor is Window:
+			break
+		if ancestor is Control and (ancestor as Control).clip_contents:
+			clips.append({"path": str(ancestor.get_path()), "rect": _root_viewport_observatory_control_rect(ancestor as Control)})
+		ancestor = ancestor.get_parent()
+	return clips
+
+
+# The same measuring code must ignore clipped pixels and still detect real
+# overlap when clipping is disabled. This protects the zero-occlusion standard.
+func _test_visible_rect_clipping() -> void:
+	var host := Control.new()
+	host.position = Vector2(200.0, 100.0)
+	host.size = Vector2(100.0, 100.0)
+	host.clip_contents = true
+	root.add_child(host)
+	var panel := Control.new()
+	panel.position = Vector2(-80.0, 0.0)
+	panel.size = Vector2(100.0, 100.0)
+	host.add_child(panel)
+	var protected_map := Rect2(120.0, 100.0, 80.0, 100.0)
+	_expect(
+		_root_viewport_observatory_control_rect(panel).intersection(protected_map).has_area()
+			and not _visible_observatory_control_rect(panel).intersection(protected_map).has_area(),
+		"occlusion measurement excludes only pixels clipped by the actual parent"
+	)
+	host.clip_contents = false
+	_expect(
+		_visible_observatory_control_rect(panel).intersection(protected_map).has_area(),
+		"the same measurement detects real map overlap when clipping is disabled"
+	)
+	host.queue_free()
+
+
 func _window_rects_by_receipt(rows: Array) -> Dictionary:
 	var result := {}
 	for row_variant in rows:
@@ -934,7 +1088,7 @@ func _finish() -> void:
 		+ "|static_director_count=%d|concurrent_window_count=%d"
 		+ "|finish_signal_count=%d|director_queue_after=%d"
 		+ "|target_anchor_parity_count=%d|critical_map_occlusion_count=%d"
-		+ "|private_leak_count=%d|human_green=false|production_green=false"
+		+ "|private_leak_count=%d|natural_gameplay=false|human_green=false|production_green=false"
 		+ "|details=%s"
 	)
 	print(marker % [

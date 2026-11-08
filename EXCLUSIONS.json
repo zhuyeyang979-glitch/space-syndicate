@@ -1,0 +1,4898 @@
+{
+  "schema": "source_migration_exclusions_v1",
+  "source_root": "D:\\ss-v076-generation9-platform-qualification-7a2e10c7-001",
+  "originals_preserved": true,
+  "credential_values_not_returned": true,
+  "items": [
+    {
+      "path": ".codex-godot",
+      "kind": "directory",
+      "bytes": null,
+      "reason": "CACHE_OR_PRIVATE_PATH"
+    },
+    {
+      "path": ".git",
+      "kind": "file",
+      "bytes": 142,
+      "reason": "CACHE_OR_PRIVATE_PATH"
+    },
+    {
+      "path": ".godot",
+      "kind": "directory",
+      "bytes": null,
+      "reason": "CACHE_OR_PRIVATE_PATH"
+    },
+    {
+      "path": ".mcp.json",
+      "kind": "file",
+      "bytes": 176,
+      "reason": "PRIVATE_CONFIG_OR_CREDENTIAL_FILENAME"
+    },
+    {
+      "path": "Godot/app_userdata",
+      "kind": "directory",
+      "bytes": null,
+      "reason": "MACHINE_GODOT_USERDATA"
+    },
+    {
+      "path": "docs/product/__pycache__",
+      "kind": "directory",
+      "bytes": null,
+      "reason": "CACHE_OR_PRIVATE_PATH"
+    },
+    {
+      "path": "reports/art/art_card_monster_contact_sheet_1600x960.png",
+      "kind": "file",
+      "bytes": 535147,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/art_monster_action_map_effects_1600x960.png",
+      "kind": "file",
+      "bytes": 242898,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/art_monster_action_profiles_1600x960.png",
+      "kind": "file",
+      "bytes": 223367,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/art_monster_map_tokens_1600x960.png",
+      "kind": "file",
+      "bytes": 201847,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/card_placeholder_lab/card_placeholder_lab_1280x720.png",
+      "kind": "file",
+      "bytes": 365034,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/card_placeholder_lab/card_placeholder_lab_1600x960.png",
+      "kind": "file",
+      "bytes": 535592,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/card_placeholder_lab/card_placeholder_lab_1920x1080.png",
+      "kind": "file",
+      "bytes": 697908,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/card_placeholder_lab/card_placeholder_state_disabled_1600x960.png",
+      "kind": "file",
+      "bytes": 539197,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/card_placeholder_lab/card_placeholder_state_drop_valid_1600x960.png",
+      "kind": "file",
+      "bytes": 550164,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/card_placeholder_lab/card_placeholder_state_hovered_1600x960.png",
+      "kind": "file",
+      "bytes": 528735,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/card_placeholder_lab/card_placeholder_state_normal_1600x960.png",
+      "kind": "file",
+      "bytes": 535746,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/card_placeholder_lab/card_placeholder_state_resolving_1600x960.png",
+      "kind": "file",
+      "bytes": 522033,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/card_placeholder_lab/card_placeholder_state_selected_1600x960.png",
+      "kind": "file",
+      "bytes": 532382,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/card_placeholder_lab/godot_mcp_debug.log",
+      "kind": "file",
+      "bytes": 4561,
+      "reason": "ENGINE_EXPORT_ARCHIVE_OR_TRANSIENT_OUTPUT"
+    },
+    {
+      "path": "reports/art/card_reviews/art_card_review_first_run_01.png",
+      "kind": "file",
+      "bytes": 405447,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/card_reviews/art_card_review_first_run_02.png",
+      "kind": "file",
+      "bytes": 397448,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/card_reviews/art_card_review_first_run_03.png",
+      "kind": "file",
+      "bytes": 474979,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/card_style_keys/godot_mcp_debug.log",
+      "kind": "file",
+      "bytes": 3079,
+      "reason": "ENGINE_EXPORT_ARCHIVE_OR_TRANSIENT_OUTPUT"
+    },
+    {
+      "path": "reports/art/card_style_keys/ring_crystal_battery_style_key_1280x720.png",
+      "kind": "file",
+      "bytes": 367499,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/card_style_keys/ring_crystal_battery_style_key_1600x960.png",
+      "kind": "file",
+      "bytes": 541440,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/card_style_keys/ring_crystal_battery_style_key_1920x1080.png",
+      "kind": "file",
+      "bytes": 704679,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/card_style_lock_batch_v01/card_style_lock_batch_1280x720.png",
+      "kind": "file",
+      "bytes": 368128,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/card_style_lock_batch_v01/card_style_lock_batch_1600x960.png",
+      "kind": "file",
+      "bytes": 541975,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/card_style_lock_batch_v01/card_style_lock_batch_1920x1080.png",
+      "kind": "file",
+      "bytes": 706144,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/card_style_lock_batch_v01/card_style_lock_disabled_1600x960.png",
+      "kind": "file",
+      "bytes": 557563,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/card_style_lock_batch_v01/card_style_lock_drop_valid_1600x960.png",
+      "kind": "file",
+      "bytes": 567659,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/card_style_lock_batch_v01/card_style_lock_hovered_1600x960.png",
+      "kind": "file",
+      "bytes": 542380,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/card_style_lock_batch_v01/godot_mcp_debug.log",
+      "kind": "file",
+      "bytes": 7015,
+      "reason": "ENGINE_EXPORT_ARCHIVE_OR_TRANSIENT_OUTPUT"
+    },
+    {
+      "path": "reports/art/monster_reviews/art_monster_review_01.png",
+      "kind": "file",
+      "bytes": 304803,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/monster_reviews/art_monster_review_02.png",
+      "kind": "file",
+      "bytes": 285846,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/monster_reviews/art_monster_review_03.png",
+      "kind": "file",
+      "bytes": 298727,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/monster_reviews/art_monster_review_04.png",
+      "kind": "file",
+      "bytes": 284309,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/monster_reviews/art_monster_review_05.png",
+      "kind": "file",
+      "bytes": 310386,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/monster_reviews/art_monster_review_06.png",
+      "kind": "file",
+      "bytes": 287994,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/monster_reviews/art_monster_review_07.png",
+      "kind": "file",
+      "bytes": 299737,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/art/monster_reviews/art_monster_review_08.png",
+      "kind": "file",
+      "bytes": 297006,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/development/mcp_landing/0d2a2b798f328624cc9aaee65be4187609b142a2/main_runtime.png",
+      "kind": "file",
+      "bytes": 94284,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/development/mcp_landing/9f8659c8e3745c4f0c6bc398030c289e4291db31/main_runtime.png",
+      "kind": "file",
+      "bytes": 94284,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/README.md",
+      "kind": "file",
+      "bytes": 1104,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1366x768_01_headed_main.png",
+      "kind": "file",
+      "bytes": 458420,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1366x768_01_headed_main.png.import",
+      "kind": "file",
+      "bytes": 1069,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1366x768_02_headed_main_green.png",
+      "kind": "file",
+      "bytes": 458418,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1366x768_02_headed_main_green.png.import",
+      "kind": "file",
+      "bytes": 1087,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1600x960_01_new_game.png",
+      "kind": "file",
+      "bytes": 262210,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1600x960_01_new_game.png.import",
+      "kind": "file",
+      "bytes": 1060,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1600x960_02_single_screen_table.png",
+      "kind": "file",
+      "bytes": 880304,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1600x960_02_single_screen_table.png.import",
+      "kind": "file",
+      "bytes": 1093,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1600x960_03_coach_step3.png",
+      "kind": "file",
+      "bytes": 869767,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1600x960_03_coach_step3.png.import",
+      "kind": "file",
+      "bytes": 1069,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1600x960_04_coach_step3_advanced_once.png",
+      "kind": "file",
+      "bytes": 878133,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1600x960_04_coach_step3_advanced_once.png.import",
+      "kind": "file",
+      "bytes": 1111,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1600x960_05_track_card_selected.png",
+      "kind": "file",
+      "bytes": 872838,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1600x960_05_track_card_selected.png.import",
+      "kind": "file",
+      "bytes": 1093,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1600x960_06_purchase_success.png",
+      "kind": "file",
+      "bytes": 847647,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1600x960_06_purchase_success.png.import",
+      "kind": "file",
+      "bytes": 1084,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1600x960_07_submission_locked_at_zero.png",
+      "kind": "file",
+      "bytes": 841734,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1600x960_07_submission_locked_at_zero.png.import",
+      "kind": "file",
+      "bytes": 1111,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1600x960_08_pause_frozen_15s.png",
+      "kind": "file",
+      "bytes": 865938,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1600x960_08_pause_frozen_15s.png.import",
+      "kind": "file",
+      "bytes": 1084,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1600x960_09_hand_card_and_map_target.png",
+      "kind": "file",
+      "bytes": 879081,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1600x960_09_hand_card_and_map_target.png.import",
+      "kind": "file",
+      "bytes": 1107,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1600x960_10_human_card_play_and_action_feed.png",
+      "kind": "file",
+      "bytes": 875443,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1600x960_10_human_card_play_and_action_feed.png.import",
+      "kind": "file",
+      "bytes": 1128,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1600x960_11_maintenance_phase_acquisition_rejected.png",
+      "kind": "file",
+      "bytes": 876528,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1600x960_11_maintenance_phase_acquisition_rejected.png.import",
+      "kind": "file",
+      "bytes": 1150,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1600x960_12_exact_headed_main_green.png",
+      "kind": "file",
+      "bytes": 490215,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1600x960_12_exact_headed_main_green.png.import",
+      "kind": "file",
+      "bytes": 1105,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1920x1080_01_headed_main_green.png",
+      "kind": "file",
+      "bytes": 773014,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_1_blocker/screenshots/candidate2_1920x1080_01_headed_main_green.png.import",
+      "kind": "file",
+      "bytes": 1090,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_2_card_table_blocker/screenshots/README.md",
+      "kind": "file",
+      "bytes": 301,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_2_card_table_retest/screenshots/candidate_2_card_table_blocker_001.jpg",
+      "kind": "file",
+      "bytes": 221543,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_2_card_table_retest/screenshots/candidate_2_card_table_blocker_001.jpg.import",
+      "kind": "file",
+      "bytes": 1079,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/playtest/alpha07_human_candidate_3_map_hand_blocker/screenshots/README.md",
+      "kind": "file",
+      "bytes": 373,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/card_play_capture/end.png",
+      "kind": "file",
+      "bytes": 97050,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/card_play_capture/end.png.import",
+      "kind": "file",
+      "bytes": 966,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/card_play_capture/evidence.json",
+      "kind": "file",
+      "bytes": 94625,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/card_play_capture/mid.png",
+      "kind": "file",
+      "bytes": 97210,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/card_play_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 965,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/card_play_capture/start.png",
+      "kind": "file",
+      "bytes": 97198,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/card_play_capture/start.png.import",
+      "kind": "file",
+      "bytes": 972,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/deck_acquire_capture/end.png",
+      "kind": "file",
+      "bytes": 104399,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/deck_acquire_capture/end.png.import",
+      "kind": "file",
+      "bytes": 969,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/deck_acquire_capture/evidence.json",
+      "kind": "file",
+      "bytes": 54844,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/deck_acquire_capture/mid.png",
+      "kind": "file",
+      "bytes": 106924,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/deck_acquire_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 969,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/deck_acquire_capture/start.png",
+      "kind": "file",
+      "bytes": 105956,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/deck_acquire_capture/start.png.import",
+      "kind": "file",
+      "bytes": 975,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/draw_capture/end.png",
+      "kind": "file",
+      "bytes": 104229,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/draw_capture/end.png.import",
+      "kind": "file",
+      "bytes": 961,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/draw_capture/evidence.json",
+      "kind": "file",
+      "bytes": 54766,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/draw_capture/mid.png",
+      "kind": "file",
+      "bytes": 101513,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/draw_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 961,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/draw_capture/start.png",
+      "kind": "file",
+      "bytes": 101027,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/draw_capture/start.png.import",
+      "kind": "file",
+      "bytes": 967,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/facility_capture/end.png",
+      "kind": "file",
+      "bytes": 122293,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/facility_capture/end.png.import",
+      "kind": "file",
+      "bytes": 964,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/facility_capture/evidence.json",
+      "kind": "file",
+      "bytes": 113126,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/facility_capture/mid.png",
+      "kind": "file",
+      "bytes": 122718,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/facility_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 965,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/facility_capture/start.png",
+      "kind": "file",
+      "bytes": 122672,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/facility_capture/start.png.import",
+      "kind": "file",
+      "bytes": 971,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/final_settlement_capture/end.png",
+      "kind": "file",
+      "bytes": 66285,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/final_settlement_capture/end.png.import",
+      "kind": "file",
+      "bytes": 972,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/final_settlement_capture/evidence.json",
+      "kind": "file",
+      "bytes": 127836,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/final_settlement_capture/mid.png",
+      "kind": "file",
+      "bytes": 67380,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/final_settlement_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 973,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/final_settlement_capture/start.png",
+      "kind": "file",
+      "bytes": 57388,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/final_settlement_capture/start.png.import",
+      "kind": "file",
+      "bytes": 978,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/hand_hover_capture/end.png",
+      "kind": "file",
+      "bytes": 117067,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/hand_hover_capture/end.png.import",
+      "kind": "file",
+      "bytes": 967,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/hand_hover_capture/evidence.json",
+      "kind": "file",
+      "bytes": 73284,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/hand_hover_capture/mid.png",
+      "kind": "file",
+      "bytes": 117021,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/hand_hover_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 967,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/hand_hover_capture/start.png",
+      "kind": "file",
+      "bytes": 116664,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/hand_hover_capture/start.png.import",
+      "kind": "file",
+      "bytes": 973,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/loading_capture/end.png",
+      "kind": "file",
+      "bytes": 78723,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/loading_capture/end.png.import",
+      "kind": "file",
+      "bytes": 964,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/loading_capture/evidence.json",
+      "kind": "file",
+      "bytes": 50042,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/loading_capture/mid.png",
+      "kind": "file",
+      "bytes": 80717,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/loading_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 964,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/loading_capture/start.png",
+      "kind": "file",
+      "bytes": 81065,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/loading_capture/start.png.import",
+      "kind": "file",
+      "bytes": 970,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/menu_capture/end.png",
+      "kind": "file",
+      "bytes": 70123,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/menu_capture/end.png.import",
+      "kind": "file",
+      "bytes": 961,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/menu_capture/evidence.json",
+      "kind": "file",
+      "bytes": 50069,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/menu_capture/mid.png",
+      "kind": "file",
+      "bytes": 72274,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/menu_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 961,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/menu_capture/start.png",
+      "kind": "file",
+      "bytes": 75689,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/menu_capture/start.png.import",
+      "kind": "file",
+      "bytes": 967,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/military_combat_capture/end.png",
+      "kind": "file",
+      "bytes": 125139,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/military_combat_capture/end.png.import",
+      "kind": "file",
+      "bytes": 972,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/military_combat_capture/evidence.json",
+      "kind": "file",
+      "bytes": 114861,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/military_combat_capture/mid.png",
+      "kind": "file",
+      "bytes": 122962,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/military_combat_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 971,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/military_combat_capture/start.png",
+      "kind": "file",
+      "bytes": 120973,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/military_combat_capture/start.png.import",
+      "kind": "file",
+      "bytes": 978,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/monster_combat_capture/end.png",
+      "kind": "file",
+      "bytes": 95819,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/monster_combat_capture/end.png.import",
+      "kind": "file",
+      "bytes": 971,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/monster_combat_capture/evidence.json",
+      "kind": "file",
+      "bytes": 114566,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/monster_combat_capture/mid.png",
+      "kind": "file",
+      "bytes": 103327,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/monster_combat_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 971,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/monster_combat_capture/start.png",
+      "kind": "file",
+      "bytes": 96821,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/monster_combat_capture/start.png.import",
+      "kind": "file",
+      "bytes": 976,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-072048-956-1cfe8c443d7f/card_table/card_play_public/end.png",
+      "kind": "file",
+      "bytes": 442707,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-072048-956-1cfe8c443d7f/card_table/card_play_public/mid.png",
+      "kind": "file",
+      "bytes": 454148,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-072048-956-1cfe8c443d7f/card_table/card_play_public/start.png",
+      "kind": "file",
+      "bytes": 454148,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-072048-956-1cfe8c443d7f/card_table/card_resolution_focus/end.png",
+      "kind": "file",
+      "bytes": 455936,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-072048-956-1cfe8c443d7f/card_table/card_resolution_focus/mid.png",
+      "kind": "file",
+      "bytes": 455526,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-072048-956-1cfe8c443d7f/card_table/card_resolution_focus/start.png",
+      "kind": "file",
+      "bytes": 453890,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-072048-956-1cfe8c443d7f/card_table/card_select/end.png",
+      "kind": "file",
+      "bytes": 481877,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-072048-956-1cfe8c443d7f/card_table/card_select/mid.png",
+      "kind": "file",
+      "bytes": 481877,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-072048-956-1cfe8c443d7f/card_table/card_select/start.png",
+      "kind": "file",
+      "bytes": 463101,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-072048-956-1cfe8c443d7f/card_table/headed_client.png",
+      "kind": "file",
+      "bytes": 188729,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-072048-956-1cfe8c443d7f/final_settlement/end.png",
+      "kind": "file",
+      "bytes": 168030,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-072048-956-1cfe8c443d7f/final_settlement/headed_client.png",
+      "kind": "file",
+      "bytes": 188729,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-072048-956-1cfe8c443d7f/final_settlement/mid.png",
+      "kind": "file",
+      "bytes": 227665,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-072048-956-1cfe8c443d7f/final_settlement/start.png",
+      "kind": "file",
+      "bytes": 354959,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-081006-934-12bb685a3d67/card_table/card_play_public/end.png",
+      "kind": "file",
+      "bytes": 442763,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-081006-934-12bb685a3d67/card_table/card_play_public/mid.png",
+      "kind": "file",
+      "bytes": 454589,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-081006-934-12bb685a3d67/card_table/card_play_public/start.png",
+      "kind": "file",
+      "bytes": 454589,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-081006-934-12bb685a3d67/card_table/card_resolution_focus/end.png",
+      "kind": "file",
+      "bytes": 457093,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-081006-934-12bb685a3d67/card_table/card_resolution_focus/mid.png",
+      "kind": "file",
+      "bytes": 455526,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-081006-934-12bb685a3d67/card_table/card_resolution_focus/start.png",
+      "kind": "file",
+      "bytes": 454119,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-081006-934-12bb685a3d67/card_table/card_select/end.png",
+      "kind": "file",
+      "bytes": 483373,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-081006-934-12bb685a3d67/card_table/card_select/mid.png",
+      "kind": "file",
+      "bytes": 483373,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-081006-934-12bb685a3d67/card_table/card_select/start.png",
+      "kind": "file",
+      "bytes": 464205,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-081006-934-12bb685a3d67/card_table/headed_client.png",
+      "kind": "file",
+      "bytes": 188729,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-081006-934-12bb685a3d67/final_settlement/end.png",
+      "kind": "file",
+      "bytes": 168030,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-081006-934-12bb685a3d67/final_settlement/headed_client.png",
+      "kind": "file",
+      "bytes": 188729,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-081006-934-12bb685a3d67/final_settlement/mid.png",
+      "kind": "file",
+      "bytes": 236339,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/production_natural_headed/20260826-081006-934-12bb685a3d67/final_settlement/start.png",
+      "kind": "file",
+      "bytes": 351394,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/public_resolution_capture/end.png",
+      "kind": "file",
+      "bytes": 105415,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/public_resolution_capture/end.png.import",
+      "kind": "file",
+      "bytes": 974,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/public_resolution_capture/evidence.json",
+      "kind": "file",
+      "bytes": 113386,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/public_resolution_capture/mid.png",
+      "kind": "file",
+      "bytes": 108154,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/public_resolution_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 973,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/public_resolution_capture/start.png",
+      "kind": "file",
+      "bytes": 107215,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/public_resolution_capture/start.png.import",
+      "kind": "file",
+      "bytes": 979,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_client_final.png",
+      "kind": "file",
+      "bytes": 3447153,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/card_play_capture/end.png",
+      "kind": "file",
+      "bytes": 97029,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/card_play_capture/end.png.import",
+      "kind": "file",
+      "bytes": 1023,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/card_play_capture/evidence.json",
+      "kind": "file",
+      "bytes": 148282,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/card_play_capture/mid.png",
+      "kind": "file",
+      "bytes": 97185,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/card_play_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 1023,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/card_play_capture/start.png",
+      "kind": "file",
+      "bytes": 97232,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/card_play_capture/start.png.import",
+      "kind": "file",
+      "bytes": 1029,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/deck_acquire_capture/end.png",
+      "kind": "file",
+      "bytes": 104373,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/deck_acquire_capture/end.png.import",
+      "kind": "file",
+      "bytes": 1027,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/deck_acquire_capture/evidence.json",
+      "kind": "file",
+      "bytes": 75860,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/deck_acquire_capture/mid.png",
+      "kind": "file",
+      "bytes": 106904,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/deck_acquire_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 1027,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/deck_acquire_capture/start.png",
+      "kind": "file",
+      "bytes": 105939,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/deck_acquire_capture/start.png.import",
+      "kind": "file",
+      "bytes": 1033,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/draw_capture/end.png",
+      "kind": "file",
+      "bytes": 104208,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/draw_capture/end.png.import",
+      "kind": "file",
+      "bytes": 1018,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/draw_capture/evidence.json",
+      "kind": "file",
+      "bytes": 75918,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/draw_capture/mid.png",
+      "kind": "file",
+      "bytes": 101497,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/draw_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 1018,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/draw_capture/start.png",
+      "kind": "file",
+      "bytes": 101021,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/draw_capture/start.png.import",
+      "kind": "file",
+      "bytes": 1024,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/facility_capture/end.png",
+      "kind": "file",
+      "bytes": 122293,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/facility_capture/end.png.import",
+      "kind": "file",
+      "bytes": 1023,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/facility_capture/evidence.json",
+      "kind": "file",
+      "bytes": 186276,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/facility_capture/mid.png",
+      "kind": "file",
+      "bytes": 122718,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/facility_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 1023,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/facility_capture/start.png",
+      "kind": "file",
+      "bytes": 122672,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/facility_capture/start.png.import",
+      "kind": "file",
+      "bytes": 1028,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/final_settlement_capture/end.png",
+      "kind": "file",
+      "bytes": 68071,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/final_settlement_capture/end.png.import",
+      "kind": "file",
+      "bytes": 1031,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/final_settlement_capture/evidence.json",
+      "kind": "file",
+      "bytes": 214283,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/final_settlement_capture/mid.png",
+      "kind": "file",
+      "bytes": 68415,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/final_settlement_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 1031,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/final_settlement_capture/start.png",
+      "kind": "file",
+      "bytes": 65671,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/final_settlement_capture/start.png.import",
+      "kind": "file",
+      "bytes": 1036,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/hand_hover_capture/end.png",
+      "kind": "file",
+      "bytes": 117043,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/hand_hover_capture/end.png.import",
+      "kind": "file",
+      "bytes": 1025,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/hand_hover_capture/evidence.json",
+      "kind": "file",
+      "bytes": 107755,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/hand_hover_capture/mid.png",
+      "kind": "file",
+      "bytes": 117008,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/hand_hover_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 1025,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/hand_hover_capture/start.png",
+      "kind": "file",
+      "bytes": 116651,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/hand_hover_capture/start.png.import",
+      "kind": "file",
+      "bytes": 1031,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/loading_capture/end.png",
+      "kind": "file",
+      "bytes": 78722,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/loading_capture/end.png.import",
+      "kind": "file",
+      "bytes": 1021,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/loading_capture/evidence.json",
+      "kind": "file",
+      "bytes": 66873,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/loading_capture/mid.png",
+      "kind": "file",
+      "bytes": 80716,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/loading_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 1021,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/loading_capture/start.png",
+      "kind": "file",
+      "bytes": 81064,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/loading_capture/start.png.import",
+      "kind": "file",
+      "bytes": 1027,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/menu_capture/end.png",
+      "kind": "file",
+      "bytes": 70123,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/menu_capture/end.png.import",
+      "kind": "file",
+      "bytes": 1018,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/menu_capture/evidence.json",
+      "kind": "file",
+      "bytes": 66634,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/menu_capture/mid.png",
+      "kind": "file",
+      "bytes": 72274,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/menu_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 1019,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/menu_capture/start.png",
+      "kind": "file",
+      "bytes": 75689,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/menu_capture/start.png.import",
+      "kind": "file",
+      "bytes": 1024,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/military_combat_capture/end.png",
+      "kind": "file",
+      "bytes": 125139,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/military_combat_capture/end.png.import",
+      "kind": "file",
+      "bytes": 1030,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/military_combat_capture/evidence.json",
+      "kind": "file",
+      "bytes": 188511,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/military_combat_capture/mid.png",
+      "kind": "file",
+      "bytes": 122962,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/military_combat_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 1030,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/military_combat_capture/start.png",
+      "kind": "file",
+      "bytes": 120973,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/military_combat_capture/start.png.import",
+      "kind": "file",
+      "bytes": 1036,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/monster_combat_capture/end.png",
+      "kind": "file",
+      "bytes": 95819,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/monster_combat_capture/end.png.import",
+      "kind": "file",
+      "bytes": 1029,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/monster_combat_capture/evidence.json",
+      "kind": "file",
+      "bytes": 188075,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/monster_combat_capture/mid.png",
+      "kind": "file",
+      "bytes": 103327,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/monster_combat_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 1029,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/monster_combat_capture/start.png",
+      "kind": "file",
+      "bytes": 96821,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/monster_combat_capture/start.png.import",
+      "kind": "file",
+      "bytes": 1035,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/public_resolution_capture/end.png",
+      "kind": "file",
+      "bytes": 105415,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/public_resolution_capture/end.png.import",
+      "kind": "file",
+      "bytes": 1032,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/public_resolution_capture/evidence.json",
+      "kind": "file",
+      "bytes": 185090,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/public_resolution_capture/mid.png",
+      "kind": "file",
+      "bytes": 108154,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/public_resolution_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 1032,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/public_resolution_capture/start.png",
+      "kind": "file",
+      "bytes": 107191,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/public_resolution_capture/start.png.import",
+      "kind": "file",
+      "bytes": 1038,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/runner/20260826-081646-474-showcase_frame_capture-5963edd5/godot.log",
+      "kind": "file",
+      "bytes": 23646,
+      "reason": "ENGINE_EXPORT_ARCHIVE_OR_TRANSIENT_OUTPUT"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/runner/20260826-081646-474-showcase_frame_capture-5963edd5/result.json",
+      "kind": "file",
+      "bytes": 12545,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/runner/20260826-081646-474-showcase_frame_capture-5963edd5/stderr.log",
+      "kind": "file",
+      "bytes": 0,
+      "reason": "ENGINE_EXPORT_ARCHIVE_OR_TRANSIENT_OUTPUT"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/runner/20260826-081646-474-showcase_frame_capture-5963edd5/stderr.raw.bin",
+      "kind": "file",
+      "bytes": 0,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/runner/20260826-081646-474-showcase_frame_capture-5963edd5/stdout.log",
+      "kind": "file",
+      "bytes": 24113,
+      "reason": "ENGINE_EXPORT_ARCHIVE_OR_TRANSIENT_OUTPUT"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/runner/20260826-081646-474-showcase_frame_capture-5963edd5/stdout.raw.bin",
+      "kind": "file",
+      "bytes": 24113,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/runner/20260826-081646-474-showcase_frame_capture-5963edd5/window-ack.json",
+      "kind": "file",
+      "bytes": 1709,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/runner/20260826-081646-474-showcase_frame_capture-5963edd5/window-ready.json",
+      "kind": "file",
+      "bytes": 597,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/showcase_headed_client_final.png",
+      "kind": "file",
+      "bytes": 68353,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/shuffle_capture/end.png",
+      "kind": "file",
+      "bytes": 99371,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/shuffle_capture/end.png.import",
+      "kind": "file",
+      "bytes": 1022,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/shuffle_capture/evidence.json",
+      "kind": "file",
+      "bytes": 76310,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/shuffle_capture/mid.png",
+      "kind": "file",
+      "bytes": 93622,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/shuffle_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 1020,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/shuffle_capture/start.png",
+      "kind": "file",
+      "bytes": 96363,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/shuffle_capture/start.png.import",
+      "kind": "file",
+      "bytes": 1027,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/sushi_track_capture/end.png",
+      "kind": "file",
+      "bytes": 89241,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/sushi_track_capture/end.png.import",
+      "kind": "file",
+      "bytes": 1026,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/sushi_track_capture/evidence.json",
+      "kind": "file",
+      "bytes": 186339,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/sushi_track_capture/mid.png",
+      "kind": "file",
+      "bytes": 95853,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/sushi_track_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 1026,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/sushi_track_capture/start.png",
+      "kind": "file",
+      "bytes": 89964,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/showcase_headed_finality/20260826-081645-855-ae71c1dc5841/sushi_track_capture/start.png.import",
+      "kind": "file",
+      "bytes": 1032,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/shuffle_capture/end.png",
+      "kind": "file",
+      "bytes": 99382,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/shuffle_capture/end.png.import",
+      "kind": "file",
+      "bytes": 964,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/shuffle_capture/evidence.json",
+      "kind": "file",
+      "bytes": 55176,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/shuffle_capture/mid.png",
+      "kind": "file",
+      "bytes": 93631,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/shuffle_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 963,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/shuffle_capture/start.png",
+      "kind": "file",
+      "bytes": 96375,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/shuffle_capture/start.png.import",
+      "kind": "file",
+      "bytes": 969,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/sushi_track_capture/end.png",
+      "kind": "file",
+      "bytes": 86064,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/sushi_track_capture/end.png.import",
+      "kind": "file",
+      "bytes": 967,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/sushi_track_capture/evidence.json",
+      "kind": "file",
+      "bytes": 113163,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/sushi_track_capture/mid.png",
+      "kind": "file",
+      "bytes": 92599,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/sushi_track_capture/mid.png.import",
+      "kind": "file",
+      "bytes": 968,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/sushi_track_capture/start.png",
+      "kind": "file",
+      "bytes": 86717,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/presentation/commercial_m1/sushi_track_capture/start.png.import",
+      "kind": "file",
+      "bytes": 974,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-008/formal-attempt-001/evidence/raw/editor-godot-20260901-205825.log",
+      "kind": "file",
+      "bytes": 40733,
+      "reason": "ENGINE_EXPORT_ARCHIVE_OR_TRANSIENT_OUTPUT"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-008/formal-attempt-001/evidence/raw/formal-9800000-play-main.jsonrpc.json",
+      "kind": "file",
+      "bytes": 120,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-008/formal-attempt-001/evidence/raw/formal-9800001-click-start-new-game.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1635,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-008/formal-attempt-001/evidence/raw/formal-9800002-query-seed-input.jsonrpc.json",
+      "kind": "file",
+      "bytes": 3453,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-008/formal-attempt-001/evidence/raw/formal-9800003-focus-seed-input.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1627,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-008/formal-attempt-001/evidence/raw/formal-9800004-enter-seed-real-ui.jsonrpc.json",
+      "kind": "file",
+      "bytes": 13965,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-008/formal-attempt-001/evidence/raw/formal-9800005-readback-seed.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2951,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/01-military-card-acquired.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1207003,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/02-assault-region-ready-to-confirm.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1386333,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/03-assault-region-resolved-and-withdrawn.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1286997,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/04-complete-major-round-barrier.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1240267,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card1-confirm-query.jsonrpc.json",
+      "kind": "file",
+      "bytes": 3067,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card1-confirm.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card1-first-target.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1663,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card1-focus-target-search.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1249,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card1-hand.jsonrpc.json",
+      "kind": "file",
+      "bytes": 13559,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card1-idle-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2617,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card1-open-targets.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card1-select.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1247,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card1-target-rail.jsonrpc.json",
+      "kind": "file",
+      "bytes": 5457,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card1-target-search.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2863,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card2-confirm-query.jsonrpc.json",
+      "kind": "file",
+      "bytes": 3067,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card2-confirm.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card2-first-target.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1663,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card2-focus-target-search.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card2-hand.jsonrpc.json",
+      "kind": "file",
+      "bytes": 11543,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card2-idle-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2617,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card2-open-targets.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card2-select.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1247,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card2-target-rail.jsonrpc.json",
+      "kind": "file",
+      "bytes": 5459,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card2-target-search.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2863,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card3-confirm-query.jsonrpc.json",
+      "kind": "file",
+      "bytes": 3067,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card3-confirm.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card3-first-target.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1663,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card3-focus-target-search.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card3-hand.jsonrpc.json",
+      "kind": "file",
+      "bytes": 9615,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card3-idle-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2617,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card3-open-targets.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card3-select.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1247,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card3-target-rail.jsonrpc.json",
+      "kind": "file",
+      "bytes": 5457,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card3-target-search.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2863,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card4-confirm-query.jsonrpc.json",
+      "kind": "file",
+      "bytes": 3067,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card4-confirm.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card4-first-target.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1663,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card4-focus-target-search.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card4-hand.jsonrpc.json",
+      "kind": "file",
+      "bytes": 7687,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card4-idle-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2617,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card4-open-targets.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card4-select.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1247,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card4-target-rail.jsonrpc.json",
+      "kind": "file",
+      "bytes": 5459,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card4-target-search.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2863,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card5-confirm-query.jsonrpc.json",
+      "kind": "file",
+      "bytes": 3067,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card5-confirm.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card5-first-target.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1663,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card5-focus-target-search.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1249,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card5-hand.jsonrpc.json",
+      "kind": "file",
+      "bytes": 5759,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card5-idle-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2617,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card5-open-targets.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card5-select.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1247,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card5-target-rail.jsonrpc.json",
+      "kind": "file",
+      "bytes": 5457,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-card5-target-search.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2863,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-finish-maintenance-query.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2733,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-finish-maintenance.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-lock-query.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2627,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-lock.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-maintenance-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2249,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-maintenance-002.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2249,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-maintenance-003.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2249,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-maintenance-004.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2249,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-maintenance-005.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2249,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-maintenance-006.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2249,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-maintenance-007.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2249,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-maintenance-008.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2249,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-maintenance-009.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2247,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-maintenance-010.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2249,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-maintenance-011.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2249,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-maintenance-012.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2249,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-maintenance-013.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2249,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-maintenance-014.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2249,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-maintenance-015.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2247,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-maintenance-016.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2249,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-maintenance-017.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2249,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-maintenance-018.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2249,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-maintenance-019.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2249,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-maintenance-020.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2249,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-maintenance-021.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2257,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch1-next-submission-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card1-confirm-query.jsonrpc.json",
+      "kind": "file",
+      "bytes": 3069,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card1-confirm.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1259,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card1-first-target.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1667,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card1-focus-target-search.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card1-hand.jsonrpc.json",
+      "kind": "file",
+      "bytes": 13599,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card1-idle-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2621,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card1-open-targets.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card1-select.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card1-target-rail.jsonrpc.json",
+      "kind": "file",
+      "bytes": 5463,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card1-target-search.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2865,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card2-confirm-query.jsonrpc.json",
+      "kind": "file",
+      "bytes": 3071,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card2-confirm.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1259,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card2-first-target.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1667,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card2-focus-target-search.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card2-hand.jsonrpc.json",
+      "kind": "file",
+      "bytes": 11579,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card2-idle-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2621,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card2-open-targets.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card2-select.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card2-target-rail.jsonrpc.json",
+      "kind": "file",
+      "bytes": 5459,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card2-target-search.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2867,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card3-confirm-query.jsonrpc.json",
+      "kind": "file",
+      "bytes": 3071,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card3-confirm.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1257,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card3-first-target.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1667,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card3-focus-target-search.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card3-hand.jsonrpc.json",
+      "kind": "file",
+      "bytes": 9643,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card3-idle-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2621,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card3-open-targets.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card3-select.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card3-target-rail.jsonrpc.json",
+      "kind": "file",
+      "bytes": 5471,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card3-target-search.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2867,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card4-confirm-query.jsonrpc.json",
+      "kind": "file",
+      "bytes": 3071,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card4-confirm.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1259,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card4-first-target.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1667,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card4-focus-target-search.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card4-hand.jsonrpc.json",
+      "kind": "file",
+      "bytes": 7707,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card4-idle-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2621,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card4-open-targets.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card4-select.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card4-target-rail.jsonrpc.json",
+      "kind": "file",
+      "bytes": 5467,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card4-target-search.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2867,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card5-confirm-query.jsonrpc.json",
+      "kind": "file",
+      "bytes": 3071,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card5-confirm.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1259,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card5-first-target.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1667,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card5-focus-target-search.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card5-hand.jsonrpc.json",
+      "kind": "file",
+      "bytes": 5771,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card5-idle-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2621,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card5-open-targets.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card5-select.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1249,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card5-target-rail.jsonrpc.json",
+      "kind": "file",
+      "bytes": 5471,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-card5-target-search.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2867,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-finish-maintenance-query.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2733,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-finish-maintenance.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-lock-query.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2631,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-lock.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-maintenance-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-maintenance-002.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-maintenance-003.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-maintenance-004.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-maintenance-005.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-maintenance-006.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-maintenance-007.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-maintenance-008.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-maintenance-009.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-maintenance-010.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-maintenance-011.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-maintenance-012.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-maintenance-013.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-maintenance-014.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-maintenance-015.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-maintenance-016.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-maintenance-017.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-maintenance-018.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-maintenance-019.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-maintenance-020.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-maintenance-021.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2259,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch2-next-submission-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2259,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-bound-military-target.jsonrpc.json",
+      "kind": "file",
+      "bytes": 14671,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-choose-legal-region.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-confirm-military-action.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1259,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-confirm-military-query.jsonrpc.json",
+      "kind": "file",
+      "bytes": 3071,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-default-region-readback.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2899,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-finish-maintenance-query.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2737,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-finish-maintenance.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-002.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-003.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-004.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-005.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-006.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-007.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-008.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-009.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-010.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-011.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-012.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-013.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-014.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-015.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-016.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-017.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-018.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-019.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-020.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-021.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-022.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-023.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-024.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-025.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-026.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-027.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-028.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-029.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-030.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-031.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-032.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-033.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-034.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-035.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-036.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-037.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-038.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-039.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-040.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-041.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-042.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-043.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-044.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-045.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-046.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-047.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-048.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-049.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-050.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-maintenance-051.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2261,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-empty-next-submission-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2259,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-hand-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 3454313,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-hand-geometry.jsonrpc.json",
+      "kind": "file",
+      "bytes": 13627,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-military-options.jsonrpc.json",
+      "kind": "file",
+      "bytes": 161459,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-military-popup-tree.jsonrpc.json",
+      "kind": "file",
+      "bytes": 19739,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-open-region-menu.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-select-military-card.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-select-non-origin-region.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2099,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch3-selected-region-readback.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2899,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-finish-maintenance-query.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2737,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-finish-maintenance.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-002.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-003.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2257,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-004.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-005.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-006.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-007.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-008.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-009.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-010.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-011.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-012.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-013.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-014.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-015.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-016.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-017.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-018.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-019.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-020.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-021.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-022.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-023.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-024.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-025.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-026.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-027.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-028.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-029.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-030.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-031.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-032.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-033.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-034.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-035.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-036.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-037.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-038.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-039.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-040.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-041.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-042.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-043.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-044.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-045.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-046.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-047.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-048.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-049.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-050.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-051.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-052.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-053.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-054.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-055.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-056.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-057.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-058.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-059.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-060.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-061.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-062.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-063.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-064.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-065.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-066.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2253,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-empty-maintenance-067.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2263,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/batch4-final-settlement-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2245,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/cleanup-exit-play-mode.jsonrpc.json",
+      "kind": "file",
+      "bytes": 118,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/commercial-new-game-branch-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 58813,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/commercial-new-game-branch-002.jsonrpc.json",
+      "kind": "file",
+      "bytes": 384087,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/commercial-new-game-branch-003.jsonrpc.json",
+      "kind": "file",
+      "bytes": 28301,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/commercial-new-game-branch-004.jsonrpc.json",
+      "kind": "file",
+      "bytes": 14135,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/commercial-new-game-branch-005.jsonrpc.json",
+      "kind": "file",
+      "bytes": 30747,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/commercial-new-game-branch-006.jsonrpc.json",
+      "kind": "file",
+      "bytes": 22499,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/commercial-new-game-candidate-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 3923,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/commercial-new-game-click.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/commercial-new-game-root.jsonrpc.json",
+      "kind": "file",
+      "bytes": 306949,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/commercial-overlay-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2399,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/confirm-military-track-acquire-query.jsonrpc.json",
+      "kind": "file",
+      "bytes": 3019,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/confirm-military-track-acquire.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/final-application-flow.jsonrpc.json",
+      "kind": "file",
+      "bytes": 5699,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/final-eta-owner.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2147,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/final-kernel.jsonrpc.json",
+      "kind": "file",
+      "bytes": 200123,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/final-legacy-combat-writer.jsonrpc.json",
+      "kind": "file",
+      "bytes": 13943,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/final-private-owner.jsonrpc.json",
+      "kind": "file",
+      "bytes": 22355,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/final-production-screen.jsonrpc.json",
+      "kind": "file",
+      "bytes": 5256931,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/final-runtime-owner.jsonrpc.json",
+      "kind": "file",
+      "bytes": 168799,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/initial-track-snapshot-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2342233,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/major-round-barrier-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2241,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/military-eta-owner-immediate.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2147,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/military-private-owner-immediate.jsonrpc.json",
+      "kind": "file",
+      "bytes": 11181,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/military-private-owner-resolution-poll-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 22359,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/military-public-boundary-after.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2965293,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/new-game-ready-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2255,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/new-game-seed-receipt.jsonrpc.json",
+      "kind": "file",
+      "bytes": 5395,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/play-main-scene.jsonrpc.json",
+      "kind": "file",
+      "bytes": 115,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/project-info.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2512,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/runtime-bridge-bootstrap.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2754251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/runtime-ready-poll-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2754251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/runtime-ready-poll-002.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2754251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/runtime-ready-poll-003.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2754251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/runtime-ready-poll-004.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2754251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/runtime-ready-poll-005.jsonrpc.json",
+      "kind": "file",
+      "bytes": 71629,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/runtime-ready-poll-006.jsonrpc.json",
+      "kind": "file",
+      "bytes": 71629,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/runtime-ready-poll-007.jsonrpc.json",
+      "kind": "file",
+      "bytes": 74201,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/seed-before-entry.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2727,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/seed-clear.jsonrpc.json",
+      "kind": "file",
+      "bytes": 5987,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/seed-entry.jsonrpc.json",
+      "kind": "file",
+      "bytes": 4543,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/seed-visible-readback.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2299,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/select-military-track-card.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/start-configured-game.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1251,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/start-configured-query.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2823,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/start-overlay-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2363,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/terminal-before-runtime.jsonrpc.json",
+      "kind": "file",
+      "bytes": 31567,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/track-acquire-idle-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2615,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/track-rail-geometry.jsonrpc.json",
+      "kind": "file",
+      "bytes": 21111,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/tutorial-skip-candidate-001.jsonrpc.json",
+      "kind": "file",
+      "bytes": 2771,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/tutorial-skip-click.jsonrpc.json",
+      "kind": "file",
+      "bytes": 1299,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/raw/tutorial-skip-root.jsonrpc.json",
+      "kind": "file",
+      "bytes": 307915,
+      "reason": "RAW_RPC_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/screenshots/01-military-card-acquired.png",
+      "kind": "file",
+      "bytes": 452120,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/screenshots/01-military-card-acquired.png.import",
+      "kind": "file",
+      "bytes": 1069,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/screenshots/02-assault-region-ready-to-confirm.png",
+      "kind": "file",
+      "bytes": 519364,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/screenshots/02-assault-region-ready-to-confirm.png.import",
+      "kind": "file",
+      "bytes": 1095,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/screenshots/03-assault-region-resolved-and-withdrawn.png",
+      "kind": "file",
+      "bytes": 482113,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/screenshots/03-assault-region-resolved-and-withdrawn.png.import",
+      "kind": "file",
+      "bytes": 1113,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/screenshots/04-complete-major-round-barrier.png",
+      "kind": "file",
+      "bytes": 464590,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/full_convergence/generation-010/formal-attempt-001/evidence/raw/screenshots/04-complete-major-round-barrier.png.import",
+      "kind": "file",
+      "bytes": 1087,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/reuse/generation9_platform_qualification/platform-probes/probe-003/godot.engine.log",
+      "kind": "file",
+      "bytes": 292,
+      "reason": "ENGINE_EXPORT_ARCHIVE_OR_TRANSIENT_OUTPUT"
+    },
+    {
+      "path": "reports/ui/card_visual_polish_v01/after_disabled_1600x960.png",
+      "kind": "file",
+      "bytes": 557697,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/card_visual_polish_v01/before_disabled_1600x960.png",
+      "kind": "file",
+      "bytes": 557675,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/card_visual_polish_v01/card_visual_polish_1280x720.png",
+      "kind": "file",
+      "bytes": 368149,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/card_visual_polish_v01/card_visual_polish_1600x960.png",
+      "kind": "file",
+      "bytes": 541987,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/card_visual_polish_v01/card_visual_polish_1920x1080.png",
+      "kind": "file",
+      "bytes": 706181,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/card_visual_polish_v01/diagnostic_disabled_direct_1600x960.png",
+      "kind": "file",
+      "bytes": 557736,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/card_visual_polish_v01/diagnostic_disabled_modulate_white_1600x960.png",
+      "kind": "file",
+      "bytes": 556957,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/card_visual_polish_v01/diagnostic_disabled_shadow_zero_1600x960.png",
+      "kind": "file",
+      "bytes": 558446,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/card_visual_polish_v01/remote_sea_order_hovered_1600x960.png",
+      "kind": "file",
+      "bytes": 543029,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/card_visual_polish_v01/spore_tide_emperor_drop_valid_1600x960.png",
+      "kind": "file",
+      "bytes": 566589,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/player_seat_host/player_seat_host_3_players_1600x960.png",
+      "kind": "file",
+      "bytes": 244166,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/player_seat_host/player_seat_host_4_players_1600x960.png",
+      "kind": "file",
+      "bytes": 243883,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/player_seat_host/player_seat_host_6_players_1600x960.png",
+      "kind": "file",
+      "bytes": 247655,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/player_seat_host/player_seat_host_8_players_1600x960.png",
+      "kind": "file",
+      "bytes": 255305,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/01_normal_core_table_1280x720.png",
+      "kind": "file",
+      "bytes": 199899,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/02_weather_forecast_1280x720.png",
+      "kind": "file",
+      "bytes": 199800,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/03_weather_active_1280x720.png",
+      "kind": "file",
+      "bytes": 200455,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/04_weather_dual_1280x720.png",
+      "kind": "file",
+      "bytes": 201394,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/05_economy_scrolled_1280x720.png",
+      "kind": "file",
+      "bytes": 227182,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/06_economy_reopened_1280x720.png",
+      "kind": "file",
+      "bytes": 356826,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/07_card_track_inspector_player_board_1280x720.png",
+      "kind": "file",
+      "bytes": 194153,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_economy_topbar/after_economy_active_1280x720.png",
+      "kind": "file",
+      "bytes": 161062,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_economy_topbar/after_economy_dual_1280x720.png",
+      "kind": "file",
+      "bytes": 160690,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_economy_topbar/after_economy_first_1280x720.png",
+      "kind": "file",
+      "bytes": 152456,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_economy_topbar/after_economy_reopened_1280x720.png",
+      "kind": "file",
+      "bytes": 152456,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_economy_topbar/after_table_idle_1280x720.png",
+      "kind": "file",
+      "bytes": 274300,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_economy_topbar/before_economy_active_1280x720.png",
+      "kind": "file",
+      "bytes": 364905,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_economy_topbar/before_economy_dual_1280x720.png",
+      "kind": "file",
+      "bytes": 367719,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_economy_topbar/before_economy_first_1280x720.png",
+      "kind": "file",
+      "bytes": 351569,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_economy_topbar/before_economy_reopened_1280x720.png",
+      "kind": "file",
+      "bytes": 351569,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_economy_topbar/before_table_idle_1280x720.png",
+      "kind": "file",
+      "bytes": 267130,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_economy_topbar/e_1280_economy_topbar_console.log",
+      "kind": "file",
+      "bytes": 1649,
+      "reason": "ENGINE_EXPORT_ARCHIVE_OR_TRANSIENT_OUTPUT"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_table_readability_v2/after_active_table_1280x720.png",
+      "kind": "file",
+      "bytes": 275743,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_table_readability_v2/after_active_table_1600x960.png",
+      "kind": "file",
+      "bytes": 376179,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_table_readability_v2/after_active_table_1920x1080.png",
+      "kind": "file",
+      "bytes": 508684,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_table_readability_v2/after_clear_table_1280x720.png",
+      "kind": "file",
+      "bytes": 256592,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_table_readability_v2/after_clear_table_1600x960.png",
+      "kind": "file",
+      "bytes": 351903,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_table_readability_v2/after_clear_table_1920x1080.png",
+      "kind": "file",
+      "bytes": 470761,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_table_readability_v2/after_console.log",
+      "kind": "file",
+      "bytes": 1742,
+      "reason": "ENGINE_EXPORT_ARCHIVE_OR_TRANSIENT_OUTPUT"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_table_readability_v2/after_dual_active_table_1280x720.png",
+      "kind": "file",
+      "bytes": 277032,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_table_readability_v2/after_dual_active_table_1600x960.png",
+      "kind": "file",
+      "bytes": 377464,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_table_readability_v2/after_dual_active_table_1920x1080.png",
+      "kind": "file",
+      "bytes": 508043,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_table_readability_v2/after_forecast_table_1280x720.png",
+      "kind": "file",
+      "bytes": 277434,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_table_readability_v2/after_forecast_table_1600x960.png",
+      "kind": "file",
+      "bytes": 376585,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_table_readability_v2/after_forecast_table_1920x1080.png",
+      "kind": "file",
+      "bytes": 508987,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_table_readability_v2/before_clear_table_1280x720.png",
+      "kind": "file",
+      "bytes": 275187,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_1280_table_readability_v2/before_console.log",
+      "kind": "file",
+      "bytes": 770,
+      "reason": "ENGINE_EXPORT_ARCHIVE_OR_TRANSIENT_OUTPUT"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_minimal_after_1280x720_console.log",
+      "kind": "file",
+      "bytes": 1363,
+      "reason": "ENGINE_EXPORT_ARCHIVE_OR_TRANSIENT_OUTPUT"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_minimal_after_1600x960_console.log",
+      "kind": "file",
+      "bytes": 1363,
+      "reason": "ENGINE_EXPORT_ARCHIVE_OR_TRANSIENT_OUTPUT"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_minimal_after_1920x1080_console.log",
+      "kind": "file",
+      "bytes": 1370,
+      "reason": "ENGINE_EXPORT_ARCHIVE_OR_TRANSIENT_OUTPUT"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_minimal_clear_globe_1280x720.png",
+      "kind": "file",
+      "bytes": 310872,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_minimal_clear_globe_1600x960.png",
+      "kind": "file",
+      "bytes": 401690,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_minimal_clear_globe_1920x1080.png",
+      "kind": "file",
+      "bytes": 558486,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_minimal_clear_local_1280x720.png",
+      "kind": "file",
+      "bytes": 298548,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_minimal_clear_local_1600x960.png",
+      "kind": "file",
+      "bytes": 388311,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_minimal_clear_local_1920x1080.png",
+      "kind": "file",
+      "bytes": 538353,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_minimal_economy_overview_1280x720.png",
+      "kind": "file",
+      "bytes": 353855,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_minimal_economy_overview_1600x960.png",
+      "kind": "file",
+      "bytes": 385935,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_minimal_economy_overview_1920x1080.png",
+      "kind": "file",
+      "bytes": 624185,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_minimal_smoke_check_only.log",
+      "kind": "file",
+      "bytes": 70,
+      "reason": "ENGINE_EXPORT_ARCHIVE_OR_TRANSIENT_OUTPUT"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_minimal_ui_text_smoke.log",
+      "kind": "file",
+      "bytes": 98,
+      "reason": "ENGINE_EXPORT_ARCHIVE_OR_TRANSIENT_OUTPUT"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_minimal_visual_snapshot.log",
+      "kind": "file",
+      "bytes": 100,
+      "reason": "ENGINE_EXPORT_ARCHIVE_OR_TRANSIENT_OUTPUT"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_weather_lifecycle/e_weather_active_economy_1600x960.png",
+      "kind": "file",
+      "bytes": 386553,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_weather_lifecycle/e_weather_active_table_1600x960.png",
+      "kind": "file",
+      "bytes": 435021,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_weather_lifecycle/e_weather_dual_active_economy_1600x960.png",
+      "kind": "file",
+      "bytes": 397484,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_weather_lifecycle/e_weather_dual_active_table_1600x960.png",
+      "kind": "file",
+      "bytes": 431098,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_weather_lifecycle/e_weather_fading_economy_1600x960.png",
+      "kind": "file",
+      "bytes": 388071,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_weather_lifecycle/e_weather_fading_table_1600x960.png",
+      "kind": "file",
+      "bytes": 428145,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_weather_lifecycle/e_weather_forecast_economy_1600x960.png",
+      "kind": "file",
+      "bytes": 389742,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_weather_lifecycle/e_weather_forecast_table_1600x960.png",
+      "kind": "file",
+      "bytes": 437685,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/production_acceptance/e_weather_lifecycle/e_weather_lifecycle_console.log",
+      "kind": "file",
+      "bytes": 3972,
+      "reason": "ENGINE_EXPORT_ARCHIVE_OR_TRANSIENT_OUTPUT"
+    },
+    {
+      "path": "reports/ui/production_acceptance/godot_console.log",
+      "kind": "file",
+      "bytes": 387,
+      "reason": "ENGINE_EXPORT_ARCHIVE_OR_TRANSIENT_OUTPUT"
+    },
+    {
+      "path": "reports/ui/production_acceptance/godot_stderr.log",
+      "kind": "file",
+      "bytes": 0,
+      "reason": "ENGINE_EXPORT_ARCHIVE_OR_TRANSIENT_OUTPUT"
+    },
+    {
+      "path": "reports/ui/production_acceptance/godot_stdout.log",
+      "kind": "file",
+      "bytes": 348,
+      "reason": "ENGINE_EXPORT_ARCHIVE_OR_TRANSIENT_OUTPUT"
+    },
+    {
+      "path": "reports/ui/skin_lab/card_ui_skin_lab_1280x720.png",
+      "kind": "file",
+      "bytes": 377946,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/skin_lab/card_ui_skin_lab_1600x960.png",
+      "kind": "file",
+      "bytes": 554348,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/skin_lab/card_ui_skin_lab_1920x1080.png",
+      "kind": "file",
+      "bytes": 724084,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/skin_lab/card_ui_skin_lab_state_disabled_1600x960.png",
+      "kind": "file",
+      "bytes": 545861,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/skin_lab/card_ui_skin_lab_state_drop_valid_1600x960.png",
+      "kind": "file",
+      "bytes": 555204,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/skin_lab/card_ui_skin_lab_state_hidden_1600x960.png",
+      "kind": "file",
+      "bytes": 483484,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/skin_lab/card_ui_skin_lab_state_hovered_1600x960.png",
+      "kind": "file",
+      "bytes": 536719,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/skin_lab/card_ui_skin_lab_state_normal_1600x960.png",
+      "kind": "file",
+      "bytes": 533794,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/skin_lab/card_ui_skin_lab_state_resolving_1600x960.png",
+      "kind": "file",
+      "bytes": 527149,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/skin_lab/card_ui_skin_lab_state_selected_1600x960.png",
+      "kind": "file",
+      "bytes": 539889,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/skin_lab/godot_mcp_final_debug.log",
+      "kind": "file",
+      "bytes": 2350,
+      "reason": "ENGINE_EXPORT_ARCHIVE_OR_TRANSIENT_OUTPUT"
+    },
+    {
+      "path": "reports/ui/v073_human_playtest/1366x768_4p_region_popup.png",
+      "kind": "file",
+      "bytes": 213056,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073_human_playtest/1366x768_questionnaire.png",
+      "kind": "file",
+      "bytes": 190945,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073_human_playtest/1600x960_4p_coach.png",
+      "kind": "file",
+      "bytes": 265677,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073_human_playtest/1920x1080_8p_coach.png",
+      "kind": "file",
+      "bytes": 273423,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073_sample_final/1366x768-four-player-region-popup.png",
+      "kind": "file",
+      "bytes": 211035,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073_sample_final/1528x917-final-settlement-mcp-exact-sha.png",
+      "kind": "file",
+      "bytes": 173834,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073_sample_final/1528x917-target-popup-queue-mcp.png",
+      "kind": "file",
+      "bytes": 267388,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073_sample_final/1600x960-four-player-production.png",
+      "kind": "file",
+      "bytes": 251283,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073_sample_final/1920x1080-eight-player-roster-map-track.png",
+      "kind": "file",
+      "bytes": 258977,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073c1/after/1366x768-4p-base.png",
+      "kind": "file",
+      "bytes": 229372,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073c1/after/1366x768-4p-coach.png",
+      "kind": "file",
+      "bytes": 238997,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073c1/after/1366x768-4p-marker-expanded.png",
+      "kind": "file",
+      "bytes": 233706,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073c1/after/1366x768-4p-near-zoom.png",
+      "kind": "file",
+      "bytes": 236135,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073c1/after/1366x768-4p-queue5.png",
+      "kind": "file",
+      "bytes": 247026,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073c1/after/1366x768-4p-region-popup.png",
+      "kind": "file",
+      "bytes": 188106,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073c1/after/1366x768-4p-rotation.png",
+      "kind": "file",
+      "bytes": 232280,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073c1/after/1366x768-4p-selected.png",
+      "kind": "file",
+      "bytes": 237903,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073c1/after/1600x960-4p-desktop.png",
+      "kind": "file",
+      "bytes": 269617,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073c1/after/1600x960-facilities-public-markers.png",
+      "kind": "file",
+      "bytes": 261166,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073c1/after/1600x960-globe-overview.png",
+      "kind": "file",
+      "bytes": 269617,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073c1/after/1600x960-hand-dock-hover.png",
+      "kind": "file",
+      "bytes": 273448,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073c1/after/1600x960-region-focus.png",
+      "kind": "file",
+      "bytes": 313178,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073c1/after/1600x960-solar-terminator.png",
+      "kind": "file",
+      "bytes": 273853,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073c1/after/1920x1080-8p-coach.png",
+      "kind": "file",
+      "bytes": 295161,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073c1/after/1920x1080-8p-marker-collapsed.png",
+      "kind": "file",
+      "bytes": 286847,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073c1/after/1920x1080-8p-wide.png",
+      "kind": "file",
+      "bytes": 285336,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073c1/after/comparison-after-rotation.png",
+      "kind": "file",
+      "bytes": 273853,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073c1/after/comparison-near-zoom.png",
+      "kind": "file",
+      "bytes": 257824,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073c1/after/geometry-different-seed.png",
+      "kind": "file",
+      "bytes": 264907,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073c1/after/geometry-same-seed-a.png",
+      "kind": "file",
+      "bytes": 269608,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073c1/after/geometry-same-seed-b.png",
+      "kind": "file",
+      "bytes": 269608,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/ui/v073c1/before/desktop-1600x960.png",
+      "kind": "file",
+      "bytes": 317548,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/v074/ai/v074_ai_dynamic_map_bench.png",
+      "kind": "file",
+      "bytes": 100285,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/v074/ui/screenshots/v074_planet_after_rotation.png",
+      "kind": "file",
+      "bytes": 634221,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/v074/ui/screenshots/v074_planet_after_rotation.png.import",
+      "kind": "file",
+      "bytes": 1009,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/v074/ui/screenshots/v074_planet_after_zoom.png",
+      "kind": "file",
+      "bytes": 144757,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/v074/ui/screenshots/v074_planet_after_zoom.png.import",
+      "kind": "file",
+      "bytes": 998,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/v074/ui/screenshots/v074_planet_before_rotation.png",
+      "kind": "file",
+      "bytes": 542128,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/v074/ui/screenshots/v074_planet_before_rotation.png.import",
+      "kind": "file",
+      "bytes": 1012,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/v074/ui/screenshots/v074_planet_focused_region.png",
+      "kind": "file",
+      "bytes": 163206,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/v074/ui/screenshots/v074_planet_focused_region.png.import",
+      "kind": "file",
+      "bytes": 1010,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/v074/ui/screenshots/v074_planet_overview.png",
+      "kind": "file",
+      "bytes": 542128,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/v074/ui/screenshots/v074_planet_overview.png.import",
+      "kind": "file",
+      "bytes": 992,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/v074/ui/screenshots/v074_planet_region_selected.png",
+      "kind": "file",
+      "bytes": 163917,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/v074/ui/screenshots/v074_planet_region_selected.png.import",
+      "kind": "file",
+      "bytes": 1013,
+      "reason": "VIEWPORT_CAPTURE_RUNTIME_EVIDENCE"
+    },
+    {
+      "path": "reports/visual/v074_complex24_production_fullscreen_near_postfix.png",
+      "kind": "file",
+      "bytes": 463251,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/visual/v074_complex24_production_fullscreen_rotated_lit_postfix.png",
+      "kind": "file",
+      "bytes": 463251,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/visual/v074_complex24_production_region_popup_postfix.png",
+      "kind": "file",
+      "bytes": 221305,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/visual/v074_complex24_production_started_overview_postfix_clean.png",
+      "kind": "file",
+      "bytes": 381854,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/visual/v074_exact_head_owner_fix_current.png",
+      "kind": "file",
+      "bytes": 513630,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/visual/v074_exact_head_warehouse_owner_popup.png",
+      "kind": "file",
+      "bytes": 299271,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/visual/v074_factory_map_binding_fast_result.png",
+      "kind": "file",
+      "bytes": 515124,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/visual/v074_fixed_seed_final_settlement_first_complete.png",
+      "kind": "file",
+      "bytes": 222352,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/visual/v074_planet_fullscreen_rotated_zoomed_final.png",
+      "kind": "file",
+      "bytes": 539802,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/visual/v074_production_1366x768_track_asset_globe_final.png",
+      "kind": "file",
+      "bytes": 341596,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/visual/v074_production_1600x960_track_asset_globe_final.png",
+      "kind": "file",
+      "bytes": 381456,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/visual/v074_production_1920x1080_track_asset_globe_final.png",
+      "kind": "file",
+      "bytes": 681824,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/visual/v074_sample_land_popup_incremental_final.png",
+      "kind": "file",
+      "bytes": 334194,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/visual/v074_sample_ocean_popup_incremental_final.png",
+      "kind": "file",
+      "bytes": 333840,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/visual/v074_sample_warehouse_built_front.png",
+      "kind": "file",
+      "bytes": 390689,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/visual/v074_sample_warehouse_public_popup.png",
+      "kind": "file",
+      "bytes": 256427,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/visual/v074_simple8_production_clean_rotated_zoomed.png",
+      "kind": "file",
+      "bytes": 400932,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/visual/v074_simple8_production_region_popup.png",
+      "kind": "file",
+      "bytes": 223445,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/visual/v074_simple8_production_started_overview.png",
+      "kind": "file",
+      "bytes": 394408,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/visual/v074_stress30_complex_archipelago_preview_postfix.png",
+      "kind": "file",
+      "bytes": 207341,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/visual/v074_stress30_complex_archipelago_region_popup_postfix.png",
+      "kind": "file",
+      "bytes": 211588,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/visual/v074_stress30_complex_archipelago_rotated_zoomed_postfix.png",
+      "kind": "file",
+      "bytes": 417621,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "reports/visual/v074_stress30_complex_archipelago_started_overview_postfix.png",
+      "kind": "file",
+      "bytes": 414886,
+      "reason": "REPORT_SCREENSHOT_OR_RASTER_EVIDENCE"
+    },
+    {
+      "path": "tools/product_continuity/__pycache__",
+      "kind": "directory",
+      "bytes": null,
+      "reason": "CACHE_OR_PRIVATE_PATH"
+    },
+    {
+      "path": "tools/v076/__pycache__",
+      "kind": "directory",
+      "bytes": null,
+      "reason": "CACHE_OR_PRIVATE_PATH"
+    }
+  ]
+}

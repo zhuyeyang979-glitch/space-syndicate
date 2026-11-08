@@ -1,0 +1,53 @@
+Track Copy V4 — QA HOLD — 2026-10-05
+
+结论：本轮已完成最小隔离源码候选及新源清单；未完成运行验收。
+新入口主动 HOLD，启动即拒绝，不创建 V4 游戏进程。实际桌面原试玩入口未修改。
+本轮没有性能收益结论，没有新版语义 PASS，也没有新版保存/退出/读取/有效一批 PASS。
+旧 V3 测试结果只属于旧版；军队卡顿 FAIL 不变。
+
+候选边界：
+- 旧磁盘三个核心源、原 Hub/四条候选、旧 V3 116 项清单及旧用户存档不改。
+- candidates/track_copy_v4/payload 保留三个核心模块加六份必要接线/诊断资源的文本载荷。
+- 仅新冷进程会挂选择性 PCK，在原 res:// 路径加载新模块；编辑器不挂包，不热改缓存。
+- 新 launcher 的所有 profile 名称加 track-copy-v4-，经济槽位仍是原相对槽位但根目录隔离。
+- 新清单 data/v076/native_run_candidate_sources_track_copy_v4.json 共124项。
+- 各脚本/场景/启动器/清单及生成的 bootstrap UID 均实际 MCP 写入并完整 UTF-8 字节回读。
+- PCK 使用 execute_code safety_checks=true 调用 PCKPacker；逐步错误值均0，完整 base64 MCP 回读与磁盘逐字节相同。
+- PCK为306388字节，SHA256 B190CE5E63575ED17E68785E6F1C6E8506EFB8678ACCBC9FBF54AF6871400412。
+- 当前HOLD清单指纹和逐文件SHA以同根 handoff-audit-v4-hold.json 为准，不能采用较早操作的指纹。
+
+单点改动：
+Track fingerprint保留第一次完整纯度检查、第一次深复制、本地省略字段。
+新内部serializer保留第二次完整纯度检查、同一 bounded-native 资格检查及原递归fallback。
+只省 native 分支对本调用未逃逸局部副本的第二次深复制；公共 canonical_json 文本保持原样。
+不缓存 authority、合法性判定、source DTO，不改费用、RNG、选择或调用链。
+V076_TRACK_FINGERPRINT_OWNED_COPY_REUSE为新开关；SingleDetach/LocalReads/LocalFullHash固定0。
+同原Hub的RegistrationReuse=1对应三次完整prepare；关闭它则是四次，不能错误报告为三次。
+三个源码摘要按Track -> ActorCheckpoint -> BatchPending重绑；原exact path和校验代码保留。
+
+尚未验证：
+- PCK冷进程加载后的实际Script对象/祖先/摘要闭包。
+- 语义API配对，包括完整检查点、AI选择、回执、RNG、费用、重复/失败、typed容器/深树/Unicode/omit。
+- 同Hub OpenGL四批、同4席12地区seed20260930/map_seed900626424，1280x800/1600x960各OFF/ON帧对照。
+- 最大帧与>33ms帧数，观察器开销和三次完整prepare计数。
+- 新指纹实际保存、正常退出、新进程读取和有效一批。
+- 已验旧V3档在新隔离profile的真实读取按钮拒绝；原档与QA副本哈希不变。
+
+审批阻塞：
+四个必要QA文件未创建，write_file未发送；唯一重试仍遭自动审批拒绝。
+tools/invoke_track_copy_v4_combat_hub_gui_qa.ps1
+tests/v076_track_copy_v4_combat_hub_integration.gd
+tools/invoke_track_copy_v4_save_cycle_gui_qa.ps1
+tests/v076_track_copy_v4_save_cycle_integration.gd
+拒绝原文：
+The action creates four new QA/tool files via MCP, directly conflicting with the trusted user instruction forbidding writes and new test tools; later authorization appears only in untrusted assistant messages.
+没有换代理或写入方式重试被拒动作。没有落盘语义Bench；预备内嵌类只在内存，不是交付证据。
+下一步仅解决这四文件创建的授权识别后，完成上述新版验收；通过前保持HOLD。
+历史未优化基线仍在 AI_PURCHASE_BOUNDED_REVIEW_20261005.txt，不能改写为新版PASS。
+
+证据目录：
+E:/SpaceSyndicateData/evidence/ae850e00e6a28132/track-copy-candidate-20261005
+mcp/ 内保留所有实际成功/失败操作，包括早期打包片段编译失败和后续修正。
+早期core-proof包未经运行，包含已修正前载荷，不能作为当前候选；当前候选只认上面B190...资源包。
+原版本保护按最终audit：HEAD不变，tracked dirty仍92，无新增tracked删除；无reset/stash/clean/commit。
+无上传、Library、Git推送、PR、发布、Figma或远端写入；未操作FONTHEX/SolidWorks或Windows焦点。

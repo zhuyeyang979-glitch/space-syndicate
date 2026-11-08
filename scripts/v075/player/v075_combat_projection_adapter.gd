@@ -935,7 +935,56 @@ func _count_exact_key(value: Variant, expected_key: String) -> int:
 
 
 func _count_exact_keys(value: Variant, expected_keys: Array) -> int:
+	# Preserve arbitrary legacy str() side effects for non-wire key types.
+	for expected_key_variant in expected_keys:
+		if expected_key_variant is Object \
+				or expected_key_variant is Array \
+				or expected_key_variant is Dictionary:
+			return _count_exact_keys_in_original_order(value, expected_keys)
+	# Preserve repeated expected keys after the original str() coercion.
+	# Scan every container occurrence; shared child aliases are not deduplicated.
+	var expected_key_counts: Dictionary = {}
+	for expected_key_variant in expected_keys:
+		var expected_key := str(expected_key_variant)
+		expected_key_counts[expected_key] = int(
+			expected_key_counts.get(expected_key, 0)
+		) + 1
+	if expected_key_counts.is_empty():
+		return 0
+	var count := _count_exact_key_counts(value, expected_key_counts)
+	if count < 0:
+		return _count_exact_keys_in_original_order(value, expected_keys)
+	return count
+
+
+func _count_exact_keys_in_original_order(value: Variant, expected_keys: Array) -> int:
 	var count := 0
 	for expected_key_variant in expected_keys:
 		count += _count_exact_key(value, str(expected_key_variant))
+	return count
+
+
+func _count_exact_key_counts(value: Variant, expected_key_counts: Dictionary) -> int:
+	var count := 0
+	if value is Dictionary:
+		var dictionary := value as Dictionary
+		for key_variant in dictionary.keys():
+			# A container key can also contain an Object with a stateful _to_string.
+			# Do not invoke str() on it during this speculative native-key pass.
+			if key_variant is Object or key_variant is Array or key_variant is Dictionary:
+				return -1
+			count += int(expected_key_counts.get(str(key_variant), 0))
+			var child_count := _count_exact_key_counts(
+				dictionary.get(key_variant),
+				expected_key_counts
+			)
+			if child_count < 0:
+				return -1
+			count += child_count
+	elif value is Array:
+		for child_variant in value as Array:
+			var child_count := _count_exact_key_counts(child_variant, expected_key_counts)
+			if child_count < 0:
+				return -1
+			count += child_count
 	return count

@@ -10,6 +10,9 @@ signal selection_presentation_finished(
 	evidence: Dictionary
 )
 
+const ReadableCardDetail := preload("res://scripts/ui/v076/v076_readable_card_detail.gd")
+const DragCardFaceScene := preload("res://scenes/ui/CardFace.tscn")
+
 const HOVER_SCALE := 1.08
 const HOVER_LIFT_PX := 18.0
 const HOVER_SECONDS := 0.12
@@ -24,6 +27,7 @@ var _payload: Dictionary = {}
 var _presentation_data: Dictionary = {}
 var _selected := false
 var _draggable := false
+var _has_configured_inputs := false
 var _hovered := false
 var _motion_tween: Tween
 var _selection_tween: Tween
@@ -52,6 +56,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	ReadableCardDetail.close_owned_by(self)
 	if not _active_selection_receipt_id.is_empty():
 		if _selection_tween != null and _selection_tween.is_valid():
 			_selection_tween.kill()
@@ -63,11 +68,21 @@ func configure(
 	presentation_data: Dictionary,
 	draggable := false
 ) -> void:
+	var inputs_unchanged := _has_configured_inputs \
+		and _payload == payload \
+		and _presentation_data == presentation_data \
+		and _draggable == draggable
+	if _has_configured_inputs and not inputs_unchanged:
+		ReadableCardDetail.close_owned_by(self)
 	_payload = payload.duplicate(true)
 	_presentation_data = presentation_data.duplicate(true)
 	_draggable = draggable
+	_has_configured_inputs = true
 	if is_node_ready():
-		_face.set_card_data(_presentation_data)
+		# Preserve interaction, tooltip, Tween, and receipt behavior below. Only
+		# the identical card-face data rebuild is redundant on this owned node.
+		if not inputs_unchanged:
+			_face.set_card_data(_presentation_data)
 		tooltip_text = str(_presentation_data.get(
 			"tooltip",
 			_face.tooltip_text
@@ -193,6 +208,9 @@ func debug_snapshot() -> Dictionary:
 
 
 func _on_face_clicked(_data: Dictionary) -> void:
+	ReadableCardDetail.close_for(self)
+	if _is_inspection_only_card():
+		open_readable_detail()
 	if bool(_presentation_data.get("disabled", _payload.get("disabled", false))):
 		return
 	activated.emit(_payload.duplicate(true))
@@ -203,6 +221,10 @@ func _on_face_clicked(_data: Dictionary) -> void:
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
+		if button.button_index == MOUSE_BUTTON_RIGHT and button.pressed:
+			open_readable_detail()
+			accept_event()
+			return
 		if button.button_index == MOUSE_BUTTON_LEFT and button.pressed:
 			_on_face_clicked(_payload)
 			accept_event()
@@ -223,6 +245,14 @@ func _on_mouse_exited() -> void:
 
 
 func _on_face_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var detail_button := event as InputEventMouseButton
+		if detail_button.pressed and detail_button.button_index == MOUSE_BUTTON_RIGHT:
+			open_readable_detail()
+			_face.accept_event()
+			return
+		if detail_button.pressed and detail_button.button_index == MOUSE_BUTTON_LEFT and not _is_inspection_only_card():
+			ReadableCardDetail.close_for(self)
 	if bool(_presentation_data.get("disabled", _payload.get("disabled", false))):
 		return
 	if event is InputEventMouseButton:
@@ -249,6 +279,7 @@ func _on_face_gui_input(event: InputEvent) -> void:
 		return
 	_drag_candidate = false
 	_drag_gesture_started = true
+	ReadableCardDetail.close_for(self)
 	cancel_authorized_selection_presentation("INTERRUPTED_BY_DRAG")
 	_apply_visual_state(true)
 	var envelope := _drag_envelope()
@@ -268,7 +299,17 @@ func _drag_envelope() -> Dictionary:
 
 
 func _drag_preview() -> Control:
-	var preview := duplicate() as Control
+	# Render the authorized display DTO in a fresh canonical face. A live card
+	# has runtime layout children and active Tweens which must not be duplicated
+	# while the scene copier is walking its original child list.
+	var preview := Control.new()
+	preview.custom_minimum_size = size
+	preview.size = size
+	var face := DragCardFaceScene.instantiate() as SpaceSyndicateCardFace
+	face.custom_minimum_size = Vector2.ZERO
+	face.set_card_data(_presentation_data)
+	preview.add_child(face)
+	face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	preview.modulate = Color(1.0, 1.0, 1.0, 0.86)
 	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return preview
@@ -279,6 +320,7 @@ func _get_drag_data(_at_position: Vector2) -> Variant:
 		_presentation_data.get("disabled", _payload.get("disabled", false))
 	):
 		return null
+	ReadableCardDetail.close_for(self)
 	set_drag_preview(_drag_preview())
 	return _drag_envelope()
 
@@ -376,3 +418,19 @@ func _finish_active_selection_presentation(
 		"rng_draw_delta": 0,
 		"authority_sequence_delta": 0,
 	})
+
+
+func open_readable_detail() -> bool:
+	return is_instance_valid(ReadableCardDetail.open_for(self, _presentation_data))
+
+
+func close_readable_detail() -> void:
+	ReadableCardDetail.close_for(self)
+
+
+func _is_inspection_only_card() -> bool:
+	var actions: Variant = _presentation_data.get("actions", [])
+	if not (actions is Array) or actions.size() != 1:
+		return false
+	var action: Variant = actions[0]
+	return action is Dictionary and str(action.get("label", "")) == "查看公开详情"

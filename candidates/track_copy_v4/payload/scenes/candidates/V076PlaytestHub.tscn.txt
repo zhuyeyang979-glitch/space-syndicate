@@ -1,0 +1,21 @@
+[gd_scene load_steps=3 format=3]
+[ext_resource type="Script" path="res://scripts/ui/v076/v076_local_playtest_hub_router.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/ui/v076/V076LocalPlaytestHubSurface.tscn" id="2"]
+[node name="PlaytestHub" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+[node name="Surface" parent="." instance=ExtResource("2")]
+layout_mode = 1
+
+[node name="HubTitle" parent="Surface/SafeMargin/Surface/ContentMargin/Rows/Header"]
+text = "太空辛迪加 · Track Copy V4"
+
+[node name="HubSubtitle" parent="Surface/SafeMargin/Surface/ContentMargin/Rows"]
+text = "独立源码候选；使用 V4 独立存档。原试玩入口保留 V3。"
+
+[editable path="Surface"]

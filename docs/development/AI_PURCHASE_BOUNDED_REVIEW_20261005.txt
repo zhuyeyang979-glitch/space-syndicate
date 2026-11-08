@@ -1,0 +1,104 @@
+太空辛迪加 / Space Syndicate
+AI 购牌单点性能审查 — 2026-10-05
+结果：PERFORMANCE_FAIL_RETAINED；未交付性能优化；已恢复原候选。
+
+本轮范围
+只处理当前战斗反馈候选中同步 AI 购牌的定位及最多一个小模块优化。
+不减少玩家、合法动作或原校验次数；不改规则、费用、购买顺序、回执、隐私、RNG或存档语义。
+不进行地图渲染、全投影或整体结算重构；无上传、Library、Figma、Git提交/推送、PR或发布。
+不触碰同机 FONTHEX / SolidWorks 的进程或Windows前台焦点。
+本轮没有继承历史功能/性能PASS，也没有执行冻结Gen9/10或全产品发布重验。
+
+版本和路线
+工程：D:/ss-v076-generation9-platform-qualification-7a2e10c7-001
+Git HEAD：c74093a01092a991562cca0d5ee89c12e364e9cf（含原有未提交工作，不表示干净发布）
+当前候选：res://scenes/candidates/V076CombatFeedbackMain.tscn
+运行规则标识：v0.7.5；本机开发候选属于V0.7.6工作范围。
+桌面“太空辛迪加·试玩”的实际目标仍为 Launch Local Playtest.cmd。
+最短入口：桌面试玩 → 战斗反馈候选 → 新手教学 → 已通过C1–C3的“军队：第一次区域攻击”。
+新玩家须正常完成前三章。QA只复制同轮真实获得的C1–C3存档完整字节，不编辑解锁/资产。
+Hub保留标准、可续档商品经济、仓储练习、战斗反馈四个入口；本轮恢复后没有修改路由或标题。
+战斗候选只保存章节进度；完整中途存读由独立商品经济Save UI V3候选提供。
+
+当前最终Hub帧证据（实际CMD；Hidden OpenGL；普通InputEvent控件自动化）
+共同参数：4玩家、12区域、seed=20260930、map_seed=900626424；
+geography_complexity=STANDARD、land_ocean_profile=BALANCED；启动器24项参数按实际子票据验证。
+零截图、零逐帧像素读回；从真实军队确认释放事件起至同一回执Tween自然完成后四秒。
+所有间隔完整累计；无丢失行；原控件输入、现成四批路线及业务校验照常执行。
+A与B均为未优化基线的复测；B多读取已有Track叶计数，绝不是优化前后对照。
+
+尺寸        A最大帧/超过33ms次数/间隔数       B最大帧/超过33ms次数/间隔数
+1280×800    259.493ms / 57 / 445              260.026ms / 57 / 451
+1600×960    263.099ms / 57 / 449              257.417ms / 57 / 446
+A AI购牌单次最大：1280=211.154ms；1600=211.386ms。
+B AI购牌单次最大：1280=211.431ms；1600=210.784ms。
+B诊断观察器平均约125微秒/帧，最大1280=1.194ms、1600=1.006ms；这些成本包含在实际间隔内。
+B实际子进程记录 SINGLE_DETACH 未设置、active=false。
+A票据未记录该额外继承环境项；不将A冒充已证明的OFF/ON配对。
+最大帧所在行没有AI购牌计数变化，不能声称修AI即可消除整段最大卡顿。
+
+定位和阻碍
+以B1600最后一次AI购牌为例：
+ai_legacy_acquire=210.784ms；full_commit=200.541ms；
+native_prepare=98.951ms；native_commit=79.713ms；
+Port native_guard=27.238ms；scoped_capture=12.862ms。
+同一次购牌的Track准备叶计数为3：
+initial_readiness_and_hash合计21.647ms，viewer_source13.945ms，
+live_source11.713ms，final_state_hash10.365ms；
+repeat_source_guard合计2.465ms。
+这些是嵌套计时，不可将父项与子项相加。native_guard也不等于SourceGuard工厂本身耗时。
+因此撤回“重复创建工厂就是整个235ms原因”的推断。
+
+Track fingerprint在4684首次deepcopy；canonical_json在4661再次deepcopy，
+并保留4682、4656两次完整纯度校验。prepare/commit/finalize还在各自阶段再次生成完整状态指纹。
+所有生效接点均位于Save V3的116源绑定及其他精确源摘要校验内；
+当前没有不改这些来源的外部serializer/factory/owner hook。
+Owner子类会改变精确get_script分支，不能当成等价优化。
+现成 SINGLE_DETACH 会绕过第二次纯度校验，不满足本轮约束；没有启用它。
+也未改动历史摘要、SourceGuard、116清单或冻结记录以强行获得PASS。
+优化前后性能收益：未建立；优化候选数量：0；生产性能改动保留数量：0。
+
+功能和恢复
+四份实际Hub报告均验证真实购买track.card.00000033→dbg.player.local.000013，
+第1批购买、正常第4批抽回/执行；energy费用2，region.000，锁定3设施，
+总damage=5，执行和撤回各1次；同一自然Tween结束后才出现章节结果。
+军队intent/回执序号因正常UI速度操作时序不同，不据此宣称逐条RNG等价配对。
+已完成四批Hub路径、保存读回、返回同一个战斗候选和CMD/Hub正常退出。
+另用现成正常控件窗口测试验证关闭、重开、同一panel/stage、一次结束、
+同世界下一次公共出牌及返回章节；该测试使用旧六批路线，只作为窗口功能证据，
+不混入最终四批性能表，也不等于Windows前台恢复验收。
+窗口功能最终结果以本地handoff-audit.json和各manifest.json为准。
+
+临时诊断处理及保全
+临时为当前候选接入默认关闭的只读Node，通过原InputEvent、cue、Tween信号和已有原始计数采样。
+采样源：tests/diagnostics/v076_ai_purchase_frame_probe.gd（现在无生产/候选场景引用）。
+仅临时改动现有GUI工具关闭像素采集并等待完整采样；已恢复工具原字节。
+所有源码写入及恢复均为真实本机Godot MCP write_file，之后完整read_file字节校验。
+场景恢复SHA256：55BE9233ABF1217C1B1AEA205E533DC54EDFBA3C676C56257DFD554A1A0A45BA
+GUI工具恢复SHA256：8CAEE7771707866CA5534DD9282490461169C959930981E12D674BE57FA1BE6A
+原26项资格来源全部不变；Save V3 116项来源及清单全部不变。
+原92跟踪修改、1825未跟踪保留；新留文件只为未接入诊断源/UID及本报告。
+无清理、重置、stash、提交或推送。
+独立Hidden运行正常退出；未启动编辑器MCP play模式，所以editor_mcp_play_accepted=false。
+本轮不授予Ready、merge、release、cutover、Human Green、生产绿或商业化通过。
+旧8玩家16区域重型场景未重测，原FAIL保留。
+
+唯一建议的下一开发目标
+在明确可演进的源绑定范围后，针对Track fingerprint→canonical_json重复分离构造一个隔离候选：
+保留两次纯度校验、每阶段完整指纹和所有拒绝分支，只减少第二份不必要复制。
+硬标准：验证次数、合法选择/购买顺序、精确回执字节、费用、隐私、RNG均不变，
+Save V3兼容性显式验证；同配置、同真实四批输入、同像素条件的两尺寸前后帧数据证明收益。
+当前116与冻结摘要不可改的边界尚未解决，不能把该建议当成本轮已完成优化。
+
+全部本地证据
+E:/SpaceSyndicateData/evidence/ae850e00e6a28132/ai-purchase-bounded-20261005/
+gui-baseline1280a/runtime-gui/ai-purchase-frame-timing.json
+gui-baseline1600a/runtime-gui/ai-purchase-frame-timing.json
+gui-leaf1280b/runtime-gui/ai-purchase-frame-timing.json
+gui-leaf1600b/runtime-gui/ai-purchase-frame-timing.json
+各目录combat-hub-c4-gui-report.json：实际控件、原始输入请求/响应、真实回执及正常退出。
+window1280c/runtime/manifest.json、window1600c/runtime/manifest.json：现成窗口功能独立证据。
+mcp/：真实写入、完整读回、恢复及身份/debug原始响应。
+baseline1600a/：最初Forward+旧六批定位；非上述最终Hub性能基线。
+handoff-audit.json：最终来源校验、各报告SHA256、范围和保留FAIL。
+无附件或任何远端交付。

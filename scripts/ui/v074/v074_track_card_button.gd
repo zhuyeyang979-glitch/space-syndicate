@@ -32,19 +32,25 @@ func configure(
 	var kind := str(payload.get("card_kind", "normal_card"))
 	var claimable := bool(payload.get("claimable", false))
 	var claimability_state := str(payload.get("claimability_state", ""))
+	var cash_quote := payload.get("normal_card_cash_quote", {}) as Dictionary
+	var price_known := (
+		kind == "normal_card"
+		and str(cash_quote.get("schema_version", "")) == "v076.normal_card_cash_quote.v1"
+	)
+	var cash_affordable := bool(cash_quote.get("credits_affordable", false)) if price_known else true
 	var affordance := (
-		"点击后在固定行动区确认；手牌满也可取得并进入弃牌"
+		"单击购买；满手也可取得并进入弃牌堆"
 		if kind == "normal_card"
-		else "点击后在固定行动区确认并进入商品库存"
+		else "单击取得并进入商品库存"
 	)
 	# Claimability is a player-facing decision, not a tooltip-only diagnostic.
 	# Keep the owner/segment identity private while making the legal opportunity
 	# legible on the card face itself.
 	if kind == "commodity_card":
 		_meta.text = (
-			"可取得 · 点击后确认 · 商品库存"
+			"免费 · 商品库存"
 			if claimable
-			else "交接后解锁 · 商品库存"
+			else "等待交接"
 		)
 		_badge.text = "COMMODITY · 可取得" if claimable else "COMMODITY · 等待交接"
 		_badge.add_theme_color_override(
@@ -53,8 +59,22 @@ func configure(
 		)
 		set_meta("human_claimability_label", "可取得" if claimable else "交接后解锁")
 		set_meta("claimability_state", claimability_state)
+		if not claimable:
+			affordance += "\n共享轨交接后解锁；解锁后可单击取得并进入商品库存。"
 	else:
-		set_meta("human_claimability_label", "可取得" if claimable else "不可取得")
+		_meta.text = "购买价待确认" if claimable else "当前不可购买"
+		affordance += "\n购买价格未提供，请查看当前行动详情。"
+		if price_known:
+			var price := int(cash_quote.get("cash_price", 0))
+			_meta.text = "现金 %d · 弃牌堆" % price
+			affordance = (
+				"购买费用：现金 %d（余款 %d）。\n先进入弃牌堆，之后洗牌抽回；打出资产费另计。"
+				% [price, int(cash_quote.get("credits_remaining", 0))]
+			)
+			if claimable and not cash_affordable:
+				_meta.text = "现金 %d · 现金不足" % price
+				affordance += "\n%s" % str(cash_quote.get("disabled_text", "现金不足"))
+		set_meta("human_claimability_label", "可取得" if claimable and cash_affordable else "不可取得")
 		set_meta("claimability_state", claimability_state)
 	if not claimable:
 		var reason_code := str(payload.get(
@@ -66,7 +86,7 @@ func configure(
 			"insufficient_assets": "对应颜色资产不足",
 			"commodity_slot_unavailable": "商品库存槽位已满",
 		}.get(reason_code, "等待合法窗口") as String
-		affordance = "当前不可取得 · %s" % reason_text
+		affordance += "\n当前不可取得 · %s" % reason_text
 	tooltip_text = "%s\n%s\n%s" % [title_text, _meta.text, affordance]
 
 

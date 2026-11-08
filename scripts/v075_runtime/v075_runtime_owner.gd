@@ -1,9 +1,34 @@
 extends "res://scripts/v074_runtime/v074_runtime_owner.gd"
 class_name V075RuntimeOwner
 
+const MilitaryWithdrawalIdentity := preload("res://scripts/v076/direct_action/v076_military_withdrawal_identity.gd")
+const ChapterRuntimeSetup := preload("res://scripts/v076/chapter/v076_chapter_runtime_setup_contract.gd")
+const ChapterCommoditySupply := preload("res://scripts/v076/chapter/v076_chapter_commodity_supply_profile.gd")
+var _v076_chapter_start_contract: Dictionary = {}
+
+const CommodityEconomyCore := preload("res://scripts/v076/economy/v076_commodity_runtime_core.gd")
+const CommodityInstallBridge := preload("res://scripts/v076/economy/v076_commodity_install_authority_bridge.gd")
+const CommodityNativeFacade := preload("res://scripts/v076/economy/v076_commodity_native_owner_facade.gd")
+const CommodityCandidateProfile := preload("res://scripts/v076/economy/v076_commodity_chain_candidate_profile.gd")
+const StandardCommodityCandidate := preload("res://scripts/v076/economy/v076_standard_commodity_candidate_contract.gd")
+const CommoditySourceAdapter := preload("res://scripts/v076/economy/v076_commodity_native_source_adapter.gd")
+const CommodityWire := preload("res://scripts/v076/economy/v076_commodity_wire.gd")
+var _v076_commodity_requested_setup: Dictionary = {}
+var _v076_commodity_policy := "legacy_facility_proxy"
+var _v076_commodity_session := ""
+var _v076_commodity_core: RefCounted = null
+var _v076_commodity_bridge: RefCounted = null
+var _v076_commodity_facade: RefCounted = null
+var _v076_commodity_facts_revision := 0
+var _v076_commodity_world_tick := 0
+var _v076_commodity_facts_dirty := false
+var _v076_commodity_reservations: Dictionary = {}
+var _v076_commodity_gdp_cache: Dictionary = {}
+
 signal combat_presentation_receipt_ready(receipt: Dictionary)
 signal deck_lifecycle_presentation_receipt_ready(receipt: Dictionary)
 signal track_presentation_receipt_ready(receipt: Dictionary)
+signal map_projection_capture_ready(sequence: int)
 
 const CardDefinitionsV075 := preload(
 	"res://scripts/v075/cards/v075_card_definition_registry.gd"
@@ -41,6 +66,15 @@ const CombatCandidate := preload(
 const FacilityDamageBridge := preload(
 	"res://scripts/v075/combat/v075_facility_combat_damage_bridge.gd"
 )
+const RegionIntegrityProjection := preload(
+	"res://scripts/v075/region/v075_derived_region_integrity_projection_v1.gd"
+)
+const RegionIntegrityStandardPolicy := preload(
+	"res://scripts/v075/region/v075_region_integrity_standard_policy_v1.gd"
+)
+const RegionIntegrityPlanetAdapter := preload(
+	"res://scripts/v075/region/v075_region_integrity_planet_presentation_adapter_v1.gd"
+)
 const FacilityDamageIntent := preload(
 	"res://scripts/v075/combat/facility_combat_damage_intent_v1.gd"
 )
@@ -62,6 +96,101 @@ const V076CombatDamageCore := preload(
 const MilitaryMissionCore := preload(
 	"res://scripts/v075/military/v075_military_mission_core.gd"
 )
+
+const FacilityDamagePlanWorkerJob := preload("res://scripts/presentation/v076_facility_damage_plan_worker_job.gd")
+const BatchMaintenancePending := preload("res://scripts/presentation/v076_batch_combat_maintenance_pending.gd")
+
+const ManualMacroBoundary := preload("res://scripts/presentation/v076_manual_macro_boundary_continuation.gd")
+var _v076_manual_macro: Callable = ManualMacroBoundary.create(self):
+	set(_incoming):
+		if not _v076_manual_macro.is_valid():
+			_v076_manual_macro = ManualMacroBoundary.create(self)
+
+func begin_v076_manual_macro_boundary(port: Node, intent_id: String, actor_id: String) -> Dictionary:
+	return _v076_manual_macro.call("admit", {"port": port, "intent_id": intent_id, "actor": actor_id}) as Dictionary
+
+func resume_v076_manual_macro_boundary(port: Node) -> Dictionary:
+	return _v076_manual_macro.call("resume", {"port": port}) as Dictionary
+
+func take_v076_manual_macro_boundary_receipt(port: Node) -> Dictionary:
+	return _v076_manual_macro.call("take_receipt", {"port": port}) as Dictionary
+
+func release_v076_manual_macro_boundary_after_fifo(port: Node) -> Dictionary:
+	return _v076_manual_macro.call("fifo_complete", {"port": port}) as Dictionary
+
+func close_v076_manual_macro_boundary_for_shutdown(port: Node) -> void:
+	_v076_manual_macro.call("shutdown", {"port": port})
+
+func manual_macro_boundary_snapshot() -> Dictionary:
+	return _v076_manual_macro.call("status") as Dictionary
+
+func manual_macro_boundary_metrics() -> Dictionary:
+	return _v076_manual_macro.call("metrics") as Dictionary
+
+func _v076_manual_original_piece(record: Dictionary) -> Dictionary:
+	if not bool((_v076_manual_macro.call("owned", record) as Dictionary).get("owned", false)):
+		return {"ok": false}
+	match str(record.get("stage", "")):
+		"original_finish":
+			return {"ok": true, "receipt": super.finish_maintenance(str(record["actor"]))}
+		"original_macro":
+			_finish_macro_boundary()
+		"owner_prepare":
+			_v076_begin_batch_owner_prepare()
+		"base_prepare":
+			return {"ok": _v076_begin_batch_base_prepare()}
+		"base_actor":
+			_v076_begin_batch_base_actor(str(record["players"][int(record["actor_index"])]))
+		"base_finish":
+			_v076_begin_batch_base_finish()
+		"owner_finish":
+			return {"ok": _v076_begin_batch_owner_finish()}
+		_:
+			return {"ok": false}
+	return {"ok": _phase != "failed"}
+
+
+var _v076_macro_projection_flush_tick: int = 0
+var _v076_batch_completion_armed: bool = false
+var _v076_batch_maintenance: Callable = BatchMaintenancePending.create(self):
+	set(_incoming):
+		# Reflection cannot replace the owned producer or drop a live job.
+		if _v076_batch_maintenance.is_valid() and bool((_v076_batch_maintenance.call("status") as Dictionary).get("active", false)):
+			return
+		_v076_batch_maintenance = BatchMaintenancePending.create(self)
+var _v076_damage_plan_job: RefCounted = null
+var _v076_damage_plan_lease: Dictionary = {}
+var _v076_damage_plan_token: String = ""
+var _v076_damage_plan_serial: int = 0
+var _v076_damage_plan_authority_witness: PackedByteArray = PackedByteArray()
+var _v076_monster_result_plan: Callable = _create_v076_monster_result_plan():
+	set(_incoming):
+		# Retain the sole private producer; no caller replaces its owned record.
+		if not _v076_monster_result_plan.is_valid():
+			_v076_monster_result_plan = _create_v076_monster_result_plan()
+
+const MapProjectionWorkerJob := preload("res://scripts/presentation/v076_map_projection_worker_job.gd")
+const SnapshotTail := preload("res://scripts/presentation/v076_player_snapshot_tail.gd")
+const PublicDbgMonster := preload("res://scripts/presentation/v076_public_dbg_monster_arrangement.gd")
+const FrozenNativeContext := preload("res://scripts/presentation/v076_frozen_native_read_context.gd")
+const PrimitiveProfileMerge := preload("res://scripts/presentation/v076_primitive_operation_profile_merge.gd")
+var _v076_tail_capture_active := false
+var _v076_tail_capture_inputs: Dictionary = {}
+
+
+var _v076_projection_port: Node
+var _v076_projection_scope := false
+var _v076_military_projection_continuation: Dictionary = {}
+var _v076_projection_session := ""
+var _v076_projection_sequence := 0
+var _v076_projection_records: Dictionary = {}
+var _v076_projection_order: Array[int] = []
+const V076_MAP_WORKER_MAX_IN_FLIGHT := 2
+var _v076_projection_job_start_frame := -1
+var _v076_last_published_projection: Dictionary = {}
+var _v076_last_published_sun := Vector3.ZERO
+var _v076_projection_capture_failure := ""
+var _v076_capture_cache_metadata: Dictionary = {}
 
 const V075_RULESET_ID := "v0.7.5"
 const V075_SAMPLE_MODE_ID := "NEW_V075_GAME"
@@ -267,19 +396,17 @@ var _v075_submission_rollback_count := 0
 var _v075_public_card_identity_rejection_count := 0
 var _v075_submission_legal_actions_cache: Dictionary = {}
 var _v075_submission_card_cache: Dictionary = {}
+var _v075_ai_submission_asset_preview_cache: Dictionary = {}
+var _v076_ai_available_read_scope_enabled: bool = OS.get_environment("SPACE_SYNDICATE_EXPERIMENTAL_MAP_WORKER") == "1"
+var _v076_ai_available_read_scope: Dictionary = {}
+var _v076_ai_available_read_record: Dictionary = {}
 var _v075_track_projection_cache: Dictionary = {}
 var _v075_public_facility_slots_cache: Array = []
 var _v075_snapshot_generation := 0
 var _v075_player_snapshot_cache_by_viewer: Dictionary = {}
 var _v075_debug_snapshot_cache: Dictionary = {}
-## Presentation-safe, batch-local AI action receipts.  These rows are derived
-## from the existing queue/lock authority; they never own a card, queue, or
-## gameplay state.  Only a seat label and a public outcome cross the boundary.
 var _v075_ai_public_action_by_actor: Dictionary = {}
 var _v075_ai_observation_count_by_actor: Dictionary = {}
-## Session-level, debug-only proof that every production AI choice reused the
-## typed canonical observation boundary. This witness never enters a player
-## snapshot, Action Feed, or the public action arrangement.
 var _v075_ai_observation_witness_by_actor: Dictionary = {}
 var _v075_ai_observation_witness_sequence := 0
 var _v075_ai_public_action_sequence := 0
@@ -289,8 +416,6 @@ var _v076_last_track_advance_sequence := -1
 var _v076_track_presentation_receipt_count := 0
 var _v076_last_track_presentation_receipt_id := ""
 var _v076_production_asset_reservations: Dictionary = {}
-## Session-level, debug-only quantity witness emitted by the existing asset
-## Owner path. It observes reserve/settle/consequence receipts and owns no asset.
 var _v076_last_asset_consequence_witness: Dictionary = {}
 var _v076_production_military_submission_by_uid: Dictionary = {}
 var _v076_military_consequence_fingerprint_by_id: Dictionary = {}
@@ -368,9 +493,6 @@ func human_decision_snapshot() -> Dictionary:
 	}
 
 
-## Hash-only, read-only witness for presentation mutation checks.  Every
-## gameplay-owned collection is fingerprinted inside its owner so hidden cards
-## and private ledgers never become a UI Projection.
 func presentation_authority_guard_snapshot() -> Dictionary:
 	var dbg_authority_by_player: Dictionary = {}
 	var dbg_sources_valid := true
@@ -499,7 +621,499 @@ func presentation_authority_guard_snapshot() -> Dictionary:
 	}
 
 
+var _v076_time_kernel: Node = null
+var _v076_boundary_leaf_profile_enabled: bool = OS.get_environment("SPACE_SYNDICATE_DIAGNOSTIC_BOUNDARY_PROFILE") == "1"
+var _v076_world_time_enabled := false
+var _v076_last_committed_tick := 0
+var _v076_ai_pending_state: Dictionary = {}
+var _v076_ai_pending_lane_active := false
+
+
+func enable_v076_world_time(kernel: Node) -> Dictionary:
+	if _v076_world_time_enabled or not is_instance_valid(kernel) or kernel.get_script() != preload("res://scripts/v076/simulation/v076_deterministic_kernel.gd") or _match_id.is_empty() or _phase != "submission":
+		return _reject_action("v076_world_time_binding_invalid")
+	var capture := kernel.call("capture_snapshot") as Dictionary
+	if not bool(capture.get("accepted", false)):
+		return _reject_action("v076_world_time_initial_capture_failed")
+	var domains: Array = ((capture.get("snapshot", {}) as Dictionary).get("domain_states", {}) as Dictionary).keys()
+	domains.sort()
+	var enabled := kernel.call("enable_world_time", _match_id, domains) as Dictionary
+	if not bool(enabled.get("accepted", false)):
+		return _reject_action("v076_world_time_profile_rejected")
+	for actor_id in _player_ids:
+		var dbg := _dbg_by_player.get(actor_id) as RefCounted
+		if dbg == null or not bool((dbg.call("bind_maintenance_clock_v1", kernel, _match_id) as Dictionary).get("bound", false)):
+			return _reject_action("v076_dbg_maintenance_clock_binding_failed")
+	_v076_time_kernel = kernel
+	_v076_world_time_enabled = true
+	_v076_last_committed_tick = 0
+	return {"accepted": true, "reason_code": "v076_world_time_bound"}
+
+
+func run_accelerated_until_settled(max_steps: int = 2000) -> Dictionary:
+	if not _v076_world_time_enabled:
+		return super.run_accelerated_until_settled(max_steps)
+	if not _match_id.is_empty() and _phase == "settled":
+		return {"accepted": true, "reason_code": "sample_match_completed",
+			"steps": 0, "phase": _phase, "final_settlement": _final_settlement.duplicate(true),
+			"debug": debug_snapshot(), "advance_failure": {}}
+	if _match_id.is_empty() or _playtest_pace_multiplier == 0:
+		return _reject_action("v076_accelerated_run_not_available")
+	var prior_accelerated := _accelerated
+	var prior_automate := _automate_local_human
+	var prior_coalesced := _projection_emit_coalesced
+	_accelerated = true
+	_automate_local_human = true
+	_projection_emit_coalesced = true
+	var steps := 0
+	var advance_failure: Dictionary = {}
+	while _phase not in ["settled", "failed"] and steps < max_steps and advance_failure.is_empty():
+		for _tick in range(150):
+			if _phase in ["settled", "failed"]:
+				break
+			var advanced := _v076_time_kernel.call("advance_ticks", 1) as Dictionary
+			if not bool(advanced.get("accepted", false)) or int(advanced.get("advanced_tick_count", 0)) != 1:
+				advance_failure = advanced
+				break
+		steps += 1
+	_accelerated = prior_accelerated
+	_automate_local_human = prior_automate
+	_projection_emit_coalesced = prior_coalesced
+	if _projection_emit_pending and not _projection_emit_coalesced:
+		_projection_emit_pending = false
+		_emit_local_state()
+	return {"accepted": _phase == "settled" and advance_failure.is_empty(),
+		"reason_code": "sample_match_completed" if _phase == "settled" and advance_failure.is_empty() else "sample_match_step_limit_reached" if advance_failure.is_empty() else "v076_accelerated_kernel_advance_failed",
+		"steps": steps, "phase": _phase, "final_settlement": _final_settlement.duplicate(true),
+		"debug": debug_snapshot(), "advance_failure": advance_failure}
+
+
+func can_v076_pend_submission_tick() -> bool:
+	return _v076_world_time_enabled and _phase == "submission" \
+		and not _ai_submission_started and not _v076_commodity_enabled() \
+		and _v076_ai_pending_state.is_empty()
+
+
+func can_v076_pend_batch_maintenance_tick() -> bool:
+	if not Thread.is_main_thread() or not _v076_world_time_enabled \
+			or get_script() != (V075RuntimeOwner as Script) or not _combat_initialized \
+			or OS.get_environment("SPACE_SYNDICATE_EXPERIMENTAL_BATCH_MAINTENANCE_PENDING") != "1":
+		return false
+	# Request before expiry as well: the next committed Tick can be the first
+	# expired one. Resolving retains its original incomplete-autonomy gate.
+	if _phase == "resolving":
+		if _combat_autonomy_completed_batch_id == _batch_id():
+			return false
+	elif _phase != "maintenance":
+		return false
+	return bool((_v076_batch_maintenance.call("qualified") as Dictionary).get("accepted", false))
+
+
+func consume_v076_committed_tick_batch_pending(port: Node, tick: int) -> Dictionary:
+	if port != _v076_projection_port:
+		return {"accepted": false, "reason_code": "batch_maintenance_port_invalid"}
+	if not can_v076_pend_batch_maintenance_tick() or not bool(_v076_time_kernel.get("_tick_consumer_active")) \
+		or not bool(_v076_time_kernel.get("_tick_consumer_pending_mode")):
+		return consume_v076_committed_tick(tick)
+	_v076_batch_completion_armed = true
+	var consumed: Dictionary = consume_v076_committed_tick(tick)
+	_v076_batch_completion_armed = false
+	return consumed
+
+
+func v076_batch_maintenance_waiting_for_plan() -> bool:
+	return bool((_v076_batch_maintenance.call("status") as Dictionary).get("pending", false))
+
+
+func close_v076_batch_maintenance_for_shutdown(port: Node) -> void:
+	if port == _v076_projection_port:
+		_v076_batch_maintenance.call("close", {"port": port})
+		_v076_batch_completion_armed = false
+
+
+func consume_v076_committed_tick_pending(port: Node, tick: int) -> Dictionary:
+	if port != _v076_projection_port:
+		return {"accepted": false, "reason_code": "pending_submission_boundary_invalid"}
+	if not can_v076_pend_submission_tick():
+		return consume_v076_committed_tick(tick) # Drain may have changed the phase.
+	_v076_ai_pending_lane_active = true
+	return consume_v076_committed_tick(tick)
+
+
+func resume_v076_committed_tick_pending(port: Node, tick: int) -> Dictionary:
+	if port == _v076_projection_port and bool((_v076_batch_maintenance.call("status") as Dictionary).get("active", false)):
+		if tick != _v076_last_committed_tick:
+			return {"accepted": false, "reason_code": "batch_maintenance_tick_changed"}
+		var started_usec: int = Time.get_ticks_usec()
+		var resumed: Dictionary = _v076_batch_maintenance.call("resume") as Dictionary
+		_record_combat_projection_performance("consume_committed_tick_total", Time.get_ticks_usec() - started_usec)
+		return {"accepted": bool(resumed.get("accepted", false)), "reason_code": str(resumed.get("reason_code", "v076_runtime_tick_consumed")),
+			"current_tick": tick, "phase": _phase, "consumer_pending": bool(resumed.get("pending", false))}
+	if port != _v076_projection_port or not _v076_ai_pending_lane_active \
+		or _v076_ai_pending_state.is_empty() or tick != _v076_last_committed_tick \
+		or tick != int(_v076_time_kernel.call("current_tick")) \
+		or _v076_ai_pending_state.get("match_id") != _match_id \
+		or int(_v076_ai_pending_state.get("batch", -1)) != _batch_number \
+		or int(_v076_ai_pending_state.get("clock", -1)) != _clock_msec:
+		return {"accepted": false, "reason_code": "pending_submission_cursor_invalid"}
+	var started := Time.get_ticks_usec()
+	_v076_process_submission_one_step()
+	_record_combat_projection_performance("consume_committed_tick_total", Time.get_ticks_usec() - started)
+	return {"accepted": _phase != "failed", "reason_code": "v076_runtime_tick_consumed",
+		"current_tick": tick, "phase": _phase, "consumer_pending": _v076_ai_pending_lane_active}
+
+
+func _v076_finish_pending_submission() -> void:
+	var was_coalesced := bool(_v076_ai_pending_state.get("was_coalesced", false))
+	_v076_ai_pending_lane_active = false
+	_v076_ai_pending_state = {}
+	_projection_emit_coalesced = was_coalesced
+	if _projection_emit_pending and not _projection_emit_coalesced \
+		and not _v076_projection_flush_scheduled:
+		_v076_projection_flush_scheduled = true
+		get_tree().create_timer(0.05).timeout.connect(_flush_v076_coalesced_projection)
+
+
+func _v076_process_submission_one_step() -> void:
+	if _v076_ai_pending_state.is_empty():
+		_ai_submission_started = true
+		var actors: Array[String] = []
+		for player_id in _player_ids:
+			if player_id != _local_player_id:
+				actors.append(player_id)
+		if _automate_local_human:
+			actors.append(_local_player_id) # Original local automation comes LAST.
+		_v076_ai_pending_state = {"match_id": _match_id, "tick": _v076_last_committed_tick,
+			"batch": _batch_number, "clock": _clock_msec, "actors": actors,
+			"actor_index": 0, "step": "actor_begin", "was_coalesced": _projection_emit_coalesced}
+		_projection_emit_coalesced = true
+	var continuation := _v076_ai_pending_state
+	var actor_id := str(continuation.get("actor_id", ""))
+	var step := str(continuation["step"])
+	var started := Time.get_ticks_usec()
+	var section := ""
+	var rejected: Dictionary = {}
+	match step:
+		"actor_begin":
+			var actors := continuation["actors"] as Array
+			var actor_index := int(continuation["actor_index"])
+			if actor_index >= actors.size():
+				continuation["step"] = "submission_tail"
+				return
+			actor_id = str(actors[actor_index])
+			continuation["actor_id"] = actor_id
+			continuation["cpu_usec"] = 0
+			var stage_elapsed: Dictionary = {}
+			for stage in V076_LEGACY_AI_PROFILE_STAGES:
+				stage_elapsed[stage] = 0
+			continuation["stage_elapsed"] = stage_elapsed
+			continuation["action_index"] = 0
+			continuation["observation"] = {}
+			continuation["legal"] = []
+			continuation["result"] = {"accepted": true, "reason_code": "submission_already_locked"}
+			continuation["step"] = "actor_finish" if bool(_locked_by_player.get(actor_id, false)) else "private_skill"
+		"private_skill":
+			section = "ai_legacy_private_skill"
+			var requested: Dictionary = _auto_request_private_skill(actor_id, true)
+			if bool(requested.get("pending", false)):
+				continuation["private_skill_plan_token"] = str(requested.get("plan_token", ""))
+				continuation["step"] = "private_skill_wait"
+			else:
+				continuation["step"] = "acquire" if (_queued_by_player.get(actor_id, []) as Array).is_empty() else "lock"
+		"private_skill_wait":
+			section = "ai_legacy_private_skill"
+			var completed: Dictionary = _v076_monster_result_plan.call("resume_private", {
+				"port": _v076_projection_port, "tick": _v076_last_committed_tick,
+				"plan_token": str(continuation.get("private_skill_plan_token", "")),
+			}) as Dictionary
+			if bool(completed.get("accepted", false)) and bool(completed.get("pending", false)):
+				pass # Flow polls an unfinished pure producer once per render.
+			elif bool(completed.get("accepted", false)) and completed.get("consumer_result") is Dictionary:
+				_v076_complete_auto_private_skill(completed.get("consumer_result") as Dictionary)
+				continuation.erase("private_skill_plan_token")
+				continuation["step"] = "acquire" if (_queued_by_player.get(actor_id, []) as Array).is_empty() else "lock"
+			else:
+				rejected = completed
+		"acquire":
+			section = "ai_legacy_acquire"
+			var acquisition := _auto_acquire_track_item(actor_id)
+			if not bool(acquisition.get("accepted", false)):
+				_v075_record_ai_public_action(actor_id, "PASS_NO_ACQUISITION", str(acquisition.get("reason_code", "acquisition_rejected")))
+				rejected = acquisition
+			else:
+				continuation["step"] = "observation"
+		"observation":
+			section = "ai_legacy_observation"
+			var observation := ai_observation(actor_id)
+			if observation.is_empty():
+				_v075_record_ai_public_action(actor_id, "PASS_OBSERVATION_FAILED", "canonical_ai_observation_failed")
+				rejected = {"accepted": false, "reason_code": "canonical_ai_observation_failed", "actor_id": actor_id}
+			else:
+				_v075_ai_observation_count_by_actor[actor_id] = int(_v075_ai_observation_count_by_actor.get(actor_id, 0)) + 1
+				continuation["observation"] = observation
+				continuation["step"] = "witness"
+		"witness":
+			section = "ai_legacy_observation_witness"
+			_v075_record_ai_observation_witness(actor_id, continuation["observation"] as Dictionary)
+			continuation["step"] = "legal_query"
+		"legal_query":
+			section = "ai_legacy_legal_query"
+			var observed_actions := (continuation["observation"] as Dictionary).get("legal_actions", []) as Array
+			var queried := _auto_legal_actions(actor_id)
+			var legal: Array = []
+			for option_variant in queried:
+				if not option_variant is Dictionary:
+					continue
+				var option := option_variant as Dictionary
+				var domain := str(option.get("action_domain", "facility"))
+				if domain in ["monster", "military"] or _v075_observed_option_matches(option, observed_actions):
+					legal.append(option.duplicate(true))
+			continuation["legal"] = legal
+			continuation["step"] = "available"
+		"available":
+			section = "ai_legacy_available"
+			if int(continuation["action_index"]) >= V075_AUTO_ACTION_LIMIT:
+				continuation["step"] = "lock"
+			else:
+				var queue := _queued_by_player.get(actor_id, []) as Array
+				var available := _auto_available_actions(actor_id, queue, continuation["legal"] as Array)
+				continuation["available"] = available
+				continuation["step"] = "lock" if available.is_empty() else "preference"
+		"preference":
+			section = "ai_legacy_preference"
+			var preferred := _preferred_v075_ai_action(continuation["available"] as Array, actor_id)
+			continuation["preferred"] = preferred
+			continuation["step"] = "lock" if preferred.is_empty() else "queue_commit"
+		"queue_commit":
+			section = "ai_legacy_queue_commit"
+			var preferred := continuation["preferred"] as Dictionary
+			var domain := str(preferred.get("action_domain", "facility"))
+			var queue_receipt := _v076_commit_auto_card_action(actor_id, preferred)
+			continuation["queue_receipt"] = queue_receipt
+			if not bool(queue_receipt.get("accepted", false)):
+				_combat_ai_invalid_target_count += 1
+				_v075_record_ai_public_action(actor_id, "PASS_COMMIT_REJECTED", str(queue_receipt.get("reason_code", "commit_rejected")), domain)
+				rejected = queue_receipt
+			else:
+				continuation["step"] = "public_receipt"
+		"public_receipt":
+			section = "ai_legacy_public_receipt"
+			var preferred := continuation["preferred"] as Dictionary
+			var domain := str(preferred.get("action_domain", "facility"))
+			_v075_record_ai_public_action(actor_id, "PUBLIC_CARD_QUEUED" if domain == "facility" else "PRIVATE_DIRECT_ACTION_QUEUED", str((continuation["queue_receipt"] as Dictionary).get("reason_code", "queued")), domain, true)
+			if str(preferred.get("action_domain", "")) == "military":
+				if str(preferred.get("task_kind", "")) == "assault_region":
+					_combat_ai_military_region_count += 1
+				else:
+					_combat_ai_military_monster_count += 1
+			continuation["action_index"] = int(continuation["action_index"]) + 1
+			continuation["step"] = "available"
+		"lock":
+			section = "ai_legacy_lock"
+			var locked := lock_player_submission(actor_id)
+			continuation["result"] = locked
+			if bool(locked.get("accepted", false)) and (_queued_by_player.get(actor_id, []) as Array).is_empty():
+				_v075_record_ai_public_action(actor_id, "PASS_NO_LEGAL_CARD", "no_legal_public_card")
+				_emit_local_state()
+			if not bool(locked.get("accepted", false)):
+				rejected = locked
+			else:
+				continuation["step"] = "actor_finish"
+		"actor_finish":
+			var cpu_usec := int(continuation["cpu_usec"])
+			_record_combat_projection_performance("ai_legacy_queue_total", cpu_usec)
+			_v076_consume_ai_actor_traces.append({"match_sha256": _match_id.sha256_text(),
+				"actor_seat": _player_ids.find(actor_id), "actor_is_local": actor_id == _local_player_id,
+				"tick": continuation["tick"], "batch_before": continuation["batch"], "batch_after": _batch_number,
+				"phase_before": "submission", "phase_after": _phase,
+				"accepted": true, "elapsed_usec": cpu_usec,
+				"stage_elapsed_usec": (continuation["stage_elapsed"] as Dictionary).duplicate(true)})
+			if _v076_consume_ai_actor_traces.size() > V076_CONSUME_PROFILE_TRACE_CAPACITY:
+				_v076_consume_ai_actor_traces.pop_front()
+				_v076_consume_ai_actor_omitted_count += 1
+			continuation["actor_index"] = int(continuation["actor_index"]) + 1
+			continuation["step"] = "actor_begin"
+			return
+		"submission_tail":
+			super._process_submission()
+			_v076_finish_pending_submission()
+			return
+		_:
+			rejected = {"accepted": false, "reason_code": "pending_submission_step_invalid"}
+	var elapsed := Time.get_ticks_usec() - started
+	continuation["cpu_usec"] = int(continuation.get("cpu_usec", 0)) + elapsed
+	if not section.is_empty():
+		_record_combat_projection_performance(section, elapsed)
+		var stages := continuation["stage_elapsed"] as Dictionary
+		stages[section] = int(stages.get(section, 0)) + elapsed
+	if not rejected.is_empty():
+		var failure_code := "automated_local_submission_failed" if actor_id == _local_player_id else "ai_submission_failed"
+		_fail(failure_code, {"actor_id": actor_id, "receipt": rejected})
+		_v076_finish_pending_submission()
+
+
+func consume_v076_committed_tick(tick: int) -> Dictionary:
+	if not _v076_world_time_enabled or not is_instance_valid(_v076_time_kernel) or tick != _v076_last_committed_tick + 1 or tick != int(_v076_time_kernel.call("current_tick")):
+		return _reject_action("v076_runtime_tick_not_current")
+	var consume_started_usec := Time.get_ticks_usec()
+	var consume_phase_before := _phase
+	var consume_batch_before := _batch_number
+	var clock := _v076_time_kernel.call("world_phase_snapshot") as Dictionary
+	if not bool(clock.get("valid", false)) or str(clock.get("match_id", "")) != _match_id:
+		return _reject_action("v076_runtime_clock_binding_lost")
+	_v076_last_committed_tick = tick
+	_clock_msec = tick * 50
+	if _v076_commodity_enabled():
+		var economic_tick := _v076_commodity_advance_committed_world(tick, clock)
+		if not bool(economic_tick.get("accepted", false)):
+			return _fail("commodity_authoritative_world_tick_failed", economic_tick)
+	var consume_phase_started_usec := Time.get_ticks_usec()
+	match _phase:
+		"submission":
+			_process_submission()
+		"resolving":
+			resolve_next_action()
+		"maintenance":
+			_process_maintenance()
+		"terminal_draining":
+			_process_terminal_drain()
+	var consume_phase_elapsed_usec := Time.get_ticks_usec() - consume_phase_started_usec
+	var consume_phase_section := "consume_phase_" + consume_phase_before
+	if _combat_projection_performance.has(consume_phase_section):
+		_record_combat_projection_performance(consume_phase_section, consume_phase_elapsed_usec)
+	var consume_elapsed_usec := Time.get_ticks_usec() - consume_started_usec
+	_record_combat_projection_performance("consume_committed_tick_total", consume_elapsed_usec)
+	if consume_elapsed_usec >= V076_CONSUME_PROFILE_SLOW_USEC:
+		_v076_consume_slow_tick_traces.append({
+			"match_sha256": _match_id.sha256_text(), "tick": tick, "clock_msec": _clock_msec,
+			"batch_before": consume_batch_before, "batch_after": _batch_number,
+			"phase_before": consume_phase_before, "phase_after": _phase,
+			"elapsed_usec": consume_elapsed_usec, "phase_elapsed_usec": consume_phase_elapsed_usec,
+		})
+		if _v076_consume_slow_tick_traces.size() > V076_CONSUME_PROFILE_TRACE_CAPACITY:
+			_v076_consume_slow_tick_traces.pop_front()
+			_v076_consume_slow_tick_omitted_count += 1
+	var consumed := {"accepted": _phase != "failed", "reason_code": "v076_runtime_tick_consumed", "current_tick": tick, "phase": _phase}
+	if _v076_ai_pending_lane_active or bool((_v076_batch_maintenance.call("status") as Dictionary).get("active", false)):
+		consumed["consumer_pending"] = true
+	return consumed
+
+
+func _v076_clock_phase() -> Dictionary:
+	if not is_instance_valid(_v076_time_kernel):
+		return {}
+	return (_v076_time_kernel.call("world_phase_snapshot") as Dictionary).get("phase", {}) as Dictionary
+
+
+func _v076_enter_phase(kind: String) -> bool:
+	var result := _v076_time_kernel.call("enter_world_phase", _match_id, _batch_id(), kind) as Dictionary
+	if not bool(result.get("accepted", false)):
+		_fail("v076_world_phase_enter_failed", result)
+		return false
+	return true
+
+
+func _v076_close_phase(reason: String) -> bool:
+	var phase := _v076_clock_phase()
+	if str(phase.get("batch_id", "")) != _batch_id():
+		_fail("v076_world_phase_batch_mismatch", {})
+		return false
+	var result := _v076_time_kernel.call("close_world_phase", str(phase.get("boundary_id", "")), reason) as Dictionary
+	if not bool(result.get("accepted", false)):
+		_fail("v076_world_phase_close_failed", result)
+		return false
+	return true
+
+
+func _begin_resolution() -> void:
+	if _v076_world_time_enabled and not _v076_enter_phase("resolving"):
+		return
+	super._begin_resolution()
+
+
+func _finish_macro_boundary() -> void:
+	if bool((_v076_manual_macro.call("intercept_macro") as Dictionary).get("suppress", false)):
+		return
+	var macro_started_usec := _v076_boundary_profile_start()
+	if _v076_world_time_enabled:
+		var close_started_usec := _v076_boundary_profile_start()
+		var reason := "system_expiry" if bool(_v076_clock_phase().get("expired", false)) else "manual_complete"
+		if not _v076_close_phase(reason):
+			_record_v076_boundary_profile("macro_boundary_world_close", close_started_usec)
+			_record_v076_boundary_profile("macro_boundary_owner_total", macro_started_usec)
+			return
+		_record_v076_boundary_profile("macro_boundary_world_close", close_started_usec)
+	if str(_v076_chapter_start_contract.get("match_victory_policy", "")) == "chapter_goal_only":
+		var advance_started_usec := _v076_boundary_profile_start()
+		var advance_intent := _track_core.call("build_intent_v1", "intent.track.advance.%d" % _batch_number, "system", TRACK_CORE.ACTION_ADVANCE_TRACK, {"steps": 1}) as Dictionary
+		var advanced := _track_core.call("apply_intent_v1", advance_intent) as Dictionary
+		_record_v076_boundary_profile("macro_boundary_track_advance", advance_started_usec)
+		if not bool(advanced.get("accepted", false)):
+			_fail("track_advance_failed", advanced)
+			_record_v076_boundary_profile("macro_boundary_owner_total", macro_started_usec)
+			return
+		var observer_started_usec := _v076_boundary_profile_start()
+		_on_authoritative_track_advanced(advanced)
+		_record_v076_boundary_profile("macro_boundary_track_observers", observer_started_usec)
+		var begin_started_usec := _v076_boundary_profile_start()
+		_begin_batch()
+		_record_v076_boundary_profile("macro_boundary_begin_batch", begin_started_usec)
+		_record_v076_boundary_profile("macro_boundary_owner_total", macro_started_usec)
+		return
+	super._finish_macro_boundary()
+	_record_v076_boundary_profile("macro_boundary_owner_total", macro_started_usec)
+
+
+func _v076_expire_maintenance() -> void:
+	var expiry_started_usec := _v076_boundary_profile_start()
+	var clock_started_usec := _v076_boundary_profile_start()
+	var phase := _v076_clock_phase()
+	_record_v076_boundary_profile("maintenance_expiry_clock", clock_started_usec)
+	if _phase != "maintenance" or not bool(phase.get("expired", false)) or str(phase.get("batch_id", "")) != _batch_id():
+		_fail("v076_maintenance_expiry_not_current", {})
+		_record_v076_boundary_profile("maintenance_expiry_total", expiry_started_usec)
+		return
+	# No automatic player action, merge, draw, or RNG is created on expiry.
+	if _v076_batch_completion_armed and can_v076_pend_batch_maintenance_tick():
+		var begun: Dictionary = _v076_batch_maintenance.call("begin_macro") as Dictionary
+		if not bool(begun.get("fallback_required", false)):
+			if not bool(begun.get("accepted", false)) and _phase != "failed":
+				_fail("v076_macro_maintenance_failed", begun)
+			_record_v076_boundary_profile("maintenance_expiry_total", expiry_started_usec)
+			return # The same committed Tick is owned or failed closed.
+	for actor_id in _player_ids:
+		if not _v076_expire_maintenance_actor(actor_id, str(phase["boundary_id"])):
+			_record_v076_boundary_profile("maintenance_expiry_total", expiry_started_usec)
+			return
+	if _all_maintenance_done():
+		var macro_started_usec := _v076_boundary_profile_start()
+		_finish_macro_boundary()
+		_record_v076_boundary_profile("maintenance_expiry_finish_macro", macro_started_usec)
+	_record_v076_boundary_profile("maintenance_expiry_total", expiry_started_usec)
+
+
+func _v076_expire_maintenance_actor(actor_id: String, boundary_id: String) -> bool:
+	if bool(_maintenance_done.get(actor_id, false)):
+		return true
+	var actor_started_usec := _v076_boundary_profile_start()
+	var dbg := _dbg_by_player.get(actor_id) as RefCounted
+	var intent_started_usec := _v076_boundary_profile_start()
+	var intent := dbg.call("create_authority_intent", "intent.maintenance.expiry.%s.%d" % [actor_id, _batch_number], DBG_CORE.ACTION_END_MAINTENANCE, {"boundary_id": boundary_id}) as Dictionary
+	_record_v076_boundary_profile("maintenance_expiry_dbg_intent", intent_started_usec)
+	var apply_started_usec := _v076_boundary_profile_start()
+	var receipt := dbg.call("apply_intent", intent) as Dictionary
+	_record_v076_boundary_profile("maintenance_expiry_dbg_apply", apply_started_usec)
+	_record_v076_boundary_profile("maintenance_expiry_dbg_actor", actor_started_usec)
+	if not bool(receipt.get("success", false)):
+		_fail("v076_maintenance_system_end_failed", receipt)
+		return false
+	_maintenance_done[actor_id] = true
+	return true
+
+
 func _process(delta: float) -> void:
+	if _v076_world_time_enabled:
+		return
 	if _phase in ["idle", "settled", "failed"]:
 		return
 	if _playtest_pace_multiplier == 0:
@@ -881,8 +1495,25 @@ func prepare_new_game(
 	automate_local_human: bool = false,
 	map_request: Dictionary = {},
 	publish_fault_on_failure: bool = false,
-	publication_stage_authority: Callable = Callable()
+	publication_stage_authority: Callable = Callable(),
+	chapter_start_contract: Dictionary = {},
+	commodity_setup: Dictionary = {}
 ) -> Dictionary:
+	var commodity_setup_reason := _v076_commodity_setup_reason(commodity_setup, chapter_start_contract)
+	if not commodity_setup_reason.is_empty():
+		return _reject(commodity_setup_reason)
+	var chapter_game_parameters := {
+		"player_count": player_count, "seed": seed_value,
+		"map_seed": int(map_request.get("map_seed", seed_value)),
+		"region_count": int(map_request.get("region_count", 16)),
+		"geography_complexity": str(map_request.get("geography_complexity", "STANDARD")),
+		"land_ocean_profile": str(map_request.get("land_ocean_profile", "BALANCED")),
+	}
+	var chapter_validation := ChapterRuntimeSetup.validate_request(chapter_start_contract, chapter_game_parameters)
+	if not bool(chapter_validation.get("valid", false)):
+		return _reject(str(chapter_validation.get("reason_code", "chapter_setup_invalid")))
+	if not chapter_start_contract.is_empty() and (accelerated or automate_local_human):
+		return _reject("chapter_setup_human_mode_required")
 	var preflight := validate_new_game_initialization_idle()
 	if not bool(preflight.get("accepted", false)):
 		return preflight
@@ -941,6 +1572,11 @@ func prepare_new_game(
 			signals_were_blocked,
 			publish_fault_on_failure
 		)
+	_v076_commodity_requested_setup = commodity_setup.duplicate(true)
+	# Stage only the already-validated current contract before inherited genesis
+	# creates Track. Reading _v076_chapter_start_contract here would use the old
+	# match (it is assigned only after super.start_new_game succeeds).
+	_new_game_transaction["commodity_track_pool"] = ChapterCommoditySupply.track_config_for_contract(chapter_start_contract)
 	var started := super.start_new_game(
 		player_count,
 		seed_value,
@@ -961,12 +1597,25 @@ func prepare_new_game(
 			signals_were_blocked,
 			publish_fault_on_failure
 		)
+	# Optional read optimization for exact native instances owned by this match.
+	# Unsupported authorities retain the original readiness path.
+	for actor_id: String in _player_ids:
+		var native_dbg: RefCounted = _dbg_by_player.get(actor_id) as RefCounted
+		if native_dbg != null and native_dbg.get_script() == DBG_CORE:
+			native_dbg.call("enable_owner_ready_epoch_v1", self)
+	var chapter_setup := ChapterRuntimeSetup.resolve(chapter_start_contract, chapter_game_parameters, _local_player_id, _player_ids)
+	if not bool(chapter_setup.get("accepted", false)):
+		return _abort_v075_new_game("chapter_runtime_setup_failed", chapter_setup, previous_match_sequence, signals_were_blocked, publish_fault_on_failure)
+	_v076_chapter_start_contract = chapter_start_contract.duplicate(true)
+	var commodity_started := _v076_commodity_prepare_session(initialization_ownership_token)
+	if not bool(commodity_started.get("accepted", false)):
+		return _abort_v075_new_game("commodity_runtime_initialization_failed", commodity_started, previous_match_sequence, signals_were_blocked, publish_fault_on_failure)
 	_new_game_transaction_stage = "owner_initialize"
 	var initialized := _combat_owner.call(
 		"initialize",
 		_player_ids,
 		_map_genesis_receipt,
-		{}
+		chapter_setup.get("character_semantics_by_player", {})
 	) as Dictionary
 	if not bool(initialized.get("accepted", false)):
 		return _abort_v075_new_game(
@@ -1116,6 +1765,7 @@ func emit_finalized_new_game_signals(transaction_id: String) -> void:
 		match_started.emit(snapshot.duplicate(true))
 		state_changed.emit(snapshot.duplicate(true))
 	_new_game_transaction_stage = "published_waiting_completion"
+	_invalidate_v075_debug_snapshot_cache()
 
 
 func complete_finalized_new_game_publication(
@@ -1135,6 +1785,7 @@ func complete_finalized_new_game_publication(
 		return
 	_new_game_transaction = {}
 	_new_game_transaction_stage = "idle"
+	_invalidate_v075_debug_snapshot_cache()
 	_clear_new_game_publication_stage_authority()
 
 
@@ -1850,7 +2501,13 @@ func lock_player_submission(actor_id: String) -> Dictionary:
 	) as Dictionary
 	if checkpoint.is_empty():
 		return _reject_action("combat_submission_checkpoint_unavailable")
+	var commodity_lock := _v076_commodity_prepare_lock(actor_id)
+	if not bool(commodity_lock.get("accepted", false)):
+		return commodity_lock
 	var result := super.lock_player_submission(actor_id)
+	var commodity_finish := _v076_commodity_finish_lock(actor_id, commodity_lock, bool(result.get("accepted", false)))
+	if not bool(commodity_finish.get("accepted", false)):
+		return _fail("commodity_submission_joint_transaction_failed", commodity_finish)
 	if not bool(result.get("accepted", false)):
 		var runtime_rollback := _v075_restore_submission_checkpoint(
 			runtime_checkpoint
@@ -1953,15 +2610,23 @@ func _rollback_result_accepted(result: Dictionary) -> bool:
 	return bool(result.get("accepted", result.get("rolled_back", false)))
 
 
+func _record_v076_acquisition_leaf_performance(section: String, elapsed_usec: int) -> void:
+	_record_combat_projection_performance(section, elapsed_usec)
+
+
 func acquire_track_item(
 	actor_id: String,
 	source_instance_id: String
 ) -> Dictionary:
 	var domain := ""
 	var source_item: Dictionary = {}
-	var private_before := _v076_owner_private_card_zone_snapshot(actor_id)
+	var v076_leaf_started_ai_acquire_private_before := Time.get_ticks_usec()
+	var private_before := _v076_owner_private_card_zone_snapshot(actor_id) if actor_id == _local_player_id else {}
+	_record_combat_projection_performance("ai_acquire_private_before", Time.get_ticks_usec() - v076_leaf_started_ai_acquire_private_before)
 	if _track_core != null:
+		var v076_leaf_started_ai_acquire_v075_track_read := Time.get_ticks_usec()
 		var projection := _v075_track_projection(actor_id)
+		_record_combat_projection_performance("ai_acquire_v075_track_read", Time.get_ticks_usec() - v076_leaf_started_ai_acquire_v075_track_read)
 		var private_facts := (
 			projection.get("viewer_private_facts", {}) as Dictionary
 		)
@@ -1977,10 +2642,15 @@ func acquire_track_item(
 				str(definition.get("card_type", ""))
 			)
 			break
+	var v076_leaf_started_ai_acquire_super_authority := Time.get_ticks_usec()
 	var receipt := super.acquire_track_item(actor_id, source_instance_id)
+	_record_combat_projection_performance("ai_acquire_super_authority", Time.get_ticks_usec() - v076_leaf_started_ai_acquire_super_authority)
 	_clear_v075_track_projection_cache()
 	if bool(receipt.get("accepted", false)):
-		var private_after := _v076_owner_private_card_zone_snapshot(actor_id)
+		var v076_leaf_started_ai_acquire_private_after := Time.get_ticks_usec()
+		var private_after := _v076_owner_private_card_zone_snapshot(actor_id) if actor_id == _local_player_id else {}
+		_record_combat_projection_performance("ai_acquire_private_after", Time.get_ticks_usec() - v076_leaf_started_ai_acquire_private_after)
+		var v076_leaf_started_ai_acquire_presentation := Time.get_ticks_usec()
 		_v076_publish_track_acquisition_presentation(
 			actor_id,
 			source_instance_id,
@@ -1989,6 +2659,7 @@ func acquire_track_item(
 			private_before,
 			private_after
 		)
+		_record_combat_projection_performance("ai_acquire_presentation", Time.get_ticks_usec() - v076_leaf_started_ai_acquire_presentation)
 		_clear_v075_submission_caches()
 		if domain == "monster":
 			_combat_monster_purchase_count += 1
@@ -2182,17 +2853,21 @@ func _v076_normalized_card_zone(zone_name: String) -> String:
 
 
 func _auto_acquire_track_item(actor_id: String) -> Dictionary:
+	var v076_leaf_started_ai_acquire_facts := Time.get_ticks_usec()
 	var facts := _v075_track_acquisition_facts(actor_id)
+	_record_combat_projection_performance("ai_acquire_facts", Time.get_ticks_usec() - v076_leaf_started_ai_acquire_facts)
 	if facts.is_empty():
 		return _v075_acquisition_noop(
 			actor_id,
 			"v075_track_acquisition_context_unavailable"
 		)
+	var v076_leaf_started_ai_acquire_policy := Time.get_ticks_usec()
 	var baseline := _combat_ai_adapter.call(
 		"choose_track_acquisition",
 		facts,
 		{"phase": _phase}
 	) as Dictionary
+	_record_combat_projection_performance("ai_acquire_policy", Time.get_ticks_usec() - v076_leaf_started_ai_acquire_policy)
 	_v075_acquisition_hook_count += 1
 	var baseline_reason := str(baseline.get("reason_code", ""))
 	if not bool(baseline.get("accepted", false)):
@@ -2277,12 +2952,18 @@ func _auto_acquire_track_item(actor_id: String) -> Dictionary:
 	if source_instance_id.is_empty():
 		_v075_acquisition_rejection_count += 1
 		return _reject_action("v075_track_acquisition_source_missing")
+	var v076_leaf_started_ai_acquire_supply_proof_before := Time.get_ticks_usec()
 	var before := _v075_track_supply_probe()
+	_record_combat_projection_performance("ai_acquire_supply_proof_before", Time.get_ticks_usec() - v076_leaf_started_ai_acquire_supply_proof_before)
 	if before.is_empty():
 		_v075_acquisition_rejection_count += 1
 		return _reject_action("v075_track_supply_probe_unavailable")
+	var v076_leaf_started_ai_acquire_full_commit := Time.get_ticks_usec()
 	var receipt := acquire_track_item(actor_id, source_instance_id)
+	_record_combat_projection_performance("ai_acquire_full_commit", Time.get_ticks_usec() - v076_leaf_started_ai_acquire_full_commit)
+	var v076_leaf_started_ai_acquire_supply_proof_after := Time.get_ticks_usec()
 	var after := _v075_track_supply_probe()
+	_record_combat_projection_performance("ai_acquire_supply_proof_after", Time.get_ticks_usec() - v076_leaf_started_ai_acquire_supply_proof_after)
 	if after.is_empty():
 		_v075_acquisition_no_mutation_violation_count += 1
 		return _fail("v075_track_supply_probe_lost_after_acquisition", {})
@@ -2342,15 +3023,19 @@ func _v075_track_acquisition_facts(actor_id: String) -> Dictionary:
 		or not _player_ids.has(actor_id)
 	):
 		return {}
+	var v076_leaf_started_ai_acquire_facts_track_read := Time.get_ticks_usec()
 	var projection := _v075_track_projection(actor_id)
+	_record_combat_projection_performance("ai_acquire_facts_track_read", Time.get_ticks_usec() - v076_leaf_started_ai_acquire_facts_track_read)
 	var private_facts := (
 		projection.get("viewer_private_facts", {}) as Dictionary
 	)
 	var own_items := private_facts.get("own_segment_items", []) as Array
+	var v076_leaf_started_ai_acquire_facts_asset_read := Time.get_ticks_usec()
 	var asset_observation := ASSET_BATCH_CORE.asset_ai_observation(
 		_asset_state,
 		actor_id
 	) as Dictionary
+	_record_combat_projection_performance("ai_acquire_facts_asset_read", Time.get_ticks_usec() - v076_leaf_started_ai_acquire_facts_asset_read)
 	var available := (
 		asset_observation.get("own_available_assets", {}) as Dictionary
 	)
@@ -2952,9 +3637,6 @@ func legal_card_actions(actor_id: String) -> Array:
 
 
 func _auto_legal_actions(actor_id: String) -> Array:
-	# The parent AI DTO is presentation-shaped and scans this projection again.
-	# One authoritative V075 legal query is enough for both facility and combat
-	# choices; keep the actor-local fields intact and never expose rival data.
 	var all_options := legal_card_actions(actor_id)
 	var result: Array = []
 	var known: Dictionary = {}
@@ -3211,6 +3893,323 @@ func queue_monster_card_action(
 	)
 
 
+func _reserve_card_submission(
+	actor_id: String,
+	binding: Dictionary
+) -> Dictionary:
+	var pending := (_queued_by_player.get(actor_id, []) as Array).duplicate(true)
+	pending.append(binding.duplicate(true))
+	var preview := _v075_submission_asset_plan(actor_id, pending)
+	if not bool(preview.get("accepted", false)):
+		return {
+			"accepted": false,
+			"reason_code": str(preview.get("reason_code", "submission_asset_preview_failed")),
+		}
+	return super._reserve_card_submission(actor_id, binding)
+
+
+func _v076_ai_available_open_read_scope(actor_id: String) -> Dictionary:
+	var previous := {"scope": _v076_ai_available_read_scope, "record": _v076_ai_available_read_record}
+	_v076_ai_available_read_scope = {}
+	_v076_ai_available_read_record = {}
+	if _v076_ai_available_read_scope_enabled and Thread.is_main_thread():
+		_v076_ai_available_read_scope = {"actor_id": actor_id}
+		# Private Owner-issued identity witness; a supplied Dictionary, even if
+		# readonly, cannot claim that it came from these actual native producers.
+		_v076_ai_available_read_record = {"scope": _v076_ai_available_read_scope, "actor_id": actor_id}
+	return previous
+
+
+func _v076_ai_available_close_read_scope(previous: Dictionary) -> void:
+	_v076_ai_available_read_scope = previous.get("scope", {}) as Dictionary
+	_v076_ai_available_read_record = previous.get("record", {}) as Dictionary
+
+
+func _v076_ai_available_scope_matches(actor_id: String) -> bool:
+	return _v076_ai_available_read_scope_enabled and Thread.is_main_thread() \
+		and _v076_ai_available_read_scope.get("actor_id") == actor_id \
+		and _v076_ai_available_read_record.get("actor_id") == actor_id \
+		and is_same(_v076_ai_available_read_scope, _v076_ai_available_read_record.get("scope"))
+
+
+func _v076_ai_available_asset_view(actor_id: String) -> Dictionary:
+	if _v076_ai_available_scope_matches(actor_id):
+		var captured: Variant = _v076_ai_available_read_record.get("asset_view")
+		if captured is Dictionary and (captured as Dictionary).is_read_only():
+			_record_combat_projection_performance("ai_available_scope_asset_hit", 0)
+			return captured as Dictionary
+	# Keep the original complete native validation and projection producer. This
+	# call is lazy at the original planner position, including invalid states.
+	var started_usec := Time.get_ticks_usec()
+	var actual := ASSET_BATCH_CORE.monster_skill_available_asset_view(_asset_state, actor_id)
+	_record_combat_projection_performance("ai_available_scope_asset_native", Time.get_ticks_usec() - started_usec)
+	if _v076_ai_available_scope_matches(actor_id) and FrozenNativeContext.is_detachable_data(actual):
+		_v076_ai_available_read_record["asset_view"] = FrozenNativeContext.detached_read_only(actual)
+	return actual
+
+
+func _v076_ai_available_queued_card(actor_id: String, card_id: String) -> Dictionary:
+	if not _v076_ai_available_scope_matches(actor_id):
+		return _card_for_queued_action(actor_id, card_id)
+	var captured: Variant = _v076_ai_available_read_record.get("dbg_projection")
+	var cards_variant: Variant = _v076_ai_available_read_record.get("queued_cards")
+	if not (captured is Dictionary and cards_variant is Dictionary \
+			and (captured as Dictionary).is_read_only() \
+			and (cards_variant as Dictionary).is_read_only()):
+		var started_usec := Time.get_ticks_usec()
+		var actual := _dbg_projection(actor_id)
+		_record_combat_projection_performance("ai_available_scope_dbg_native", Time.get_ticks_usec() - started_usec)
+		if not FrozenNativeContext.is_detachable_data(actual):
+			return _card_for_queued_action(actor_id, card_id)
+		var frozen := FrozenNativeContext.detached_read_only(actual)
+		var cards := _v075_submission_preview_cards_by_instance(frozen.get("facts", {}) as Dictionary)
+		_v076_ai_available_read_record["dbg_projection"] = frozen
+		_v076_ai_available_read_record["queued_cards"] = FrozenNativeContext.detached_read_only(cards)
+		cards_variant = _v076_ai_available_read_record["queued_cards"]
+	else:
+		_record_combat_projection_performance("ai_available_scope_dbg_hit", 0)
+	# Original native lookup scans committed escrow before hand and returns the
+	# first detached match. The existing advisory map preserves that exact order.
+	return ((cards_variant as Dictionary).get(card_id, {}) as Dictionary).duplicate(true)
+
+
+func _v075_submission_asset_plan(actor_id: String, pending: Array) -> Dictionary:
+	# This is read-only. Card escrow and six-color reservation keep their existing
+	# owners; the batch core still reserves assets only at successful queue lock.
+	var v076_leaf_started_ai_available_plan_asset_read := Time.get_ticks_usec()
+	var asset_view := _v076_ai_available_asset_view(actor_id)
+	_record_combat_projection_performance("ai_available_plan_asset_read", Time.get_ticks_usec() - v076_leaf_started_ai_available_plan_asset_read)
+	var available := asset_view.get("own_available_assets", {}) as Dictionary
+	var v076_leaf_started_plan := Time.get_ticks_usec()
+	var result := _v075_submission_asset_plan_with_available(actor_id, pending, available)
+	_record_combat_projection_performance("ai_available_plan_full_queue", Time.get_ticks_usec() - v076_leaf_started_plan)
+	return result
+
+
+func _v075_submission_asset_plan_with_available(
+	actor_id: String,
+	pending: Array,
+	available: Dictionary,
+	preview_cards_by_instance: Variant = null
+) -> Dictionary:
+	# A Dictionary is supplied only by the synchronous advisory preview below.
+	# Commits, AI queues and deadline checks keep the live three-argument path.
+	if not _v075_complete_asset_projection(available):
+		return {"accepted": false, "reason_code": "submission_asset_authority_invalid"}
+	var actions: Array = []
+	var known_card_ids := {}
+	for index in range(pending.size()):
+		if not pending[index] is Dictionary:
+			return {"accepted": false, "reason_code": "submission_card_identity_invalid"}
+		var binding := pending[index] as Dictionary
+		var card_id := str(binding.get("card_instance_id", ""))
+		if str(binding.get("action_domain", "")) == "commodity":
+			var goods: Dictionary = binding.get("commodity_install_binding", {})
+			if not _v076_commodity_enabled() or not CommodityWire.closed(goods, ["owner_id", "card", "facility", "mode"]) \
+					or goods.owner_id != actor_id or not (goods.card is Dictionary) or not (goods.facility is Dictionary) \
+					or goods.mode not in ["production", "demand"] or known_card_ids.has(card_id) \
+					or not bool(CommoditySourceAdapter.native_commodity_rows(actor_id, [goods.card]).get("accepted", false)) \
+					or goods.card.instance_id != card_id or goods.card.commodity_id != binding.get("card_definition_id") \
+					or not CommodityWire.closed(goods.facility, CommoditySourceAdapter.FACILITY_NATIVE_FIELDS):
+				return {"accepted": false, "reason_code": "submission_commodity_identity_invalid"}
+			known_card_ids[card_id] = true
+			var goods_action_id := str(binding.get("action_id", ""))
+			var goods_target := ASSET_BATCH_CORE.build_target_binding("binding.asset_preview.%s" % goods_action_id, [goods.facility.facility_id], maxi(1, _batch_number))
+			var goods_action := ASSET_BATCH_CORE.build_prebound_action(goods_action_id, "commodity_card", card_id, index, goods.card.commodity_id, goods_target, "commodity." + str(goods.mode), _v076_commodity_zero_cost(), _zero_colors())
+			if goods_action.is_empty():
+				return {"accepted": false, "reason_code": "submission_commodity_cost_invalid"}
+			actions.append(goods_action)
+			continue
+		var v076_leaf_started_ai_available_plan_card_lookup := Time.get_ticks_usec()
+		var card := (
+			((preview_cards_by_instance as Dictionary).get(
+				card_id,
+				{}
+			) as Dictionary).duplicate(true)
+			if preview_cards_by_instance is Dictionary
+			else _v076_ai_available_queued_card(actor_id, card_id)
+		)
+		_record_combat_projection_performance("ai_available_plan_card_lookup", Time.get_ticks_usec() - v076_leaf_started_ai_available_plan_card_lookup)
+		if (
+			card.is_empty()
+			or card_id.is_empty()
+			or known_card_ids.has(card_id)
+			or str(card.get("instance_id", "")) != card_id
+			or str(card.get("definition_id", ""))
+				!= str(binding.get("card_definition_id", ""))
+		):
+			return {"accepted": false, "reason_code": "submission_card_identity_invalid"}
+		known_card_ids[card_id] = true
+		var primary_color := str(card.get("primary_color", ""))
+		var primary_cost: Variant = card.get("primary_asset_cost")
+		if primary_color not in COLORS or not primary_cost is int or int(primary_cost) < 0:
+			return {"accepted": false, "reason_code": "submission_card_cost_invalid"}
+		# Match both production _build_bound_actions implementations exactly:
+		# V075 uses the instance's primary cost; legacy any/secondary metadata
+		# does not participate in this accepted card-action contract.
+		var cost := _zero_colors()
+		cost["any"] = 0
+		cost[primary_color] = int(primary_cost)
+		var action_id := str(binding.get("action_id", ""))
+		var target := ASSET_BATCH_CORE.build_target_binding(
+			"binding.asset_preview.%s" % action_id,
+			[card_id],
+			maxi(1, _batch_number)
+		)
+		var action := ASSET_BATCH_CORE.build_prebound_action(
+			action_id,
+			"normal_card",
+			card_id,
+			index,
+			str(card.get("definition_id", "")),
+			target,
+			"submission.asset_preview",
+			cost,
+			_zero_colors()
+		)
+		if action.is_empty():
+			return {"accepted": false, "reason_code": "submission_card_cost_invalid"}
+		actions.append(action)
+	# Reuse the existing authoritative full-queue reservation planner. The result
+	# is never installed into _asset_state or the DBG by this preview.
+	var v076_leaf_started_ai_available_plan_reservation := Time.get_ticks_usec()
+	var plan := ASSET_BATCH_CORE._reservation_plan(actions, available)
+	_record_combat_projection_performance("ai_available_plan_reservation", Time.get_ticks_usec() - v076_leaf_started_ai_available_plan_reservation)
+	return {
+		"accepted": bool(plan.get("affordable", false)),
+		"reason_code": str(plan.get("reason_code", "full_queue_unaffordable")),
+		"asset_actions": actions,
+		"available_assets": available.duplicate(true),
+	}
+
+
+func _auto_action_affordable(actor_id: String, option: Dictionary, queue: Array) -> bool:
+	var card_id := str(option.get("card_instance_id", ""))
+	var queue_ids: Array = []
+	for binding_variant in queue:
+		var binding := binding_variant as Dictionary
+		queue_ids.append([binding.get("action_id"), binding.get("card_instance_id"), binding.get("card_definition_id")])
+	var cache_key := JSON.stringify([actor_id, int(_asset_state.get("revision", -1)), card_id, queue_ids])
+	if _v075_ai_submission_asset_preview_cache.has(cache_key):
+		var v076_leaf_started_hit := Time.get_ticks_usec()
+		var cached_affordable := bool(_v075_ai_submission_asset_preview_cache.get(cache_key, false))
+		_record_combat_projection_performance("ai_available_affordable_cache_hit", Time.get_ticks_usec() - v076_leaf_started_hit)
+		return cached_affordable
+	var v076_leaf_started_ai_available_affordable_hand_read := Time.get_ticks_usec()
+	var card := _card_in_hand(actor_id, card_id)
+	_record_combat_projection_performance("ai_available_affordable_hand_read", Time.get_ticks_usec() - v076_leaf_started_ai_available_affordable_hand_read)
+	var pending := queue.duplicate(true)
+	pending.append({
+		"action_id": "asset.preview.%s" % card_id,
+		"card_instance_id": card_id,
+		"card_definition_id": str(card.get("definition_id", "")),
+	})
+	var v076_leaf_started_ai_available_affordable_preview := Time.get_ticks_usec()
+	var affordable := bool(_v075_submission_asset_plan(actor_id, pending).get("accepted", false))
+	_record_combat_projection_performance("ai_available_affordable_preview", Time.get_ticks_usec() - v076_leaf_started_ai_available_affordable_preview)
+	_v075_ai_submission_asset_preview_cache[cache_key] = affordable
+	return affordable
+
+
+func _v075_submission_preview_cards_by_instance(facts: Dictionary) -> Dictionary:
+	# Match _card_for_queued_action's first-match order without another DBG
+	# projection. This map never survives this synchronous read-only preview.
+	var result: Dictionary = {}
+	for zone_name in ["committed_escrow", "hand"]:
+		for card_variant in facts.get(zone_name, []) as Array:
+			var card := card_variant as Dictionary
+			var card_id := str(card.get("instance_id", ""))
+			if not result.has(card_id):
+				result[card_id] = card.duplicate(true)
+	return result
+
+
+func _v075_submission_asset_affordability_by_card(
+	actor_id: String,
+	snapshot_dbg_facts: Variant = null
+) -> Dictionary:
+	var result := {}
+	var available: Dictionary = {}
+	var available_loaded := false
+	var facts := (
+		snapshot_dbg_facts as Dictionary
+		if snapshot_dbg_facts is Dictionary
+		else _dbg_projection(actor_id).get("facts", {}) as Dictionary
+	)
+	var preview_cards := _v075_submission_preview_cards_by_instance(facts)
+	var queue := (_queued_by_player.get(actor_id, []) as Array).duplicate(true)
+	for card_variant in facts.get("hand", []) as Array:
+		var card := card_variant as Dictionary
+		# Production facility/monster card_play commits to this public queue.
+		# Military cards use the separate private direct-action confirmation.
+		if CardDefinitionsV075.card_domain(str(card.get("card_type", ""))) not in ["facility", "monster"]:
+			continue
+		if not available_loaded:
+			var asset_view := ASSET_BATCH_CORE.monster_skill_available_asset_view(_asset_state, actor_id)
+			available = asset_view.get("own_available_assets", {}) as Dictionary
+			available_loaded = true
+		var card_id := str(card.get("instance_id", ""))
+		var pending := queue.duplicate(true)
+		pending.append({
+			"action_id": "asset.preview.%s" % card_id,
+			"card_instance_id": card_id,
+			"card_definition_id": str(card.get("definition_id", "")),
+		})
+		var preview := _v075_submission_asset_plan_with_available(
+			actor_id,
+			pending,
+			available,
+			preview_cards
+		)
+		result[card_id] = {
+			"accepted": bool(preview.get("accepted", false)),
+			"reason_code": str(preview.get("reason_code", "submission_asset_preview_failed")),
+		}
+	return result
+
+
+func _v075_release_unaffordable_deadline_actions(actor_id: String) -> Dictionary:
+	var queue := (_queued_by_player.get(actor_id, []) as Array).duplicate(true)
+	var preview := _v075_submission_asset_plan(actor_id, queue)
+	if bool(preview.get("accepted", false)):
+		return {"accepted": true, "reason_code": "deadline_queue_affordable", "released_action_ids": []}
+	if str(preview.get("reason_code", "")) != "full_queue_unaffordable":
+		return {"accepted": false, "reason_code": str(preview.get("reason_code", "submission_asset_preview_failed"))}
+	# Every identity was validated above before any release. Keep affordable
+	# actions in their original order; return only excess cards to the same hand.
+	var available := preview.get("available_assets", {}) as Dictionary
+	var retained: Array = []
+	var release_ids: Array[String] = []
+	var actions := preview.get("asset_actions", []) as Array
+	for index in range(actions.size()):
+		var trial := retained.duplicate(true)
+		trial.append(actions[index])
+		if bool(ASSET_BATCH_CORE._reservation_plan(trial, available).get("affordable", false)):
+			retained = trial
+		else:
+			release_ids.append(str((queue[index] as Dictionary).get("action_id", "")))
+	var checkpoint := _v075_capture_submission_checkpoint(actor_id)
+	if checkpoint.is_empty():
+		return {"accepted": false, "reason_code": "submission_checkpoint_unavailable"}
+	for action_id in release_ids:
+		var released := remove_queued_action(actor_id, action_id)
+		if not bool(released.get("accepted", false)):
+			var rolled_back := _v075_restore_submission_checkpoint(checkpoint)
+			_queued_by_player[actor_id] = queue
+			_clear_v075_submission_caches()
+			_emit_local_state()
+			return {
+				"accepted": false,
+				"reason_code": "deadline_card_release_failed"
+					if bool(rolled_back.get("accepted", false)) else "deadline_card_release_rollback_failed",
+			}
+	return {
+		"accepted": true,
+		"reason_code": "unaffordable_deadline_cards_returned_to_hand",
+		"released_action_ids": release_ids,
+	}
+
+
 func reorder_queued_action(
 	actor_id: String,
 	from_index: int,
@@ -3227,6 +4226,10 @@ func reorder_queued_action(
 
 
 func remove_queued_action(actor_id: String, action_id: String) -> Dictionary:
+	if _v076_commodity_enabled():
+		var commodity_receipt := _v076_remove_queued_commodity_action(actor_id, action_id)
+		if not commodity_receipt.is_empty():
+			return commodity_receipt
 	var receipt := super.remove_queued_action(actor_id, action_id)
 	if bool(receipt.get("accepted", false)):
 		_clear_v075_submission_caches()
@@ -3783,6 +4786,9 @@ func v076_monster_production_receipt_status(movement_id: String) -> Dictionary:
 
 
 func consume_v076_monster_production_result(result: Dictionary) -> Dictionary:
+	var plan_entry: Dictionary = _v076_monster_result_plan.call("consume_entry", {"result": result}) as Dictionary
+	if bool(plan_entry.get("active", false)) and not bool(plan_entry.get("owned", false)):
+		return {"accepted": false, "reason_code": "monster_plan_owned_consume_required"}
 	if (
 		str(result.get("contract_id", ""))
 			!= "V076MonsterProductionConsumerResultV1"
@@ -3863,7 +4869,7 @@ func consume_v076_monster_production_result(result: Dictionary) -> Dictionary:
 		return _rollback_v076_monster_production_failure(
 			synchronized, combat_checkpoint, runtime_checkpoint, facility_before
 		)
-	var applied := _apply_facility_damage_intents(
+	var applied := _consume_v076_monster_facility_boundary(
 		facility_before,
 		result.get("facility_damage_intents", []) as Array
 	)
@@ -3923,6 +4929,384 @@ func consume_v076_monster_production_result(result: Dictionary) -> Dictionary:
 			applied.get("newly_committed_receipts", []) as Array
 		).size(),
 	}
+
+
+# Same-receipt scheduling only. The private producer retains the complete
+# primitive plan, its native job, and its input witness; no caller supplies a
+# trusted plan or a certificate. The original consume function commits once.
+func _create_v076_monster_result_plan() -> Callable:
+	var weak_owner: WeakRef = weakref(self)
+	var record: Dictionary = {}
+	var source_cache: Dictionary = {}
+	var serial: Array[int] = [0]
+	var last_metrics: Dictionary = {}
+	var last_private_metrics: Dictionary = {}
+	return func(operation: String, arguments: Dictionary = {}) -> Dictionary:
+		var private_lane: bool = operation in ["request_private", "resume_private"]
+		if private_lane:
+			operation = "begin" if operation == "request_private" else "resume"
+		var plan_kind: String = "private_skill" if private_lane else "movement"
+		var live: Variant = weak_owner.get_ref()
+		if not is_instance_valid(live) or not Thread.is_main_thread():
+			return {"accepted": false, "pending": false, "fallback_required": false, "reason_code": "monster_plan_main_owner_required"}
+		if operation == "status":
+			return {"accepted": true, "active": not record.is_empty(), "pending": not record.is_empty(),
+				"guard_blocked": not str(record.get("fault", "")).is_empty(), "fault_reason": str(record.get("fault", "")),
+				"tick": int(record.get("tick", -1)), "plan_token": str(record.get("token", "")),
+				"plan_kind": str(record.get("kind", "")), "last_metrics": last_metrics.duplicate(true),
+				"last_private_metrics": last_private_metrics.duplicate(true), "writes_authority": false}
+		if operation == "consume_entry":
+			if record.is_empty():
+				return {"active": false, "owned": false}
+			var owned_entry: bool = str(record.get("kind", "")) == "movement" and bool(record.get("executing", false)) and not bool(record.get("consume_entered", false)) and is_same(arguments.get("result"), record.get("result"))
+			if owned_entry:
+				record["consume_entered"] = true
+			return {"active": true, "owned": owned_entry}
+		if operation == "close":
+			if not is_instance_valid(arguments.get("port")) or not is_same(arguments.get("port"), live._v076_projection_port):
+				return {"accepted": false, "reason_code": "monster_plan_shutdown_port_invalid", "authority_writes": 0}
+			if not record.is_empty():
+				var closing_job: Variant = record.get("job")
+				if closing_job != null:
+					closing_job.call("cancel")
+					# Teardown is the only permitted wait for still-running work.
+					closing_job.call("close_for_shutdown")
+				record.clear()
+			return {"accepted": true, "pending": false, "authority_writes": 0}
+		if operation == "apply":
+			# No public caller can access record or turn on this owned execution.
+			if record.is_empty():
+				return {"handled": false}
+			if not bool(record.get("executing", false)) or not bool(record.get("consume_entered", false)):
+				return {"handled": true, "result": {"accepted": false, "reason_code": "monster_plan_owned_execution_required"}}
+			if bool(record.get("apply_taken", false)):
+				return {"handled": true, "result": {"accepted": false, "reason_code": "monster_plan_apply_already_taken"}}
+			if var_to_bytes([arguments.get("public_batch_state"), arguments.get("intents")]) != record.get("apply_input_witness"):
+				record["apply_fault"] = "monster_plan_apply_input_changed"
+				return {"handled": true, "result": {"accepted": false, "reason_code": "monster_plan_apply_input_changed"}}
+			var joined_plan: Dictionary = record.get("plan", {}) as Dictionary
+			if joined_plan.is_empty():
+				return {"handled": true, "result": {"accepted": false, "reason_code": "monster_plan_owned_output_missing"}}
+			record["apply_taken"] = true
+			# Original entry invalidation occurs here, at its original authority
+			# boundary, even on failure. The worker only calculated private data.
+			live._invalidate_v075_debug_snapshot_cache()
+			var deltas: Dictionary = joined_plan.get("counter_deltas", {}) as Dictionary
+			for counter: String in ["_facility_effect_attempt_count", "_facility_effect_replay_count", "_facility_effect_duplicate_commit_count", "_facility_effect_identity_collision_count", "_facility_effect_orphan_replay_count", "_combat_facility_damage_receipt_count", "_combat_facility_damage_fizzle_count"]:
+				live.set(counter, int(live.get(counter)) + int(deltas.get(counter, 0)))
+			var applied: Dictionary = joined_plan.get("result", {}) as Dictionary
+			# Keep failed attempt/replay/collision audit deltas. The original
+			# caller's rollback restores exactly its original checkpoint fields.
+			if bool(applied.get("accepted", false)):
+				var updates: Dictionary = joined_plan.get("updates", {}) as Dictionary
+				if not updates.is_empty():
+					live._processed_facility_damage_intents = (updates.get("processed", {}) as Dictionary).duplicate(true)
+					live._facility_effect_commit_witness = (updates.get("witnesses", {}) as Dictionary).duplicate(true)
+					live._facility_damage_bridge_state = (updates.get("bridge_state", {}) as Dictionary).duplicate(true)
+			# Do not publish or assign _facility_state here. The unchanged original
+			# movement consume owns its final assignment/sync/event order.
+			return {"handled": true, "result": applied}
+		if operation not in ["begin", "resume"]:
+			return {"accepted": false, "pending": false, "fallback_required": false, "reason_code": "monster_plan_operation_invalid"}
+		if operation == "begin":
+			if not record.is_empty():
+				return {"accepted": false, "pending": false, "fallback_required": false, "reason_code": "monster_plan_already_active"}
+			var flag: String = "SPACE_SYNDICATE_EXPERIMENTAL_PRIVATE_SKILL_FACILITY_PENDING" if private_lane else "SPACE_SYNDICATE_EXPERIMENTAL_MONSTER_FACILITY_PLAN_PENDING"
+			if OS.get_environment(flag) != "1":
+				if private_lane:
+					return live.request_private_monster_skill(str(arguments.get("actor_id", "")), arguments.get("parameters", {}) as Dictionary)
+				return {"accepted": false, "pending": false, "fallback_required": true, "reason_code": "monster_plan_experiment_disabled"}
+		else:
+			if record.is_empty():
+				return {"accepted": false, "pending": false, "fallback_required": false, "reason_code": "monster_plan_cursor_missing"}
+			if str(record.get("kind", "")) != plan_kind:
+				return {"accepted": false, "pending": false, "fallback_required": false, "reason_code": "monster_plan_owned_kind_changed"}
+			if not str(record.get("fault", "")).is_empty():
+				return {"accepted": true, "pending": true, "fallback_required": false, "guard_blocked": true, "reason_code": record["fault"], "plan_token": record.get("token", "")}
+		var started_usec: int = Time.get_ticks_usec()
+		var port: Variant = arguments.get("port")
+		var tick: int = int(arguments.get("tick", -1))
+		var binding: Dictionary
+		if private_lane:
+			binding = live._v076_private_skill_facility_plan_binding(port, tick, source_cache)
+		else:
+			binding = live._v076_monster_result_plan_binding(port, tick, source_cache)
+		if not bool(binding.get("accepted", false)):
+			if operation == "begin":
+				if private_lane:
+					# Before the request runs, the same original synchronous entry
+					# is safe exactly once. Never replay a post-request context.
+					return live.request_private_monster_skill(str(arguments.get("actor_id", "")), arguments.get("parameters", {}) as Dictionary)
+				return binding
+			record["fault"] = str(binding.get("reason_code", "monster_plan_source_or_tick_changed"))
+			return {"accepted": true, "pending": true, "fallback_required": false, "guard_blocked": true, "reason_code": record["fault"], "plan_token": record.get("token", "")}
+		if operation == "begin":
+			# Technical transport checks only. Full business validation remains in
+			# the original consume once after join, before any plan is committed.
+			var result_value: Variant = arguments.get("result")
+			var private_context: Dictionary = {}
+			var frozen_private_context: Dictionary = {}
+			if private_lane:
+				var actor_id: String = str(arguments.get("actor_id", ""))
+				if actor_id != str(live._v076_ai_pending_state.get("actor_id", "")) or not (arguments.get("parameters") is Dictionary):
+					return {"accepted": false, "pending": false, "reason_code": "private_skill_plan_request_actor_invalid"}
+				# Native producer executes the original entry/request/checkpoints
+				# once. No caller supplies its result, fee or rollback data.
+				var prepared: Dictionary = live._prepare_private_monster_skill_facility_transaction(actor_id, arguments.get("parameters") as Dictionary, "")
+				if not bool(prepared.get("accepted", false)):
+					return prepared
+				private_context = prepared.get("private_context") as Dictionary
+				result_value = private_context.get("result")
+				if ((result_value as Dictionary).get("facility_damage_intents", []) as Array).is_empty():
+					return live._finish_private_monster_skill_facility_synchronously(private_context)
+				frozen_private_context = FrozenNativeContext.detached_read_only(private_context)
+				if frozen_private_context.is_empty():
+					return live._finish_private_monster_skill_facility_synchronously(private_context)
+			if not (result_value is Dictionary) or not ((result_value as Dictionary).get("facility_damage_intents") is Array):
+				if private_lane:
+					return live._finish_private_monster_skill_facility_synchronously(private_context)
+				return {"accepted": false, "pending": false, "fallback_required": true, "reason_code": "monster_plan_input_requires_original_path"}
+			var consumer_result: Dictionary = FrozenNativeContext.detached_read_only(result_value as Dictionary)
+			var public_context: Dictionary = PublicActionBatchCore.capture_read_context()
+			var policy: PackedByteArray = BatchMaintenancePending._policy_packet(live)
+			if consumer_result.is_empty() or public_context.is_empty() or policy.is_empty():
+				if private_lane:
+					return live._finish_private_monster_skill_facility_synchronously(private_context)
+				return {"accepted": false, "pending": false, "fallback_required": true, "reason_code": "monster_plan_native_capture_requires_original_path"}
+			var input: Dictionary = FrozenNativeContext.detached_read_only({
+				"public_batch_state": live._facility_state, "intents": consumer_result.get("facility_damage_intents"),
+				"processed": live._processed_facility_damage_intents, "witnesses": live._facility_effect_commit_witness,
+				"bridge_state": live._facility_damage_bridge_state, "public_context": public_context,
+			})
+			if input.is_empty():
+				if private_lane:
+					return live._finish_private_monster_skill_facility_synchronously(private_context)
+				return {"accepted": false, "pending": false, "fallback_required": true, "reason_code": "monster_plan_input_requires_original_path"}
+			var lease_values: Dictionary = {"binding": binding.get("binding"),
+				"movement_id": consumer_result.get("movement_id", ""), "result_fingerprint": consumer_result.get("result_fingerprint", "")}
+			if private_lane:
+				lease_values["plan_kind"] = "private_skill"
+				lease_values["private_request_id"] = (private_context.get("request", {}) as Dictionary).get("request_id", "")
+			var lease: Dictionary = FrozenNativeContext.detached_read_only(lease_values)
+			if lease.is_empty():
+				if private_lane:
+					return live._finish_private_monster_skill_facility_synchronously(private_context)
+				return {"accepted": false, "pending": false, "fallback_required": true, "reason_code": "monster_plan_lease_requires_original_path"}
+			var job: RefCounted = FacilityDamagePlanWorkerJob.new()
+			var begun: Dictionary = job.call("begin", input, lease) as Dictionary
+			if not bool(begun.get("accepted", false)):
+				job.call("close_for_shutdown")
+				if private_lane:
+					return live._finish_private_monster_skill_facility_synchronously(private_context)
+				return {"accepted": false, "pending": false, "fallback_required": true, "reason_code": str(begun.get("reason_code", "monster_plan_worker_admission_failed"))}
+			serial[0] += 1
+			record["job"] = job
+			record["kind"] = plan_kind
+			if private_lane:
+				record["private_context"] = frozen_private_context
+				var request_start: int = int(private_context.get("private_request_started_usec", 0))
+				record["request_prefix_cpu_usec"] = Time.get_ticks_usec() - request_start if request_start > 0 else 0
+			record["token"] = "monster.plan.%d.%d" % [live.get_instance_id(), serial[0]]
+			record["tick"] = tick
+			record["binding"] = binding.get("binding")
+			record["lease"] = lease
+			record["result"] = consumer_result
+			record["authority_witness"] = live._v076_monster_result_plan_authority_packet(private_lane)
+			record["policy_witness"] = policy
+			record["apply_input_witness"] = var_to_bytes([input.get("public_batch_state"), input.get("intents")])
+			record["admission_usec"] = Time.get_ticks_usec() - started_usec
+			record["input_bytes"] = begun.get("input_bytes", 0)
+			return {"accepted": true, "pending": true, "fallback_required": false, "plan_token": record["token"], "admission_usec": record["admission_usec"]}
+		if binding.get("binding") != record.get("binding") or str(arguments.get("plan_token", "")) != str(record.get("token", "")):
+			record["fault"] = "monster_plan_owned_binding_changed"
+			return {"accepted": true, "pending": true, "fallback_required": false, "guard_blocked": true, "reason_code": record["fault"], "plan_token": record.get("token", "")}
+		var active_job: Variant = record.get("job")
+		if active_job == null or active_job.get_script() != FacilityDamagePlanWorkerJob:
+			record["fault"] = "monster_plan_owned_job_changed"
+			return {"accepted": true, "pending": true, "fallback_required": false, "guard_blocked": true, "reason_code": record["fault"], "plan_token": record.get("token", "")}
+		if not bool(active_job.call("is_completed")):
+			return {"accepted": true, "pending": true, "fallback_required": false, "plan_token": record["token"]}
+		var current_context: Dictionary = PublicActionBatchCore.capture_read_context()
+		if live._v076_monster_result_plan_authority_packet(private_lane) != record.get("authority_witness") or BatchMaintenancePending._policy_packet(live) != record.get("policy_witness"):
+			record["fault"] = "monster_plan_authority_or_policy_changed"
+			return {"accepted": true, "pending": true, "fallback_required": false, "guard_blocked": true, "reason_code": record["fault"], "plan_token": record.get("token", "")}
+		var completed: Dictionary = active_job.call("finish", record.get("lease"), current_context) as Dictionary
+		if not bool(completed.get("accepted", false)) or bool(completed.get("pending", true)):
+			# Never recompute synchronously after an admitted owned job, including
+			# a producer result requesting fallback. Preserve the failed tick.
+			record["fault"] = str(completed.get("reason_code", "monster_plan_join_failed"))
+			if private_lane:
+				return {"accepted": true, "pending": true, "fallback_required": false, "guard_blocked": true, "reason_code": record["fault"], "plan_token": record.get("token", "")}
+			return {"accepted": false, "pending": false, "fallback_required": false, "reason_code": record["fault"]}
+		var plan: Dictionary = active_job.call("take_finished_plan") as Dictionary
+		if plan.is_empty():
+			record["fault"] = "monster_plan_one_use_output_missing"
+			if private_lane:
+				return {"accepted": true, "pending": true, "fallback_required": false, "guard_blocked": true, "reason_code": record["fault"], "plan_token": record.get("token", "")}
+			return {"accepted": false, "pending": false, "fallback_required": false, "reason_code": record["fault"]}
+		record["plan"] = plan
+		record["executing"] = true
+		var commit_started_usec: int = Time.get_ticks_usec()
+		var consumed: Dictionary
+		if private_lane:
+			# Combat/request/cost ran once before admission. Only its facility
+			# boundary and unchanged suffix resume; never enter the request again.
+			record["consume_entered"] = true
+			# Detached mutable locals preserve the original rollback/container
+			# mutability; the sealed producer input remains private and frozen.
+			var context: Dictionary = (record.get("private_context") as Dictionary).duplicate(true)
+			var facility_started_usec: int = live._v076_boundary_profile_start()
+			var damage_result: Dictionary = live._consume_v076_monster_facility_boundary(
+				context.get("next_public_state") as Dictionary,
+				(record.get("result") as Dictionary).get("facility_damage_intents", []) as Array)
+			live._record_v076_boundary_profile("private_skill_facility_apply", facility_started_usec)
+			if not str(record.get("apply_fault", "")).is_empty() or not bool(record.get("apply_taken", false)):
+				record["executing"] = false
+				record["fault"] = str(record.get("apply_fault", "private_skill_plan_output_not_taken"))
+				return {"accepted": true, "pending": true, "fallback_required": false, "guard_blocked": true, "reason_code": record["fault"], "plan_token": record.get("token", "")}
+			# Keep this diagnostic as CPU segments, excluding producer wall wait.
+			var request_started_usec: int = commit_started_usec - int(record.get("request_prefix_cpu_usec", 0))
+			consumed = live._complete_private_monster_skill_facility_transaction(context, damage_result, request_started_usec)
+		else:
+			# This is the unchanged original authoritative movement transaction.
+			# Its one facility call consumes only this closure's joined native plan.
+			consumed = live.consume_v076_monster_production_result(record.get("result") as Dictionary)
+		record["executing"] = false
+		var commit_usec: int = Time.get_ticks_usec() - commit_started_usec
+		if bool(consumed.get("accepted", false)) and not bool(consumed.get("duplicate", false)) and not bool(record.get("apply_taken", false)):
+			record["fault"] = "monster_plan_original_consume_did_not_take_output"
+			if private_lane:
+				return {"accepted": true, "pending": true, "fallback_required": false, "guard_blocked": true, "reason_code": record["fault"], "plan_token": record.get("token", "")}
+			return {"accepted": false, "pending": false, "fallback_required": false, "reason_code": record["fault"]}
+		var completed_metrics: Dictionary = {"tick": tick, "plan_kind": plan_kind, "movement_id": (record.get("result") as Dictionary).get("movement_id", ""),
+			"facility_intent_count": ((record.get("result") as Dictionary).get("facility_damage_intents", []) as Array).size(),
+			"input_bytes": record.get("input_bytes", 0), "admission_usec": record.get("admission_usec", 0),
+			"worker_usec": completed.get("worker_usec", 0), "ready_resume_usec": Time.get_ticks_usec() - started_usec,
+			"main_original_commit_usec": commit_usec, "accepted": consumed.get("accepted", false),
+			"apply_taken_once": record.get("apply_taken", false), "writes_authority_in_worker": false}
+		if private_lane:
+			last_private_metrics.clear()
+			last_private_metrics.merge(completed_metrics, true)
+		else:
+			last_metrics.clear()
+			last_metrics.merge(completed_metrics, true)
+		var token: String = str(record.get("token", ""))
+		active_job.call("close_for_shutdown")
+		record.clear()
+		# A legitimate original private-skill rejection is a completed owner
+		# result, not a producer/Kernel failure. Its AI rejection audit runs once.
+		return {"accepted": true if private_lane else bool(consumed.get("accepted", false)), "pending": false, "fallback_required": false,
+			"plan_token": token, "consumer_result": consumed, "reason_code": str(consumed.get("reason_code", "")), "metrics": completed_metrics.duplicate(true)}
+
+
+func _v076_monster_result_plan_binding(port: Variant, tick: int, cache: Dictionary) -> Dictionary:
+	if not Thread.is_main_thread() or not is_instance_valid(port) or not is_same(port, _v076_projection_port) or tick <= 0:
+		return {"accepted": false, "pending": false, "fallback_required": false, "reason_code": "monster_plan_native_port_required"}
+	if _v076_damage_plan_job != null:
+		return {"accepted": false, "pending": false, "fallback_required": false, "reason_code": "monster_plan_other_facility_job_active"}
+	if not BatchMaintenancePending._native_sources(self, cache):
+		return {"accepted": false, "pending": false, "fallback_required": true, "reason_code": "monster_plan_native_source_unqualified"}
+	# Check the physical normalized Owner too. The private native source closure
+	# above qualifies all actual Plan/Job/Core imports and their compiled bodies.
+	var literal: String = 'const _V076_UNUSED_FACILITY_REFRESH_SOURCE_DIGEST := "%s"' % _V076_UNUSED_FACILITY_REFRESH_SOURCE_DIGEST
+	var physical: String = FileAccess.get_file_as_string("res://scripts/v075_runtime/v075_runtime_owner.gd")
+	if physical.count(literal) != 1 or physical.replace(literal, 'const _V076_UNUSED_FACILITY_REFRESH_SOURCE_DIGEST := ""').sha256_text().to_upper() != _V076_UNUSED_FACILITY_REFRESH_SOURCE_DIGEST:
+		return {"accepted": false, "pending": false, "fallback_required": true, "reason_code": "monster_plan_physical_owner_unqualified"}
+	var bound: Dictionary = _v076_monster_production_adapter.call("_monster_receipt_drain_binding", port, tick) as Dictionary
+	if not bool(bound.get("accepted", false)):
+		return {"accepted": false, "pending": false, "fallback_required": bool(bound.get("fallback_required", false)), "reason_code": str(bound.get("reason", "monster_plan_tick_binding_invalid"))}
+	return {"accepted": true, "binding": bound.get("binding")}
+
+
+# The same producer is permitted only inside the existing AI Runtime consumer.
+# Its original movement prefix binding stays unchanged and remains exclusive.
+func _v076_private_skill_facility_plan_binding(port: Variant, tick: int, cache: Dictionary) -> Dictionary:
+	if not Thread.is_main_thread() or not is_instance_valid(port) or not is_same(port, _v076_projection_port) or tick <= 0:
+		return {"accepted": false, "pending": false, "fallback_required": false, "reason_code": "private_skill_plan_native_port_required"}
+	if _v076_damage_plan_job != null or not _v076_ai_pending_lane_active or _v076_ai_pending_state.is_empty() or _phase != "submission":
+		return {"accepted": false, "pending": false, "fallback_required": true, "reason_code": "private_skill_plan_ai_lane_required"}
+	if not BatchMaintenancePending._native_sources(self, cache):
+		return {"accepted": false, "pending": false, "fallback_required": true, "reason_code": "private_skill_plan_native_source_unqualified"}
+	var literal: String = 'const _V076_UNUSED_FACILITY_REFRESH_SOURCE_DIGEST := "%s"' % _V076_UNUSED_FACILITY_REFRESH_SOURCE_DIGEST
+	var physical: String = FileAccess.get_file_as_string("res://scripts/v075_runtime/v075_runtime_owner.gd")
+	if physical.count(literal) != 1 or physical.replace(literal, 'const _V076_UNUSED_FACILITY_REFRESH_SOURCE_DIGEST := ""').sha256_text().to_upper() != _V076_UNUSED_FACILITY_REFRESH_SOURCE_DIGEST:
+		return {"accepted": false, "pending": false, "fallback_required": true, "reason_code": "private_skill_plan_physical_owner_unqualified"}
+	if not is_instance_valid(_v076_monster_production_adapter) or not bool(_v076_monster_production_adapter.call("_monster_receipt_drain_program_qualified", port)):
+		return {"accepted": false, "pending": false, "fallback_required": true, "reason_code": "private_skill_plan_physical_composition_unqualified"}
+	if not (port is Node) or get_parent() != port or not is_instance_valid(_v076_time_kernel) or _v076_time_kernel.get_parent() != port or _v076_monster_production_adapter.get_parent() != port:
+		return {"accepted": false, "pending": false, "fallback_required": false, "reason_code": "private_skill_plan_parent_binding_invalid"}
+	if port.get("_runtime_owner") != self or port.get("_v076_kernel") != _v076_time_kernel or port.get("_v076_production_adapter") != _v076_monster_production_adapter \
+			or int(port.get("_v076_ai_pending_tick")) != tick or not bool(port.get("_v076_private_tick_active")) \
+			or not bool(port.get("_v076_private_runtime_ai_lane")) or not bool(port.get("_v076_private_runtime_started")) \
+			or not bool(port.get("_v076_map_worker_candidate_enabled")) or not bool(port.get("_v076_private_damage_pending_enabled")) \
+			or not bool(port.get("_v076_ai_tick_pending_enabled")) or str(port.get("_v076_private_phase_cursor")) not in ["runtime_begin", "runtime_resume"]:
+		return {"accepted": false, "pending": false, "fallback_required": true, "reason_code": "private_skill_plan_composition_lane_invalid"}
+	if tick != _v076_last_committed_tick or tick != int(_v076_time_kernel.call("current_tick")) \
+			or int(_v076_ai_pending_state.get("tick", -1)) != tick or _v076_ai_pending_state.get("match_id") != _match_id \
+			or int(_v076_ai_pending_state.get("batch", -1)) != _batch_number or int(_v076_ai_pending_state.get("clock", -1)) != _clock_msec \
+			or str(_v076_ai_pending_state.get("step", "")) not in ["private_skill", "private_skill_wait"]:
+		return {"accepted": false, "pending": false, "fallback_required": false, "reason_code": "private_skill_plan_ai_cursor_invalid"}
+	var actor_id: String = str(_v076_ai_pending_state.get("actor_id", ""))
+	if actor_id not in _player_ids or (actor_id == _local_player_id and not _automate_local_human):
+		return {"accepted": false, "pending": false, "fallback_required": false, "reason_code": "private_skill_plan_ai_actor_invalid"}
+	var pending: Dictionary = _v076_time_kernel.call("pending_tick_consumer_snapshot", Callable(port, "_on_v076_tick_committed")) as Dictionary
+	if not bool(pending.get("accepted", false)) or int(pending.get("current_tick", -1)) != tick or not str(pending.get("reason", "")).is_empty() \
+			or not bool(_v076_time_kernel.get("_tick_consumer_ack_required")) or not bool(_v076_time_kernel.get("_tick_consumer_active")) \
+			or not bool(_v076_time_kernel.get("_tick_consumer_pending_mode")) or bool(_v076_time_kernel.get("_tick_consumer_acknowledged")) or bool(_v076_time_kernel.get("_tick_consumer_pending")):
+		return {"accepted": false, "pending": false, "fallback_required": false, "reason_code": "private_skill_plan_kernel_pending_contract_invalid"}
+	return {"accepted": true, "binding": {
+		"consumer_instance_id": port.get_instance_id(), "owner_instance_id": get_instance_id(),
+		"adapter_instance_id": _v076_monster_production_adapter.get_instance_id(), "kernel_instance_id": _v076_time_kernel.get_instance_id(),
+		"session_sequence": int(port.get("_session_sequence")), "kernel_tick": tick,
+		"match_id": _match_id, "batch_number": _batch_number, "owner_clock_msec": _clock_msec,
+		"ai_actor_id": actor_id,
+	}}
+
+
+func v076_private_skill_facility_plan_waiting() -> bool:
+	var status: Dictionary = _v076_monster_result_plan.call("status") as Dictionary
+	return bool(status.get("active", false)) and str(status.get("plan_kind", "")) == "private_skill"
+
+
+func _v076_monster_result_plan_authority_packet(include_private_skill: bool = false) -> PackedByteArray:
+	# Typed authority bytes only. Private request has staged Combat results but
+	# Owner assets still contain the pre-request balances until its suffix.
+	var values: Dictionary = {"facility_authority": _v076_facility_damage_plan_authority_values(),
+		"runtime_transaction": _capture_combat_transaction_state(),
+		"combat_authority": _combat_owner.call("_checkpoint_state", false)}
+	if include_private_skill:
+		var actor_id: String = str(_v076_ai_pending_state.get("actor_id", ""))
+		values["private_skill_owner_authority"] = {
+			"asset_state": _asset_state, "request_sequence": _combat_request_sequence,
+			"submission_entry_count": _private_skill_submission_entry_count,
+			"private_request_count": _combat_private_skill_request_count,
+			"ai_private_skill_count": _combat_ai_private_skill_count,
+			"ai_invalid_target_count": _combat_ai_invalid_target_count,
+			"actor_queue": _queued_by_player.get(actor_id, []), "actor_locked": _locked_by_player.get(actor_id, false),
+		}
+	return var_to_bytes(values)
+
+func begin_v076_monster_production_result_plan(result: Dictionary, port: Object, tick: int) -> Dictionary:
+	return _v076_monster_result_plan.call("begin", {"result": result, "port": port, "tick": tick}) as Dictionary
+
+
+func resume_v076_monster_production_result_plan(port: Object, tick: int, plan_token: String) -> Dictionary:
+	return _v076_monster_result_plan.call("resume", {"port": port, "tick": tick, "plan_token": plan_token}) as Dictionary
+
+
+func close_v076_monster_production_result_plan_for_shutdown(port: Object) -> Dictionary:
+	return _v076_monster_result_plan.call("close", {"port": port}) as Dictionary
+
+
+func v076_monster_production_result_plan_status() -> Dictionary:
+	return _v076_monster_result_plan.call("status") as Dictionary
+
+
+func _consume_v076_monster_facility_boundary(public_batch_state: Dictionary, intents: Array) -> Dictionary:
+	var owned: Dictionary = _v076_monster_result_plan.call("apply", {"public_batch_state": public_batch_state, "intents": intents}) as Dictionary
+	if bool(owned.get("handled", false)):
+		return owned.get("result", {}) as Dictionary
+	return _apply_facility_damage_intents(public_batch_state, intents)
 
 
 func _rollback_v076_monster_production_failure(
@@ -4196,12 +5580,131 @@ func _v076_settle_production_asset_reservation(
 
 func _publish_v076_asset_consequence_projection() -> void:
 	_invalidate_v075_snapshot_caches()
+	if _v076_projection_scope:
+		if _capture_v076_local_projection():
+			_v076_asset_consequence_projection_count += 1
+		else:
+			_v076_asset_consequence_projection_failure_count += 1
+		return
 	var snapshot := player_snapshot(_local_player_id)
 	if snapshot.is_empty():
 		_v076_asset_consequence_projection_failure_count += 1
 		return
 	_v076_asset_consequence_projection_count += 1
 	state_changed.emit(snapshot.duplicate(true))
+
+
+# Candidate only: split production projection AFTER all native damage/fees/
+# withdrawal commits, inside the SAME Kernel consumer and authority lease.
+# No partial player snapshot is emitted and no mutation is resumed here.
+func _v076_military_projection_continuation_authorized(
+	flow_port: Object, lease: Dictionary, input_port: Object
+) -> bool:
+	if not Thread.is_main_thread() or OS.get_environment("V076_MILITARY_PROJECTION_CONTINUATION") != "1" \
+			or not is_instance_valid(flow_port) or not is_instance_valid(input_port) \
+			or flow_port != get_parent() or flow_port != _v076_projection_port \
+			or get_script() != load("res://scripts/v075_runtime/v075_runtime_owner.gd") \
+			or flow_port.get_script() != load("res://scripts/v075_runtime/v075_application_flow.gd") \
+			or input_port.get_script() != load("res://scripts/v076/direct_action/v076_private_direct_action_input_owner_v1.gd") \
+			or flow_port.get("_v076_private_direct_action_owner") != input_port \
+			or input_port.get_parent() != flow_port or flow_port.get("_runtime_owner") != self \
+			or not _v076_projection_scope or not bool(flow_port.get("_v076_projection_capture_active")) \
+			or not bool(input_port.get("_private_damage_call_active")) \
+			or not bool(input_port.get("_private_damage_finishing")) \
+			or not bool(input_port.get("_private_damage_result_used")):
+		return false
+	var held_lease: Variant = flow_port.get("_v076_private_submission_lease")
+	if not held_lease is Dictionary or held_lease != lease:
+		return false
+	return bool(input_port.call("_private_damage_authorized", flow_port, lease,
+		int(flow_port.get("_v076_ai_pending_nonce"))))
+
+
+func v076_military_projection_continuation_pending_v1() -> bool:
+	if not _v076_military_projection_continuation.is_empty() \
+			and _v076_military_projection_continuation.get("phase") in ["armed", "projection_pending", "capturing"]:
+		return true
+	# Before the consequence envelope, an applied native damage result can wait
+	# one render under the SAME withdrawal lease. Reuse Flow's existing pacing
+	# queue; no caller-supplied port and no Kernel/state mutation in this getter.
+	var flow_port: Node = get_parent()
+	if not Thread.is_main_thread() or OS.get_environment("V076_MILITARY_PROJECTION_CONTINUATION") != "1" \
+			or not is_instance_valid(flow_port) or flow_port != _v076_projection_port \
+			or get_script() != load("res://scripts/v075_runtime/v075_runtime_owner.gd") \
+			or flow_port.get_script() != load("res://scripts/v075_runtime/v075_application_flow.gd") \
+			or flow_port.get("_runtime_owner") != self:
+		return false
+	var input_port: Variant = flow_port.get("_v076_private_direct_action_owner")
+	if not (input_port is Node) or not is_instance_valid(input_port) \
+			or input_port.get_parent() != flow_port \
+			or input_port.get_script() != load("res://scripts/v076/direct_action/v076_private_direct_action_input_owner_v1.gd") \
+			or input_port.get("_facility_damage_intent_owner") != self \
+			or not input_port.has_method("v076_military_ready_suffix_pending_v1"):
+		return false
+	return bool(input_port.call("v076_military_ready_suffix_pending_v1"))
+
+
+func consume_v076_military_consequence_projection_pending(
+	envelope: Dictionary, flow_port: Object, lease: Dictionary, input_port: Object
+) -> Dictionary:
+	if not _v076_military_projection_continuation_authorized(flow_port, lease, input_port) \
+			or not _v076_military_projection_continuation.is_empty():
+		return _reject_action("military_projection_continuation_begin_invalid")
+	_v076_military_projection_continuation = {
+		"phase": "armed", "flow_id": flow_port.get_instance_id(),
+		"input_id": input_port.get_instance_id(), "lease": lease.duplicate(true),
+	}
+	# This executes the original validation, dedupe and TWO combat publications.
+	# Its one pending branch below replaces only the synchronous snapshot call.
+	var result := consume_v076_military_consequence(envelope)
+	if not bool(result.get("pending", false)):
+		_v076_military_projection_continuation = {}
+	return result
+
+
+func resume_v076_military_consequence_projection_pending(
+	flow_port: Object, lease: Dictionary, input_port: Object
+) -> Dictionary:
+	if not _v076_military_projection_continuation_authorized(flow_port, lease, input_port):
+		return _reject_action("military_projection_continuation_resume_invalid")
+	var held := _v076_military_projection_continuation
+	if held.get("phase") != "projection_pending" \
+			or held.get("flow_id") != flow_port.get_instance_id() \
+			or held.get("input_id") != input_port.get_instance_id() \
+			or held.get("lease") != lease \
+			or held.get("generation") != _v075_snapshot_generation \
+			or held.get("projection_session") != _v076_projection_session:
+		return _reject_action("military_projection_continuation_lease_changed")
+	if Engine.get_process_frames() <= int(held.get("admitted_frame", -1)):
+		return {"accepted": true, "pending": true}
+	# The existing Flow waiting flag permits only one resume per render. Runtime
+	# advance, a later submission, an ACK and all publication remain held.
+	held["phase"] = "capturing"
+	var envelope: Dictionary = held["envelope"]
+	var projection_count_before: int = held["projection_count_before"]
+	var failure_count_before: int = _v076_asset_consequence_projection_failure_count
+	if _capture_v076_local_projection(int(held["reserved_sequence"])):
+		_v076_asset_consequence_projection_count += 1
+	else:
+		_v076_asset_consequence_projection_failure_count += 1
+	if _v076_asset_consequence_projection_count != projection_count_before + 1 \
+			or _v076_asset_consequence_projection_failure_count != failure_count_before:
+		held["phase"] = "failed"
+		return _reject_action("military_projection_continuation_capture_failed")
+	_v076_bind_asset_consequence_witness(envelope, projection_count_before)
+	var consequence_id: String = envelope["consequence_id"]
+	_v076_military_projection_continuation = {}
+	return {
+		"accepted": true, "pending": false, "duplicate": false,
+		"reason_code": "v076_military_consequence_presented",
+		"consequence_id": consequence_id,
+	}
+
+
+func close_v076_military_projection_continuation_for_shutdown(flow_port: Object) -> void:
+	if Thread.is_main_thread() and is_instance_valid(flow_port) and flow_port == _v076_projection_port:
+		# Discard transport state only. Never undo/replay committed native effects.
+		_v076_military_projection_continuation = {}
 
 
 func consume_v076_military_consequence(envelope: Dictionary) -> Dictionary:
@@ -4294,6 +5797,32 @@ func consume_v076_military_consequence(envelope: Dictionary) -> Dictionary:
 	)
 	_v076_military_consequence_presentation_count += 1
 	var projection_count_before := _v076_asset_consequence_projection_count
+	if _v076_military_projection_continuation.get("phase") == "armed":
+		# Reserve the EXACT original snapshot position now, before any later
+		# transport receipt. Partial data never publishes while scope is active.
+		_invalidate_v075_snapshot_caches()
+		_v076_projection_sequence += 1
+		var reserved_sequence: int = _v076_projection_sequence
+		_v076_projection_records[reserved_sequence] = {
+			"reserved_capture": true, "session_id": _v076_projection_session,
+			"sequence": reserved_sequence, "generation": _v075_snapshot_generation,
+			"viewer_id": _local_player_id, "job": null, "sync_fallback": false,
+		}
+		_v076_projection_order.append(reserved_sequence)
+		_v076_military_projection_continuation.merge({
+			"phase": "projection_pending", "envelope": envelope.duplicate(true),
+			"projection_count_before": projection_count_before,
+			"generation": _v075_snapshot_generation,
+			"projection_session": _v076_projection_session,
+			"reserved_sequence": reserved_sequence,
+			"admitted_frame": Engine.get_process_frames(),
+		}, true)
+		map_projection_capture_ready.emit(reserved_sequence)
+		return {
+			"accepted": true, "pending": true, "duplicate": false,
+			"reason_code": "v076_military_consequence_projection_pending",
+			"consequence_id": consequence_id,
+		}
 	_publish_v076_asset_consequence_projection()
 	_v076_bind_asset_consequence_witness(envelope, projection_count_before)
 	return {
@@ -4307,8 +5836,13 @@ func consume_v076_military_consequence(envelope: Dictionary) -> Dictionary:
 func v076_military_roster_snapshot(_include_hidden: bool = true) -> Array:
 	var rows: Array = []
 	for actor_id in _player_ids:
-		var facts := _dbg_projection(actor_id).get("facts", {}) as Dictionary
-		for card_variant in facts.get("hand", []) as Array:
+		var hand_rows: Array
+		var dbg: Variant = _dbg_by_player.get(actor_id)
+		if Thread.is_main_thread() and dbg is RefCounted and dbg.get_script() == DBG_CORE:
+			hand_rows = dbg.call("authoritative_hand_identity_rows_v1", str(actor_id)) as Array
+		else:
+			hand_rows = (_dbg_projection(actor_id).get("facts", {}) as Dictionary).get("hand", []) as Array
+		for card_variant in hand_rows:
 			var card := card_variant as Dictionary
 			if CardDefinitionsV075.card_domain(str(card.get("card_type", ""))) != "military":
 				continue
@@ -4373,6 +5907,7 @@ func v076_claim_military_submission(
 		replay["duplicate"] = true
 		return replay
 	_v076_production_military_submission_by_uid[unit_uid] = claim.duplicate(true)
+	_clear_v075_submission_caches()
 	var receipt := claim.duplicate(true)
 	receipt["accepted"] = true
 	receipt["duplicate"] = false
@@ -4396,6 +5931,7 @@ func v076_release_military_submission_claim(
 			"reason": "v076_production_military_claim_collision",
 		}
 	_v076_production_military_submission_by_uid.erase(unit_uid)
+	_clear_v075_submission_caches()
 	return {"accepted": true, "duplicate": false, "released": true}
 
 
@@ -4407,12 +5943,26 @@ func v076_remove_military_unit(unit_index: int, _reason: String) -> bool:
 	var dbg := _dbg_by_player.get(str(row.get("actor_id", ""))) as RefCounted
 	if not is_instance_valid(dbg):
 		return false
+	var actor_id := str(row.get("actor_id", ""))
+	var card_id := str(row.get("card_instance_id", ""))
+	var unit_uid := int(row.get("uid", 0))
+	var claim := _v076_production_military_submission_by_uid.get(unit_uid, {}) as Dictionary
+	# Unclaimed compatibility calls retain their original DBG behavior. Native
+	# missions have an active claim and bind withdrawal to that exact mission.
+	var request_id := "intent.v076.military.withdraw.%s" % card_id
+	if not claim.is_empty():
+		if int(claim.get("unit_uid", 0)) != unit_uid \
+			or str(claim.get("card_instance_id", "")) != card_id \
+			or str(claim.get("request_fingerprint", "")).length() != 64:
+			return false
+		request_id = MilitaryWithdrawalIdentity.request_id(
+			str(claim.get("submission_id", "")), actor_id, card_id
+		)
+		if request_id.is_empty():
+			return false
 	var intent := dbg.call(
-		"create_intent",
-		"intent.v076.military.withdraw.%s" % str(row.get("card_instance_id", "")),
-		str(row.get("actor_id", "")),
-		DBG_CORE.ACTION_PLAY_CARD,
-		{"instance_id": str(row.get("card_instance_id", ""))}
+		"create_intent", request_id, actor_id,
+		DBG_CORE.ACTION_PLAY_CARD, {"instance_id": card_id}
 	) as Dictionary
 	var receipt := dbg.call("apply_intent", intent) as Dictionary
 	var removed := bool(receipt.get("success", false))
@@ -4590,15 +6140,34 @@ func _request_private_monster_skill_with_request_id(
 	parameters: Dictionary,
 	stable_request_id: String
 ) -> Dictionary:
+	if v076_private_skill_facility_plan_waiting():
+		return _reject_action("private_skill_owned_transaction_pending")
+	var prepared: Dictionary = _prepare_private_monster_skill_facility_transaction(actor_id, parameters, stable_request_id)
+	if not bool(prepared.get("accepted", false)):
+		return prepared
+	return _finish_private_monster_skill_facility_synchronously(prepared.get("private_context") as Dictionary)
+
+
+# The original validated entry through Combat/request rejection runs in one
+# place. Only this native return can become the owned private producer input.
+func _prepare_private_monster_skill_facility_transaction(
+	actor_id: String,
+	parameters: Dictionary,
+	stable_request_id: String
+) -> Dictionary:
+	var private_request_started_usec := _v076_boundary_profile_start()
 	_private_skill_submission_entry_count += 1
 	# Parameter validation may reject without any state publication. The entry
 	# audit is nevertheless authoritative and must be visible immediately.
 	_invalidate_v075_debug_snapshot_cache()
+	var validation_started_usec := _v076_boundary_profile_start()
 	var validation := _validate_private_monster_skill_parameters(
 		actor_id,
 		parameters
 	)
+	_record_v076_boundary_profile("private_skill_parameter_validation", validation_started_usec)
 	if not bool(validation.get("accepted", false)):
+		_record_v076_boundary_profile("private_skill_request_total", private_request_started_usec)
 		return _reject_action(str(validation.get(
 			"reason_code", "private_skill_request_invalid"
 		)))
@@ -4620,6 +6189,7 @@ func _request_private_monster_skill_with_request_id(
 		"skill_definition_id": skill_id,
 		"target_request": target_request,
 	}
+	var checkpoint_started_usec := _v076_boundary_profile_start()
 	var before_facility_state := _facility_state.duplicate(true)
 	var transaction_checkpoint := _capture_combat_transaction_state()
 	var checkpoint := _combat_owner.call(
@@ -4629,46 +6199,91 @@ func _request_private_monster_skill_with_request_id(
 			_combat_request_sequence,
 		]
 	) as Dictionary
+	_record_v076_boundary_profile("private_skill_checkpoint", checkpoint_started_usec)
+	var combat_request_started_usec := _v076_boundary_profile_start()
 	var result := _combat_owner.call(
 		"request_private_skill",
 		request,
 		_asset_state,
 		_public_occupied_facilities()
 	) as Dictionary
+	_record_v076_boundary_profile("private_skill_combat_request", combat_request_started_usec)
 	_combat_private_skill_request_count += 1
 	if not bool(result.get("accepted", false)):
+		var rollback_started_usec := _v076_boundary_profile_start()
 		var rollback := _rollback_combat_transaction(
 			checkpoint,
 			transaction_checkpoint
 		)
 		_facility_state = before_facility_state
+		_record_v076_boundary_profile("private_skill_rollback", rollback_started_usec)
 		if not bool(rollback.get("accepted", false)):
+			_record_v076_boundary_profile("private_skill_request_total", private_request_started_usec)
 			return _reject_action("private_skill_transaction_rollback_failed")
 		_record_private_skill_request_telemetry(
 			str(request.get("request_id", "")),
 			int(source.get("rank", 0)),
 			false
 		)
+		_record_v076_boundary_profile("private_skill_request_total", private_request_started_usec)
 		return _private_skill_failure_application_receipt(result)
 	var next_public_state := _facility_state.duplicate(true)
+	var context: Dictionary = {
+		"actor_id": actor_id, "source_id": source_id, "skill_id": skill_id,
+		"source": source, "request": request, "result": result,
+		"before_facility_state": before_facility_state, "transaction_checkpoint": transaction_checkpoint,
+		"checkpoint": checkpoint, "next_public_state": next_public_state,
+		"private_request_started_usec": private_request_started_usec,
+	}
+	return {"accepted": true, "private_context": context}
+
+
+func _finish_private_monster_skill_facility_synchronously(context: Dictionary) -> Dictionary:
+	var result: Dictionary = context.get("result") as Dictionary
+	var facility_started_usec := _v076_boundary_profile_start()
 	var damage_result := _apply_facility_damage_intents(
-		next_public_state,
+		context.get("next_public_state") as Dictionary,
 		result.get("facility_damage_intents", []) as Array
 	)
+	_record_v076_boundary_profile("private_skill_facility_apply", facility_started_usec)
+	return _complete_private_monster_skill_facility_transaction(context, damage_result, int(context.get("private_request_started_usec", 0)))
+
+
+func _complete_private_monster_skill_facility_transaction(
+	context: Dictionary,
+	damage_result: Dictionary,
+	private_request_started_usec: int
+) -> Dictionary:
+	var actor_id: String = str(context.get("actor_id", ""))
+	var source_id: String = str(context.get("source_id", ""))
+	var skill_id: String = str(context.get("skill_id", ""))
+	var source: Dictionary = context.get("source", {}) as Dictionary
+	var request: Dictionary = context.get("request", {}) as Dictionary
+	var result: Dictionary = context.get("result", {}) as Dictionary
+	var before_facility_state: Dictionary = context.get("before_facility_state", {}) as Dictionary
+	var transaction_checkpoint: Dictionary = context.get("transaction_checkpoint", {}) as Dictionary
+	var checkpoint: Dictionary = context.get("checkpoint", {}) as Dictionary
+	var next_public_state: Dictionary = context.get("next_public_state", {}) as Dictionary
 	if not bool(damage_result.get("accepted", false)):
+		var rollback_started_usec := _v076_boundary_profile_start()
 		var rollback := _rollback_combat_transaction(
 			checkpoint,
 			transaction_checkpoint
 		)
 		_facility_state = before_facility_state
+		_record_v076_boundary_profile("private_skill_rollback", rollback_started_usec)
 		if not bool(rollback.get("accepted", false)):
+			_record_v076_boundary_profile("private_skill_request_total", private_request_started_usec)
 			return _reject_action("private_skill_transaction_rollback_failed")
 		_record_private_skill_request_telemetry(
 			str(request.get("request_id", "")),
 			int(source.get("rank", 0)),
 			false
 		)
+		_record_v076_boundary_profile("private_skill_request_total", private_request_started_usec)
 		return _reject_action("private_skill_facility_damage_commit_failed")
+	var suffix_started_usec := _v076_boundary_profile_start()
+	var sync_started_usec := _v076_boundary_profile_start()
 	_facility_state = (
 		damage_result.get("public_batch_state", next_public_state) as Dictionary
 	).duplicate(true)
@@ -4687,14 +6302,23 @@ func _request_private_monster_skill_with_request_id(
 		int(source.get("rank", 0)),
 		true
 	)
+	_record_v076_boundary_profile("private_skill_state_sync_and_telemetry", sync_started_usec)
+	var skill_publication_started_usec := _v076_boundary_profile_start()
 	_publish_private_skill_public_results(
 		result.get("public_results", []) as Array,
 		result.get("resolution_receipts", []) as Array
 	)
+	_record_v076_boundary_profile("private_skill_skill_publication", skill_publication_started_usec)
+	var facility_publication_started_usec := _v076_boundary_profile_start()
 	_emit_facility_damage_events(
 		damage_result.get("newly_committed_receipts", []) as Array
 	)
+	_record_v076_boundary_profile("private_skill_facility_publication", facility_publication_started_usec)
+	var local_publication_started_usec := _v076_boundary_profile_start()
 	_emit_local_state()
+	_record_v076_boundary_profile("private_skill_local_publication", local_publication_started_usec)
+	_record_v076_boundary_profile("private_skill_suffix", suffix_started_usec)
+	_record_v076_boundary_profile("private_skill_request_total", private_request_started_usec)
 	return _private_skill_success_application_receipt(
 		actor_id,
 		source_id,
@@ -4852,8 +6476,21 @@ func _record_private_skill_request_telemetry(
 
 
 func resolve_next_action() -> Dictionary:
+	var resolution_total_started_usec := Time.get_ticks_usec()
+	var resolution_segment_started_usec := resolution_total_started_usec
 	if _phase != "resolving":
 		return _reject_action("resolution_not_active")
+	if str(_facility_state.get("status", "")) == "resolved":
+		# Public authority is already exhausted. Keep Kernel ticks available
+		# for pending private missions without resolving the queue again.
+		_complete_batch_resolution()
+		_record_combat_projection_performance("resolve_exhausted_batch_boundary", Time.get_ticks_usec() - resolution_segment_started_usec)
+		_record_combat_projection_performance("resolve_total", Time.get_ticks_usec() - resolution_total_started_usec)
+		return {
+			"accepted": _phase != "failed",
+			"reason_code": "batch_resolution_waiting_private_settlement" if _phase == "resolving" else "batch_resolution_completed",
+			"public_batch_already_resolved": true,
+		}
 	_clear_v075_submission_caches()
 	var alignment_reason := _resolution_alignment_reason()
 	if not alignment_reason.is_empty():
@@ -4865,12 +6502,21 @@ func resolve_next_action() -> Dictionary:
 	var source_authority_sequence := int(
 		_facility_state.get("resolution_cursor", -1)
 	)
+	var commodity_resolution_checkpoint: Dictionary = {}
+	if _v076_commodity_enabled():
+		commodity_resolution_checkpoint = _v076_commodity_capture_owner_checkpoint()
+		if commodity_resolution_checkpoint.is_empty():
+			return _fail("commodity_resolution_checkpoint_unavailable", {})
 	var pending_public_action := _pending_facility_action(_facility_state)
+	_record_combat_projection_performance("resolve_preflight", Time.get_ticks_usec() - resolution_segment_started_usec)
+	resolution_segment_started_usec = Time.get_ticks_usec()
 	var public_outcome := PublicActionBatchCore.resolve_next_authority_owned(
 		_facility_state
 	)
+	_record_combat_projection_performance("resolve_public_transition", Time.get_ticks_usec() - resolution_segment_started_usec)
 	if not bool(public_outcome.get("accepted", false)):
 		return _fail("public_action_resolution_failed", public_outcome)
+	resolution_segment_started_usec = Time.get_ticks_usec()
 	var next_public_state := (
 		public_outcome.get("state", {}) as Dictionary
 	).duplicate(false)
@@ -4881,27 +6527,43 @@ func resolve_next_action() -> Dictionary:
 	var actor_id := str(action_receipt.get("actor_id", ""))
 	var action_domain := str(action_receipt.get("action_domain", "facility"))
 	var source_card_id := _source_card_id_for_action(actor_id, action_id)
+	_record_combat_projection_performance("resolve_proposal_decode", Time.get_ticks_usec() - resolution_segment_started_usec)
+	resolution_segment_started_usec = Time.get_ticks_usec()
 	var resolution_checkpoint := _capture_resolution_checkpoint(
 		actor_id,
 		action_domain,
 		action_id,
 		source_card_id
 	)
+	_record_combat_projection_performance("resolve_checkpoint", Time.get_ticks_usec() - resolution_segment_started_usec)
 	if resolution_checkpoint.is_empty():
 		return _fail("resolution_checkpoint_unavailable", {
 			"action_id": action_id,
 			"action_domain": action_domain,
 		})
+	if not commodity_resolution_checkpoint.is_empty():
+		resolution_checkpoint["commodity_checkpoint"] = commodity_resolution_checkpoint
+	resolution_segment_started_usec = Time.get_ticks_usec()
 	var resolved := true
 	var combat_result: Dictionary = {}
 	var combat_damage_receipts: Array = []
-	if action_domain in ["monster", "military"]:
+	if action_domain == "commodity":
+		combat_result = _v076_commodity_resolve_install(pending_public_action)
+		_record_combat_projection_performance("resolve_domain_commodity", Time.get_ticks_usec() - resolution_segment_started_usec)
+		if not bool(combat_result.get("transaction_completed", false)):
+			return _fail_after_resolution_rollback("commodity_install_transaction_failed", combat_result, resolution_checkpoint)
+		resolved = bool(combat_result.get("effect_committed", false))
+	elif action_domain in ["monster", "military"]:
 		combat_result = _resolve_combat_public_action(
 			action_receipt,
 			next_public_state,
 			resolution_checkpoint,
 			source_authority_sequence
 		)
+		if action_domain == "monster":
+			_record_combat_projection_performance("resolve_domain_monster", Time.get_ticks_usec() - resolution_segment_started_usec)
+		else:
+			_record_combat_projection_performance("resolve_domain_military", Time.get_ticks_usec() - resolution_segment_started_usec)
 		if not bool(combat_result.get("accepted", false)):
 			if bool(combat_result.get("transaction_rolled_back", false)):
 				return _fail("combat_public_action_failed", combat_result)
@@ -4922,11 +6584,17 @@ func resolve_next_action() -> Dictionary:
 		).duplicate(true)
 	elif str(action_receipt.get("outcome_id", "")) == "facility_action_fizzled":
 		resolved = false
+	if action_domain == "facility":
+		_record_combat_projection_performance("resolve_domain_facility", Time.get_ticks_usec() - resolution_segment_started_usec)
+	_record_combat_projection_performance("resolve_domain_effect", Time.get_ticks_usec() - resolution_segment_started_usec)
+	resolution_segment_started_usec = Time.get_ticks_usec()
 	var candidate_asset_state := _asset_state.duplicate(true)
 	if action_domain in ["monster", "military"]:
 		candidate_asset_state = (
 			combat_result.get("asset_state", candidate_asset_state) as Dictionary
 		).duplicate(true)
+	_record_combat_projection_performance("resolve_asset_prepare", Time.get_ticks_usec() - resolution_segment_started_usec)
+	resolution_segment_started_usec = Time.get_ticks_usec()
 	var asset_outcome: Dictionary
 	if resolved:
 		asset_outcome = ASSET_BATCH_CORE.settle_next_action(
@@ -4943,6 +6611,7 @@ func resolve_next_action() -> Dictionary:
 				action_receipt.get("reason_code", "target_invalid")
 			))
 		)
+	_record_combat_projection_performance("resolve_asset_settlement", Time.get_ticks_usec() - resolution_segment_started_usec)
 	if not bool(asset_outcome.get("accepted", false)):
 		return _fail_after_resolution_rollback(
 			"asset_resolution_failed",
@@ -4952,6 +6621,7 @@ func resolve_next_action() -> Dictionary:
 	# Build and privacy-audit the public receipt before committing any global
 	# facility/asset/progress state. A red publication boundary must leave the
 	# authority snapshot and all exact-once ledgers at the checkpoint.
+	resolution_segment_started_usec = Time.get_ticks_usec()
 	var public_receipt := _public_action_receipt(
 		action_receipt,
 		combat_result,
@@ -4962,6 +6632,7 @@ func resolve_next_action() -> Dictionary:
 	var public_receipt_leak_count := _private_card_identity_leak_count(
 		public_receipt
 	)
+	_record_combat_projection_performance("resolve_public_receipt_privacy", Time.get_ticks_usec() - resolution_segment_started_usec)
 	if public_receipt_leak_count > 0:
 		_register_private_card_identity_rejection(
 			public_receipt_leak_count
@@ -4975,8 +6646,9 @@ func resolve_next_action() -> Dictionary:
 			},
 			resolution_checkpoint
 		)
+	resolution_segment_started_usec = Time.get_ticks_usec()
 	var deck_discard_receipt: Dictionary = {}
-	if not source_card_id.is_empty():
+	if not source_card_id.is_empty() and action_domain != "commodity":
 		var dbg := _dbg_by_player.get(actor_id) as RefCounted
 		var owner_private_before := (
 			_v076_owner_private_card_zone_snapshot(actor_id)
@@ -5041,17 +6713,25 @@ func resolve_next_action() -> Dictionary:
 					),
 				}
 			)
+	_record_combat_projection_performance("resolve_dbg_commit_and_lifecycle", Time.get_ticks_usec() - resolution_segment_started_usec)
+	resolution_segment_started_usec = Time.get_ticks_usec()
 	_facility_state = next_public_state
 	_asset_state = (
 		asset_outcome.get("state", {}) as Dictionary
 	).duplicate(true)
 	_sync_facility_slots()
+	if _v076_commodity_enabled():
+		var joined := _v076_commodity_join_dirty_facts()
+		if not bool(joined.get("accepted", false)):
+			return _fail_after_resolution_rollback("commodity_facility_facts_join_failed", joined, resolution_checkpoint)
 	_sync_asset_balances()
 	if action_domain == "facility" and str(
 		action_receipt.get("outcome_id", "")
 	) == "facility_action_resolved":
 		_public_progress_points += 1
 	_public_history.append(public_receipt.duplicate(true))
+	_record_combat_projection_performance("resolve_runtime_commit_sync", Time.get_ticks_usec() - resolution_segment_started_usec)
+	resolution_segment_started_usec = Time.get_ticks_usec()
 	for event_variant in combat_result.get("staged_events", []) as Array:
 		var staged_event := event_variant as Dictionary
 		_publish_combat_event(
@@ -5070,10 +6750,14 @@ func resolve_next_action() -> Dictionary:
 		# the focused card to the local discard without exposing rival instances.
 		_v076_emit_deck_lifecycle_receipt(deck_discard_receipt)
 	_emit_facility_damage_events(combat_damage_receipts)
+	_record_combat_projection_performance("resolve_presentation_receipts", Time.get_ticks_usec() - resolution_segment_started_usec)
+	resolution_segment_started_usec = Time.get_ticks_usec()
 	if str(_facility_state.get("status", "")) == "resolved":
 		_complete_batch_resolution()
 	else:
 		_emit_local_state()
+	_record_combat_projection_performance("resolve_publish_or_boundary", Time.get_ticks_usec() - resolution_segment_started_usec)
+	_record_combat_projection_performance("resolve_total", Time.get_ticks_usec() - resolution_total_started_usec)
 	return public_receipt
 
 
@@ -5083,6 +6767,7 @@ func _capture_resolution_checkpoint(
 	action_id: String,
 	source_card_id: String
 ) -> Dictionary:
+	var resolution_checkpoint_segment_started_usec := Time.get_ticks_usec()
 	var checkpoint := {
 		# Facility-domain resolution can still fail after touching DBG/assets or
 		# privacy gates. Preserve the outer facility exact-once ledgers for every
@@ -5091,6 +6776,7 @@ func _capture_resolution_checkpoint(
 		"combat_checkpoint": {},
 		"dbg_checkpoint": {},
 	}
+	_record_combat_projection_performance("resolve_checkpoint_runtime_ledger", Time.get_ticks_usec() - resolution_checkpoint_segment_started_usec)
 	if action_domain in ["monster", "military"]:
 		if (
 			not is_instance_valid(_combat_owner)
@@ -5098,15 +6784,19 @@ func _capture_resolution_checkpoint(
 			or not _combat_owner.has_method("rollback_checkpoint")
 		):
 			return {}
+		resolution_checkpoint_segment_started_usec = Time.get_ticks_usec()
 		var combat_checkpoint := _combat_owner.call(
 			"capture_checkpoint",
 			"checkpoint.resolution.%s.%s" % [_batch_id(), action_id]
 		) as Dictionary
+		_record_combat_projection_performance("resolve_checkpoint_combat_authority", Time.get_ticks_usec() - resolution_checkpoint_segment_started_usec)
 		if combat_checkpoint.is_empty():
 			return {}
 		checkpoint["combat_checkpoint"] = combat_checkpoint.duplicate(true)
 	if not source_card_id.is_empty():
+		resolution_checkpoint_segment_started_usec = Time.get_ticks_usec()
 		var dbg_checkpoint := _v075_capture_dbg_checkpoint(actor_id)
+		_record_combat_projection_performance("resolve_checkpoint_dbg_authority", Time.get_ticks_usec() - resolution_checkpoint_segment_started_usec)
 		if dbg_checkpoint.is_empty():
 			return {}
 		checkpoint["dbg_checkpoint"] = dbg_checkpoint
@@ -5134,6 +6824,14 @@ func _rollback_resolution_checkpoint(checkpoint: Dictionary) -> Dictionary:
 			) as Dictionary
 			rollback_results.append(dbg_result.duplicate(true))
 			rollback_ok = rollback_ok and _rollback_result_accepted(dbg_result)
+	if checkpoint.has("commodity_checkpoint"):
+		# Ordinary card resolution may have changed DBG through its existing
+		# lifecycle. Restore that issued checkpoint first, so the narrow Native
+		# install checkpoint is now an exact no-op rather than a non-install write.
+		# Compound submission rollback retains its separate joint-before-end order.
+		var commodity_restore := _v076_commodity_restore_owner_checkpoint(checkpoint.commodity_checkpoint)
+		rollback_results.append(commodity_restore)
+		rollback_ok = rollback_ok and bool(commodity_restore.get("accepted", false))
 	var combat_checkpoint := checkpoint.get("combat_checkpoint", {}) as Dictionary
 	if not combat_checkpoint.is_empty():
 		if not is_instance_valid(_combat_owner):
@@ -5177,23 +6875,48 @@ func _fail_after_resolution_rollback(
 
 
 func _canonical_player_projection(viewer_id: String) -> Dictionary:
+	var started_usec := Time.get_ticks_usec()
+	var result := _combat_timed_canonical_player_projection_body(viewer_id)
+	_record_combat_projection_performance("canonical_player_projection", Time.get_ticks_usec() - started_usec)
+	return result
+
+
+func _combat_timed_canonical_player_projection_body(viewer_id: String) -> Dictionary:
+	var source_started_usec := Time.get_ticks_usec()
 	var track_projection := _track_core.call(
 		"player_projection_v1",
 		viewer_id
 	) as Dictionary
+	_record_combat_projection_performance("canonical_track_source", Time.get_ticks_usec() - source_started_usec)
+	source_started_usec = Time.get_ticks_usec()
 	var dbg_projection := _dbg_projection(viewer_id)
-	var asset_projection := ASSET_BATCH_CORE.asset_player_projection(
+	_record_combat_projection_performance("canonical_dbg_source", Time.get_ticks_usec() - source_started_usec)
+	source_started_usec = Time.get_ticks_usec()
+	if _v076_tail_capture_active:
+		_v076_tail_capture_inputs["asset_state"] = _asset_state.duplicate(true)
+		_v076_tail_capture_inputs["facility_state"] = _facility_state.duplicate(true)
+		for source in [track_projection, dbg_projection]:
+			if source.is_empty():
+				_adapter_failure_count += 1
+				return {}
+		return {
+			"ruleset_id": V075_RULESET_ID, "viewer_id": viewer_id,
+			"unified_track": track_projection, "personal_dbg": dbg_projection,
+			"six_color_assets": {}, "card_batch": {}, "facility_contention": {},
+		}
+	var asset_batch_projection := ASSET_BATCH_CORE.asset_batch_player_projection(
 		_asset_state,
 		viewer_id
 	)
-	var batch_projection := ASSET_BATCH_CORE.batch_player_projection(
-		_asset_state,
-		viewer_id
-	)
-	var facility_projection := _facility_player_projection(
+	_record_combat_projection_performance("canonical_asset_batch_source", Time.get_ticks_usec() - source_started_usec)
+	var asset_projection := asset_batch_projection.get("six_color_assets", {}) as Dictionary
+	var batch_projection := asset_batch_projection.get("card_batch", {}) as Dictionary
+	source_started_usec = Time.get_ticks_usec()
+	var facility_projection := PublicActionBatchCore.player_queue_read_model(
 		_facility_state,
 		viewer_id
 	)
+	_record_combat_projection_performance("canonical_facility_source", Time.get_ticks_usec() - source_started_usec)
 	for source in [
 		track_projection,
 		dbg_projection,
@@ -5215,13 +6938,49 @@ func _canonical_player_projection(viewer_id: String) -> Dictionary:
 		"facility_contention": facility_projection,
 	}
 
+func local_commodity_display_snapshot() -> Dictionary:
+	if _v076_projection_pending() or not _v076_commodity_enabled() \
+			or _local_player_id.is_empty() or not _player_ids.has(_local_player_id) \
+			or _v076_commodity_session.is_empty() or _match_id.is_empty():
+		return {}
+	var economy := _v076_commodity_core.call("private_snapshot", _v076_commodity_session, _local_player_id) as Dictionary
+	if economy.get("accepted") != true or economy.get("owner_id") != _local_player_id:
+		return {}
+	economy["session_id"] = _v076_commodity_session
+	economy["economic_policy"] = _v076_commodity_policy
+	economy["profile_id"] = CommodityCandidateProfile.PROFILE_ID
+	economy["facility_status_by_id"] = _v076_commodity_facility_projection(economy, _local_player_id)
+	return {
+		"schema": "v076.local_commodity_display.v1", "accepted": true,
+		"viewer_id": _local_player_id, "session_id": _v076_commodity_session,
+		"match_id": _match_id, "phase": _phase, "batch_id": _batch_id(),
+		"commodity_economy": economy,
+	}
+
+
 func player_snapshot(viewer_id: String) -> Dictionary:
+	if viewer_id == _local_player_id and _v076_projection_pending() \
+			and not _v076_last_published_projection.is_empty():
+		return _v076_last_published_projection.duplicate(true)
+	var started_usec := Time.get_ticks_usec()
+	var result := _combat_timed_player_snapshot_body(viewer_id)
+	_record_combat_projection_performance("player_snapshot", Time.get_ticks_usec() - started_usec)
+	if viewer_id == _local_player_id and not _v076_projection_pending() and not result.is_empty():
+		_v076_last_published_projection = result.duplicate(true)
+		_v076_last_published_sun = _current_sun_direction
+	return result
+
+
+func _combat_timed_player_snapshot_body(viewer_id: String, capture_map: bool = false) -> Dictionary:
+	var snapshot_section_started_usec := 0
 	var live_combat_public_history_sha256 := ""
 	if _combat_initialized:
+		snapshot_section_started_usec = Time.get_ticks_usec()
 		var live_combat_history_leak_count := _private_card_identity_leak_count({
 			"combat_public_history": _combat_public_history,
 		})
 		if live_combat_history_leak_count > 0:
+			_record_combat_projection_performance("player_snapshot_public_history_scan_hash", Time.get_ticks_usec() - snapshot_section_started_usec)
 			_register_private_card_identity_rejection(
 				live_combat_history_leak_count
 			)
@@ -5231,9 +6990,11 @@ func player_snapshot(viewer_id: String) -> Dictionary:
 				_combat_public_history
 			)
 		)
+		_record_combat_projection_performance("player_snapshot_public_history_scan_hash", Time.get_ticks_usec() - snapshot_section_started_usec)
 	var cached_snapshot := _v075_player_snapshot_cache_by_viewer.get(viewer_id, {}) as Dictionary
 	if (
-		int(cached_snapshot.get("generation", -1)) == _v075_snapshot_generation
+		not capture_map
+		and int(cached_snapshot.get("generation", -1)) == _v075_snapshot_generation
 		and bool(cached_snapshot.get("combat_initialized", false)) == (
 			_combat_initialized
 		)
@@ -5244,63 +7005,457 @@ func player_snapshot(viewer_id: String) -> Dictionary:
 	):
 		var cached := cached_snapshot.get("snapshot", {}) as Dictionary
 		if not cached.is_empty():
+			snapshot_section_started_usec = Time.get_ticks_usec()
 			_refresh_v075_player_snapshot_fields(cached)
+			_record_combat_projection_performance("player_snapshot_cache_hit", Time.get_ticks_usec() - snapshot_section_started_usec)
 			return cached
-	var snapshot := super.player_snapshot(viewer_id)
+	_record_combat_projection_performance("player_snapshot_cache_miss", 0)
+	snapshot_section_started_usec = Time.get_ticks_usec()
+	var snapshot := super._player_snapshot_before_map(viewer_id) if capture_map else super.player_snapshot(viewer_id)
+	_record_combat_projection_performance("player_snapshot_super", Time.get_ticks_usec() - snapshot_section_started_usec)
 	if snapshot.is_empty():
 		return {}
+	snapshot_section_started_usec = Time.get_ticks_usec()
 	snapshot["ruleset_id"] = V075_RULESET_ID
 	snapshot["sample_mode_id"] = V075_SAMPLE_MODE_ID
 	snapshot["save_notice"] = "V0.7.5 sample save/resume disabled"
 	snapshot["special_actions"] = []
-	# Project the authored window duration from the single RuntimeOwner.  UI
-	# consumers may render this value, but must not invent or mutate a second
-	# gameplay duration.
+	snapshot["v076_own_track_purchase_quotes"] = (
+		_v076_own_track_purchase_quotes(viewer_id, snapshot)
+	)
+	var affordability_started_usec := Time.get_ticks_usec()
+	if _v076_tail_capture_active:
+		snapshot["submission_asset_affordability_by_card"] = {}
+	else:
+		var same_call_asset_affordability := func() -> Dictionary:
+			var dbg_facts := (snapshot.get("personal_dbg", {}) as Dictionary).get("facts", {}) as Dictionary
+			var fallback := func() -> Dictionary:
+				return _v075_submission_asset_affordability_by_card(viewer_id, dbg_facts)
+			var canonical_value: Variant = snapshot.get("canonical_player_projection")
+			if not (canonical_value is Dictionary):
+				return fallback.call()
+			var canonical: Dictionary = canonical_value as Dictionary
+			if canonical.get("viewer_id") != viewer_id or canonical.get("ruleset_id") != V075_RULESET_ID:
+				return fallback.call()
+			var source_value: Variant = canonical.get("six_color_assets")
+			if not (source_value is Dictionary):
+				return fallback.call()
+			var source: Dictionary = source_value as Dictionary
+			var fields := [
+				"schema_version", "state_version", "ruleset_id", "balance_profile_id",
+				"balance_profile_fingerprint", "default_invalid_target_policy_id",
+				"max_asset_refresh_per_color_per_batch", "contract_id", "viewer_id",
+				"state_revision", "own_exact_assets", "own_remainders", "own_reservations",
+				"own_available_assets", "own_projected_refresh", "public_costs", "projection_fingerprint",
+			]
+			if source.size() != fields.size():
+				return fallback.call()
+			for key in source.keys():
+				if typeof(key) != TYPE_STRING or key not in fields:
+					return fallback.call()
+			for key in ["schema_version", "state_version", "state_revision", "max_asset_refresh_per_color_per_batch"]:
+				if typeof(source.get(key)) != TYPE_INT:
+					return fallback.call()
+			for key in ["ruleset_id", "balance_profile_id", "balance_profile_fingerprint", "default_invalid_target_policy_id", "contract_id", "viewer_id", "projection_fingerprint"]:
+				if typeof(source.get(key)) != TYPE_STRING:
+					return fallback.call()
+			if source.get("schema_version") != ASSET_BATCH_CORE.SCHEMA_VERSION \
+					or source.get("state_version") != ASSET_BATCH_CORE.STATE_VERSION \
+					or source.get("ruleset_id") != ASSET_BATCH_CORE.RULESET_ID \
+					or source.get("balance_profile_id") != ASSET_BATCH_CORE.BALANCE_PROFILE_ID \
+					or source.get("balance_profile_fingerprint") != ASSET_BATCH_CORE.BALANCE_PROFILE_FINGERPRINT \
+					or source.get("default_invalid_target_policy_id") != ASSET_BATCH_CORE.DEFAULT_INVALID_TARGET_POLICY_ID \
+					or source.get("max_asset_refresh_per_color_per_batch") != ASSET_BATCH_CORE.MAX_ASSET_REFRESH_PER_COLOR_PER_BATCH \
+					or source.get("contract_id") != ASSET_BATCH_CORE.ASSET_PLAYER_PROJECTION_ID \
+					or source.get("viewer_id") != viewer_id \
+					or typeof(_asset_state.get("revision")) != TYPE_INT \
+					or source.get("state_revision") != _asset_state.get("revision"):
+				return fallback.call()
+			for map_key in ["own_exact_assets", "own_remainders", "own_available_assets", "own_projected_refresh"]:
+				var map_value: Variant = source.get(map_key)
+				if not (map_value is Dictionary) or (map_value as Dictionary).size() != COLORS.size():
+					return fallback.call()
+				for map_color in (map_value as Dictionary).keys():
+					if typeof(map_color) != TYPE_STRING or map_color not in COLORS:
+						return fallback.call()
+				for color in COLORS:
+					var amount: Variant = (map_value as Dictionary).get(color)
+					if typeof(amount) != TYPE_INT or int(amount) < 0:
+						return fallback.call()
+			if not (source.get("own_reservations") is Dictionary) or not (source.get("public_costs") is Array):
+				return fallback.call()
+			var unsealed := source.duplicate(false)
+			unsealed.erase("projection_fingerprint")
+			if not ASSET_BATCH_CORE._fingerprint_valid(source.get("projection_fingerprint")) \
+					or source.get("projection_fingerprint") != ASSET_BATCH_CORE._fingerprint(unsealed):
+				return fallback.call()
+			var players_value: Variant = _asset_state.get("players")
+			if not (players_value is Dictionary):
+				return fallback.call()
+			var actor_value: Variant = (players_value as Dictionary).get(viewer_id)
+			if not (actor_value is Dictionary):
+				return fallback.call()
+			var actor: Dictionary = actor_value as Dictionary
+			var assets_value: Variant = actor.get("assets")
+			var reserved_value: Variant = actor.get("reserved_totals")
+			if not (assets_value is Dictionary) or not (reserved_value is Dictionary):
+				return fallback.call()
+			var available: Dictionary = source.get("own_available_assets") as Dictionary
+			var exact: Dictionary = source.get("own_exact_assets") as Dictionary
+			for color in COLORS:
+				var asset_amount: Variant = (assets_value as Dictionary).get(color)
+				var reserved_amount: Variant = (reserved_value as Dictionary).get(color)
+				if typeof(asset_amount) != TYPE_INT or typeof(reserved_amount) != TYPE_INT \
+						or exact.get(color) != asset_amount \
+						or available.get(color) != int(asset_amount) - int(reserved_amount):
+					return fallback.call()
+			var result := {}
+			var preview_cards := _v075_submission_preview_cards_by_instance(dbg_facts)
+			var queue := (_queued_by_player.get(viewer_id, []) as Array).duplicate(true)
+			for card_variant in dbg_facts.get("hand", []) as Array:
+				var card := card_variant as Dictionary
+				if CardDefinitionsV075.card_domain(str(card.get("card_type", ""))) not in ["facility", "monster"]:
+					continue
+				var card_id := str(card.get("instance_id", ""))
+				var pending := queue.duplicate(true)
+				pending.append({
+					"action_id": "asset.preview.%s" % card_id,
+					"card_instance_id": card_id,
+					"card_definition_id": str(card.get("definition_id", "")),
+				})
+				var preview := _v075_submission_asset_plan_with_available(viewer_id, pending, available, preview_cards)
+				result[card_id] = {
+					"accepted": bool(preview.get("accepted", false)),
+					"reason_code": str(preview.get("reason_code", "submission_asset_preview_failed")),
+				}
+			return result
+		snapshot["submission_asset_affordability_by_card"] = same_call_asset_affordability.call()
+	_record_combat_projection_performance("submission_asset_affordability", Time.get_ticks_usec() - affordability_started_usec)
 	snapshot["submission_seconds_total"] = (
 		float(SUBMISSION_WINDOW_MSEC) / 1000.0
 	)
-	# The DBG projection remains authoritative for lifecycle history.  This
-	# viewer-safe list tells the production hand renderer which accepted queue
-	# bindings are now reserved in PENDING_PUBLIC_SUBMISSION, so the same card
-	# cannot be painted as both a hand card and a public card.
 	snapshot["pending_public_card_instance_ids"] = (
 		_v075_pending_public_card_ids(viewer_id)
 	)
-	snapshot["v076_public_action_arrangement"] = (
-		_v075_public_action_arrangement_projection(viewer_id)
-	)
+	if _v076_tail_capture_active:
+		_v076_tail_capture_inputs.merge({
+			"schema": SnapshotTail.SCHEMA, "viewer_id": viewer_id, "phase": _phase,
+			"match_id": _match_id, "batch_number": _batch_number,
+			"batch_id": _batch_id() if not _match_id.is_empty() else "",
+			"facility_revision": _facility_authority_revision(),
+			"queued_by_player": _queued_by_player.duplicate(true),
+			"player_ids": _player_ids.duplicate(true),
+			"ai_public_actions": _v075_ai_public_action_by_actor.duplicate(true),
+			"ai_observation_counts": _v075_ai_observation_count_by_actor.duplicate(true),
+			"pending_public_card_instance_ids": _v075_pending_public_card_ids(viewer_id),
+			"track_handoff_sequence": int((snapshot["unified_track"].get("public_facts", {}) as Dictionary).get("scroll_sequence", 0)),
+			"commodity_enabled": _v076_commodity_enabled(),
+			"commodity_zero_cost": _v076_commodity_zero_cost(),
+		}, true)
+		snapshot["v076_public_action_arrangement"] = {}
+	else:
+		var same_call_arrangement := func() -> Dictionary:
+			if _phase == "submission":
+				return _v075_public_action_arrangement_projection(viewer_id)
+			var canonical_value: Variant = snapshot.get("canonical_player_projection")
+			var facility_value: Variant = (
+				canonical_value.get("facility_contention")
+				if canonical_value is Dictionary else null
+			)
+			if not (facility_value is Dictionary):
+				return _v075_public_action_arrangement_projection(viewer_id)
+			var canonical := canonical_value as Dictionary
+			var facility := facility_value as Dictionary
+			var child := _facility_state.get("facility_substate", {}) as Dictionary
+			var narrow_queue_model: bool = facility.get("contract_id") == PublicActionBatchCore.PLAYER_QUEUE_READ_MODEL_ID
+			if narrow_queue_model and not bool(PublicActionBatchCore.player_queue_read_model_validation_report(
+				facility, _player_ids.size() * PublicActionBatchCore.MAX_ACTIONS_PER_PLAYER
+			).get("valid", false)):
+				return _v075_public_action_arrangement_projection(viewer_id)
+			if (
+				typeof(snapshot.get("viewer_id")) != TYPE_STRING
+				or snapshot.get("viewer_id") != viewer_id
+				or typeof(snapshot.get("phase")) != TYPE_STRING
+				or snapshot.get("phase") != _phase
+				or typeof(canonical.get("viewer_id")) != TYPE_STRING
+				or canonical.get("viewer_id") != viewer_id
+				or typeof(canonical.get("ruleset_id")) != TYPE_STRING
+				or canonical.get("ruleset_id") != V075_RULESET_ID
+				or typeof(facility.get("viewer_id")) != TYPE_STRING
+				or facility.get("viewer_id") != viewer_id
+				or typeof(facility.get("ruleset_id")) != TYPE_STRING
+				or facility.get("ruleset_id") != V075_RULESET_ID
+				or typeof(facility.get("contract_id")) != TYPE_STRING
+				or facility.get("contract_id") != (PublicActionBatchCore.PLAYER_QUEUE_READ_MODEL_ID if narrow_queue_model else FacilityCore.PLAYER_PROJECTION_ID)
+				or (narrow_queue_model and facility.get("status") != _facility_state.get("status"))
+				or (not narrow_queue_model and (
+					typeof(facility.get("mixed_action_batch_contract_id")) != TYPE_STRING
+					or facility.get("mixed_action_batch_contract_id") != PublicActionBatchCore.CONTRACT_ID
+					or facility.get("schema_version") != FacilityCore.SCHEMA_VERSION
+					or facility.get("state_version") != FacilityCore.STATE_VERSION
+				))
+				or typeof(facility.get("batch_id")) != TYPE_STRING
+				or facility.get("batch_id") != _facility_state.get("batch_id")
+				or facility.get("batch_id") != _batch_id()
+				or typeof(facility.get("state_revision")) != TYPE_INT
+				or facility.get("state_revision") != _facility_state.get("revision")
+				or typeof(facility.get("facility_substate_revision")) != TYPE_INT
+				or facility.get("facility_substate_revision") != child.get("revision")
+				or typeof(facility.get("resolution_cursor")) != TYPE_INT
+				or facility.get("resolution_cursor") != (_facility_state.get("resolution_cursor") if narrow_queue_model else child.get("resolution_cursor"))
+			):
+				return _v075_public_action_arrangement_projection(viewer_id)
+			var queue_value: Variant = facility.get("anonymous_global_queue")
+			var authority_public_queue: Variant = _facility_state.get("anonymous_global_queue")
+			if not (queue_value is Array) or not (authority_public_queue is Array):
+				return _v075_public_action_arrangement_projection(viewer_id)
+			var outer_cursor_value: Variant = _facility_state.get("resolution_cursor")
+			var outer_authority_queue: Variant = _facility_state.get("authority_queue")
+			if (
+				typeof(outer_cursor_value) != TYPE_INT
+				or not (outer_authority_queue is Array)
+				or (outer_authority_queue as Array).size() != (queue_value as Array).size()
+				or int(outer_cursor_value) < 0
+				or int(outer_cursor_value) > (queue_value as Array).size()
+			):
+				return _v075_public_action_arrangement_projection(viewer_id)
+			for entry_variant in queue_value as Array:
+				if not (entry_variant is Dictionary):
+					return _v075_public_action_arrangement_projection(viewer_id)
+			for index in range((queue_value as Array).size()):
+				var entry := (queue_value as Array)[index] as Dictionary
+				if entry.get("resolution_status") != (
+					"resolved" if index < int(outer_cursor_value) else "pending"
+				):
+					return _v075_public_action_arrangement_projection(viewer_id)
+			if var_to_bytes(queue_value) != var_to_bytes(authority_public_queue):
+				return _v075_public_action_arrangement_projection(viewer_id)
+			if not narrow_queue_model:
+				var native_projection := {}
+				for field in [
+					"schema_version", "state_version", "ruleset_id", "contract_id",
+					"viewer_id", "batch_id", "state_revision", "own_local_queue",
+					"anonymous_public_queue", "public_facility_slots", "resolution_cursor",
+					"complete_hidden_order_disclosed",
+				]:
+					if not facility.has(field):
+						return _v075_public_action_arrangement_projection(viewer_id)
+					native_projection[field] = facility[field]
+				native_projection["ruleset_id"] = FacilityCore.RULESET_ID
+				native_projection["state_revision"] = facility["facility_substate_revision"]
+				var seal_value: Variant = facility.get("projection_fingerprint")
+				if (
+					not (seal_value is String)
+					or not FacilityCore._fingerprint_valid(seal_value)
+					or FacilityCore._fingerprint(native_projection) != seal_value
+				):
+					return _v075_public_action_arrangement_projection(viewer_id)
+			var same_call_track_value: Variant = canonical.get("unified_track")
+			var same_call_track_facts: Variant = (same_call_track_value as Dictionary).get("public_facts") if same_call_track_value is Dictionary else null
+			var same_call_scroll_sequence: Variant = (same_call_track_facts as Dictionary).get("scroll_sequence") if same_call_track_facts is Dictionary else null
+			var same_call_track_valid: bool = (
+				same_call_track_value is Dictionary
+				and typeof((same_call_track_value as Dictionary).get("viewer_actor_id")) == TYPE_STRING
+				and (same_call_track_value as Dictionary).get("viewer_actor_id") == viewer_id
+				and (same_call_track_value as Dictionary).get("interface_id") == TRACK_CORE.PLAYER_INTERFACE_ID
+				and typeof((same_call_track_value as Dictionary).get("source_revision")) == TYPE_INT
+				and int((same_call_track_value as Dictionary).get("source_revision")) > 0
+				and typeof((same_call_track_value as Dictionary).get("projection_fingerprint")) == TYPE_STRING
+				and FacilityCore._fingerprint_valid((same_call_track_value as Dictionary).get("projection_fingerprint"))
+				and typeof(same_call_scroll_sequence) == TYPE_INT
+				and int(same_call_scroll_sequence) >= 0
+			)
+			var entries: Array = []
+			var public_state := _facility_state
+			var public_queue := (queue_value as Array).duplicate(true)
+			var authority_queue := public_state.get("authority_queue", []) as Array
+			var cursor := int(public_state.get("resolution_cursor", 0))
+			for index in range(public_queue.size()):
+				var public_entry := public_queue[index] as Dictionary
+				var authority_entry := (
+					authority_queue[index] as Dictionary
+					if index < authority_queue.size()
+					else {}
+				)
+				var action := authority_entry.get("action", {}) as Dictionary
+				var actor_id := str(authority_entry.get("actor_id", ""))
+				var local_owner := actor_id == viewer_id
+				var domain := str(public_entry.get(
+					"action_domain",
+					authority_entry.get("action_domain", "facility")
+				))
+				if domain != "facility" and not PublicDbgMonster.allows(action, true):
+					continue
+				var status := str(public_entry.get("resolution_status", "pending"))
+				var lane := "history" if status == "resolved" else "queue"
+				if status != "resolved" and index == cursor:
+					lane = "active"
+				elif status != "resolved" and index > cursor:
+					lane = "next"
+				var row := _v075_arrangement_entry_base(
+					str(public_entry.get("anonymous_action_id", "")),
+					lane,
+					domain,
+					index
+				)
+				row["owner_hint"] = "你" if local_owner else "匿名"
+				row["seat_label"] = "你" if local_owner else "AI玩家 %d" % maxi(1, _player_ids.find(actor_id))
+				row["card_face_mode"] = "face" if local_owner else "back"
+				row["projection_role"] = "public_batch_card"
+				row["authority_zone"] = "public_batch"
+				row["public_batch_entry"] = true
+				row["public_card_face_projection"] = true
+				row["source_receipt"] = str(public_entry.get(
+					"anonymous_action_id",
+					"public.%06d" % index
+				))
+				row["presentation_correlation_id"] = (
+					"public.card.%s" % str(
+						authority_entry.get("action_id", "")
+					).sha256_text().left(20)
+				)
+				row["source_anchor"] = "local_hand" if local_owner else "ai_seat_%02d" % maxi(1, _player_ids.find(actor_id))
+				row["label"] = (
+					_v075_arrangement_card_label(
+						str(action.get("source_card_definition_id", "")),
+						domain
+					)
+					if local_owner
+					else _v075_arrangement_domain_label(domain)
+				)
+				row["viewer_owned"] = local_owner
+				row["resolution_status"] = status
+				if local_owner:
+					row["card_instance_id"] = str(action.get("source_card_instance_id", ""))
+					row["card_definition_id"] = str(
+						action.get("source_card_definition_id", "")
+					)
+					row["detail"] = _v075_arrangement_target_detail(action)
+				entries.append(row)
+			for ai_row_variant in _v075_ai_public_action_by_actor.values():
+				if not (ai_row_variant is Dictionary):
+					continue
+				var ai_row := ai_row_variant as Dictionary
+				var ai_entry_id := "ai:%s" % str(ai_row.get("receipt_id", ""))
+				var already_present := false
+				for existing_variant in entries:
+					if existing_variant is Dictionary and str((existing_variant as Dictionary).get("source_anchor", "")) == str(ai_row.get("source_anchor", "")):
+						already_present = true
+						break
+				if already_present:
+					continue
+				if bool(ai_row.get("public_card", false)):
+					entries.append({
+						"id": ai_entry_id,
+						"resolution_id": -1,
+						"lane": "queue",
+						"kind": "public_card",
+						"state": "QUEUED",
+						"active": true,
+						"action_domain": ai_row.get("action_domain", "facility"),
+						"label": "一张匿名公开牌",
+						"owner_hint": str(ai_row.get("actor_label", "匿名玩家")),
+						"seat_label": str(ai_row.get("actor_label", "匿名玩家")),
+						"card_face_mode": "back",
+						"projection_role": "public_card_receipt",
+						"authority_zone": "public_batch",
+						"public_batch_entry": true,
+						"public_card_face_projection": true,
+						"source_receipt": str(ai_row.get("receipt_id", "")),
+						"presentation_correlation_id": "public.card.%s" % str(
+							ai_row.get("receipt_id", "")
+						).sha256_text().left(20),
+						"source_anchor": str(ai_row.get("source_anchor", "")),
+						"detail": "匿名牌已进入公开排列 · 等待公开结算",
+						"summary": "公开牌背",
+						"tooltip": "%s：公开牌已进入排列。" % str(
+							ai_row.get("actor_label", "匿名玩家")
+						),
+						"badges": ["PUBLIC", "QUEUED"],
+						"accent": "#55d6bc",
+					})
+					continue
+				if str(ai_row.get("status", "")) != "PASS":
+					continue
+				continue
+			var private_direct_action_entry_count := (
+				_v075_private_direct_action_entry_count(entries)
+			)
+			return {
+				"schema": "V076PublicActionArrangementProjectionV1",
+				"ruleset_id": V075_RULESET_ID,
+				"viewer_id": viewer_id,
+				"batch_id": _batch_id() if not _match_id.is_empty() else "",
+				"phase": _phase,
+				"revision": _facility_authority_revision(),
+				"entries": entries,
+				"privacy_scope": "viewer_scoped_public_plus_own_submission",
+				"hidden_order_disclosed": false,
+				"actor_id_disclosed": false,
+				"private_queue_disclosed": false,
+				"private_direct_action_entry_count": private_direct_action_entry_count,
+				"public_card_face_mode": "viewer_face_ai_card_back",
+				"pending_public_card_instance_ids": _v075_pending_public_card_ids(viewer_id),
+				"ai_public_action_receipts": _v075_ai_public_action_by_actor.values().duplicate(true),
+				"ai_observation_count": _v075_ai_observation_count_by_actor.values().duplicate(true),
+				"track_phase": _phase,
+				"handoff_sequence": int(same_call_scroll_sequence) if same_call_track_valid else (int((_track_core.call("player_projection_v1", viewer_id).get("public_facts", {}) as Dictionary).get("scroll_sequence", 0)) if _track_core != null else 0),
+			}
+		snapshot["v076_public_action_arrangement"] = same_call_arrangement.call()
+	_record_combat_projection_performance("player_snapshot_post_super_before_combat", Time.get_ticks_usec() - snapshot_section_started_usec)
 	if _combat_initialized:
+		var canonical_value: Variant = snapshot.get("canonical_player_projection")
+		if not (canonical_value is Dictionary):
+			return {}
+		snapshot_section_started_usec = Time.get_ticks_usec()
 		var private_facts := _combat_player_private_facts(
 			viewer_id,
-			snapshot.get("legal_actions", []) as Array
+			snapshot.get("legal_actions", []) as Array,
+			canonical_value as Dictionary
 		)
+		_record_combat_projection_performance("player_snapshot_private_facts", Time.get_ticks_usec() - snapshot_section_started_usec)
+		if private_facts.is_empty():
+			return {}
+		snapshot_section_started_usec = Time.get_ticks_usec()
 		var authority := _combat_owner.call(
 			"projection_authority_for_viewer",
 			viewer_id,
 			private_facts
 		) as Dictionary
+		_record_combat_projection_performance("player_snapshot_projection_authority", Time.get_ticks_usec() - snapshot_section_started_usec)
+		snapshot_section_started_usec = Time.get_ticks_usec()
 		var projection := _combat_projection_adapter.call(
 			"project_for_viewer",
 			authority,
 			viewer_id
 		) as Dictionary
+		_record_combat_projection_performance("player_snapshot_projection_adapter", Time.get_ticks_usec() - snapshot_section_started_usec)
 		snapshot["v075_combat_projection"] = projection
 		snapshot["combat_player_projection"] = projection.duplicate(true)
+		snapshot_section_started_usec = Time.get_ticks_usec()
 		var combat_public_history := _combat_public_history.duplicate(true)
 		var history_leak_count := _private_card_identity_leak_count({
 			"public_history": snapshot.get("public_history", []),
 			"combat_public_history": combat_public_history,
 		})
+		_record_combat_projection_performance("player_snapshot_copy_history_and_privacy_scan", Time.get_ticks_usec() - snapshot_section_started_usec)
 		if history_leak_count > 0:
 			_register_private_card_identity_rejection(history_leak_count)
 			return {}
 		snapshot["combat_public_history"] = combat_public_history
-	_v075_player_snapshot_cache_by_viewer[viewer_id] = {
-		"generation": _v075_snapshot_generation,
-		"combat_initialized": _combat_initialized,
-		"combat_public_history_sha256": live_combat_public_history_sha256,
-		"snapshot": snapshot,
-	}
+	if capture_map:
+		_v076_capture_cache_metadata = {
+			"generation": _v075_snapshot_generation,
+			"combat_initialized": _combat_initialized,
+			"combat_public_history_sha256": live_combat_public_history_sha256,
+		}
+	else:
+		_v075_player_snapshot_cache_by_viewer[viewer_id] = {
+			"generation": _v075_snapshot_generation,
+			"combat_initialized": _combat_initialized,
+			"combat_public_history_sha256": live_combat_public_history_sha256,
+			"snapshot": snapshot,
+		}
 	_refresh_v075_player_snapshot_fields(snapshot)
 	return snapshot
 
@@ -5349,17 +7504,29 @@ func _ai_own_cards(actor_id: String) -> Array:
 	return result
 
 
+func _record_ai_observation_source_performance(section: String, elapsed_usec: int) -> void:
+	_record_combat_projection_performance(section, elapsed_usec)
+
+
 func ai_observation(actor_id: String) -> Dictionary:
+	var observation_stage_started_usec := Time.get_ticks_usec()
 	var observation := super.ai_observation(actor_id)
+	_record_combat_projection_performance("ai_observation_inherited", Time.get_ticks_usec() - observation_stage_started_usec)
 	if observation.is_empty() or not _combat_initialized:
 		return observation
+	observation_stage_started_usec = Time.get_ticks_usec()
 	var private_facts := _combat_ai_private_facts(actor_id)
+	_record_combat_projection_performance("ai_observation_combat_private", Time.get_ticks_usec() - observation_stage_started_usec)
+	observation_stage_started_usec = Time.get_ticks_usec()
 	var public_facts := _combat_ai_public_facts()
+	_record_combat_projection_performance("ai_observation_combat_public", Time.get_ticks_usec() - observation_stage_started_usec)
+	observation_stage_started_usec = Time.get_ticks_usec()
 	var candidates := _combat_ai_adapter.call(
 		"enumerate_candidates",
 		private_facts,
 		public_facts
 	) as Dictionary
+	_record_combat_projection_performance("ai_observation_candidates", Time.get_ticks_usec() - observation_stage_started_usec)
 	observation["ruleset_id"] = V075_RULESET_ID
 	observation["combat_private_facts"] = private_facts
 	observation["combat_public_facts"] = public_facts
@@ -5376,6 +7543,38 @@ func ai_observation(actor_id: String) -> Dictionary:
 		candidates.get("hidden_info_violation_count", 0)
 	)
 	return observation
+
+
+func presentation_acceptance_observer_snapshot() -> Dictionary:
+	var track_debug: Dictionary = {}
+	if _track_core != null and _track_core.has_method("debug_snapshot_v074"):
+		track_debug = _track_core.call("debug_snapshot_v074") as Dictionary
+	return {
+		"schema": "V075PresentationAcceptanceRuntimeV1",
+		"ruleset_id": V075_RULESET_ID,
+		"phase": _phase,
+		"local_human_count": 1 if not _player_ids.is_empty() else 0,
+		"ai_player_count": maxi(0, _player_ids.size() - 1),
+		"final_settlement_count": int(
+			(_solar_state.get("victory_gate", {}) as Dictionary).get(
+				"final_settlement_count", 0
+			)
+		) if not _solar_state.is_empty() else 0,
+		"duplicate_settlement_count": maxi(0, _final_settlement_presentation_count - 1),
+		"invalid_action_count": _invalid_action_count,
+		"runtime_error_count": _runtime_error_count,
+		"hidden_info_violation_count": _hidden_info_violation_count,
+		"dual_authority_count": _dual_authority_count,
+		"nonfinite_count": _nonfinite_count,
+		"map_genesis_owner_count": 1 if not _map_genesis_receipt.is_empty() else 0,
+		"connected_domain_count": V075_CUTOVER_DOMAIN_COUNT if _combat_initialized else 0,
+		"unified_track_local_visible_card_capacity": V074_UNIFIED_TRACK_LOCAL_VISIBLE_CAPACITY,
+		"track_refill_mode_id": str(track_debug.get("refill_mode_id", "")),
+		"track_immediate_authoritative_refill_count": int(track_debug.get("immediate_authoritative_refill_count", 0)),
+		"track_supply_rng_draw_delta_on_acquisition": int(track_debug.get("supply_rng_draw_delta_on_acquisition", 0)),
+		"track_supply_cursor_delta_on_acquisition": int(track_debug.get("supply_cursor_delta_on_acquisition", 0)),
+		"track_supply_instance_sequence_delta_on_acquisition": int(track_debug.get("supply_instance_sequence_delta_on_acquisition", 0)),
+	}
 
 
 func debug_snapshot() -> Dictionary:
@@ -5479,9 +7678,6 @@ func debug_snapshot() -> Dictionary:
 	result["constitution_id"] = V075_CONSTITUTION_ID
 	result["current_production_runtime_ruleset"] = V075_RULESET_ID
 	result["playtest_pace_multiplier"] = _playtest_pace_multiplier
-	# Read-only liveness witnesses for the production submission clock. These
-	# values are owned by this RuntimeOwner; presentation consumers must never
-	# mutate them or use them to close/resolve a window.
 	result["authoritative_clock_msec"] = _clock_msec
 	result["submission_opened_at_msec"] = _opened_at_msec
 	result["submission_deadline_msec"] = _submission_deadline_msec
@@ -5719,15 +7915,53 @@ func _reject_action(reason_code: String) -> Dictionary:
 
 
 func _fail(reason_code: String, detail: Dictionary) -> Dictionary:
-	# Runtime faults also mutate inherited diagnostics before emitting their
-	# signal, so observers on that signal must not see a pre-fault cache entry.
-	_invalidate_v075_debug_snapshot_cache()
+	# The fault signal is observed through both local and debug snapshots.
+	# Invalidate both before emission so a cached active phase cannot hide failed.
+	_invalidate_v075_snapshot_caches()
 	return super._fail(reason_code, detail)
+
+
+func _v076_own_track_purchase_quotes(viewer_id: String, snapshot: Dictionary) -> Dictionary:
+	if not _player_ids.has(viewer_id) or str(snapshot.get("viewer_id", "")) != viewer_id:
+		return {}
+	var track := snapshot.get("unified_track", {}) as Dictionary
+	if str(track.get("viewer_actor_id", "")) != viewer_id:
+		return {}
+	var quote := _normal_card_cash_quote_for_viewer(viewer_id)
+	if quote.is_empty():
+		return {}
+	var private_facts := track.get("viewer_private_facts", {}) as Dictionary
+	var quotes_by_source_id := {}
+	for item_variant in private_facts.get("own_segment_items", []) as Array:
+		var item := item_variant as Dictionary
+		var source_id := str(item.get("instance_id", ""))
+		if str(item.get("card_kind", "")) != "normal_card" or source_id.is_empty():
+			continue
+		quotes_by_source_id[source_id] = quote.duplicate(true)
+	return {
+		"schema_version": "v076.own_track_purchase_quotes.v1",
+		"viewer_id": viewer_id,
+		"quotes_by_source_id": quotes_by_source_id,
+	}
 
 
 func _refresh_v075_player_snapshot_fields(snapshot: Dictionary) -> void:
 	if snapshot.is_empty():
 		return
+	snapshot["region_solar"] = _region_solar_projection()
+	if _v076_commodity_enabled():
+		var viewer := str(snapshot.get("viewer_id", ""))
+		if viewer in _player_ids:
+			var economic_view := _v076_commodity_core.call("private_snapshot", _v076_commodity_session, viewer) as Dictionary
+			if bool(economic_view.get("accepted", false)):
+				economic_view["session_id"] = _v076_commodity_session
+				economic_view["economic_policy"] = _v076_commodity_policy
+				economic_view["profile_id"] = CommodityCandidateProfile.PROFILE_ID
+				economic_view["facility_status_by_id"] = _v076_commodity_facility_projection(economic_view, viewer)
+				snapshot["commodity_economy"] = economic_view
+				snapshot["commodity_install_actions"] = commodity_install_actions(viewer)
+				snapshot["commodity_install_disabled_reasons_by_card"] = _v076_commodity_disabled_reasons(viewer, snapshot.commodity_install_actions)
+				snapshot["commodity_queued_card_ids"] = _v076_commodity_queued_ids(viewer).keys()
 	snapshot["submission_seconds_total"] = float(SUBMISSION_WINDOW_MSEC) / 1000.0
 	snapshot["submission_window_id"] = _submission_window_id()
 	snapshot["submission_started_clock_msec"] = _opened_at_msec
@@ -5750,8 +7984,6 @@ func _refresh_v075_debug_snapshot_fields(snapshot: Dictionary) -> void:
 	snapshot["submission_seconds_total"] = float(SUBMISSION_WINDOW_MSEC) / 1000.0
 	snapshot["submission_seconds_remaining"] = submission_seconds_remaining()
 	snapshot["playtest_pace_multiplier"] = _playtest_pace_multiplier
-	# Fail-closed submission rollback is state-neutral and does not publish a
-	# new player projection, but its audit counter must never remain cached.
 	snapshot["submission_transaction_rollback_count"] = (
 		_v075_submission_rollback_count
 	)
@@ -5805,9 +8037,748 @@ func _submission_window_id() -> String:
 	return "window.%s.%04d.%d" % [_match_id, _batch_number, _opened_at_msec]
 
 
+# Primitive development timings. They never enter authority, Save, receipts or UI.
+const V076_CONSUME_PROFILE_SLOW_USEC := 250_000
+const V076_CONSUME_PROFILE_TRACE_CAPACITY := 256
+const V076_LEGACY_AI_PROFILE_STAGES := [
+	"ai_legacy_private_skill",
+	"ai_legacy_acquire",
+	"ai_legacy_observation",
+	"ai_legacy_observation_witness",
+	"ai_legacy_legal_query",
+	"ai_legacy_available",
+	"ai_legacy_preference",
+	"ai_legacy_lock",
+	"ai_legacy_queue_commit",
+	"ai_legacy_public_receipt",
+]
+var _v076_consume_slow_tick_traces: Array[Dictionary] = []
+var _v076_consume_ai_actor_traces: Array[Dictionary] = []
+var _v076_consume_slow_tick_omitted_count := 0
+var _v076_consume_ai_actor_omitted_count := 0
+
+
+const V076_OBSERVATION_LEAF_PROFILE_STAGES := [
+	"ai_observation_inherited",
+	"ai_observation_combat_private",
+	"ai_observation_combat_public",
+	"ai_observation_candidates",
+	"ai_observation_base_canonical",
+	"ai_observation_base_legal",
+	"ai_observation_base_roster",
+	"ai_observation_base_history",
+	"ai_canonical_adapter_lookup",
+	"ai_canonical_map_receipt",
+	"ai_canonical_public_facilities",
+	"ai_canonical_legal_actions",
+	"ai_canonical_own_cards",
+	"ai_canonical_adapt",
+	"ai_witness_validation",
+	"ai_witness_outer_sha256",
+	"ai_witness_unexpected_scan",
+	"ai_witness_canonical_forbidden_scan",
+	"ai_witness_outer_forbidden_scan",
+	"ai_witness_fingerprint",
+	"ai_witness_store",
+	"ai_witness_bind_total",
+	"ai_witness_bind_sha256",
+	"ai_witness_bind_store",
+]
+
+const V076_BOUNDARY_LEAF_PROFILE_STAGES := [
+	"maintenance_expiry_total",
+	"maintenance_expiry_clock",
+	"maintenance_expiry_dbg_intent",
+	"maintenance_expiry_dbg_apply",
+	"maintenance_expiry_dbg_actor",
+	"maintenance_expiry_finish_macro",
+	"maintenance_finish_dbg_actor",
+	"maintenance_auto_actor",
+	"macro_boundary_owner_total",
+	"macro_boundary_base_total",
+	"macro_boundary_world_close",
+	"macro_boundary_qualification",
+	"macro_boundary_terminal_settlement",
+	"macro_boundary_track_advance",
+	"macro_boundary_track_observers",
+	"macro_boundary_begin_batch",
+	"begin_batch_owner_total",
+	"begin_batch_owner_super",
+	"begin_batch_base_total",
+	"begin_batch_asset_create",
+	"begin_batch_facility_preview",
+	"begin_batch_stance_actor",
+	"begin_batch_base_publication",
+	"begin_batch_combat_start",
+	"begin_batch_combat_publication",
+	"track_stance_authority",
+	"track_stance_publication",
+	"batch_tail_asset_refresh",
+	"batch_tail_asset_sync",
+	"batch_tail_asset_observers",
+	"batch_tail_track_commit",
+	"batch_tail_solar_update",
+	"solar_apply_previous_warehouse_read",
+	"solar_apply_geometric_rows",
+	"solar_apply_region_mapping",
+	"solar_apply_facility_refresh",
+	"solar_apply_slot_sync",
+	"solar_apply_warehouse_compare",
+	"solar_apply_authority_intent",
+	"solar_apply_body_total",
+	"solar_wrapper_validation",
+	"solar_wrapper_batch_copy",
+	"solar_wrapper_facility_extract",
+	"solar_wrapper_facility_replace",
+	"solar_wrapper_final_slot_sync",
+	"batch_tail_base_publication",
+]
+
+func v076_consume_stage_performance_snapshot() -> Dictionary:
+	var counters: Dictionary = {}
+	for key in V076_LEGACY_AI_PROFILE_STAGES:
+		counters[key] = (_combat_projection_performance[key] as Dictionary).duplicate(true)
+	for key in V076_OBSERVATION_LEAF_PROFILE_STAGES:
+		counters[key] = (_combat_projection_performance[key] as Dictionary).duplicate(true)
+	for key in V076_BOUNDARY_LEAF_PROFILE_STAGES:
+		counters[key] = (_combat_projection_performance[key] as Dictionary).duplicate(true)
+	for key in ["consume_committed_tick_total", "consume_phase_submission", "consume_phase_resolving", "consume_phase_maintenance", "consume_phase_terminal_draining", "ai_legacy_queue_total"]:
+		counters[key] = (_combat_projection_performance[key] as Dictionary).duplicate(true)
+	for key in ["resolve_total", "resolve_exhausted_batch_boundary", "resolve_preflight", "resolve_public_transition", "resolve_proposal_decode", "resolve_checkpoint", "resolve_checkpoint_runtime_ledger", "resolve_checkpoint_combat_authority", "resolve_checkpoint_dbg_authority", "resolve_domain_effect", "resolve_asset_prepare", "resolve_asset_settlement", "resolve_public_receipt_privacy", "resolve_dbg_commit_and_lifecycle", "resolve_runtime_commit_sync", "resolve_presentation_receipts", "resolve_publish_or_boundary", "resolve_domain_commodity", "resolve_domain_monster", "resolve_domain_military", "resolve_domain_facility", "batch_boundary_combat_maintenance", "batch_boundary_asset_track", "batch_boundary_dbg_actor"]:
+		counters[key] = (_combat_projection_performance[key] as Dictionary).duplicate(true)
+	return {
+		"schema": "V076ConsumeStagePerformanceV1", "writes_authority": false,
+		"boundary_leaf_profile_enabled": _v076_boundary_leaf_profile_enabled,
+		"timings_may_nest_do_not_sum": true,
+		"slow_threshold_usec": V076_CONSUME_PROFILE_SLOW_USEC,
+		"trace_capacity": V076_CONSUME_PROFILE_TRACE_CAPACITY,
+		"slow_tick_omitted_count": _v076_consume_slow_tick_omitted_count,
+		"ai_actor_omitted_count": _v076_consume_ai_actor_omitted_count,
+		"primitive_counters": counters,
+		"slow_tick_traces": _v076_consume_slow_tick_traces.duplicate(true),
+		"ai_actor_traces": _v076_consume_ai_actor_traces.duplicate(true),
+	}
+
+
+var _combat_projection_performance: Dictionary = {
+	"private_skill_ai_total": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"private_skill_choose_inclusive": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"private_skill_ai_source_read": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"private_skill_ai_owner_request": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"private_skill_private_facts": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"private_skill_facts_card_options": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"private_skill_facts_zone_query": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"private_skill_facts_zone_transform": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"private_skill_facts_asset_view": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"private_skill_public_facts": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"private_skill_parameter_validation": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"private_skill_checkpoint": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"private_skill_combat_request": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"private_skill_facility_apply": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"facility_damage_integrity_pre": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"facility_damage_public_substate": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"facility_damage_bridge_capture": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"facility_damage_program_guard": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"facility_damage_intent_validation": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"facility_damage_bridge_apply": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"facility_damage_public_replace": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"facility_damage_integrity_post": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"private_skill_rollback": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"private_skill_state_sync_and_telemetry": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"private_skill_skill_publication": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"private_skill_facility_publication": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"private_skill_local_publication": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"private_skill_suffix": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"private_skill_request_total": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"maintenance_expiry_total": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"maintenance_expiry_clock": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"maintenance_expiry_dbg_intent": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"maintenance_expiry_dbg_apply": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"maintenance_expiry_dbg_actor": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"maintenance_expiry_finish_macro": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"maintenance_finish_dbg_actor": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"maintenance_auto_actor": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"macro_boundary_owner_total": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"macro_boundary_base_total": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"macro_boundary_world_close": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"macro_boundary_qualification": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"macro_boundary_terminal_settlement": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"macro_boundary_track_advance": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"macro_boundary_track_observers": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"macro_boundary_begin_batch": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"begin_batch_owner_total": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"begin_batch_owner_super": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"begin_batch_base_total": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"begin_batch_asset_create": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"begin_batch_facility_preview": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"begin_batch_stance_actor": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"begin_batch_base_publication": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"begin_batch_combat_start": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"begin_batch_combat_publication": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"track_stance_authority": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"track_stance_publication": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"batch_tail_asset_refresh": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"batch_tail_asset_sync": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"batch_tail_asset_observers": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"batch_tail_track_commit": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"batch_tail_solar_update": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"solar_apply_previous_warehouse_read": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"solar_apply_geometric_rows": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"solar_apply_region_mapping": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"solar_apply_facility_refresh": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"solar_apply_slot_sync": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"solar_apply_warehouse_compare": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"solar_apply_authority_intent": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"solar_apply_body_total": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"solar_wrapper_validation": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"solar_wrapper_batch_copy": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"solar_wrapper_facility_extract": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"solar_wrapper_facility_replace": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"solar_wrapper_final_slot_sync": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"batch_tail_base_publication": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"consume_committed_tick_total": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"consume_phase_submission": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"consume_phase_resolving": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"consume_phase_maintenance": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"consume_phase_terminal_draining": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_legacy_queue_total": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_legacy_private_skill": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_legacy_acquire": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_legacy_observation": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_legacy_observation_witness": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_observation_inherited": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_observation_combat_private": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_observation_combat_public": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_observation_candidates": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_observation_base_canonical": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_observation_base_legal": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_observation_base_roster": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_observation_base_history": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_canonical_adapter_lookup": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_canonical_map_receipt": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_canonical_public_facilities": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_canonical_legal_actions": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_canonical_own_cards": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_canonical_adapt": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_witness_validation": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_witness_outer_sha256": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_witness_unexpected_scan": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_witness_canonical_forbidden_scan": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_witness_outer_forbidden_scan": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_witness_fingerprint": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_witness_store": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_witness_bind_total": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_witness_bind_sha256": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_witness_bind_store": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_legacy_legal_query": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_legacy_available": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_acquire_private_before": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_acquire_v075_track_read": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_acquire_super_authority": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_acquire_private_after": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_acquire_presentation": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_acquire_facts": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_acquire_policy": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_acquire_supply_proof_before": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_acquire_full_commit": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_acquire_supply_proof_after": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_acquire_facts_track_read": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_acquire_facts_asset_read": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_available_plan_asset_read": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_available_plan_full_queue": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_available_plan_card_lookup": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_available_plan_reservation": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_available_affordable_hand_read": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_available_affordable_preview": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_available_affordable_cache_hit": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_available_inherited_filters": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_available_combat_reserve": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_available_reserve_filters": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_available_scope_asset_hit": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_available_scope_asset_native": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_available_scope_dbg_hit": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_available_scope_dbg_native": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_acquire_v074_track_read": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_acquire_v073_track_read": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_acquire_source_identity": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_acquire_intent": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_acquire_port_binding": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_acquire_native_prepare": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_acquire_native_commit": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_acquire_local_publication": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_legacy_preference": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_legacy_lock": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_legacy_queue_commit": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_legacy_public_receipt": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"projection_tail_main_capture": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"projection_tail_worker": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"resolve_total": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"resolve_exhausted_batch_boundary": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"resolve_preflight": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"resolve_public_transition": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"resolve_proposal_decode": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"resolve_checkpoint": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"resolve_checkpoint_runtime_ledger": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"resolve_checkpoint_combat_authority": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"resolve_checkpoint_dbg_authority": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"resolve_domain_effect": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"resolve_domain_commodity": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"resolve_domain_monster": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"resolve_domain_military": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"resolve_domain_facility": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"batch_boundary_combat_maintenance": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"batch_boundary_asset_track": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"batch_boundary_dbg_actor": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"resolve_asset_prepare": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"resolve_asset_settlement": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"resolve_public_receipt_privacy": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"resolve_dbg_commit_and_lifecycle": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"resolve_runtime_commit_sync": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"resolve_presentation_receipts": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"resolve_publish_or_boundary": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"local_state_emit": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"local_state_emit_excluding_player_snapshot": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"player_snapshot": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"player_snapshot_public_history_scan_hash": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"player_snapshot_cache_hit": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"player_snapshot_cache_miss": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"player_snapshot_super": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"player_snapshot_post_super_before_combat": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"player_snapshot_private_facts": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"player_snapshot_projection_authority": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"player_snapshot_projection_adapter": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"player_snapshot_copy_history_and_privacy_scan": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"canonical_player_projection": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"canonical_track_source": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"canonical_dbg_source": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"canonical_asset_source": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"canonical_batch_source": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"canonical_asset_batch_source": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"canonical_facility_source": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"submission_asset_affordability": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+}
+
+
+func _v076_boundary_profile_enabled() -> bool:
+	return _v076_boundary_leaf_profile_enabled
+
+
+func _record_v076_batch_boundary_performance(section: String, elapsed_usec: int) -> void:
+	_record_combat_projection_performance(section, elapsed_usec)
+
+
+func _record_combat_projection_performance(section: String, elapsed_usec: int) -> void:
+	var row := _combat_projection_performance[section] as Dictionary
+	row["count"] = int(row["count"]) + 1
+	row["total_usec"] = int(row["total_usec"]) + elapsed_usec
+	row["last_usec"] = elapsed_usec
+	row["max_usec"] = maxi(int(row["max_usec"]), elapsed_usec)
+
+
+func combat_projection_performance_snapshot() -> Dictionary:
+	var result: Dictionary = PrimitiveProfileMerge.collect(
+		_combat_projection_performance, _dbg_by_player.values(),
+		_ai_map_adapters.values(), V074AIMapAdapter.ADAPT_OPERATION_PERFORMANCE_KEYS, _track_core
+	)
+	result["manual_macro_boundary"] = manual_macro_boundary_metrics()
+	return result
+
+func _measure_v075_submission_asset_affordability_by_card(
+	viewer_id: String,
+	snapshot_dbg_facts: Variant = null
+) -> Dictionary:
+	var started_usec := Time.get_ticks_usec()
+	var result := _v075_submission_asset_affordability_by_card(
+		viewer_id,
+		snapshot_dbg_facts
+	)
+	_record_combat_projection_performance("submission_asset_affordability", Time.get_ticks_usec() - started_usec)
+	return result
+
+
 func _emit_local_state() -> void:
+	var snapshot_before_usec := int((_combat_projection_performance["player_snapshot"] as Dictionary)["total_usec"])
+	var started_usec := Time.get_ticks_usec()
 	_invalidate_v075_snapshot_caches()
-	super._emit_local_state()
+	if _v076_projection_scope and not _projection_emit_coalesced:
+		if _player_ids.has(_local_player_id):
+			_capture_v076_local_projection()
+	else:
+		super._emit_local_state()
+	var elapsed_usec := Time.get_ticks_usec() - started_usec
+	var snapshot_elapsed_usec := int((_combat_projection_performance["player_snapshot"] as Dictionary)["total_usec"]) - snapshot_before_usec
+	_record_combat_projection_performance("local_state_emit", elapsed_usec)
+	_record_combat_projection_performance("local_state_emit_excluding_player_snapshot", maxi(0, elapsed_usec - snapshot_elapsed_usec))
+
+
+
+func bind_v076_projection_publication_port(port: Node) -> Dictionary:
+	if not is_instance_valid(port) or get_parent() != port \
+			or port.get_script() == null \
+			or port.get_script().resource_path != "res://scripts/v075_runtime/v075_application_flow.gd" \
+			or (is_instance_valid(_v076_projection_port) and _v076_projection_port != port):
+		return {"accepted": false, "reason_code": "projection_port_identity_invalid"}
+	_v076_projection_port = port
+	return {"accepted": true}
+
+
+func begin_v076_projection_capture(port: Node, session_id: String) -> Dictionary:
+	if port != _v076_projection_port or not is_instance_valid(port) \
+			or session_id.is_empty() or _v076_projection_pending():
+		return {"accepted": false, "reason_code": "projection_capture_boundary_invalid"}
+	_v076_projection_scope = true
+	_v076_projection_session = session_id
+	_v076_projection_capture_failure = ""
+	return {"accepted": true}
+
+
+func end_v076_projection_capture(port: Node) -> Dictionary:
+	if port != _v076_projection_port or not _v076_projection_scope:
+		return {"accepted": false, "reason_code": "projection_capture_boundary_invalid"}
+	if _projection_emit_pending and not _projection_emit_coalesced and not bool((_v076_manual_macro.call("hold_flush") as Dictionary).get("held", false)):
+		_projection_emit_pending = false
+		_v076_projection_flush_scheduled = false
+		_emit_local_state()
+	_v076_projection_scope = false
+	return {
+		"accepted": _v076_projection_capture_failure.is_empty(),
+		"reason_code": _v076_projection_capture_failure,
+		"pending_projection_count": _v076_projection_order.size(),
+	}
+
+
+func _v076_projection_pending() -> bool:
+	return _v076_projection_scope or not _v076_projection_order.is_empty()
+
+
+func _capture_v076_tail_card_context(snapshot: Dictionary, inputs: Dictionary) -> Dictionary:
+	if not Thread.is_main_thread():
+		return {}
+	var definitions: Dictionary = {}
+	var domains: Dictionary = {}
+	var facts := (snapshot.get("personal_dbg", {}) as Dictionary).get("facts", {}) as Dictionary
+	for zone_name in ["committed_escrow", "hand"]:
+		for card_variant in facts.get(zone_name, []) as Array:
+			if not (card_variant is Dictionary):
+				continue
+			var card := card_variant as Dictionary
+			var card_type := str(card.get("card_type", ""))
+			domains[card_type] = CardDefinitionsV075.card_domain(card_type)
+			var definition_id := str(card.get("definition_id", ""))
+			definitions[definition_id] = CardDefinitionsV075.definition(definition_id)
+	for queue_value in (inputs.get("queued_by_player", {}) as Dictionary).values():
+		if not (queue_value is Array):
+			continue
+		for binding_variant in queue_value as Array:
+			if not (binding_variant is Dictionary):
+				continue
+			var definition_id := str((binding_variant as Dictionary).get("card_definition_id", ""))
+			definitions[definition_id] = CardDefinitionsV075.definition(definition_id)
+	for entry_variant in (inputs.get("facility_state", {}) as Dictionary).get("authority_queue", []) as Array:
+		if not (entry_variant is Dictionary):
+			continue
+		var action := (entry_variant as Dictionary).get("action", {}) as Dictionary
+		var definition_id := str(action.get("source_card_definition_id", ""))
+		definitions[definition_id] = CardDefinitionsV075.definition(definition_id)
+	return {"definition_by_id": definitions, "domain_by_type": domains}
+
+
+func _capture_v076_local_projection(reserved_sequence: int = 0) -> bool:
+	if reserved_sequence > 0:
+		var reserved_value: Variant = _v076_projection_records.get(reserved_sequence)
+		if not _v076_projection_scope or not reserved_value is Dictionary \
+				or not _v076_projection_order.has(reserved_sequence):
+			return false
+		var reserved: Dictionary = reserved_value as Dictionary
+		if reserved.get("reserved_capture") != true \
+				or reserved.get("session_id") != _v076_projection_session \
+				or reserved.get("sequence") != reserved_sequence \
+				or reserved.get("generation") != _v075_snapshot_generation \
+				or reserved.get("viewer_id") != _local_player_id \
+				or _v076_military_projection_continuation.get("phase") != "capturing" \
+				or _v076_military_projection_continuation.get("reserved_sequence") != reserved_sequence:
+			return false
+	var started_usec := Time.get_ticks_usec()
+	_v076_tail_capture_inputs = {
+		"asset_context": ASSET_BATCH_CORE.capture_read_context(),
+		"facility_context": PublicActionBatchCore.capture_read_context(),
+	}
+	_v076_tail_capture_active = true
+	var snapshot := _combat_timed_player_snapshot_body(_local_player_id, true)
+	_v076_tail_capture_active = false
+	_v076_tail_capture_inputs["card_context"] = _capture_v076_tail_card_context(snapshot, _v076_tail_capture_inputs)
+	var tail_inputs := FrozenNativeContext.detached_read_only(_v076_tail_capture_inputs)
+	_v076_tail_capture_inputs = {}
+	if tail_inputs.is_empty():
+		_v076_projection_capture_failure = "projection_tail_capture_context_unsupported"
+		return false
+	_record_combat_projection_performance("player_snapshot", Time.get_ticks_usec() - started_usec)
+	if snapshot.is_empty():
+		_v076_projection_capture_failure = "projection_capture_snapshot_failed"
+		return false
+	var inputs := super._captured_player_map_inputs(snapshot, _local_player_id)
+	var sequence: int = reserved_sequence
+	if sequence <= 0:
+		_v076_projection_sequence += 1
+		sequence = _v076_projection_sequence
+	_v076_projection_records[sequence] = {
+		"session_id": _v076_projection_session,
+		"sequence": sequence,
+		"generation": _v075_snapshot_generation,
+		"viewer_id": _local_player_id,
+		"snapshot": snapshot.duplicate(true),
+		"tail_inputs": tail_inputs,
+		"cache_metadata": _v076_capture_cache_metadata.duplicate(true),
+		"inputs": inputs.duplicate(true),
+		"sun_direction": _current_sun_direction,
+		"job": null,
+		"input_witness": PackedByteArray(),
+		"context_witness": PackedByteArray(),
+		"sync_fallback": false,
+	}
+	if reserved_sequence == 0:
+		_v076_projection_order.append(sequence)
+	if reserved_sequence == 0 and bool((_v076_manual_macro.call("status") as Dictionary).get("active", false)):
+		var bound: Dictionary = _v076_manual_macro.call("projection_capture",
+			{"port": _v076_projection_port, "sequence": sequence, "record": _v076_projection_records[sequence]}) as Dictionary
+		if not bool(bound.get("accepted", false)):
+			_v076_projection_capture_failure = "manual_projection_capture_invalid"
+			return false
+	_record_combat_projection_performance("projection_tail_main_capture", Time.get_ticks_usec() - started_usec)
+	if reserved_sequence == 0:
+		map_projection_capture_ready.emit(sequence)
+	return true
+
+
+func prefetch_v076_captured_projection_job(port: Node) -> void:
+	if port != _v076_projection_port or not is_instance_valid(port) \
+			or _v076_projection_scope or _v076_projection_order.is_empty():
+		return
+	if _v076_projection_job_start_frame == Engine.get_process_frames() \
+			or _v076_projection_job_count() >= V076_MAP_WORKER_MAX_IN_FLIGHT:
+		return
+	for index in range(mini(V076_MAP_WORKER_MAX_IN_FLIGHT, _v076_projection_order.size())):
+		var sequence: int = _v076_projection_order[index]
+		if not _v076_projection_records.has(sequence):
+			return
+		var record: Dictionary = _v076_projection_records[sequence] as Dictionary
+		if bool((_v076_manual_macro.call("projection_owned",
+				{"port": port, "sequence": sequence, "record": record}) as Dictionary).get("owned", false)):
+			continue # Cached native producer is touched only at its publication head.
+		if record.get("reserved_capture") == true:
+			return # Keep the reserved FIFO head; no worker may read its missing inputs.
+		if record.get("job") != null or bool(record.get("sync_fallback", false)):
+			continue
+		_begin_v076_captured_projection_job(sequence, record)
+		return
+
+
+func _v076_projection_job_count() -> int:
+	var count := 0
+	for record_variant in _v076_projection_records.values():
+		var record: Dictionary = record_variant as Dictionary
+		if record.get("job") != null and not bool(record.get("sync_fallback", false)):
+			count += 1
+	return count
+
+
+func _begin_v076_captured_projection_job(sequence: int, record: Dictionary) -> bool:
+	if bool((_v076_manual_macro.call("projection_owned",
+			{"port": _v076_projection_port, "sequence": sequence, "record": record}) as Dictionary).get("owned", false)):
+		return false
+	if record.get("reserved_capture") == true:
+		return false # Filled only by the same authorized continuation, never by a worker.
+	if _v076_projection_scope or not _v076_projection_records.has(sequence) \
+			or not is_same(record, _v076_projection_records[sequence]) \
+			or record.get("job") != null or bool(record.get("sync_fallback", false)) \
+			or _v076_projection_job_start_frame == Engine.get_process_frames() \
+			or _v076_projection_job_count() >= V076_MAP_WORKER_MAX_IN_FLIGHT:
+		return false
+	var index: int = _v076_projection_order.find(sequence)
+	if index < 0 or index >= V076_MAP_WORKER_MAX_IN_FLIGHT:
+		return false
+	_v076_projection_job_start_frame = Engine.get_process_frames()
+	var job: RefCounted = MapProjectionWorkerJob.new()
+	record["job"] = job
+	var initial_inputs: Dictionary = record["inputs"] as Dictionary
+	var admitted: Dictionary = job.call(
+		"begin", record["session_id"], sequence, record["generation"],
+		record["viewer_id"], initial_inputs["map_receipt"],
+		initial_inputs["public_facilities"], initial_inputs["legal_actions"], record["snapshot"], record["tail_inputs"]
+	) as Dictionary
+	if str(admitted.get("status", "")) == "pending":
+		record["input_witness"] = job.call("admitted_input_witness") as PackedByteArray
+		record["context_witness"] = job.call("current_context_witness") as PackedByteArray
+	else:
+		record["sync_fallback"] = true
+	return true
+
+
+func poll_v076_captured_projection(port: Node, sequence: int) -> Dictionary:
+	if port != _v076_projection_port or not is_instance_valid(port) \
+			or _v076_projection_scope or _v076_projection_order.is_empty() \
+			or sequence != _v076_projection_order[0] \
+			or not _v076_projection_records.has(sequence):
+		return {"status": "failed", "reason_code": "projection_lease_not_current"}
+	var record: Dictionary = _v076_projection_records[sequence] as Dictionary
+	if record.get("reserved_capture") == true:
+		return {"status": "pending"} # Do not pop or publish the incomplete original position.
+	if bool((_v076_manual_macro.call("projection_owned",
+			{"port": port, "sequence": sequence, "record": record}) as Dictionary).get("owned", false)):
+		return _publish_v076_manual_captured_projection(sequence, record)
+	var job: RefCounted = record.get("job") as RefCounted
+	if job == null and not bool(record.get("sync_fallback", false)):
+		_begin_v076_captured_projection_job(sequence, record)
+		job = record.get("job") as RefCounted
+		if job == null or not bool(record.get("sync_fallback", false)):
+			return {"status": "pending"}
+	if not bool(record.get("sync_fallback", false)):
+		if not bool(job.call("is_completed")):
+			return {"status": "pending"}
+		if (job.call("admitted_input_witness") as PackedByteArray) != record["input_witness"] \
+				or (job.call("current_context_witness") as PackedByteArray) != record["context_witness"]:
+			job.call("close_for_shutdown")
+			record["sync_fallback"] = true
+		else:
+			var finished := job.call(
+				"finish", record["session_id"], sequence,
+				record["generation"], record["viewer_id"]
+			) as Dictionary
+			if str(finished.get("status", "")) == "ready":
+				var finished_adapter: RefCounted = job.call("take_finished_adapter") as RefCounted
+				if finished_adapter != null:
+					return _publish_v076_captured_projection(
+						sequence, record, finished_adapter,
+						finished.get("projection", {}) as Dictionary,
+						finished.get("read_model_identity", {}) as Dictionary,
+						false, finished.get("completed_snapshot", {}) as Dictionary, int(finished.get("worker_tail_usec", -1))
+					)
+			record["sync_fallback"] = true
+	var completed_snapshot: Dictionary = {}
+	if not (record.get("tail_inputs", {}) as Dictionary).is_empty():
+		var tail := SnapshotTail.complete(record["snapshot"], record["tail_inputs"])
+		if tail.is_empty():
+			return {"status": "failed", "reason_code": "projection_original_tail_fallback_failed"}
+		completed_snapshot = tail["snapshot"]
+	var inputs: Dictionary = record["inputs"] as Dictionary
+	var adapter: RefCounted = PlayerMapAdapter.new()
+	var projection := adapter.call(
+		"adapt", record["viewer_id"], inputs["map_receipt"],
+		inputs["public_facilities"], inputs["legal_actions"]
+	) as Dictionary
+	if projection.is_empty():
+		return {"status": "failed", "reason_code": "projection_original_fallback_failed"}
+	return _publish_v076_captured_projection(
+		sequence, record, adapter, projection,
+		adapter.call("read_model_identity") as Dictionary, true, completed_snapshot
+	)
+
+
+func _publish_v076_manual_captured_projection(sequence: int, record: Dictionary) -> Dictionary:
+	var permitted: Dictionary = _v076_manual_macro.call("projection_prepare",
+		{"port": _v076_projection_port, "sequence": sequence, "record": record}) as Dictionary
+	if not bool(permitted.get("accepted", false)):
+		return {"status": "failed", "reason_code": "manual_projection_head_witness_invalid"}
+	var completed_snapshot: Dictionary = {}
+	if not (record.get("tail_inputs", {}) as Dictionary).is_empty():
+		var tail := SnapshotTail.complete(record["snapshot"], record["tail_inputs"])
+		if tail.is_empty():
+			return {"status": "failed", "reason_code": "manual_projection_native_tail_failed"}
+		completed_snapshot = tail["snapshot"]
+	# Only this actual FIFO head touches the original native cached producer.
+	# Its own adapt/memo code owns generation; no counter copying or restoration.
+	var inputs: Dictionary = record["inputs"] as Dictionary
+	var adapter: RefCounted = super._player_map_adapter(str(record["viewer_id"]))
+	var projection: Dictionary = adapter.call("adapt", record["viewer_id"],
+		inputs["map_receipt"], inputs["public_facilities"], inputs["legal_actions"]) as Dictionary
+	var identity: Dictionary = adapter.call("read_model_identity") as Dictionary
+	if projection.is_empty() or str(identity.get("adapter_instance_id", "")) != str(adapter.get_instance_id()) \
+			or identity.get("viewer_id") != record["viewer_id"]:
+		return {"status": "failed", "reason_code": "manual_projection_native_producer_invalid"}
+	return _publish_v076_captured_projection(sequence, record, adapter,
+		projection, identity, true, completed_snapshot)
+
+
+func _publish_v076_captured_projection(
+	sequence: int, record: Dictionary, adapter: RefCounted,
+	projection: Dictionary, identity: Dictionary, used_fallback: bool, completed_snapshot: Dictionary = {}, worker_tail_usec: int = -1
+) -> Dictionary:
+	if _v076_projection_order.is_empty() or sequence != _v076_projection_order[0] \
+			or not _v076_projection_records.has(sequence) \
+			or not is_same(record, _v076_projection_records[sequence]):
+		return {"status": "failed", "reason_code": "projection_registration_not_actual"}
+	if record.get("reserved_capture") == true:
+		return {"status": "failed", "reason_code": "projection_reserved_capture_not_complete"}
+	if projection.is_empty() or adapter.get_script() != PlayerMapAdapter \
+			or identity != (adapter.call("read_model_identity") as Dictionary):
+		return {"status": "failed", "reason_code": "projection_actual_producer_invalid"}
+	if not used_fallback and (
+		str(identity.get("adapter_instance_id", "")) != str(adapter.get_instance_id())
+		or str(identity.get("viewer_id", "")) != str(record["viewer_id"])
+	):
+		return {"status": "failed", "reason_code": "projection_worker_identity_invalid"}
+	var snapshot: Dictionary
+	if not (record.get("tail_inputs", {}) as Dictionary).is_empty():
+		if completed_snapshot.is_empty() or completed_snapshot.get("viewer_id") != record["viewer_id"] \
+				or completed_snapshot.get("phase") != (record["snapshot"] as Dictionary).get("phase") \
+				or completed_snapshot.get("match_id") != (record["snapshot"] as Dictionary).get("match_id") \
+				or completed_snapshot.get("batch_number") != (record["snapshot"] as Dictionary).get("batch_number"):
+			return {"status": "failed", "reason_code": "projection_tail_event_identity_invalid"}
+		snapshot = completed_snapshot.duplicate(true)
+		_canonical_player_projection_count += 1
+		if worker_tail_usec >= 0:
+			_record_combat_projection_performance("projection_tail_worker", worker_tail_usec)
+	else:
+		snapshot = (record["snapshot"] as Dictionary).duplicate(true)
+	snapshot["map_player_projection"] = projection
+	snapshot["map_player_read_model_identity"] = identity
+	_player_map_adapters[record["viewer_id"]] = adapter
+	_v076_last_published_projection = snapshot.duplicate(true)
+	_v076_last_published_sun = record["sun_direction"]
+	var cache: Dictionary = (record["cache_metadata"] as Dictionary).duplicate(true)
+	cache["snapshot"] = snapshot
+	_v075_player_snapshot_cache_by_viewer[record["viewer_id"]] = cache
+	_v076_projection_order.pop_front()
+	_v076_projection_records.erase(sequence)
+	return {
+		"status": "ready", "sequence": sequence,
+		"snapshot": snapshot.duplicate(true), "used_synchronous_fallback": used_fallback,
+	}
+
+
+func v076_published_planet_payload(port: Node, selected_card_id: String, selected_region_id: String) -> Dictionary:
+	if port != _v076_projection_port or _v076_last_published_projection.is_empty():
+		return {}
+	var snapshot := _v076_last_published_projection.duplicate(true)
+	snapshot["sun_direction"] = _v076_last_published_sun
+	snapshot["solar_threshold"] = float(_map_genesis_receipt.get("solar_threshold", 0.0))
+	return _planet_presentation_adapter.call(
+		"build_map_view_payload", _map_genesis_receipt, snapshot,
+		selected_card_id, selected_region_id
+	) as Dictionary
+
+
+func close_v076_projection_publication(port: Node) -> void:
+	if port != _v076_projection_port:
+		return
+	_v076_military_projection_continuation = {}
+	for record_variant in _v076_projection_records.values():
+		var job: RefCounted = (record_variant as Dictionary).get("job") as RefCounted
+		if job != null:
+			job.call("close_for_shutdown")
+	_v076_projection_scope = false
+	_v076_projection_records = {}
+	_v076_projection_order = []
+	_v076_projection_session = ""
+
+
+func _exit_tree() -> void:
+	close_v076_manual_macro_boundary_for_shutdown(_v076_projection_port)
+	close_v076_monster_production_result_plan_for_shutdown(_v076_projection_port)
+	close_v076_military_facility_damage_plan_for_shutdown()
+	# Child exit must join its own jobs even if parent teardown order changes.
+	# No parent Owner defines _exit_tree; all existing Flow exit logic remains.
+	close_v076_projection_publication(_v076_projection_port)
 
 
 func v075_track_acquisition_policy_snapshot() -> Dictionary:
@@ -5901,10 +8872,33 @@ func _v075_counter_total(counter: Dictionary) -> int:
 
 
 func _reset_runtime() -> void:
+	# Flow must finish or explicitly teardown the prior pending boundary.
+	assert(_v076_damage_plan_job == null)
+	# Production reset is gated by Flow until the prior FIFO is fully drained.
+	# Exit teardown closes jobs first; no live Thread can be dropped here.
+	assert(not _v076_projection_pending())
+	_v076_last_published_projection = {}
+	_v076_last_published_sun = Vector3.ZERO
+	_v076_projection_capture_failure = ""
+	_v076_commodity_policy = "legacy_facility_proxy"
+	_v076_commodity_session = ""
+	_v076_commodity_core = null
+	_v076_commodity_bridge = null
+	_v076_commodity_facade = null
+	_v076_commodity_facts_revision = 0
+	_v076_commodity_world_tick = 0
+	_v076_commodity_facts_dirty = false
+	_v076_commodity_reservations = {}
+	_v076_commodity_gdp_cache = {}
+	_v076_chapter_start_contract = {}
+	_v076_world_time_enabled = false
+	_v076_time_kernel = null
+	_v076_last_committed_tick = 0
 	var reset_new_game_observers := (
 		_new_game_transaction_stage == "idle"
 	)
 	super._reset_runtime()
+	_planet_presentation_adapter = RegionIntegrityPlanetAdapter.new()
 	_combat_initialized = false
 	_combat_autonomy_completed_batch_id = ""
 	_combat_public_receipt_count = 0
@@ -5956,6 +8950,7 @@ func _reset_runtime() -> void:
 	# clear its scheduling guard whenever a new game/reset starts so a timer
 	# from the previous generation cannot suppress the first new handoff.
 	_v076_projection_flush_scheduled = false
+	_v076_macro_projection_flush_tick = 0
 	_v076_last_track_advance_msec = -1
 	_v076_last_track_advance_sequence = -1
 	_v076_track_presentation_receipt_count = 0
@@ -5984,24 +8979,50 @@ func _reset_runtime() -> void:
 
 
 func _begin_batch() -> void:
+	if bool((_v076_manual_macro.call("intercept_begin") as Dictionary).get("suppress", false)):
+		return
+	# Only the owned, executing original macro call may defer its own next batch.
+	# A caller provides no record, target, certificate or alternate action.
+	if bool((_v076_batch_maintenance.call("defer_macro_begin") as Dictionary).get("deferred", false)):
+		return
+	var begin_started_usec := _v076_boundary_profile_start()
+	_v076_begin_batch_owner_prepare()
+	var base_started_usec := _v076_boundary_profile_start()
+	super._begin_batch()
+	_record_v076_boundary_profile("begin_batch_owner_super", base_started_usec)
+	if not _v076_begin_batch_owner_finish():
+		_record_v076_boundary_profile("begin_batch_owner_total", begin_started_usec)
+		return
+	_record_v076_boundary_profile("begin_batch_owner_total", begin_started_usec)
+
+
+func _v076_begin_batch_owner_prepare() -> void:
 	_clear_v075_submission_caches()
 	_clear_v075_track_projection_cache()
 	_v075_ai_public_action_by_actor = {}
 	_v075_ai_observation_count_by_actor = {}
 	# Session-level observation witnesses deliberately survive batch rollover.
 	_v075_ai_public_action_sequence = 0
-	super._begin_batch()
+
+
+func _v076_begin_batch_owner_finish() -> bool:
 	if _combat_initialized and _phase != "failed":
+		var combat_started_usec := _v076_boundary_profile_start()
 		var result := _begin_combat_batch()
+		_record_v076_boundary_profile("begin_batch_combat_start", combat_started_usec)
 		if not bool(result.get("accepted", false)):
 			_fail("combat_batch_start_failed", result)
-			return
+			return false
+		var emit_started_usec := _v076_boundary_profile_start()
 		_emit_local_state()
+		_record_v076_boundary_profile("begin_batch_combat_publication", emit_started_usec)
+	return true
 
 
 func _clear_v075_submission_caches() -> void:
 	_v075_submission_legal_actions_cache = {}
 	_v075_submission_card_cache = {}
+	_v075_ai_submission_asset_preview_cache = {}
 
 
 func _v075_track_projection(actor_id: String) -> Dictionary:
@@ -6039,17 +9060,120 @@ func set_track_stance(
 	return result
 
 
+func _v076_batch_has_pending_private_direct_action_assets() -> bool:
+	for player_variant in (_asset_state.get("players", {}) as Dictionary).values():
+		var player := player_variant as Dictionary
+		for reservation_id_variant in (player.get("reservations", {}) as Dictionary).keys():
+			if ASSET_BATCH_CORE._is_private_direct_action_reservation_id(str(reservation_id_variant)):
+				return true
+	return false
+
+
 func _complete_batch_resolution() -> void:
+	# Long-running private military work settles through existing Kernel ticks.
+	# Keep the original monster safe boundary inside combat maintenance: its
+	# reservation must be settled there, not waited on before that path runs.
+	if _phase != "resolving" or str(_facility_state.get("status", "")) != "resolved":
+		return
+	if _v076_batch_has_pending_private_direct_action_assets():
+		# Public resolution is exhausted. Its existing world-clock phase must
+		# close so the native private mission can reach withdrawal. Keep Owner
+		# resolving and all batch refresh boundaries blocked until settlement.
+		if _v076_world_time_enabled and not _v076_clock_phase().is_empty():
+			if not _v076_close_phase("resolved"):
+				return
+		return
+	# A previous committed native move must finish on its original route before
+	# this batch plans another move. Query only native motion/terminal receipts;
+	# the bound-skill safe boundary remains inside _resolve_combat_maintenance.
+	if _v076_world_time_enabled and _combat_initialized \
+			and _combat_autonomy_completed_batch_id != _batch_id() \
+			and is_instance_valid(_v076_monster_production_adapter) \
+			and _v076_monster_production_adapter.has_method("monster_terminal_drain_snapshot"):
+		var prior_motion_value: Variant = _v076_monster_production_adapter.call("monster_terminal_drain_snapshot")
+		if not (prior_motion_value is Dictionary):
+			_fail("v076_prior_monster_motion_observation_invalid", {})
+			return
+		var prior_motion := prior_motion_value as Dictionary
+		if typeof(prior_motion.get("valid")) != TYPE_BOOL or not bool(prior_motion["valid"]) \
+				or typeof(prior_motion.get("drained")) != TYPE_BOOL:
+			_fail("v076_prior_monster_motion_observation_invalid", prior_motion)
+			return
+		if not bool(prior_motion["drained"]):
+			# Resolution is exhausted. Closing its existing clock phase lets the
+			# original Kernel commands finish; Owner remains resolving until the
+			# normal Flow prefix has consumed every terminal receipt exactly once.
+			if not _v076_clock_phase().is_empty() and not _v076_close_phase("resolved"):
+				return
+			return
+	if _v076_batch_completion_armed and can_v076_pend_batch_maintenance_tick():
+		var begun: Dictionary = _v076_batch_maintenance.call("begin") as Dictionary
+		if not bool(begun.get("fallback_required", false)):
+			if not bool(begun.get("accepted", false)) and _phase != "failed":
+				_fail("combat_maintenance_failed", begun)
+			return # This same Tick is either owned by the helper or failed closed.
 	var local_before := (
 		_dbg_projection(_local_player_id).get("facts", {}) as Dictionary
 	).duplicate(true)
 	if _combat_initialized and _combat_autonomy_completed_batch_id != _batch_id():
+		var boundary_combat_started_usec := Time.get_ticks_usec()
 		var completed := _resolve_combat_maintenance()
+		_record_combat_projection_performance("batch_boundary_combat_maintenance", Time.get_ticks_usec() - boundary_combat_started_usec)
 		if not bool(completed.get("accepted", false)):
 			_fail("combat_maintenance_failed", completed)
 			return
 		_combat_autonomy_completed_batch_id = _batch_id()
+	_v076_finish_batch_resolution_after_combat(local_before)
+
+
+func _v076_finish_batch_resolution_after_combat(local_before: Dictionary) -> void:
+	var tail_context := _v076_complete_batch_tail_begin(local_before)
+	if not bool(tail_context.get("accepted", false)):
+		return
 	super._complete_batch_resolution()
+	if _v076_commodity_enabled() and _phase == "maintenance":
+		for commodity_owner in _player_ids:
+			if not _v076_complete_batch_commodity_actor(commodity_owner):
+				break
+		_v076_commodity_gdp_cache = {}
+	_v076_complete_batch_tail_finish(tail_context)
+
+
+func _v076_complete_batch_tail_begin(local_before: Dictionary) -> Dictionary:
+	if bool((_v076_batch_maintenance.call("status") as Dictionary).get("active", false)):
+		var owned_before: Dictionary = _v076_batch_maintenance.call("take_before") as Dictionary
+		if not bool(owned_before.get("accepted", false)):
+			_fail("batch_maintenance_tail_not_owned", {})
+			return {"accepted": false}
+		local_before = owned_before.get("local_before", {}) as Dictionary
+	var was_coalesced := _projection_emit_coalesced
+	if _v076_world_time_enabled:
+		_projection_emit_coalesced = true
+	return {"accepted": true, "was_coalesced": was_coalesced, "local_before": local_before}
+
+
+func _v076_complete_batch_commodity_actor(commodity_owner: String) -> bool:
+	var released := _v076_commodity_core.call("complete_batch", _v076_commodity_session, _batch_id(), commodity_owner, true, 0) as Dictionary
+	if not bool(released.get("accepted", false)):
+		_fail("commodity_gdp_batch_boundary_failed", released)
+		return false
+	return true
+
+
+func _v076_complete_batch_tail_finish(tail_context: Dictionary) -> void:
+	var was_coalesced := bool(tail_context.get("was_coalesced", false))
+	var local_before := tail_context.get("local_before", {}) as Dictionary
+	if _v076_world_time_enabled and _phase == "maintenance":
+		# A pending private mission may have already closed the exhausted
+		# resolving world phase. Normal no-mission completion keeps its order.
+		if (not _v076_clock_phase().is_empty() and not _v076_close_phase("resolved")) \
+				or not _v076_enter_phase("maintenance"):
+			_projection_emit_coalesced = was_coalesced
+			return
+	_projection_emit_coalesced = was_coalesced
+	if _projection_emit_pending and not _projection_emit_coalesced:
+		_projection_emit_pending = false
+		_emit_local_state()
 	if _phase == "failed":
 		return
 	var local_after := (
@@ -6058,18 +9182,23 @@ func _complete_batch_resolution() -> void:
 	var dbg := _dbg_by_player.get(_local_player_id) as RefCounted
 	if dbg == null or not dbg.has_method("core_authority_snapshot"):
 		return
-	var authority := dbg.call("core_authority_snapshot") as Dictionary
-	var state := authority.get("state", {}) as Dictionary
 	var request_id := "intent.dbg.complete.%s.%d" % [
 		_local_player_id,
 		_batch_number,
 	]
-	var source_receipt := (
-		(state.get("receipt_journal", {}) as Dictionary).get(
-			request_id,
-			{}
-		) as Dictionary
-	).duplicate(true)
+	var source_receipt: Dictionary
+	if Thread.is_main_thread() and dbg.get_script() == DBG_CORE 			and dbg.has_method("authoritative_private_receipt_v1"):
+		source_receipt = dbg.call("authoritative_private_receipt_v1", _local_player_id, request_id) as Dictionary
+	else:
+		# Derived, unknown and off-main-thread callers retain the whole original API.
+		var authority := dbg.call("core_authority_snapshot") as Dictionary
+		var state := authority.get("state", {}) as Dictionary
+		source_receipt = (
+			(state.get("receipt_journal", {}) as Dictionary).get(
+				request_id,
+				{}
+			) as Dictionary
+		).duplicate(true)
 	if not bool(source_receipt.get("success", false)):
 		return
 	if int(source_receipt.get("reshuffle_count", 0)) > 0:
@@ -6238,7 +9367,51 @@ func _v076_emit_deck_lifecycle_receipt(receipt: Dictionary) -> void:
 	deck_lifecycle_presentation_receipt_ready.emit(receipt.duplicate(true))
 
 
+func _latch_victory_qualification() -> bool:
+	# Only this explicit teaching scenario replaces the default economic goal.
+	# Standard mode and the first two chapters keep the inherited full-round rule.
+	if str(_v076_chapter_start_contract.get("match_victory_policy", "")) == "chapter_goal_only":
+		return false
+	return super._latch_victory_qualification()
+
+
+func v076_chapter_military_witness_context() -> Dictionary:
+	if str(_v076_chapter_start_contract.get("chapter_id", "")) != "chapter.04.first_military_assault" \
+		or str(_v076_chapter_start_contract.get("match_victory_policy", "")) != "chapter_goal_only" \
+		or _match_id.is_empty() or _local_player_id.is_empty():
+		return {}
+	return {"chapter_id": "chapter.04.first_military_assault", "match_id": _match_id, "local_player_id": local_player_id(), "batch_id": _batch_id()}
+
+func v076_chapter_local_dbg_receipt(request_id: String) -> Dictionary:
+	# Same local-only targeted lookup. Fifth uses it for a monster draw witness;
+	# the separate military witness context stays fourth-chapter only.
+	if str(_v076_chapter_start_contract.get("chapter_id", "")) not in ["chapter.04.first_military_assault", "chapter.05.economy_monster_frontier"] \
+		or str(_v076_chapter_start_contract.get("match_victory_policy", "")) != "chapter_goal_only" \
+		or _match_id.is_empty() or _local_player_id.is_empty() or request_id.is_empty():
+		return {}
+	var dbg := _dbg_by_player.get(local_player_id()) as RefCounted
+	if not is_instance_valid(dbg):
+		return {}
+	# Targeted read of the current local native journal; never a full state copy.
+	var state: Variant = dbg.get("_state")
+	if not state is Dictionary or str((state as Dictionary).get("owner_player_id", "")) != local_player_id():
+		return {}
+	var journal := (state as Dictionary).get("receipt_journal", {}) as Dictionary
+	var receipt := journal.get(request_id, {}) as Dictionary
+	if receipt.is_empty() or str(receipt.get("request_id", "")) != request_id or not DBG_CORE.validate_receipt(receipt).is_empty():
+		return {}
+	return receipt.duplicate(true)
+
+
+func chapter_runtime_setup_snapshot() -> Dictionary:
+	return {
+		"chapter_id": str(_v076_chapter_start_contract.get("chapter_id", "")),
+		"match_victory_policy": str(_v076_chapter_start_contract.get("match_victory_policy", "unchanged_runtime_default")),
+		"standard_match_rules_changed": false,
+	}
 func _commit_victory() -> void:
+	if str(_v076_chapter_start_contract.get("match_victory_policy", "")) == "chapter_goal_only":
+		return
 	if _combat_initialized:
 		var pending := _combat_owner.call(
 			"set_phase",
@@ -6261,27 +9434,39 @@ func _apply_geometric_solar(
 	sun_direction: Vector3,
 	refresh_facilities: bool
 ) -> void:
+	var solar_wrapper_profile_enabled: bool = refresh_facilities and _v076_boundary_profile_enabled()
+	var solar_wrapper_section_started_usec: int = Time.get_ticks_usec() if solar_wrapper_profile_enabled else -1
 	if (
 		refresh_facilities
 		and bool(PublicActionBatchCore.validation_report(
 			_facility_state
 		).get("valid", false))
 	):
+		_record_v076_boundary_profile("solar_wrapper_validation", solar_wrapper_section_started_usec)
+		solar_wrapper_section_started_usec = Time.get_ticks_usec() if solar_wrapper_profile_enabled else -1
 		var batch_state := _facility_state.duplicate(true)
+		_record_v076_boundary_profile("solar_wrapper_batch_copy", solar_wrapper_section_started_usec)
+		solar_wrapper_section_started_usec = Time.get_ticks_usec() if solar_wrapper_profile_enabled else -1
 		_facility_state = PublicActionBatchCore.facility_substate(batch_state)
+		_record_v076_boundary_profile("solar_wrapper_facility_extract", solar_wrapper_section_started_usec)
 		super._apply_geometric_solar(sun_direction, refresh_facilities)
 		if _phase == "failed":
 			return
+		solar_wrapper_section_started_usec = Time.get_ticks_usec() if solar_wrapper_profile_enabled else -1
 		var replaced := PublicActionBatchCore.replace_facility_substate(
 			batch_state,
 			_facility_state
 		)
+		_record_v076_boundary_profile("solar_wrapper_facility_replace", solar_wrapper_section_started_usec)
 		if replaced.is_empty():
 			_fail("warehouse_solar_public_batch_replace_failed", {})
 			return
+		solar_wrapper_section_started_usec = Time.get_ticks_usec() if solar_wrapper_profile_enabled else -1
 		_facility_state = replaced
 		_sync_facility_slots()
+		_record_v076_boundary_profile("solar_wrapper_final_slot_sync", solar_wrapper_section_started_usec)
 		return
+	_record_v076_boundary_profile("solar_wrapper_validation", solar_wrapper_section_started_usec)
 	super._apply_geometric_solar(sun_direction, refresh_facilities)
 
 
@@ -6348,9 +9533,6 @@ func _v075_pending_public_card_ids(viewer_id: String) -> Array[String]:
 func _v075_public_action_arrangement_projection(viewer_id: String) -> Dictionary:
 	var entries: Array = []
 	if _phase == "submission":
-		# Match PublicActionBatchCore's authority queue: round-robin local
-		# action index, then the existing fixed player order. This keeps the
-		# pending presentation identical to the order that will be locked.
 		for local_action_index in range(V075_AUTO_ACTION_LIMIT):
 			for actor_id in _player_ids:
 				var queue_variant: Variant = _queued_by_player.get(actor_id, [])
@@ -6368,9 +9550,7 @@ func _v075_public_action_arrangement_projection(viewer_id: String) -> Dictionary
 					continue
 				var local_owner := actor_id == viewer_id
 				var domain := str(binding.get("action_domain", "facility"))
-				# Monster, military and other Private Direct Action submissions
-				# never enter this public card table.
-				if domain != "facility":
+				if domain != "facility" and not PublicDbgMonster.allows(binding):
 					continue
 				var seat_index := _player_ids.find(actor_id)
 				var row := _v075_arrangement_entry_base(
@@ -6407,8 +9587,6 @@ func _v075_public_action_arrangement_projection(viewer_id: String) -> Dictionary
 					)
 					row["detail"] = _v075_arrangement_target_detail(binding)
 				entries.append(row)
-		# Keep the authority's player/queue order. Presentation hashes are
-		# correlation identities only and must never reorder the public batch.
 	else:
 		var public_state := _facility_state
 		var public_projection := PublicActionBatchCore.public_projection(
@@ -6434,7 +9612,7 @@ func _v075_public_action_arrangement_projection(viewer_id: String) -> Dictionary
 				"action_domain",
 				authority_entry.get("action_domain", "facility")
 			))
-			if domain != "facility":
+			if domain != "facility" and not PublicDbgMonster.allows(action, true):
 				continue
 			var status := str(public_entry.get("resolution_status", "pending"))
 			var lane := "history" if status == "resolved" else "queue"
@@ -6482,9 +9660,6 @@ func _v075_public_action_arrangement_projection(viewer_id: String) -> Dictionary
 				)
 				row["detail"] = _v075_arrangement_target_detail(action)
 			entries.append(row)
-	# Public-safe AI receipts make a silent private/empty branch observable.  A
-	# queued facility card is already represented above; PASS remains a feed row
-	# and never pretends to be a card instance.
 	for ai_row_variant in _v075_ai_public_action_by_actor.values():
 		if not (ai_row_variant is Dictionary):
 			continue
@@ -6497,10 +9672,6 @@ func _v075_public_action_arrangement_projection(viewer_id: String) -> Dictionary
 				break
 		if already_present:
 			continue
-		# The authority marks a facility action as public_card before the frozen
-		# batch projection is visible.  Preserve that public fact as a legal card
-		# back if the queue snapshot is between edges; this is a presentation
-		# consumer of the existing receipt, never a second queue or card owner.
 		if bool(ai_row.get("public_card", false)):
 			entries.append({
 				"id": ai_entry_id,
@@ -6509,7 +9680,7 @@ func _v075_public_action_arrangement_projection(viewer_id: String) -> Dictionary
 				"kind": "public_card",
 				"state": "QUEUED",
 				"active": true,
-				"action_domain": "facility",
+				"action_domain": ai_row.get("action_domain", "facility"),
 				"label": "一张匿名公开牌",
 				"owner_hint": str(ai_row.get("actor_label", "匿名玩家")),
 				"seat_label": str(ai_row.get("actor_label", "匿名玩家")),
@@ -6532,8 +9703,6 @@ func _v075_public_action_arrangement_projection(viewer_id: String) -> Dictionary
 				"accent": "#55d6bc",
 			})
 			continue
-		# Private Direct Action and PASS remain visible only through Action Feed;
-		# do not fabricate a card-table row for either branch.
 		if str(ai_row.get("status", "")) != "PASS":
 			continue
 		continue
@@ -6584,7 +9753,7 @@ func _v075_private_direct_action_entry_count(entries: Array) -> int:
 			or str(entry.get("authority_zone", "")).begins_with("pending_private")
 			or bool(entry.get("private_direct_action", false))
 		)
-		if domain in ["monster", "military", "direct_attack", "private_direct_action"] or private_projection:
+		if (domain == "monster" and not PublicDbgMonster.row(entry)) or domain in ["military", "direct_attack", "private_direct_action"] or private_projection:
 			count += 1
 	return count
 
@@ -6677,6 +9846,8 @@ func _facility_lock_batch(
 
 
 func _sync_facility_slots() -> void:
+	if _v076_commodity_enabled():
+		_v076_commodity_facts_dirty = true
 	var source_state := _facility_state.get(
 		"facility_substate",
 		_facility_state
@@ -6712,6 +9883,10 @@ func _sync_asset_balances() -> void:
 func _public_facility_slots() -> Array:
 	if _facility_state.is_empty():
 		return []
+	# The first batch is created by the parent before its first publication.
+	# Materialize its derived public rows once; later commits synchronize them.
+	if _v075_public_facility_slots_cache.is_empty():
+		_sync_facility_slots()
 	return _v075_public_facility_slots_cache.duplicate(true)
 
 
@@ -6789,6 +9964,8 @@ func _build_bound_actions(
 	local_index: int
 ) -> Dictionary:
 	var domain := str(binding.get("action_domain", "facility"))
+	if domain == "commodity":
+		return _v076_build_commodity_bound_actions(actor_id, binding, local_index)
 	if domain not in ["monster", "military"]:
 		return super._build_bound_actions(actor_id, binding, local_index)
 	var card_action_validation := _validate_card_action_binding(
@@ -7006,7 +10183,7 @@ func _build_bound_actions(
 
 
 func _track_start_config() -> Dictionary:
-	return {
+	var config := {
 		"balance_profile_id": TRACK_CORE.BALANCE_PROFILE_ID,
 		"balance_profile_fingerprint": TRACK_CORE.BALANCE_PROFILE_FINGERPRINT,
 		"normal_card_ratio_basis_points": 6000,
@@ -7019,9 +10196,21 @@ func _track_start_config() -> Dictionary:
 		# owns deterministic order only; it does not create card definitions.
 		"commodity_definition_ids": _alpha01_commodity_track_definition_ids(),
 	}
+	if _new_game_transaction_stage == "prepare":
+		var declared_pool := _new_game_transaction.get("commodity_track_pool", {}) as Dictionary
+		if not declared_pool.is_empty():
+			config["commodity_definition_pool_id"] = declared_pool["commodity_definition_pool_id"]
+	return config
 
 
 func _alpha01_commodity_track_definition_ids() -> Array:
+	# Same transaction source feeds both Track genesis and economy definitions.
+	# Finishing/aborting the transaction clears it; a later standard start cannot
+	# inherit a previous lesson's selection and still uses the original 12 SKUs.
+	if _new_game_transaction_stage == "prepare":
+		var declared_pool := _new_game_transaction.get("commodity_track_pool", {}) as Dictionary
+		if not declared_pool.is_empty():
+			return (declared_pool["commodity_definition_ids"] as Array).duplicate(true)
 	var runtime_selection := ALPHA01_CONTENT_MANIFEST.runtime_selection_snapshot()
 	var acquisition := runtime_selection.get("acquisition", {}) as Dictionary
 	return (
@@ -7094,7 +10283,34 @@ func _begin_combat_batch() -> Dictionary:
 	) as Dictionary
 
 
+func _v076_monster_card_batch_preview_qualified(card: Dictionary) -> bool:
+	if not Thread.is_main_thread():
+		return false
+	var native: Script = V075RuntimeOwner as Script
+	if get_script() != native or native.resource_path != "res://scripts/v075_runtime/v075_runtime_owner.gd":
+		return false
+	var normalized: String = native.source_code.replace(
+		'const _V076_UNUSED_FACILITY_REFRESH_SOURCE_DIGEST := "%s"' % _V076_UNUSED_FACILITY_REFRESH_SOURCE_DIGEST,
+		'const _V076_UNUSED_FACILITY_REFRESH_SOURCE_DIGEST := ""')
+	if normalized.sha256_text().to_upper() != _V076_UNUSED_FACILITY_REFRESH_SOURCE_DIGEST or not is_instance_valid(_combat_owner):
+		return false
+	var combat: Script = _combat_owner.get_script() as Script
+	if combat != load("res://scripts/v075/runtime/v075_combat_runtime_owner.gd") or combat.source_code.sha256_text().to_upper() != "B150DD4F3BBADC2395B114E78B52C24D2BAE2147A8F14CB74B8D11E2DC5B56A0":
+		return false
+	for field: String in ["definition_id", "instance_id", "primary_color"]:
+		if typeof(card.get(field, "")) != TYPE_STRING:
+			return false
+	for field: String in ["level", "primary_asset_cost"]:
+		if typeof(card.get(field, 0)) != TYPE_INT:
+			return false
+	return true
+
+
 func _monster_card_options(actor_id: String, card: Dictionary) -> Array:
+	# Keep the entire legacy enumeration/callback order for OFF or derived Owners.
+	# Only these exact native, fresh-qualified pure reads collect requests first.
+	if OS.get_environment("V076_MONSTER_SINGLE_CARD_PREBIND_BATCH") == "1" and _v076_monster_card_batch_preview_qualified(card):
+		return _monster_card_options_same_call(actor_id, card)
 	var result: Array = []
 	var definition_id := str(card.get("definition_id", ""))
 	var card_action_binding := _authoritative_card_action_binding(
@@ -7238,8 +10454,311 @@ func _monster_card_options(actor_id: String, card: Dictionary) -> Array:
 	return result
 
 
+func _monster_card_options_original(actor_id: String, card: Dictionary) -> Array:
+	var result: Array = []
+	var definition_id := str(card.get("definition_id", ""))
+	var card_action_binding := _authoritative_card_action_binding(
+		actor_id,
+		str(card.get("instance_id", ""))
+	)
+	if card_action_binding.is_empty():
+		return result
+	var binding_key := str(card_action_binding.get(
+		"binding_fingerprint",
+		""
+	)).substr(0, 12)
+	var regions := _runtime_region_ids()
+	regions.sort()
+	var own_sources: Array = []
+	for source_variant in _v075_public_monsters():
+		var source := source_variant as Dictionary
+		if str(source.get("owner_player_id", "")) == actor_id and str(
+			source.get("status", "")
+		) not in ["destroyed", "withdrawn"]:
+			own_sources.append(source)
+	own_sources.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
+		return str(left.get("source_instance_id", "")) < str(
+			right.get("source_instance_id", "")
+		)
+	)
+	var expected_region_revision := _facility_authority_revision()
+	for mode in CapabilityCatalog.monster_card_modes():
+		var candidates: Array = []
+		if mode == CapabilityCatalog.MONSTER_MODE_DEPLOY_NEW:
+			for region_id in regions:
+				candidates.append({
+					"target_region_id": region_id,
+					"target_source_instance_id": "",
+				})
+		elif mode == CapabilityCatalog.MONSTER_MODE_REPLACE_EXISTING:
+			for source_variant in own_sources:
+				var source := source_variant as Dictionary
+				for region_id in regions:
+					candidates.append({
+						"target_region_id": region_id,
+						"target_source_instance_id": str(
+							source.get("source_instance_id", "")
+						),
+					})
+		else:
+			for source_variant in own_sources:
+				var source := source_variant as Dictionary
+				candidates.append({
+					"target_region_id": str(source.get("region_id", "")),
+					"target_source_instance_id": str(
+						source.get("source_instance_id", "")
+					),
+				})
+		for candidate_variant in candidates:
+			var candidate := candidate_variant as Dictionary
+			var target_key := "%s|%s|%s" % [
+				mode,
+				str(candidate.get("target_source_instance_id", "")),
+				str(candidate.get("target_region_id", "")),
+			]
+			var request := {
+				"request_id": "candidate.%s.%s.%s.%s" % [
+					_batch_id().sha256_text().substr(0, 10),
+					str(card.get("instance_id", "")).sha256_text().substr(0, 10),
+					mode.to_lower(),
+					target_key.sha256_text().substr(0, 12),
+				],
+				"card_instance_id": str(card.get("instance_id", "")),
+				"card_definition_id": definition_id,
+				"owner_player_id": actor_id,
+				"monster_card_mode": mode,
+				"target_region_id": str(candidate.get("target_region_id", "")),
+				"target_source_instance_id": str(
+					candidate.get("target_source_instance_id", "")
+				),
+				"expected_region_revision": (
+					expected_region_revision
+					if mode in [
+						CapabilityCatalog.MONSTER_MODE_DEPLOY_NEW,
+						CapabilityCatalog.MONSTER_MODE_REPLACE_EXISTING,
+					]
+					else -1
+				),
+			}
+			var prebound := _combat_owner.call(
+				"preview_monster_card_action",
+				request
+			) as Dictionary
+			if not bool(prebound.get("accepted", false)):
+				continue
+			var action := (
+				prebound.get("action", {}) as Dictionary
+			).duplicate(true)
+			if action.is_empty():
+				continue
+			var target_identity := "%s|%d|%s|%s" % [
+				str(action.get("target_source_instance_id", "")),
+				int(action.get("target_source_generation", 0)),
+				str(action.get("deployment_region_id", "")),
+				str(action.get("action_fingerprint", "")),
+			]
+			var target_slot_id := "combat.monster.%s.%s" % [
+				mode.to_lower(),
+				target_identity.sha256_text().substr(0, 12),
+			]
+			var option := {
+				"option_id": "option.%s.%s.%s" % [
+					str(card.get("instance_id", "")).sha256_text().substr(0, 10),
+					binding_key,
+					target_slot_id.sha256_text().substr(0, 10),
+				],
+				"actor_id": actor_id,
+				"card_instance_id": str(card.get("instance_id", "")),
+				"card_definition_id": definition_id,
+				"card_generation": int(card_action_binding.get("zone_revision", 0)),
+				"card_rank": int(card.get("level", 0)),
+				"primary_color": str(card.get("primary_color", "")),
+				"asset_cost": int(card.get("primary_asset_cost", 0)),
+				"action_domain": "monster",
+				"monster_card_mode": mode,
+				"target_slot_id": target_slot_id,
+				"target_region_id": str(action.get("deployment_region_id", "")),
+				"target_source_instance_id": str(action.get("target_source_instance_id", "")),
+				"target_source_generation": int(action.get("target_source_generation", 0)),
+				"expected_hp_revision": int(action.get("expected_hp_revision", -1)),
+				"expected_world_revision": int(action.get("bound_state_revision", 0)),
+				"prebound_monster_action": action,
+				"mode_prebound": true,
+				"card_action_binding": card_action_binding.duplicate(true),
+			}
+			if mode in [
+				CapabilityCatalog.MONSTER_MODE_DEPLOY_NEW,
+				CapabilityCatalog.MONSTER_MODE_REPLACE_EXISTING,
+			]:
+				option["expected_region_revision"] = int(action.get(
+					"expected_region_revision",
+					-1
+				))
+			result.append(option)
+	return result
+
+
+func _monster_card_options_same_call(actor_id: String, card: Dictionary) -> Array:
+	var result: Array = []
+	var definition_id := str(card.get("definition_id", ""))
+	var card_action_binding := _authoritative_card_action_binding(
+		actor_id,
+		str(card.get("instance_id", ""))
+	)
+	if card_action_binding.is_empty():
+		return result
+	var binding_key := str(card_action_binding.get(
+		"binding_fingerprint",
+		""
+	)).substr(0, 12)
+	var regions := _runtime_region_ids()
+	regions.sort()
+	var own_sources: Array = []
+	for source_variant in _v075_public_monsters():
+		var source := source_variant as Dictionary
+		if str(source.get("owner_player_id", "")) == actor_id and str(
+			source.get("status", "")
+		) not in ["destroyed", "withdrawn"]:
+			own_sources.append(source)
+	own_sources.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
+		return str(left.get("source_instance_id", "")) < str(
+			right.get("source_instance_id", "")
+		)
+	)
+	var preview_requests: Array[Dictionary] = []
+	var expected_region_revision := _facility_authority_revision()
+	for mode in CapabilityCatalog.monster_card_modes():
+		var candidates: Array = []
+		if mode == CapabilityCatalog.MONSTER_MODE_DEPLOY_NEW:
+			for region_id in regions:
+				candidates.append({
+					"target_region_id": region_id,
+					"target_source_instance_id": "",
+				})
+		elif mode == CapabilityCatalog.MONSTER_MODE_REPLACE_EXISTING:
+			for source_variant in own_sources:
+				var source := source_variant as Dictionary
+				for region_id in regions:
+					candidates.append({
+						"target_region_id": region_id,
+						"target_source_instance_id": str(
+							source.get("source_instance_id", "")
+						),
+					})
+		else:
+			for source_variant in own_sources:
+				var source := source_variant as Dictionary
+				candidates.append({
+					"target_region_id": str(source.get("region_id", "")),
+					"target_source_instance_id": str(
+						source.get("source_instance_id", "")
+					),
+				})
+		for candidate_variant in candidates:
+			var candidate := candidate_variant as Dictionary
+			var target_key := "%s|%s|%s" % [
+				mode,
+				str(candidate.get("target_source_instance_id", "")),
+				str(candidate.get("target_region_id", "")),
+			]
+			var request := {
+				"request_id": "candidate.%s.%s.%s.%s" % [
+					_batch_id().sha256_text().substr(0, 10),
+					str(card.get("instance_id", "")).sha256_text().substr(0, 10),
+					mode.to_lower(),
+					target_key.sha256_text().substr(0, 12),
+				],
+				"card_instance_id": str(card.get("instance_id", "")),
+				"card_definition_id": definition_id,
+				"owner_player_id": actor_id,
+				"monster_card_mode": mode,
+				"target_region_id": str(candidate.get("target_region_id", "")),
+				"target_source_instance_id": str(
+					candidate.get("target_source_instance_id", "")
+				),
+				"expected_region_revision": (
+					expected_region_revision
+					if mode in [
+						CapabilityCatalog.MONSTER_MODE_DEPLOY_NEW,
+						CapabilityCatalog.MONSTER_MODE_REPLACE_EXISTING,
+					]
+					else -1
+				),
+			}
+			preview_requests.append(request)
+	var batch_variant: Variant = _combat_owner.call("preview_monster_card_actions_same_call", preview_requests)
+	if not (batch_variant is Array) or (batch_variant as Array).size() != preview_requests.size():
+		return _monster_card_options_original(actor_id, card)
+	var previews: Array[Dictionary] = []
+	for preview: Variant in batch_variant:
+		if not (preview is Dictionary):
+			return _monster_card_options_original(actor_id, card)
+		previews.append(preview as Dictionary)
+	# Native batch preserves array shape; any unexpected shape uses every original
+	# single read. Legal false results remain in place and are never filtered.
+	if previews.size() != preview_requests.size():
+		return _monster_card_options_original(actor_id, card)
+	for index: int in range(preview_requests.size()):
+		var mode: String = str(preview_requests[index].get("monster_card_mode", ""))
+		var prebound: Dictionary = previews[index]
+		if not bool(prebound.get("accepted", false)):
+			continue
+		var action := (
+			prebound.get("action", {}) as Dictionary
+		).duplicate(true)
+		if action.is_empty():
+			continue
+		var target_identity := "%s|%d|%s|%s" % [
+			str(action.get("target_source_instance_id", "")),
+			int(action.get("target_source_generation", 0)),
+			str(action.get("deployment_region_id", "")),
+			str(action.get("action_fingerprint", "")),
+		]
+		var target_slot_id := "combat.monster.%s.%s" % [
+			mode.to_lower(),
+			target_identity.sha256_text().substr(0, 12),
+		]
+		var option := {
+			"option_id": "option.%s.%s.%s" % [
+				str(card.get("instance_id", "")).sha256_text().substr(0, 10),
+				binding_key,
+				target_slot_id.sha256_text().substr(0, 10),
+			],
+			"actor_id": actor_id,
+			"card_instance_id": str(card.get("instance_id", "")),
+			"card_definition_id": definition_id,
+			"card_generation": int(card_action_binding.get("zone_revision", 0)),
+			"card_rank": int(card.get("level", 0)),
+			"primary_color": str(card.get("primary_color", "")),
+			"asset_cost": int(card.get("primary_asset_cost", 0)),
+			"action_domain": "monster",
+			"monster_card_mode": mode,
+			"target_slot_id": target_slot_id,
+			"target_region_id": str(action.get("deployment_region_id", "")),
+			"target_source_instance_id": str(action.get("target_source_instance_id", "")),
+			"target_source_generation": int(action.get("target_source_generation", 0)),
+			"expected_hp_revision": int(action.get("expected_hp_revision", -1)),
+			"expected_world_revision": int(action.get("bound_state_revision", 0)),
+			"prebound_monster_action": action,
+			"mode_prebound": true,
+			"card_action_binding": card_action_binding.duplicate(true),
+		}
+		if mode in [
+			CapabilityCatalog.MONSTER_MODE_DEPLOY_NEW,
+			CapabilityCatalog.MONSTER_MODE_REPLACE_EXISTING,
+		]:
+			option["expected_region_revision"] = int(action.get(
+				"expected_region_revision",
+				-1
+			))
+		result.append(option)
+	return result
+
+
 func _military_card_options(actor_id: String, card: Dictionary) -> Array:
 	var result: Array = []
+	if _v076_world_time_enabled and _v076_production_military_submission_by_uid.has(v076_military_unit_uid_for_card(str(card.get("instance_id", "")))):
+		return result
 	var card_action_binding := _authoritative_card_action_binding(
 		actor_id,
 		str(card.get("instance_id", ""))
@@ -7421,7 +10940,7 @@ func _military_option(
 	).duplicate(true)
 	if envelope.is_empty():
 		return {}
-	var combat_debug := _combat_owner.call("debug_snapshot") as Dictionary
+	var combat_debug := _combat_owner.call("public_revision" if _combat_owner.get_script() == V075CombatRuntimeOwner else "debug_snapshot") as Dictionary
 	var option := {
 		"option_id": option_id,
 		"actor_id": actor_id,
@@ -7930,7 +11449,7 @@ func _resolve_combat_maintenance() -> Dictionary:
 		safe_boundary.get("resolution_receipts", []) as Array
 	)
 	var autonomy_authority_sequence := int(
-		(_combat_owner.call("debug_snapshot") as Dictionary).get("revision", -1)
+		(_combat_owner.call("public_revision" if _combat_owner.get_script() == V075CombatRuntimeOwner else "debug_snapshot") as Dictionary).get("revision", -1)
 	)
 	for movement_variant in autonomy.get("movement_receipts", []) as Array:
 		var movement := movement_variant as Dictionary
@@ -8033,6 +11552,87 @@ func _rollback_combat_authority_transaction(
 	}
 
 
+# This digest qualifies the native program for one omitted, unused read only.
+# Recompute it after every Owner source change; an unqualified source falls back.
+const _V076_UNUSED_FACILITY_REFRESH_SOURCE_DIGEST := "E11B24D109A6E7D8E7097CF7A393EB2EB412762CDC0F8D2EF0E1A0DFFB137FD0"
+const _V076_UNUSED_REFRESH_WAREHOUSE := preload("res://scripts/v074/warehouse/v074_warehouse_runtime_policy.gd")
+
+
+func _v076_can_omit_unused_facility_refresh() -> bool:
+	if not Thread.is_main_thread():
+		return false
+	var native: Script = V075RuntimeOwner as Script
+	if get_script() != native or native.resource_path != "res://scripts/v075_runtime/v075_runtime_owner.gd":
+		return false
+	var normalized: String = native.source_code.replace(
+		'const _V076_UNUSED_FACILITY_REFRESH_SOURCE_DIGEST := "%s"' % _V076_UNUSED_FACILITY_REFRESH_SOURCE_DIGEST,
+		'const _V076_UNUSED_FACILITY_REFRESH_SOURCE_DIGEST := ""'
+	)
+	if normalized.sha256_text().to_upper() != _V076_UNUSED_FACILITY_REFRESH_SOURCE_DIGEST:
+		return false
+	# Reflect the actual imports of the discarded getter, rather than trusting
+	# a read-context value as evidence of compiled program identity.
+	var public_program: Script = PublicActionBatchCore as Script
+	var facility_variant: Variant = public_program.get_script_constant_map().get(&"FacilityCore")
+	if not (facility_variant is Script):
+		return false
+	var facility_program: Script = facility_variant as Script
+	var constants: Dictionary = facility_program.get_script_constant_map()
+	var warehouse_variant: Variant = constants.get(&"WarehouseRuntime")
+	var types_variant: Variant = constants.get(&"FacilityTypes")
+	var frozen_variant: Variant = public_program.get_script_constant_map().get(&"FrozenContext")
+	if not (warehouse_variant is Script) or not (types_variant is Script) or not (frozen_variant is Script):
+		return false
+	if warehouse_variant != _V076_UNUSED_REFRESH_WAREHOUSE:
+		return false
+	var frozen_program: Script = frozen_variant as Script
+	if constants.get(&"FrozenContext") != frozen_program or FrozenNativeContext != frozen_program \
+			or (warehouse_variant as Script).get_script_constant_map().get(&"FrozenContext") != frozen_program:
+		return false
+	var programs: Array[Script] = [public_program, facility_program, warehouse_variant as Script, types_variant as Script, frozen_program]
+	var paths: Array[String] = [
+		"res://scripts/v075/runtime/v075_public_action_batch_core.gd",
+		"res://scripts/v074/facility/v074_facility_runtime_core.gd",
+		"res://scripts/v074/warehouse/v074_warehouse_runtime_policy.gd",
+		"res://scripts/v074/facility/v074_facility_type_registry.gd",
+		"res://scripts/presentation/v076_frozen_native_read_context.gd",
+	]
+	var digests: Array[String] = [
+		"BB75F1EEC3D5F5F0AF6F22E916F6EE92D0EBB2489CC7085163A2428730A5E994",
+		"30A5BF10275113DB848F71ACB9C7407D1A0FC56809A1FAE82C74CD65790A031F",
+		"8270BDA05E0D518959E14D824910FD9A2665732EF13CCFF61CC829BB4601D285",
+		"4801EB041311ECF8B5D7616E58CCA49E7B1D98B14380D2F49FF1F966871250FF",
+		"06230B18B4328368229ADB8E1542A9C13F4A01B84A4A7E67E4F858E8F58201A5",
+	]
+	for index in range(programs.size()):
+		var program: Script = programs[index]
+		if program != load(paths[index]) or program.resource_path != paths[index] \
+				or program.source_code.sha256_text().to_upper() != digests[index]:
+			return false
+		# Native field lists are small String-only policy arrays. An unsupported
+		# mutable constant must keep the original getter, including its behavior.
+		for value: Variant in program.get_script_constant_map().values():
+			if value is Array:
+				for member: Variant in value as Array:
+					if not (member is String):
+						return false
+	# The preceding full getter/slot reports warm occupied warehouse policy.
+	# This bounded shape guard avoids omitting a cold or unsupported dependency;
+	# it does not scan facility history or replace any rule validation.
+	var catalog: Dictionary = _V076_UNUSED_REFRESH_WAREHOUSE._catalog_cache
+	if catalog.is_empty() or not (catalog.get("commercial_art_key", "model.facility.warehouse.base") is String) \
+			or not (catalog.get("warehouse_stock_runtime_phase", "existing_external_owner_or_deferred") is String):
+		return false
+	var multipliers_variant: Variant = catalog.get("solar_multipliers", {})
+	if not (multipliers_variant is Dictionary):
+		return false
+	var multipliers: Dictionary = multipliers_variant as Dictionary
+	for state: String in ["sunlit", "dark"]:
+		var multiplier: Variant = multipliers.get(state, 2.0 if state == "sunlit" else 1.0)
+		if typeof(multiplier) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(multiplier)):
+			return false
+	return true
+
 func _apply_facility_damage_intents(
 	public_batch_state: Dictionary,
 	intents: Array
@@ -8041,11 +11641,13 @@ func _apply_facility_damage_intents(
 	# receipts.  They can change without a player-state publication, so a prior
 	# debug observer snapshot must not survive the attempt.
 	_invalidate_v075_debug_snapshot_cache()
+	var facility_pre_started_usec := _v076_boundary_profile_start()
 	var existing_integrity := _facility_effect_integrity_report(
 		_processed_facility_damage_intents,
 		_facility_effect_commit_witness,
 		_facility_damage_bridge_state
 	)
+	_record_v076_boundary_profile("facility_damage_integrity_pre", facility_pre_started_usec)
 	if not bool(existing_integrity.get("green", false)):
 		var existing_reason := str(existing_integrity.get(
 			"reason_code",
@@ -8065,20 +11667,24 @@ func _apply_facility_damage_intents(
 			"receipts": [],
 			"newly_committed_receipts": [],
 		}
+	var facility_substate_started_usec := _v076_boundary_profile_start()
 	var facility_state := PublicActionBatchCore.facility_substate(
 		public_batch_state
 	)
+	_record_v076_boundary_profile("facility_damage_public_substate", facility_substate_started_usec)
 	if facility_state.is_empty():
 		return {
 			"accepted": false,
 			"reason_code": "facility_damage_substate_missing",
 		}
+	var facility_bridge_capture_started_usec := _v076_boundary_profile_start()
 	var processed_next := _processed_facility_damage_intents.duplicate(true)
 	var witness_next := _facility_effect_commit_witness.duplicate(true)
 	var bridge_state_next := _facility_damage_bridge_state.duplicate(true)
 	var safe_bridge_state := _build_facility_damage_bridge_state(
 		facility_state
 	)
+	_record_v076_boundary_profile("facility_damage_bridge_capture", facility_bridge_capture_started_usec)
 	if safe_bridge_state.is_empty():
 		return {
 			"accepted": false,
@@ -8106,12 +11712,19 @@ func _apply_facility_damage_intents(
 	var newly_committed_receipts: Array = []
 	var committed_receipt_count := 0
 	var fizzle_receipt_count := 0
+	# The initial nonempty gate and all pre/post/slot/receipt validation remain.
+	# Exact identity is outside the virtual helper so a derived override cannot opt in.
+	var facility_program_guard_started_usec := _v076_boundary_profile_start()
+	var omit_unused_refresh: bool = get_script() == (V075RuntimeOwner as Script) and _v076_can_omit_unused_facility_refresh()
+	_record_v076_boundary_profile("facility_damage_program_guard", facility_program_guard_started_usec)
 	for intent_variant in intents:
 		var intent := intent_variant as Dictionary
 		_facility_effect_attempt_count += 1
+		var facility_intent_validation_started_usec := _v076_boundary_profile_start()
 		var intent_report: Dictionary = FacilityDamageIntent.validation_report(
 			intent
 		)
+		_record_v076_boundary_profile("facility_damage_intent_validation", facility_intent_validation_started_usec)
 		if not bool(intent_report.get("valid", false)):
 			return {
 				"accepted": false,
@@ -8170,10 +11783,12 @@ func _apply_facility_damage_intents(
 				"accepted": false,
 				"reason_code": "facility_damage_outer_witness_missing_for_bridge_replay",
 			}
+		var facility_bridge_apply_started_usec := _v076_boundary_profile_start()
 		var applied := FacilityDamageBridge.apply_intent(
 			bridge_state_next,
 			intent
 		)
+		_record_v076_boundary_profile("facility_damage_bridge_apply", facility_bridge_apply_started_usec)
 		if not bool(applied.get("accepted", false)):
 			var fizzle_reason := str(applied.get("reason_code", ""))
 			var fizzle_receipt := (
@@ -8225,19 +11840,26 @@ func _apply_facility_damage_intents(
 			"facility_slots",
 			[]
 		) as Array
-		var bridged_batch := PublicActionBatchCore.replace_facility_slots(
-			public_batch_state,
+		var facility_public_replace_started_usec := _v076_boundary_profile_start()
+		var local_batch := FrozenNativeContext.detached_read_only(public_batch_state)
+		var bridged_batch := PublicActionBatchCore.replace_facility_slots_readonly_transaction(
+			local_batch if not local_batch.is_empty() else public_batch_state,
 			bridged_slots
 		)
+		_record_v076_boundary_profile("facility_damage_public_replace", facility_public_replace_started_usec)
 		if bridged_batch.is_empty():
 			return {
 				"accepted": false,
 				"reason_code": "facility_damage_public_batch_slot_replace_failed",
 			}
 		public_batch_state = bridged_batch
-		facility_state = PublicActionBatchCore.facility_substate(
-			public_batch_state
-		)
+		# This refreshed local is never read again. Preserve the original read
+		# for every unknown/derived/changed program; native validation is retained
+		# at the initial gate, slot transaction, bridge and final effect reports.
+		if not omit_unused_refresh:
+			facility_state = PublicActionBatchCore.facility_substate(
+				public_batch_state
+			)
 		var receipt := (
 			applied.get("receipt", {}) as Dictionary
 		).duplicate(true)
@@ -8263,11 +11885,13 @@ func _apply_facility_damage_intents(
 			"accepted": false,
 			"reason_code": "facility_damage_public_batch_replace_failed",
 		}
+	var facility_post_started_usec := _v076_boundary_profile_start()
 	var next_integrity := _facility_effect_integrity_report(
 		processed_next,
 		witness_next,
 		bridge_state_next
 	)
+	_record_v076_boundary_profile("facility_damage_integrity_post", facility_post_started_usec)
 	if not bool(next_integrity.get("green", false)):
 		var next_reason := str(next_integrity.get(
 			"reason_code",
@@ -8290,6 +11914,161 @@ func _apply_facility_damage_intents(
 		"public_batch_state": replaced,
 		"receipts": receipts,
 		"newly_committed_receipts": newly_committed_receipts,
+	}
+
+
+# Default-OFF pending planning lane. Existing synchronous consume remains intact.
+func begin_v076_military_facility_damage_plan(intents: Array, lease: Dictionary) -> Dictionary:
+	var admission_started: int = Time.get_ticks_usec()
+	if not Thread.is_main_thread():
+		return {"accepted": false, "pending": false, "fallback_required": false, "reason_code": "facility_plan_main_thread_required"}
+	if OS.get_environment("SPACE_SYNDICATE_EXPERIMENTAL_PRIVATE_DAMAGE_PENDING") != "1":
+		return {"accepted": false, "pending": false, "fallback_required": true, "reason_code": "facility_plan_experiment_disabled"}
+	if _v076_damage_plan_job != null:
+		return {"accepted": false, "pending": false, "fallback_required": false, "reason_code": "facility_plan_already_pending"}
+	for value: Variant in intents:
+		if not (value is Dictionary):
+			return {"accepted": false, "pending": false, "fallback_required": false, "reason_code": "v076_military_facility_damage_intent_not_dictionary"}
+		if str((value as Dictionary).get("damage_kind", "")) != "military_region_assault":
+			return {"accepted": false, "pending": false, "fallback_required": false, "reason_code": "v076_military_facility_damage_kind_invalid"}
+	var capture_started: int = Time.get_ticks_usec()
+	var frozen_lease: Dictionary = FrozenNativeContext.detached_read_only(lease)
+	var context: Dictionary = PublicActionBatchCore.capture_read_context()
+	var context_capture_usec: int = Time.get_ticks_usec() - capture_started
+	if frozen_lease.is_empty() or context.is_empty():
+		return {"accepted": false, "pending": false, "fallback_required": true, "reason_code": "facility_plan_input_requires_original_path"}
+	var freeze_started: int = Time.get_ticks_usec()
+	var input: Dictionary = FrozenNativeContext.detached_read_only({
+		"public_batch_state": _facility_state,
+		"intents": intents,
+		"processed": _processed_facility_damage_intents,
+		"witnesses": _facility_effect_commit_witness,
+		"bridge_state": _facility_damage_bridge_state,
+		"public_context": context,
+	})
+	var input_freeze_usec: int = Time.get_ticks_usec() - freeze_started
+	if input.is_empty():
+		return {"accepted": false, "pending": false, "fallback_required": true, "reason_code": "facility_plan_input_requires_original_path"}
+	var job: RefCounted = FacilityDamagePlanWorkerJob.new()
+	var job_started: int = Time.get_ticks_usec()
+	var begun: Dictionary = job.call("begin", input, frozen_lease) as Dictionary
+	var worker_admission_usec: int = Time.get_ticks_usec() - job_started
+	if not bool(begun.get("accepted", false)):
+		job.call("close_for_shutdown")
+		return begun
+	_invalidate_v075_debug_snapshot_cache()
+	_v076_damage_plan_serial += 1
+	_v076_damage_plan_token = "facility.plan.%d.%d" % [get_instance_id(), _v076_damage_plan_serial]
+	_v076_damage_plan_job = job
+	_v076_damage_plan_lease = frozen_lease
+	_v076_damage_plan_authority_witness = var_to_bytes(_v076_facility_damage_plan_authority_values())
+	return {"accepted": true, "pending": true, "fallback_required": false, "plan_token": _v076_damage_plan_token, "input_bytes": begun.get("input_bytes", 0), "context_capture_usec": context_capture_usec, "input_freeze_usec": input_freeze_usec, "worker_admission_usec": worker_admission_usec, "admission_total_usec": Time.get_ticks_usec() - admission_started}
+
+
+func poll_v076_military_facility_damage_plan(plan_token: String, lease: Dictionary) -> Dictionary:
+	var poll_started: int = Time.get_ticks_usec()
+	if not Thread.is_main_thread() or _v076_damage_plan_job == null or plan_token != _v076_damage_plan_token:
+		return {"accepted": false, "pending": false, "fallback_required": false, "reason_code": "facility_plan_owner_token_invalid"}
+	if not bool(_v076_damage_plan_job.call("is_completed")):
+		return {"accepted": true, "pending": true, "fallback_required": false, "plan_token": plan_token, "poll_total_usec": Time.get_ticks_usec() - poll_started}
+	var current_lease: Dictionary = FrozenNativeContext.detached_read_only(lease)
+	var authority_fresh: bool = not current_lease.is_empty() and var_to_bytes(current_lease) == var_to_bytes(_v076_damage_plan_lease) and var_to_bytes(_v076_facility_damage_plan_authority_values()) == _v076_damage_plan_authority_witness
+	var current_context: Dictionary = PublicActionBatchCore.capture_read_context()
+	var freshness_check_usec: int = Time.get_ticks_usec() - poll_started
+	var job: RefCounted = _v076_damage_plan_job
+	var join_started: int = Time.get_ticks_usec()
+	var completed: Dictionary = job.call("finish", current_lease, current_context) as Dictionary
+	var join_and_proof_usec: int = Time.get_ticks_usec() - join_started
+	if not authority_fresh:
+		_clear_v076_facility_damage_plan_record()
+		return {"accepted": false, "pending": false, "fallback_required": false, "reason_code": "facility_plan_owner_authority_or_lease_changed"}
+	if not bool(completed.get("accepted", false)):
+		_clear_v076_facility_damage_plan_record()
+		return completed
+	var plan: Dictionary = job.call("take_finished_plan") as Dictionary
+	_clear_v076_facility_damage_plan_record()
+	if plan.is_empty():
+		return {"accepted": false, "pending": false, "fallback_required": true, "reason_code": "facility_plan_owned_output_missing"}
+	# Only this joined private producer supplies the plan. Never accept a DTO or
+	# a caller-provided trusted flag as authority. All native validations ran in it.
+	var apply_started: int = Time.get_ticks_usec()
+	# A debug read during the pending wait may have rebuilt the old counters.
+	# Match the original boundary's invalidation for success AND early failure.
+	_invalidate_v075_debug_snapshot_cache()
+	var counter_deltas: Dictionary = plan.get("counter_deltas", {}) as Dictionary
+	_facility_effect_attempt_count += int(counter_deltas.get("_facility_effect_attempt_count", 0))
+	_facility_effect_replay_count += int(counter_deltas.get("_facility_effect_replay_count", 0))
+	_facility_effect_duplicate_commit_count += int(counter_deltas.get("_facility_effect_duplicate_commit_count", 0))
+	_facility_effect_identity_collision_count += int(counter_deltas.get("_facility_effect_identity_collision_count", 0))
+	_facility_effect_orphan_replay_count += int(counter_deltas.get("_facility_effect_orphan_replay_count", 0))
+	_combat_facility_damage_receipt_count += int(counter_deltas.get("_combat_facility_damage_receipt_count", 0))
+	_combat_facility_damage_fizzle_count += int(counter_deltas.get("_combat_facility_damage_fizzle_count", 0))
+	var applied: Dictionary = plan.get("result", {}) as Dictionary
+	if not bool(applied.get("accepted", false)):
+		return {"accepted": false, "pending": false, "fallback_required": false, "result": {
+			"accepted": false,
+			"reason_code": str(applied.get("reason_code", "v076_military_facility_damage_commit_rejected")),
+			"detail": applied.duplicate(true),
+		}}
+	var updates: Dictionary = plan.get("updates", {}) as Dictionary
+	if not updates.is_empty():
+		_processed_facility_damage_intents = (updates.get("processed", {}) as Dictionary).duplicate(true)
+		_facility_effect_commit_witness = (updates.get("witnesses", {}) as Dictionary).duplicate(true)
+		_facility_damage_bridge_state = (updates.get("bridge_state", {}) as Dictionary).duplicate(true)
+	_facility_state = (applied.get("public_batch_state", _facility_state) as Dictionary).duplicate(true)
+	_sync_facility_slots()
+	_clear_v075_submission_caches()
+	_clear_v075_track_projection_cache()
+	var newly_committed: Array = (applied.get("newly_committed_receipts", []) as Array).duplicate(true)
+	_emit_facility_damage_events(newly_committed)
+	var receipts: Array = (applied.get("receipts", []) as Array).duplicate(true)
+	var result: Dictionary = {
+		"accepted": true,
+		"reason_code": "v076_military_facility_damage_intents_consumed",
+		"duplicate": not receipts.is_empty() and newly_committed.is_empty(),
+		"receipt_count": receipts.size(),
+		"newly_committed_receipt_count": newly_committed.size(),
+		"receipts": receipts,
+		"newly_committed_receipts": newly_committed,
+	}
+	return {"accepted": true, "pending": false, "fallback_required": false, "result": result, "worker_usec": completed.get("worker_usec", 0), "freshness_check_usec": freshness_check_usec, "join_and_proof_usec": join_and_proof_usec, "main_apply_usec": Time.get_ticks_usec() - apply_started, "poll_total_usec": Time.get_ticks_usec() - poll_started}
+
+
+func cancel_v076_military_facility_damage_plan(plan_token: String, lease: Dictionary) -> bool:
+	if not Thread.is_main_thread() or _v076_damage_plan_job == null or plan_token != _v076_damage_plan_token or var_to_bytes(lease) != var_to_bytes(_v076_damage_plan_lease):
+		return false
+	# Keep the job until a completed poll joins it; do not drop a live Thread.
+	return bool(_v076_damage_plan_job.call("cancel"))
+
+
+func close_v076_military_facility_damage_plan_for_shutdown() -> void:
+	if not Thread.is_main_thread():
+		return
+	if _v076_damage_plan_job != null:
+		_v076_damage_plan_job.call("close_for_shutdown")
+	_clear_v076_facility_damage_plan_record()
+
+
+func _clear_v076_facility_damage_plan_record() -> void:
+	_v076_damage_plan_job = null
+	_v076_damage_plan_lease = {}
+	_v076_damage_plan_token = ""
+	_v076_damage_plan_authority_witness = PackedByteArray()
+
+
+func _v076_facility_damage_plan_authority_values() -> Dictionary:
+	return {
+		"owner_instance_id": get_instance_id(), "match_id": _match_id,
+		"batch_number": _batch_number, "clock_msec": _clock_msec,
+		"last_committed_tick": _v076_last_committed_tick,
+		"facility_state": _facility_state, "processed": _processed_facility_damage_intents,
+		"witnesses": _facility_effect_commit_witness, "bridge_state": _facility_damage_bridge_state,
+		"attempt_count": _facility_effect_attempt_count, "replay_count": _facility_effect_replay_count,
+		"duplicate_commit_count": _facility_effect_duplicate_commit_count,
+		"identity_collision_count": _facility_effect_identity_collision_count,
+		"orphan_replay_count": _facility_effect_orphan_replay_count,
+		"damage_receipt_count": _combat_facility_damage_receipt_count,
+		"fizzle_count": _combat_facility_damage_fizzle_count,
 	}
 
 
@@ -8718,6 +12497,20 @@ func _public_action_receipt(
 	var domain := str(action_receipt.get("action_domain", "facility"))
 	var outcome_id := str(action_receipt.get("outcome_id", ""))
 	var reason_code := str(action_receipt.get("reason_code", ""))
+	if domain == "commodity":
+		return {
+			"accepted": true,
+			"combat_receipt_id": str(action_receipt.get("receipt_id", "")),
+			"anonymous_action_id": str(action_receipt.get("anonymous_action_id", "")),
+			"action_domain": "commodity",
+			"outcome_id": "commodity_action_resolved" if resolved else "commodity_action_fizzled",
+			"reason_code": "commodity_install_committed" if resolved else "commodity_install_bound_target_changed",
+			"effect_committed": resolved,
+			"asset_reservation_released": not resolved,
+			"normal_card_destination": "commodity_inventory_consumed" if resolved else "commodity_inventory_released",
+			"action_slot_refunded": false,
+			"player_message": "商品配置已生效" if resolved else "原设施条件已变化，商品已返回库存，本次行动不补回",
+		}
 	if domain in ["monster", "military"]:
 		outcome_id = (
 			"%s_action_resolved" % domain
@@ -8782,6 +12575,9 @@ func _attach_public_facility_resolution_fields(
 			)))
 		if not value.is_empty():
 			receipt[field_name] = value
+	if str(receipt.get("outcome_id", "")) == "facility_action_fizzled":
+		receipt["public_effect_label"] = "设施行动未生效"
+		return
 	var mode := str(receipt.get("facility_action_mode", ""))
 	receipt["public_effect_label"] = {
 		"BUILD_NEW": "设施建成",
@@ -9097,6 +12893,24 @@ func _public_combat_payload(source: Dictionary) -> Dictionary:
 			result[field_name] = _pure_copy(public_target.get(field_name))
 		elif public_result.has(field_name):
 			result[field_name] = _pure_copy(public_result.get(field_name))
+	# A resolved skill exposes its actual public target, never a queued or
+	# future private target. Preserve that identity in the existing public
+	# dialect so the battle stage can identify both visible combatants.
+	var target_kind := str(public_target.get("target_kind", ""))
+	var resolved_target_id := str(public_target.get("target_id", ""))
+	if not resolved_target_id.is_empty():
+		if target_kind == "monster" and not result.has("target_monster_source_instance_id"):
+			result["target_monster_source_instance_id"] = resolved_target_id
+		elif target_kind == "facility" and not result.has("target_facility_id"):
+			result["target_facility_id"] = resolved_target_id
+	# The validated military receipt publishes its allocated intent damage
+	# under a legacy name. Preserve that authoritative amount in the existing
+	# public display dialect; do not infer HP or expose its private ledger.
+	var allocated_damage: Variant = source.get("allocated_damage_total", null)
+	if str(source.get("task_kind", "")) in ["assault_region", "assault_monster"] \
+			and not result.has("damage_amount") and allocated_damage is int \
+			and int(allocated_damage) >= 0:
+		result["damage_amount"] = int(allocated_damage)
 	var leak_count := _private_card_identity_leak_count(result)
 	if leak_count > 0:
 		_register_private_card_identity_rejection(leak_count)
@@ -9129,13 +12943,40 @@ func _register_private_card_identity_rejection(count: int) -> void:
 
 func _combat_player_private_facts(
 	viewer_id: String,
-	published_legal_actions: Array
+	published_legal_actions: Array,
+	canonical_snapshot: Dictionary
 ) -> Dictionary:
+	# This canonical DTO was just built for this viewer in the same call.
+	# It has not crossed a frame, tick, cache boundary or consumer mutation.
+	if (
+		not _player_ids.has(viewer_id)
+		or str(canonical_snapshot.get("viewer_id", "")) != viewer_id
+		or str(canonical_snapshot.get("ruleset_id", "")) != V075_RULESET_ID
+	):
+		return {}
+	var dbg_value: Variant = canonical_snapshot.get("personal_dbg")
+	if not (dbg_value is Dictionary):
+		return {}
+	var dbg_projection := dbg_value as Dictionary
+	if (
+		str(dbg_projection.get("schema_id", "")) != DBG_CORE.PLAYER_PROJECTION_SCHEMA_ID
+		or str(dbg_projection.get("visibility_scope", "")) != "viewer_private"
+		or not DBG_CORE.projection_is_private_safe(dbg_projection)
+	):
+		return {}
+	var facts_value: Variant = dbg_projection.get("facts")
+	if not (facts_value is Dictionary):
+		return {}
+	var hand_value: Variant = (facts_value as Dictionary).get("hand")
+	if not (hand_value is Array):
+		return {}
 	var military_selected := false
-	for card_variant in (_dbg_projection(viewer_id).get(
-		"facts",
-		{}
-	) as Dictionary).get("hand", []) as Array:
+	for card_variant in hand_value as Array:
+		if (
+			not (card_variant is Dictionary)
+			or typeof((card_variant as Dictionary).get("card_type")) != TYPE_STRING
+		):
+			return {}
 		if CardDefinitionsV075.card_domain(
 			str((card_variant as Dictionary).get("card_type", ""))
 		) == "military":
@@ -9164,11 +13005,13 @@ func _combat_player_private_facts(
 	}
 
 
-func _combat_ai_private_facts(actor_id: String) -> Dictionary:
+func _combat_ai_private_facts(actor_id: String, include_card_options: bool = true) -> Dictionary:
+	var private_facts_started_usec := _v076_boundary_profile_start()
 	var monster_options_by_card: Dictionary = {}
 	var military_options_by_card: Dictionary = {}
 	var military_options: Array[Dictionary] = []
-	for option_variant in legal_card_actions(actor_id):
+	var options_started_usec := _v076_boundary_profile_start()
+	for option_variant in (legal_card_actions(actor_id) if include_card_options else []):
 		var option := option_variant as Dictionary
 		var card_id := str(option.get("card_instance_id", ""))
 		var domain := str(option.get("action_domain", ""))
@@ -9205,11 +13048,15 @@ func _combat_ai_private_facts(actor_id: String) -> Dictionary:
 			option_rows.append(private_option.duplicate(true))
 			row["options"] = option_rows
 			military_options_by_card[card_id] = row
+	_record_v076_boundary_profile("private_skill_facts_card_options", options_started_usec)
 	var owned: Array = []
+	var zone_started_usec := _v076_boundary_profile_start()
 	var zone := _v075_owner_skill_zone(
 		actor_id,
 		_public_occupied_facilities()
 	)
+	_record_v076_boundary_profile("private_skill_facts_zone_query", zone_started_usec)
+	var zone_transform_started_usec := _v076_boundary_profile_start()
 	for source_variant in zone:
 		var source := (source_variant as Dictionary).duplicate(true)
 		var skills: Array = []
@@ -9225,11 +13072,14 @@ func _combat_ai_private_facts(actor_id: String) -> Dictionary:
 		source["private_skills"] = skills
 		source.erase("skills")
 		owned.append(source)
+	_record_v076_boundary_profile("private_skill_facts_zone_transform", zone_transform_started_usec)
+	var asset_view_started_usec := _v076_boundary_profile_start()
 	var asset_view := ASSET_BATCH_CORE.monster_skill_available_asset_view(
 		_asset_state,
 		actor_id
 	)
-	return {
+	_record_v076_boundary_profile("private_skill_facts_asset_view", asset_view_started_usec)
+	var private_facts := {
 		"viewer_player_id": actor_id,
 		"monster_mode_capabilities": CapabilityCatalog.monster_card_modes(),
 		"military_mission_capabilities": CapabilityCatalog.military_mission_kinds(),
@@ -9241,18 +13091,20 @@ func _combat_ai_private_facts(actor_id: String) -> Dictionary:
 			asset_view.get("own_available_assets", {}) as Dictionary
 		).duplicate(true),
 	}
+	_record_v076_boundary_profile("private_skill_private_facts", private_facts_started_usec)
+	return private_facts
 
 
 func _combat_ai_public_facts() -> Dictionary:
-	return {
-		"phase": str(_combat_owner.call("debug_snapshot").get(
-			"phase",
-			"batch_active"
-		)),
+	var public_facts_started_usec := _v076_boundary_profile_start()
+	var public_facts := {
+		"phase": str(_combat_owner.call("ai_phase" if _combat_owner.get_script() == V075CombatRuntimeOwner else "debug_snapshot").get("phase", "batch_active")),
 		"facilities": _public_occupied_facilities(),
 		"monsters": _v075_public_monsters(),
 		"regions": _runtime_region_ids(),
 	}
+	_record_v076_boundary_profile("private_skill_public_facts", public_facts_started_usec)
+	return public_facts
 
 
 func _military_private_option(
@@ -9361,8 +13213,11 @@ func _v075_record_ai_observation_witness(
 ) -> Dictionary:
 	if actor_id == _local_player_id or actor_id.is_empty():
 		return {}
+	var observation_stage_started_usec := Time.get_ticks_usec()
 	var canonical := observation.get("canonical_observation", {}) as Dictionary
+	observation_stage_started_usec = Time.get_ticks_usec()
 	var validation := V074AIMapAdapter.validation_report(canonical)
+	_record_combat_projection_performance("ai_witness_validation", Time.get_ticks_usec() - observation_stage_started_usec)
 	if not bool(validation.get("valid", false)):
 		return {}
 	_v075_ai_observation_witness_sequence += 1
@@ -9399,24 +13254,26 @@ func _v075_record_ai_observation_witness(
 			"observation_fingerprint", ""
 		)),
 		"outer_observation_sha256": (
-			PresentationReceiptIdentity.canonical_sha256(observation)
+			_v076_profiled_ai_witness_sha256(observation, "ai_witness_outer_sha256")
 		),
 		"canonical_validation_reason": str(validation.get(
 			"reason_code", "valid"
 		)),
 		"unexpected_top_level_field_count": (
-			_v075_observation_unexpected_field_count(observation)
+			_v076_profiled_ai_witness_unexpected_count(observation)
 		),
 		"forbidden_source_field_count": (
-			_v075_observation_forbidden_field_count(
+			_v076_profiled_ai_witness_forbidden_count(
 				canonical,
-				V074AIMapAdapter.FORBIDDEN_INFORMATION_KEYS
+				V074AIMapAdapter.FORBIDDEN_INFORMATION_KEYS,
+				"ai_witness_canonical_forbidden_scan"
 			)
 		),
 		"private_leak_field_count": (
-			_v075_observation_forbidden_field_count(
+			_v076_profiled_ai_witness_forbidden_count(
 				observation,
-				V076_AI_OBSERVATION_EXTRA_FORBIDDEN_FIELDS
+				V076_AI_OBSERVATION_EXTRA_FORBIDDEN_FIELDS,
+				"ai_witness_outer_forbidden_scan"
 			)
 		),
 		"combat_hidden_info_violation_count": int(observation.get(
@@ -9426,18 +13283,52 @@ func _v075_record_ai_observation_witness(
 		"latest_public_action_receipt_id": "",
 		"witness_fingerprint": "",
 	}
+	observation_stage_started_usec = Time.get_ticks_usec()
 	row["witness_fingerprint"] = V076StateCodec.fingerprint(
 		_v076_without_field(row, "witness_fingerprint")
 	)
+	_record_combat_projection_performance("ai_witness_fingerprint", Time.get_ticks_usec() - observation_stage_started_usec)
+	observation_stage_started_usec = Time.get_ticks_usec()
 	_v075_ai_observation_witness_by_actor[actor_id] = row.duplicate(true)
 	_invalidate_v075_debug_snapshot_cache()
+	_record_combat_projection_performance("ai_witness_store", Time.get_ticks_usec() - observation_stage_started_usec)
 	return row
 
+
+func _v076_profiled_ai_witness_sha256(value: Variant, section: String) -> String:
+	var started_usec := Time.get_ticks_usec()
+	var result := PresentationReceiptIdentity.canonical_sha256(value)
+	_record_combat_projection_performance(section, Time.get_ticks_usec() - started_usec)
+	return result
+
+
+func _v076_profiled_ai_witness_unexpected_count(observation: Dictionary) -> int:
+	var started_usec := Time.get_ticks_usec()
+	var result := _v075_observation_unexpected_field_count(observation)
+	_record_combat_projection_performance("ai_witness_unexpected_scan", Time.get_ticks_usec() - started_usec)
+	return result
+
+
+func _v076_profiled_ai_witness_forbidden_count(value: Variant, fields: Array, section: String) -> int:
+	var started_usec := Time.get_ticks_usec()
+	var result := _v075_observation_forbidden_field_count(value, fields)
+	_record_combat_projection_performance(section, Time.get_ticks_usec() - started_usec)
+	return result
 
 func _v075_bind_ai_public_action_witness(
 	actor_id: String,
 	public_action_receipt: Dictionary
 ) -> void:
+	var started_usec := Time.get_ticks_usec()
+	_v076_profiled_bind_ai_public_action_witness(actor_id, public_action_receipt)
+	_record_combat_projection_performance("ai_witness_bind_total", Time.get_ticks_usec() - started_usec)
+
+
+func _v076_profiled_bind_ai_public_action_witness(
+	actor_id: String,
+	public_action_receipt: Dictionary
+) -> void:
+	var observation_stage_started_usec := Time.get_ticks_usec()
 	var witness := _v075_ai_observation_witness_by_actor.get(
 		actor_id, {}
 	) as Dictionary
@@ -9451,13 +13342,17 @@ func _v075_bind_ai_public_action_witness(
 		receipt_ids.append(receipt_id)
 	witness["public_action_receipt_ids"] = receipt_ids
 	witness["latest_public_action_receipt_id"] = receipt_id
+	observation_stage_started_usec = Time.get_ticks_usec()
 	witness["witness_fingerprint"] = (
 		PresentationReceiptIdentity.canonical_sha256(
 			_v076_without_field(witness, "witness_fingerprint")
 		)
 	)
+	_record_combat_projection_performance("ai_witness_bind_sha256", Time.get_ticks_usec() - observation_stage_started_usec)
+	observation_stage_started_usec = Time.get_ticks_usec()
 	_v075_ai_observation_witness_by_actor[actor_id] = witness.duplicate(true)
 	_invalidate_v075_debug_snapshot_cache()
+	_record_combat_projection_performance("ai_witness_bind_store", Time.get_ticks_usec() - observation_stage_started_usec)
 
 
 func _v075_record_ai_public_action(
@@ -9471,6 +13366,7 @@ func _v075_record_ai_public_action(
 		return {}
 	_v075_ai_public_action_sequence += 1
 	var sequence := _v075_ai_public_action_sequence
+	var public_card := card_queued and (action_domain == "facility" or (action_domain == "monster" and PublicDbgMonster.queued(_queued_by_player.get(actor_id, []))))
 	var row := {
 		"schema": "V076AIPublicActionReceiptV1",
 		"batch_id": _batch_id(),
@@ -9478,13 +13374,13 @@ func _v075_record_ai_public_action(
 		"sequence": sequence,
 		"actor_label": _v075_ai_seat_label(actor_id),
 		"source_anchor": "ai_seat_%02d" % maxi(1, _player_ids.find(actor_id)),
-		"action_kind": action_kind,
+		"action_kind": "PUBLIC_CARD_QUEUED" if public_card else action_kind,
 		"action_domain": action_domain,
 		"status": "QUEUED" if card_queued else "PASS",
 		"reason_code": reason_code,
-		"public_card": card_queued and action_domain == "facility",
-		"card_face_mode": "back" if card_queued and action_domain == "facility" else "none",
-		"public_label": "一张匿名牌" if card_queued and action_domain == "facility" else "明确跳过",
+		"public_card": public_card,
+		"card_face_mode": "back" if public_card else "none",
+		"public_label": "一张匿名牌" if public_card else "明确跳过",
 		"target_public": "按公开结算顺序" if card_queued else "当前没有合法公开牌",
 		"direct_action_public_effect": action_domain in ["monster", "military"],
 	}
@@ -9522,6 +13418,52 @@ func _v075_observed_option_matches(
 
 
 func _auto_queue_and_lock(actor_id: String) -> Dictionary:
+	if _v076_commodity_enabled() and (actor_id != _local_player_id or _automate_local_human):
+		return _v076_commodity_auto_queue_and_lock(actor_id)
+	var ai_started_usec := Time.get_ticks_usec()
+	var ai_tick_before := _v076_last_committed_tick
+	var ai_batch_before := _batch_number
+	var ai_phase_before := _phase
+	var stage_totals_before: Dictionary = {}
+	for stage in V076_LEGACY_AI_PROFILE_STAGES:
+		stage_totals_before[stage] = int((_combat_projection_performance[stage] as Dictionary)["total_usec"])
+	var result := _v076_profiled_legacy_auto_queue_and_lock(actor_id)
+	var ai_elapsed_usec := Time.get_ticks_usec() - ai_started_usec
+	_record_combat_projection_performance("ai_legacy_queue_total", ai_elapsed_usec)
+	var stage_elapsed: Dictionary = {}
+	for stage in V076_LEGACY_AI_PROFILE_STAGES:
+		stage_elapsed[stage] = int((_combat_projection_performance[stage] as Dictionary)["total_usec"]) - int(stage_totals_before[stage])
+	_v076_consume_ai_actor_traces.append({
+		"match_sha256": _match_id.sha256_text(), "actor_seat": _player_ids.find(actor_id),
+		"actor_is_local": actor_id == _local_player_id,
+		"tick": ai_tick_before, "batch_before": ai_batch_before, "batch_after": _batch_number,
+		"phase_before": ai_phase_before, "phase_after": _phase,
+		"accepted": bool(result.get("accepted", false)), "elapsed_usec": ai_elapsed_usec,
+		"stage_elapsed_usec": stage_elapsed,
+	})
+	if _v076_consume_ai_actor_traces.size() > V076_CONSUME_PROFILE_TRACE_CAPACITY:
+		_v076_consume_ai_actor_traces.pop_front()
+		_v076_consume_ai_actor_omitted_count += 1
+	return result
+
+
+func _v076_commit_auto_card_action(actor_id: String, preferred: Dictionary) -> Dictionary:
+	var domain := str(preferred.get("action_domain", "facility"))
+	if domain == "military" and _v076_world_time_enabled:
+		if not is_instance_valid(_v076_projection_port) \
+			or _v076_projection_port != get_parent() \
+			or not _v076_projection_port.has_method("submit_v076_ai_military_direct_action"):
+			return _reject_action("v076_ai_military_private_port_missing")
+		return _v076_projection_port.call("submit_v076_ai_military_direct_action", self, actor_id, preferred) as Dictionary
+	# The historical non-V076 component and every other selected card keep the
+	# original public-queue binding. Selection, five-iteration budget and lock
+	# remain with their existing AI caller; this helper owns no decision policy.
+	var combat_binding := preferred if domain in ["monster", "military"] else {}
+	return queue_card_action(actor_id, str(preferred.get("card_instance_id", "")), str(preferred.get("target_slot_id", "")), combat_binding)
+
+
+func _v076_profiled_legacy_auto_queue_and_lock(actor_id: String) -> Dictionary:
+	var ai_stage_started_usec := Time.get_ticks_usec()
 	if bool(_locked_by_player.get(actor_id, false)):
 		return {
 			"accepted": true,
@@ -9530,15 +13472,22 @@ func _auto_queue_and_lock(actor_id: String) -> Dictionary:
 		}
 	if actor_id == _local_player_id and not _automate_local_human:
 		if _clock_msec >= _submission_deadline_msec:
+			var reconciled := _v075_release_unaffordable_deadline_actions(actor_id)
+			if not bool(reconciled.get("accepted", false)):
+				return reconciled
 			_clock_msec = maxi(
 				_opened_at_msec,
 				_submission_deadline_msec - 1
 			)
 		return lock_player_submission(actor_id)
+	ai_stage_started_usec = Time.get_ticks_usec()
 	_auto_request_private_skill(actor_id)
+	_record_combat_projection_performance("ai_legacy_private_skill", Time.get_ticks_usec() - ai_stage_started_usec)
 	var queue := _queued_by_player.get(actor_id, []) as Array
 	if queue.is_empty():
+		ai_stage_started_usec = Time.get_ticks_usec()
 		var acquisition := _auto_acquire_track_item(actor_id)
+		_record_combat_projection_performance("ai_legacy_acquire", Time.get_ticks_usec() - ai_stage_started_usec)
 		if not bool(acquisition.get("accepted", false)):
 			_v075_record_ai_public_action(
 				actor_id,
@@ -9546,10 +13495,9 @@ func _auto_queue_and_lock(actor_id: String) -> Dictionary:
 				str(acquisition.get("reason_code", "acquisition_rejected"))
 			)
 			return acquisition
-		# The Observation DTO is the AI's private read boundary.  The existing
-		# legal-action query remains the typed target authority, but facility
-		# candidates are accepted only when they are present in that observation.
+		ai_stage_started_usec = Time.get_ticks_usec()
 		var observation := ai_observation(actor_id)
+		_record_combat_projection_performance("ai_legacy_observation", Time.get_ticks_usec() - ai_stage_started_usec)
 		if observation.is_empty():
 			_v075_record_ai_public_action(
 				actor_id,
@@ -9564,9 +13512,13 @@ func _auto_queue_and_lock(actor_id: String) -> Dictionary:
 		_v075_ai_observation_count_by_actor[actor_id] = int(
 			_v075_ai_observation_count_by_actor.get(actor_id, 0)
 		) + 1
+		ai_stage_started_usec = Time.get_ticks_usec()
 		_v075_record_ai_observation_witness(actor_id, observation)
+		_record_combat_projection_performance("ai_legacy_observation_witness", Time.get_ticks_usec() - ai_stage_started_usec)
 		var observed_actions := observation.get("legal_actions", []) as Array
+		ai_stage_started_usec = Time.get_ticks_usec()
 		var queried := _auto_legal_actions(actor_id)
+		_record_combat_projection_performance("ai_legacy_legal_query", Time.get_ticks_usec() - ai_stage_started_usec)
 		var legal: Array = []
 		for option_variant in queried:
 			if not (option_variant is Dictionary):
@@ -9579,26 +13531,20 @@ func _auto_queue_and_lock(actor_id: String) -> Dictionary:
 				legal.append(option.duplicate(true))
 		for _action_index in range(V075_AUTO_ACTION_LIMIT):
 			queue = _queued_by_player.get(actor_id, []) as Array
+			ai_stage_started_usec = Time.get_ticks_usec()
 			var available := _auto_available_actions(actor_id, queue, legal)
+			_record_combat_projection_performance("ai_legacy_available", Time.get_ticks_usec() - ai_stage_started_usec)
 			if available.is_empty():
 				break
+			ai_stage_started_usec = Time.get_ticks_usec()
 			var preferred := _preferred_v075_ai_action(available, actor_id)
-			# A selector may decline every currently available binding. Lock the
-			# legal empty submission instead of creating an invalid card target.
+			_record_combat_projection_performance("ai_legacy_preference", Time.get_ticks_usec() - ai_stage_started_usec)
 			if preferred.is_empty():
 				break
 			var action_domain := str(preferred.get("action_domain", "facility"))
-			var combat_binding := (
-				preferred
-				if action_domain in ["monster", "military"]
-				else {}
-			)
-			var queue_receipt := queue_card_action(
-				actor_id,
-				str(preferred.get("card_instance_id", "")),
-				str(preferred.get("target_slot_id", "")),
-				combat_binding
-			)
+			ai_stage_started_usec = Time.get_ticks_usec()
+			var queue_receipt := _v076_commit_auto_card_action(actor_id, preferred)
+			_record_combat_projection_performance("ai_legacy_queue_commit", Time.get_ticks_usec() - ai_stage_started_usec)
 			if not bool(queue_receipt.get("accepted", false)):
 				_combat_ai_invalid_target_count += 1
 				_v075_record_ai_public_action(
@@ -9608,6 +13554,7 @@ func _auto_queue_and_lock(actor_id: String) -> Dictionary:
 					action_domain
 				)
 				return queue_receipt
+			ai_stage_started_usec = Time.get_ticks_usec()
 			_v075_record_ai_public_action(
 				actor_id,
 				"PUBLIC_CARD_QUEUED" if action_domain == "facility" else "PRIVATE_DIRECT_ACTION_QUEUED",
@@ -9615,12 +13562,15 @@ func _auto_queue_and_lock(actor_id: String) -> Dictionary:
 				action_domain,
 				true
 			)
+			_record_combat_projection_performance("ai_legacy_public_receipt", Time.get_ticks_usec() - ai_stage_started_usec)
 			if str(preferred.get("action_domain", "")) == "military":
 				if str(preferred.get("task_kind", "")) == "assault_region":
 					_combat_ai_military_region_count += 1
 				else:
 					_combat_ai_military_monster_count += 1
+	ai_stage_started_usec = Time.get_ticks_usec()
 	var locked := lock_player_submission(actor_id)
+	_record_combat_projection_performance("ai_legacy_lock", Time.get_ticks_usec() - ai_stage_started_usec)
 	if bool(locked.get("accepted", false)) and (
 		_queued_by_player.get(actor_id, []) as Array
 	).is_empty():
@@ -9638,15 +13588,26 @@ func _auto_available_actions(
 	queue: Array,
 	legal: Array
 ) -> Array:
+	_v075_ai_submission_asset_preview_cache = {}
+	var v076_leaf_started_ai_available_inherited_filters := Time.get_ticks_usec()
+	var previous_read_scope := _v076_ai_available_open_read_scope(actor_id)
 	var inherited := super._auto_available_actions(actor_id, queue, legal)
+	_v076_ai_available_close_read_scope(previous_read_scope)
+	_record_combat_projection_performance("ai_available_inherited_filters", Time.get_ticks_usec() - v076_leaf_started_ai_available_inherited_filters)
+	var v076_leaf_started_ai_available_combat_reserve := Time.get_ticks_usec()
 	var reserve := _v075_combat_asset_reserve_by_color(
 		actor_id,
 		queue,
 		legal
 	)
+	_record_combat_projection_performance("ai_available_combat_reserve", Time.get_ticks_usec() - v076_leaf_started_ai_available_combat_reserve)
+	var v076_leaf_started_filters := Time.get_ticks_usec()
 	var result: Array = []
 	for option_variant in inherited:
 		var option := option_variant as Dictionary
+		if str(option.get("action_domain", "")) == "military" \
+			and _v076_production_military_submission_by_uid.has(v076_military_unit_uid_for_card(str(option.get("card_instance_id", "")))):
+			continue # Native claim replaces public escrow's source de-duplication.
 		if str(option.get("action_domain", "facility")) in [
 			"monster",
 			"military",
@@ -9657,6 +13618,8 @@ func _auto_available_actions(
 			reserve
 		):
 			result.append(option.duplicate(true))
+	_record_combat_projection_performance("ai_available_reserve_filters", Time.get_ticks_usec() - v076_leaf_started_filters)
+	_v075_ai_submission_asset_preview_cache = {}
 	return result
 
 
@@ -9690,6 +13653,8 @@ func _v075_combat_asset_reserve_by_color(
 		var option := option_variant as Dictionary
 		var domain := str(option.get("action_domain", ""))
 		if domain not in ["monster", "military"]:
+			continue
+		if domain == "military" and _v076_production_military_submission_by_uid.has(v076_military_unit_uid_for_card(str(option.get("card_instance_id", "")))):
 			continue
 		if (
 			domain == "monster"
@@ -9778,36 +13743,57 @@ func _v075_action_preserves_combat_asset_reserve(
 	return true
 
 
-func _auto_request_private_skill(actor_id: String) -> void:
+func _auto_request_private_skill(actor_id: String, allow_pending_facility: bool = false) -> Dictionary:
+	var auto_private_started_usec := _v076_boundary_profile_start()
 	if not _combat_initialized:
-		return
-	# Private skills have a separate decision surface. Card transitions and
-	# military missions must not hide a ready skill from the AI's instant lane.
+		_record_v076_boundary_profile("private_skill_ai_total", auto_private_started_usec)
+		return {}
+	var choose_started_usec := _v076_boundary_profile_start()
 	var chosen := _combat_ai_adapter.call(
 		"choose_private_skill",
-		_combat_ai_private_facts(actor_id),
+		_combat_ai_private_facts(actor_id, false),
 		_combat_ai_public_facts()
 	) as Dictionary
+	_record_v076_boundary_profile("private_skill_choose_inclusive", choose_started_usec)
 	if not bool(chosen.get("accepted", false)):
-		return
+		_record_v076_boundary_profile("private_skill_ai_total", auto_private_started_usec)
+		return {}
 	var action := chosen.get("action", {}) as Dictionary
 	if str(action.get("action_kind", "")) != "monster_private_skill":
-		return
+		_record_v076_boundary_profile("private_skill_ai_total", auto_private_started_usec)
+		return {}
+	var source_started_usec := _v076_boundary_profile_start()
 	var source := _public_monster_by_id(str(action.get(
 		"source_instance_id",
 		""
 	)))
 	var source_generation := int(source.get("source_generation", 0))
+	_record_v076_boundary_profile("private_skill_ai_source_read", source_started_usec)
 	if (
 		source.is_empty()
 		or str(source.get("owner_player_id", "")) != actor_id
 		or source_generation < 1
 	):
 		_combat_ai_invalid_target_count += 1
-		return
+		_record_v076_boundary_profile("private_skill_ai_total", auto_private_started_usec)
+		return {}
 	var request_parameters := action.duplicate(true)
 	request_parameters["source_generation"] = source_generation
-	var result := request_private_monster_skill(actor_id, request_parameters)
+	var owner_request_started_usec := _v076_boundary_profile_start()
+	var result: Dictionary
+	if allow_pending_facility and OS.get_environment("SPACE_SYNDICATE_EXPERIMENTAL_PRIVATE_SKILL_FACILITY_PENDING") == "1":
+		result = _v076_monster_result_plan.call("request_private", {"actor_id": actor_id, "parameters": request_parameters,
+			"port": _v076_projection_port, "tick": _v076_last_committed_tick}) as Dictionary
+	else:
+		result = request_private_monster_skill(actor_id, request_parameters)
+	_record_v076_boundary_profile("private_skill_ai_owner_request", owner_request_started_usec)
+	if not bool(result.get("pending", false)):
+		_v076_complete_auto_private_skill(result)
+	_record_v076_boundary_profile("private_skill_ai_total", auto_private_started_usec)
+	return result
+
+
+func _v076_complete_auto_private_skill(result: Dictionary) -> void:
 	if bool(result.get("accepted", false)):
 		_combat_ai_private_skill_count += 1
 	else:
@@ -9882,10 +13868,9 @@ func _auto_maintenance(actor_id: String) -> void:
 
 
 func _process_submission() -> void:
-	# The inherited submission loop performs several authoritative AI
-	# acquisitions/queues/locks in one logical batch.  Coalesce only the
-	# presentation signal while that batch runs; card ownership, Tick order,
-	# receipt ledgers and RNG remain handled by the inherited authority.
+	if _v076_ai_pending_lane_active:
+		_v076_process_submission_one_step()
+		return
 	var was_coalesced := _projection_emit_coalesced
 	_projection_emit_coalesced = true
 	super._process_submission()
@@ -9899,20 +13884,14 @@ func _process_submission() -> void:
 
 
 func _process_maintenance() -> void:
-	# A maintenance boundary can cause each AI merge and completion receipt to
-	# publish the same local projection.  Those repeated presentation rebuilds
-	# used to make the authoritative handoff appear to take several seconds.
-	# Reuse the inherited coalescing switch for this one authority-owned batch;
-	# the final snapshot is still emitted after every AI maintenance decision has
-	# committed, so no Tick/RNG/card/track state is skipped or reordered.
+	if _v076_world_time_enabled and bool(_v076_clock_phase().get("expired", false)):
+		_v076_expire_maintenance()
+		return
 	var was_coalesced := _projection_emit_coalesced
 	_projection_emit_coalesced = true
 	super._process_maintenance()
 	_projection_emit_coalesced = was_coalesced
 	if _projection_emit_pending and not _projection_emit_coalesced:
-		# Let the authority return the new batch/track phase first.  The existing
-		# full viewer projection is scheduled on the next timer edge, keeping the
-		# handoff responsive while retaining the same final state and receipt.
 		if not _v076_projection_flush_scheduled:
 			_v076_projection_flush_scheduled = true
 			get_tree().create_timer(0.05).timeout.connect(
@@ -9921,11 +13900,45 @@ func _process_maintenance() -> void:
 
 
 func _flush_v076_coalesced_projection() -> void:
+	if bool((_v076_manual_macro.call("hold_flush") as Dictionary).get("held", false)):
+		return
+	# The staged private Combat request is not yet a completed facility/asset
+	# transaction. Keep any old timer behind the same exact pending Tick.
+	if v076_private_skill_facility_plan_waiting():
+		# This Timer already fired. Let the original AI completion re-arm it;
+		# retain the pending state and publish nothing during the owned wait.
+		_v076_projection_flush_scheduled = false
+		return
+	# A pre-existing Timer must not insert a partial-batch snapshot between
+	# the explicit original seat publications. Its original flush is deferred.
+	if bool((_v076_batch_maintenance.call("hold_macro_flush") as Dictionary).get("held", false)):
+		return
+	if _v076_macro_projection_flush_tick > 0:
+		# A Timer that had not fired before the macro finished needs the same
+		# ACK/fault fence. A later distinct Tick proves the macro ACK happened;
+		# do not hold unrelated later pending lanes or alter their flush order.
+		if not is_instance_valid(_v076_projection_port) \
+				or int(_v076_projection_port.get("_v076_ai_pending_tick")) == _v076_macro_projection_flush_tick \
+				or not str(_v076_projection_port.get("_v076_ai_pending_fault")).is_empty() \
+				or not str(_v076_projection_port.get("_v076_projection_barrier_fault")).is_empty():
+			return
+		_v076_macro_projection_flush_tick = 0
 	_v076_projection_flush_scheduled = false
 	if _projection_emit_coalesced or not _projection_emit_pending:
 		return
 	_projection_emit_pending = false
 	_emit_local_state()
+
+
+func _v076_resume_macro_projection_flush() -> void:
+	# Deferred from the private macro factory after its last original emission.
+	# Failed ACK/capture retains unpublished output for failstop diagnostics.
+	if not is_instance_valid(_v076_projection_port) \
+			or int(_v076_projection_port.get("_v076_ai_pending_tick")) > 0 \
+			or not str(_v076_projection_port.get("_v076_ai_pending_fault")).is_empty() \
+			or not str(_v076_projection_port.get("_v076_projection_barrier_fault")).is_empty():
+		return
+	_flush_v076_coalesced_projection()
 
 
 func _on_authoritative_track_advanced(receipt: Dictionary) -> void:
@@ -10593,3 +14606,880 @@ func _pure_copy(value: Variant) -> Variant:
 	if value is Array:
 		return (value as Array).duplicate(true)
 	return value
+
+
+func _v076_commodity_enabled() -> bool:
+	return _v076_commodity_policy == CommodityCandidateProfile.PROFILE_ID \
+		and is_instance_valid(_v076_commodity_core) and is_instance_valid(_v076_commodity_bridge)
+
+
+func _v076_commodity_setup_reason(setup: Dictionary, chapter: Dictionary) -> String:
+	if setup.is_empty():
+		return ""
+	if chapter.is_empty() and setup.has("standard_candidate_id"):
+		return StandardCommodityCandidate.standard_setup_reason(setup)
+	if not CommodityWire.closed(setup, ["economic_policy", "profile_id"]) \
+			or typeof(setup.get("economic_policy")) != TYPE_STRING \
+			or typeof(setup.get("profile_id")) != TYPE_STRING \
+			or setup.get("economic_policy") != CommodityCandidateProfile.PROFILE_ID \
+			or setup.get("profile_id") != CommodityCandidateProfile.PROFILE_ID:
+		return "commodity_economic_setup_invalid"
+	if chapter.is_empty():
+		return "commodity_candidate_requires_explicit_chapter"
+	if typeof(chapter.get("chapter_id")) != TYPE_STRING or chapter.get("chapter_id") not in [ChapterRuntimeSetup.Catalog.FIRST_CHAPTER_ID, ChapterRuntimeSetup.Catalog.SECOND_CHAPTER_ID]:
+		return "commodity_candidate_chapter_not_enabled"
+	return ""
+
+
+static func _v076_commodity_catalog_rank_one(value: Variant) -> int:
+	if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or value != 1:
+		return 0
+	return 1
+
+
+func _v076_commodity_prepare_session(token: String) -> Dictionary:
+	if _v076_commodity_requested_setup.is_empty():
+		return {"accepted": true, "reason_code": "legacy_economy_preserved"}
+	var definitions: Array = []
+	for definition_id in _alpha01_commodity_track_definition_ids():
+		var row: Dictionary = DBG_CORE.CARD_RUNTIME_CATALOG_V06.card_snapshot(str(definition_id))
+		var machine: Dictionary = row.get("machine", {}) as Dictionary
+		# Catalog JSON metadata can contain the exact scalar 1.0. Normalize only
+		# the declared rank-one source before entering strict authority DTOs.
+		var native_rank: int = _v076_commodity_catalog_rank_one(machine.get("rank"))
+		if native_rank != 1:
+			return {"accepted": false, "reason_code": "commodity_native_catalog_rank_invalid"}
+		definitions.append({"commodity_id": machine.get("card_id"), "primary_color": machine.get("industry_id"), "level": native_rank})
+	var profile := CommodityCandidateProfile.build_runtime_config(definitions)
+	if not bool(profile.get("accepted", false)):
+		return profile
+	var session := "commodity.session." + token
+	var core := CommodityEconomyCore.new()
+	var begun := core.begin_session(session, _match_id, _player_ids, profile.config, 0)
+	if not bool(begun.get("accepted", false)):
+		return begun
+	for actor_id in _player_ids:
+		var native: Variant = _dbg_by_player.get(actor_id)
+		if not (native is Object) or not is_instance_valid(native) or not native.has_method("commodity_install_bind_session"):
+			return {"accepted": false, "reason_code": "commodity_native_install_port_missing"}
+		var binding: Dictionary = native.call("commodity_install_bind_session", session)
+		if not bool(binding.get("accepted", false)):
+			return binding
+	var facade := CommodityNativeFacade.new()
+	var configured := facade.configure(session, _player_ids, _dbg_by_player)
+	if not bool(configured.get("accepted", false)):
+		return configured
+	var bridge := CommodityInstallBridge.new()
+	var bridged := bridge.bind_session(core, facade, session, _player_ids)
+	if not bool(bridged.get("accepted", false)):
+		return bridged
+	_v076_commodity_policy = CommodityCandidateProfile.PROFILE_ID
+	_v076_commodity_session = session
+	_v076_commodity_core = core
+	_v076_commodity_bridge = bridge
+	_v076_commodity_facade = facade
+	_v076_commodity_facts_dirty = true
+	return _v076_commodity_join_dirty_facts()
+
+
+func _v076_commodity_advance_committed_world(tick: int, clock: Dictionary) -> Dictionary:
+	var world: Variant = clock.get("world_tick")
+	if typeof(world) != TYPE_INT or int(world) < _v076_commodity_world_tick:
+		return {"accepted": false, "reason_code": "commodity_world_tick_missing_or_reversed"}
+	var joined := _v076_commodity_join_dirty_facts()
+	if not bool(joined.get("accepted", false)):
+		return joined
+	var advanced: Dictionary = _v076_commodity_core.call("advance_world", _v076_commodity_session, tick, int(world), _v076_commodity_facts_revision)
+	if bool(advanced.get("accepted", false)):
+		_v076_commodity_world_tick = int(world)
+		_v076_commodity_gdp_cache = {}
+	return advanced
+
+
+func _v076_commodity_join_dirty_facts() -> Dictionary:
+	if not _v076_commodity_enabled() or not _v076_commodity_facts_dirty:
+		return {"accepted": true, "reason_code": "commodity_facility_facts_unchanged"}
+	var facilities: Array = []
+	var by_id: Dictionary = {}
+	var warehouse_buffers: Array = []
+	for slot_variant in _facility_slots:
+		var slot: Dictionary = slot_variant
+		if slot.get("occupancy") == "occupied" and slot.get("facility_type") == "warehouse":
+			# These values come from the authoritative, decorated V074 slot, not
+			# a UI/catalog guess. Per-minute -> 20Hz fixed-point units is an
+			# explicit chapter-candidate adapter; standard mode never enters here.
+			for field in ["capacity", "ingress_throughput", "egress_throughput"]:
+				if typeof(slot.get(field)) != TYPE_INT or int(slot[field]) < 0:
+					return {"accepted": false, "reason_code": "commodity_warehouse_native_profile_invalid"}
+			if int(slot.capacity) <= 0:
+				return {"accepted": false, "reason_code": "commodity_warehouse_native_capacity_invalid"}
+			var warehouse_profile := {
+				"capacity_quanta": int(slot.capacity) * CommodityCandidateProfile.QUANTITY_SCALE,
+				"ingress_rate_numerator": int(slot.ingress_throughput) * CommodityCandidateProfile.QUANTITY_SCALE,
+				"egress_rate_numerator": int(slot.egress_throughput) * CommodityCandidateProfile.QUANTITY_SCALE,
+				"rate_denominator": 60 * CommodityCandidateProfile.TICKS_PER_SECOND,
+				"source_ref": CommodityCandidateProfile.SOURCE_REF + ":warehouse_native_slot_per_minute_v1",
+			}
+			var warehouse_adapted := CommoditySourceAdapter.warehouse_buffer_fact(slot, warehouse_profile)
+			if not bool(warehouse_adapted.get("accepted", false)):
+				return warehouse_adapted
+			warehouse_buffers.append(warehouse_adapted.warehouse_buffer)
+			continue
+		if slot.get("occupancy") != "occupied" or slot.get("facility_type") not in ["factory", "market"]:
+			continue
+		# Explicit full-throughput candidate profile; no old GDP/solar fees copied.
+		var profile := CommodityCandidateProfile.facility_profile(int(slot.get("rank", 0)), CommodityCandidateProfile.THROUGHPUT_SCALE, CommodityCandidateProfile.THROUGHPUT_SCALE)
+		var adapted := CommoditySourceAdapter.occupied_facility_fact(slot, profile)
+		if not bool(adapted.get("accepted", false)):
+			return adapted
+		facilities.append(adapted.facility)
+		by_id[adapted.facility.facility_id] = adapted.facility
+	var active: Dictionary = _v076_commodity_core.call("active_installations_for_authority", _v076_commodity_session)
+	if not bool(active.get("accepted", false)):
+		return active
+	var routes: Array = []
+	var seen: Dictionary = {}
+	for production in active.installations:
+		if production.mode != "production" or not by_id.has(production.facility_id):
+			continue
+		for demand in active.installations:
+			if demand.mode != "demand" or production.product_id != demand.product_id or not by_id.has(demand.facility_id):
+				continue
+			var factory: Dictionary = by_id[production.facility_id]
+			var market: Dictionary = by_id[demand.facility_id]
+			if factory.region_id != market.region_id:
+				continue
+			var route_id := "commodity.route." + CommodityWire.fingerprint([factory.facility_id, market.facility_id, production.product_id])
+			if seen.has(route_id):
+				continue
+			seen[route_id] = true
+			routes.append({"route_id": route_id, "source_facility_id": factory.facility_id, "demand_facility_id": market.facility_id, "product_id": production.product_id, "capacity_quanta_per_tick": CommodityCandidateProfile.SAME_REGION_ROUTE_CAPACITY_QUANTA_PER_TICK, "source_ref": CommodityCandidateProfile.SOURCE_REF})
+	# A warehouse can sell physical stock even when its original factory no
+	# longer produces. Demand remains the actual installed product/market.
+	for warehouse in warehouse_buffers:
+		for demand in active.installations:
+			if demand.mode != "demand" or not by_id.has(demand.facility_id):
+				continue
+			var market: Dictionary = by_id[demand.facility_id]
+			if market.region_id != warehouse.region_id or market.industry_id != warehouse.industry_id:
+				continue
+			var route_id := "commodity.route." + CommodityWire.fingerprint([warehouse.facility_id, market.facility_id, demand.product_id])
+			if seen.has(route_id):
+				continue
+			seen[route_id] = true
+			routes.append({"route_id": route_id, "source_facility_id": warehouse.facility_id, "demand_facility_id": market.facility_id, "product_id": demand.product_id, "capacity_quanta_per_tick": CommodityCandidateProfile.SAME_REGION_ROUTE_CAPACITY_QUANTA_PER_TICK, "source_ref": CommodityCandidateProfile.SOURCE_REF})
+	var next_revision := _v076_commodity_facts_revision + 1
+	var result: Dictionary = _v076_commodity_core.call("replace_facts", _v076_commodity_session, next_revision, _v076_commodity_world_tick, facilities, routes, warehouse_buffers)
+	if bool(result.get("accepted", false)):
+		_v076_commodity_facts_revision = next_revision
+		_v076_commodity_facts_dirty = false
+	return result
+
+
+func _v076_commodity_facility_projection(economic_view: Dictionary, actor_id: String) -> Dictionary:
+	if not _v076_commodity_enabled() or not _player_ids.has(actor_id) \
+			or not bool(economic_view.get("accepted", false)) or economic_view.get("owner_id") != actor_id:
+		return {}
+	var result: Dictionary = {}
+	for value in economic_view.get("warehouse_buffers", []) as Array:
+		if not value is Dictionary:
+			continue
+		var warehouse := value as Dictionary
+		if warehouse.get("owner_id") != actor_id or warehouse.get("facility_type") != "warehouse":
+			continue
+		var id := str(warehouse.get("facility_id", ""))
+		if id.is_empty() or typeof(warehouse.get("capacity_quanta")) != TYPE_INT \
+				or typeof(warehouse.get("ingress_rate_numerator")) != TYPE_INT \
+				or typeof(warehouse.get("egress_rate_numerator")) != TYPE_INT \
+				or typeof(warehouse.get("rate_denominator")) != TYPE_INT or int(warehouse.rate_denominator) <= 0:
+			continue
+		result[id] = {
+			"owner_id": actor_id, "facility_id": id, "facility_generation": warehouse.get("facility_generation"),
+			"facility_type": "warehouse", "primary_color": warehouse.get("industry_id"),
+			"region_id": warehouse.get("region_id"), "rank": warehouse.get("rank"),
+			"capacity_quanta": warehouse.capacity_quanta,
+			"quantity_scale": CommodityCandidateProfile.QUANTITY_SCALE,
+			"ticks_per_minute": 60 * CommodityCandidateProfile.TICKS_PER_SECOND,
+			"ingress_rate_numerator": warehouse.ingress_rate_numerator,
+			"egress_rate_numerator": warehouse.egress_rate_numerator,
+			"rate_denominator": warehouse.rate_denominator,
+			"stock_available_quanta": 0, "stock_received_quanta": 0,
+			"stock_sold_quanta": 0, "stock_destroyed_quanta": 0,
+		}
+	for value in economic_view.get("stocks", []) as Array:
+		if not value is Dictionary:
+			continue
+		var stock := value as Dictionary
+		var id := str(stock.get("facility_id", ""))
+		if stock.get("owner_id") != actor_id or not result.has(id):
+			continue
+		var summary: Dictionary = result[id]
+		if stock.get("facility_generation") != summary.facility_generation:
+			continue
+		for field in ["available_quanta", "received_quanta", "sold_quanta", "destroyed_quanta"]:
+			if typeof(stock.get(field)) == TYPE_INT and int(stock[field]) >= 0:
+				summary["stock_" + field] = int(summary["stock_" + field]) + int(stock[field])
+	return result
+
+
+func _v075_region_integrity_projection() -> Dictionary:
+	var journal: Variant = _facility_damage_bridge_state.get("receipt_journal", {})
+	return RegionIntegrityProjection.project(
+		_facility_slots,
+		journal,
+		_runtime_region_ids(),
+		true
+	)
+
+
+func _v075_solar_projection_before_integrity() -> Array:
+	return super._region_solar_projection()
+
+
+func _region_solar_projection() -> Array:
+	var enriched := RegionIntegrityStandardPolicy.enrich_region_solar_rows(
+		_v075_solar_projection_before_integrity(),
+		_v075_region_integrity_projection()
+	)
+	if not bool(enriched.get("accepted", false)):
+		return []
+	return (enriched.get("rows", []) as Array).duplicate(true)
+
+
+func _v075_standard_completed_gdp_milli(actor_id: String) -> Dictionary:
+	var projected := RegionIntegrityStandardPolicy.completed_standard_gdp_milli(
+		actor_id,
+		_player_ids,
+		_facility_slots,
+		_region_solar_projection(),
+		_zero_colors()
+	)
+	if not bool(projected.get("accepted", false)):
+		return {}
+	return (projected.get("gdp_milli", {}) as Dictionary).duplicate(true)
+
+
+func _completed_gdp_milli(actor_id: String) -> Dictionary:
+	if not _v076_commodity_enabled():
+		return _v075_standard_completed_gdp_milli(actor_id)
+	if not _player_ids.has(actor_id):
+		return {}
+	if _v076_commodity_gdp_cache.has(actor_id):
+		return (_v076_commodity_gdp_cache[actor_id] as Dictionary).duplicate(true)
+	var actual: Dictionary = _v076_commodity_core.call("completed_gdp_for_owner", _v076_commodity_session, actor_id)
+	if not bool(actual.get("accepted", false)) or not (actual.get("gdp_milli") is Dictionary):
+		return {}
+	_v076_commodity_gdp_cache[actor_id] = actual.gdp_milli.duplicate(true)
+	return actual.gdp_milli.duplicate(true)
+
+
+func _v076_commodity_queued_ids(actor_id: String) -> Dictionary:
+	var ids: Dictionary = {}
+	for row in _queued_by_player.get(actor_id, []) as Array:
+		if str(row.get("action_domain", "")) == "commodity":
+			ids[str(row.get("card_instance_id", ""))] = true
+	return ids
+
+
+func commodity_install_actions(actor_id: String) -> Array:
+	if not _v076_commodity_enabled() or not _player_ids.has(actor_id) or _phase != "submission" \
+			or bool(_locked_by_player.get(actor_id, false)) or (_queued_by_player.get(actor_id, []) as Array).size() >= MAX_ACTIONS_PER_PLAYER:
+		return []
+	var native: Dictionary = _v076_commodity_facade.call("commodity_install_authority_view", _v076_commodity_session, actor_id)
+	if not bool(native.get("accepted", false)):
+		return []
+	var queued := _v076_commodity_queued_ids(actor_id)
+	var result: Array = []
+	for card in native.cards:
+		if card.locked or card.available_from_batch_id > native.batch_id or queued.has(card.instance_id):
+			continue
+		for slot in _facility_slots:
+			if slot.get("occupancy") != "occupied" or slot.get("owner_id") != actor_id \
+					or slot.get("industry_id") != card.primary_color or slot.get("facility_type") not in ["factory", "market"]:
+				continue
+			var mode := "production" if slot.facility_type == "factory" else "demand"
+			result.append({"action_domain": "commodity", "source_kind": "commodity_card", "card_instance_id": card.instance_id, "commodity_id": card.commodity_id, "level": card.level, "primary_color": card.primary_color, "target_slot_id": slot.slot_id, "target_facility_id": slot.facility_id, "target_region_id": slot.region_id, "facility_type": slot.facility_type, "commodity_mode": mode, "asset_cost": _v076_commodity_zero_cost(), "action_slot_cost": 1, "available_from_batch_id": card.available_from_batch_id})
+	return result
+
+
+func queue_commodity_install(actor_id: String, card_instance_id: String, target_slot_id: String, mode: String) -> Dictionary:
+	var selected: Dictionary = {}
+	for option in commodity_install_actions(actor_id):
+		if option.card_instance_id == card_instance_id and option.target_slot_id == target_slot_id and option.commodity_mode == mode:
+			selected = option
+			break
+	if selected.is_empty():
+		return _reject_action(_v076_commodity_disabled_reason(actor_id, card_instance_id, mode))
+	var native: Dictionary = _v076_commodity_facade.call("commodity_install_authority_view", _v076_commodity_session, actor_id)
+	if not bool(native.get("accepted", false)):
+		return _reject_action("commodity_native_view_unavailable")
+	var card: Dictionary = {}
+	for row in native.get("cards", []) as Array:
+		if row.instance_id == card_instance_id:
+			card = row.duplicate(true)
+	var facility: Dictionary = {}
+	for slot in _facility_slots:
+		if slot.get("slot_id") == target_slot_id:
+			facility = CommoditySourceAdapter.installation_binding(slot)
+	if card.is_empty() or facility.is_empty():
+		return _reject_action("commodity_install_source_or_target_changed")
+	var action_id := _next_submission_action_id(actor_id)
+	var binding := {"actor_id": actor_id, "action_id": action_id, "card_instance_id": card_instance_id, "card_definition_id": card.commodity_id, "target_slot_id": target_slot_id, "target_region_id": selected.target_region_id, "action_domain": "commodity", "target_bound": true, "commodity_install_binding": {"owner_id": actor_id, "card": card, "facility": facility, "mode": mode}}
+	var queue := _queued_by_player.get(actor_id, []) as Array
+	queue.append(binding)
+	_queued_by_player[actor_id] = queue
+	_clear_v075_submission_caches()
+	var receipt := {"accepted": true, "reason_code": "commodity_install_queued", "action_id": action_id, "player_message": "商品安装已加入本轮行动（零资产费，占1个行动）"}
+	action_queued.emit(receipt)
+	_emit_local_state()
+	return receipt
+
+
+func _v076_remove_queued_commodity_action(actor_id: String, action_id: String) -> Dictionary:
+	var queue := _queued_by_player.get(actor_id, []) as Array
+	for index in range(queue.size()):
+		if str(queue[index].get("action_id", "")) != action_id or str(queue[index].get("action_domain", "")) != "commodity":
+			continue
+		if _phase != "submission" or bool(_locked_by_player.get(actor_id, false)):
+			return _reject_action("queue_binding_locked")
+		queue.remove_at(index)
+		_queued_by_player[actor_id] = queue
+		_clear_v075_submission_caches()
+		_emit_local_state()
+		return {"accepted": true, "reason_code": "queued_action_removed"}
+	return {}
+
+
+func _v076_commodity_zero_cost() -> Dictionary:
+	var cost := _zero_colors()
+	cost["any"] = 0
+	return cost
+
+
+func _v076_build_commodity_bound_actions(actor_id: String, binding: Dictionary, local_index: int) -> Dictionary:
+	if not _v076_commodity_enabled():
+		return {}
+	var action_id := str(binding.get("action_id", ""))
+	var reservation_id := str(_v076_commodity_reservations.get(action_id, ""))
+	var commodity_binding := binding.get("commodity_install_binding", {}) as Dictionary
+	if reservation_id.is_empty() or commodity_binding.get("owner_id") != actor_id:
+		return {}
+	var cost := _v076_commodity_zero_cost()
+	var target := ASSET_BATCH_CORE.build_target_binding("binding.%s" % action_id, [commodity_binding.facility.facility_id], maxi(1, _batch_number))
+	var asset_action := ASSET_BATCH_CORE.build_prebound_action(action_id, "commodity_card", commodity_binding.card.instance_id, local_index, commodity_binding.card.commodity_id, target, "commodity." + str(commodity_binding.mode), cost, _zero_colors())
+	var public_action := PublicActionBatchCore.build_commodity_install_action(action_id, actor_id, local_index, commodity_binding, reservation_id, cost)
+	if asset_action.is_empty() or public_action.is_empty():
+		return {}
+	return {"asset_action": asset_action, "facility_action": public_action}
+
+
+func _v076_commodity_prepare_lock(actor_id: String) -> Dictionary:
+	if not _v076_commodity_enabled() or bool(_locked_by_player.get(actor_id, false)):
+		return {"accepted": true, "reason_code": "commodity_lock_not_required", "enabled": false}
+	if not _player_ids.has(actor_id) or _phase != "submission":
+		return _reject_action("submission_window_not_open")
+	var synced: Dictionary = _v076_commodity_bridge.call("sync_native_owner", actor_id)
+	if not bool(synced.get("accepted", false)):
+		return synced
+	var operations: Array = []
+	var actions: Array = []
+	for action in _queued_by_player.get(actor_id, []) as Array:
+		if action.get("action_domain") != "commodity":
+			continue
+		var plan: Dictionary = _v076_commodity_bridge.call("plan_reserve", str(action.action_id), action.commodity_install_binding)
+		if not bool(plan.get("accepted", false)):
+			return plan
+		operations.append(plan.operation)
+		actions.append(action)
+	var scope := ""
+	var native: Object = _dbg_by_player[actor_id]
+	if not operations.is_empty():
+		if not native.has_method("commodity_install_begin_compound") or not native.has_method("commodity_install_end_compound"):
+			return _reject_action("commodity_native_compound_port_missing")
+		var source: Dictionary = _v076_commodity_facade.call("commodity_install_authority_view", _v076_commodity_session, actor_id)
+		scope = "commodity.lock." + CommodityWire.fingerprint([_v076_commodity_session, _batch_id(), actor_id])
+		var opened: Dictionary = native.call("commodity_install_begin_compound", _v076_commodity_session, scope, operations, "intent.dbg.lock.%s.%s" % [_batch_id(), actor_id], int(source.get("batch_id", 0)))
+		if not bool(opened.get("accepted", false)):
+			return opened
+	var checkpoint := _v076_commodity_capture_owner_checkpoint()
+	if checkpoint.is_empty():
+		if not scope.is_empty():
+			native.call("commodity_install_end_compound", _v076_commodity_session, scope, false)
+		return _reject_action("commodity_submission_checkpoint_unavailable")
+	var context := {"accepted": true, "reason_code": "commodity_submission_prepared", "enabled": true, "scope_id": scope, "checkpoint": checkpoint}
+	for action in actions:
+		var reserved: Dictionary = _v076_commodity_bridge.call("reserve_bound_install", str(action.action_id), action.commodity_install_binding)
+		if not bool(reserved.get("accepted", false)):
+			var undone := _v076_commodity_finish_lock(actor_id, context, false)
+			return reserved if bool(undone.get("accepted", false)) else undone
+		_v076_commodity_reservations[action.action_id] = reserved.reservation_id
+	var frozen: Dictionary = _v076_commodity_core.call("lock_gdp", _v076_commodity_session, _batch_id(), actor_id)
+	if not bool(frozen.get("accepted", false)):
+		var undone := _v076_commodity_finish_lock(actor_id, context, false)
+		return frozen if bool(undone.get("accepted", false)) else undone
+	_v076_commodity_gdp_cache[actor_id] = frozen.frozen_gdp_milli.duplicate(true)
+	return context
+
+
+func _v076_commodity_finish_lock(actor_id: String, context: Dictionary, committed: bool) -> Dictionary:
+	if not bool(context.get("enabled", false)):
+		return {"accepted": true, "reason_code": "commodity_lock_not_required"}
+	var scope := str(context.get("scope_id", ""))
+	if not committed:
+		var restored := _v076_commodity_restore_owner_checkpoint(context.checkpoint)
+		if not bool(restored.get("accepted", false)):
+			return restored
+	if not scope.is_empty():
+		var closed: Dictionary = (_dbg_by_player[actor_id] as Object).call("commodity_install_end_compound", _v076_commodity_session, scope, committed)
+		if not bool(closed.get("accepted", false)):
+			return closed
+	return {"accepted": true, "reason_code": "commodity_submission_committed" if committed else "commodity_submission_restored"}
+
+
+func _v076_commodity_capture_owner_checkpoint() -> Dictionary:
+	var captured: Dictionary = _v076_commodity_bridge.call("capture_checkpoint")
+	if not bool(captured.get("accepted", false)):
+		return {}
+	return {"bridge": captured.checkpoint, "reservations": _v076_commodity_reservations.duplicate(true), "facts_revision": _v076_commodity_facts_revision, "world_tick": _v076_commodity_world_tick, "facts_dirty": _v076_commodity_facts_dirty, "asset_state": _asset_state.duplicate(true), "facility_state": _facility_state.duplicate(true), "queued_by_player": _queued_by_player.duplicate(true), "locked_by_player": _locked_by_player.duplicate(true), "phase": _phase, "public_progress_points": _public_progress_points, "public_history": _public_history.duplicate(true)}
+
+
+func _v076_commodity_restore_owner_checkpoint(checkpoint: Dictionary) -> Dictionary:
+	var restored: Dictionary = _v076_commodity_bridge.call("restore_checkpoint", checkpoint.get("bridge", {}))
+	if not bool(restored.get("accepted", false)):
+		return restored
+	_v076_commodity_reservations = checkpoint.reservations.duplicate(true)
+	_v076_commodity_facts_revision = int(checkpoint.facts_revision)
+	_v076_commodity_world_tick = int(checkpoint.world_tick)
+	_asset_state = checkpoint.asset_state.duplicate(true)
+	_facility_state = checkpoint.facility_state.duplicate(true)
+	_queued_by_player = checkpoint.queued_by_player.duplicate(true)
+	_locked_by_player = checkpoint.locked_by_player.duplicate(true)
+	_phase = str(checkpoint.phase)
+	_public_progress_points = int(checkpoint.public_progress_points)
+	_public_history = checkpoint.public_history.duplicate(true)
+	_sync_facility_slots()
+	_sync_asset_balances()
+	_v076_commodity_facts_dirty = bool(checkpoint.facts_dirty)
+	_v076_commodity_gdp_cache = {}
+	_clear_v075_submission_caches()
+	_clear_v075_track_projection_cache()
+	return {"accepted": true, "reason_code": "commodity_owner_joint_checkpoint_restored"}
+
+
+func _v076_commodity_resolve_install(pending: Dictionary) -> Dictionary:
+	var action: Dictionary = pending.get("action", pending)
+	var reservation_id := str(action.get("commodity_reservation_id", _v076_commodity_reservations.get(str(action.get("action_id", "")), "")))
+	var committed: Dictionary = _v076_commodity_bridge.call("commit_install", reservation_id)
+	var effect := bool(committed.get("accepted", false))
+	var target_released := not effect and str(committed.get("reason_code", "")) == "bound_install_target_changed_card_released" \
+		and not (committed.get("native_receipt", {}) as Dictionary).is_empty()
+	if not effect and not target_released:
+		return {"accepted": false, "reason_code": str(committed.get("reason_code", "commodity_install_failed")), "transaction_completed": false}
+	_v076_commodity_facts_dirty = true
+	_v076_commodity_reservations.erase(str(action.get("action_id", "")))
+	return {"accepted": true, "reason_code": "commodity_install_committed" if effect else "commodity_install_bound_target_changed", "effect_committed": effect, "transaction_completed": true}
+
+
+func _v076_commodity_disabled_reason(actor_id: String, card_id: String, mode: String, authorized_native: Dictionary = {}) -> String:
+	if not _v076_commodity_enabled():
+		return "commodity_economy_not_enabled"
+	if not _player_ids.has(actor_id):
+		return "commodity_actor_not_registered"
+	if mode not in ["production", "demand"]:
+		return "commodity_install_mode_invalid"
+	if _phase != "submission":
+		return "commodity_install_submission_only"
+	if bool(_locked_by_player.get(actor_id, false)):
+		return "actor_submission_locked"
+	if (_queued_by_player.get(actor_id, []) as Array).size() >= MAX_ACTIONS_PER_PLAYER:
+		return "local_queue_full"
+	if _v076_commodity_queued_ids(actor_id).has(card_id):
+		return "commodity_card_already_queued"
+	var native: Dictionary = authorized_native
+	if native.is_empty():
+		native = _v076_commodity_facade.call("commodity_install_authority_view", _v076_commodity_session, actor_id)
+	if not bool(native.get("accepted", false)) or native.get("owner_player_id") != actor_id:
+		return "commodity_native_view_unavailable"
+	for card in native.get("cards", []) as Array:
+		if card.instance_id == card_id:
+			if card.locked or card.available_from_batch_id > int(native.get("batch_id", 0)):
+				return "commodity_not_available_this_batch"
+			return "owned_same_color_factory_required" if mode == "production" else "owned_same_color_market_required"
+	return "commodity_not_owned"
+
+
+func _v076_commodity_disabled_reasons(actor_id: String, options: Array) -> Dictionary:
+	# Only this viewer's Native inventory is read; no rival demand/stock is exposed.
+	var native: Dictionary = _v076_commodity_facade.call("commodity_install_authority_view", _v076_commodity_session, actor_id)
+	var result: Dictionary = {}
+	var available: Dictionary = {}
+	for option in options:
+		available[str(option.card_instance_id) + ":" + str(option.commodity_mode)] = true
+	for card in native.get("cards", []) as Array:
+		var reasons: Dictionary = {}
+		for mode in ["production", "demand"]:
+			reasons[mode] = "" if available.has(str(card.instance_id) + ":" + mode) else _v076_commodity_disabled_reason(actor_id, str(card.instance_id), mode, native)
+		result[card.instance_id] = reasons
+	return result
+
+
+func merge_commodity_pair(actor_id: String, left_id: String, right_id: String) -> Dictionary:
+	if not _player_ids.has(actor_id) or _phase not in ["submission", "maintenance"]:
+		return _reject_action("commodity_merge_phase_invalid")
+	if (_phase == "submission" and bool(_locked_by_player.get(actor_id, false))) \
+			or (_phase == "maintenance" and bool(_maintenance_done.get(actor_id, false))):
+		return _reject_action("commodity_merge_actor_locked")
+	var queued := _v076_commodity_queued_ids(actor_id)
+	if queued.has(left_id) or queued.has(right_id):
+		return _reject_action("commodity_merge_source_already_queued")
+	var dbg: Object = _dbg_by_player[actor_id]
+	var intent: Dictionary = dbg.call("create_intent", "intent.commodity.merge.%s.%s.%s" % [_batch_id(), left_id, right_id], actor_id, DBG_CORE.ACTION_MERGE_COMMODITIES, {"left_instance_id": left_id, "right_instance_id": right_id})
+	var result: Dictionary = dbg.call("apply_intent", intent)
+	if not bool(result.get("success", false)):
+		return _reject_action(str(result.get("reason_code", "commodity_merge_rejected")))
+	_clear_v075_submission_caches()
+	_emit_local_state()
+	return {"accepted": true, "reason_code": "commodity_merge_committed", "player_message": "商品手动合成完成"}
+
+
+func _v076_commodity_auto_queue_and_lock(actor_id: String) -> Dictionary:
+	if bool(_locked_by_player.get(actor_id, false)):
+		return {"accepted": true, "reason_code": "submission_already_locked"}
+	var native: Dictionary = _v076_commodity_facade.call("commodity_install_authority_view", _v076_commodity_session, actor_id)
+	if bool(native.get("accepted", false)) and (native.cards as Array).size() < 5:
+		var facts := _v075_track_acquisition_facts(actor_id)
+		var item := _v076_commodity_ai_track_choice(actor_id, facts.get("own_segment_items", []) as Array)
+		if not item.is_empty():
+			var acquired := acquire_track_item(actor_id, str(item.get("instance_id", "")))
+			if not bool(acquired.get("accepted", false)):
+				return acquired
+	for unused_index in range(MAX_ACTIONS_PER_PLAYER):
+		var queue := _queued_by_player.get(actor_id, []) as Array
+		if queue.size() >= MAX_ACTIONS_PER_PLAYER:
+			break
+		var installs := commodity_install_actions(actor_id)
+		var install := _v076_commodity_ai_install_choice(actor_id, installs)
+		if not install.is_empty():
+			var queued := queue_commodity_install(actor_id, install.card_instance_id, install.target_slot_id, install.commodity_mode)
+			if not bool(queued.get("accepted", false)):
+				return queued
+			_v075_record_ai_public_action(actor_id, "PUBLIC_CARD_QUEUED", "commodity_install_queued", "commodity", true)
+			continue
+		var legal := _auto_legal_actions(actor_id)
+		var available := _auto_available_actions(actor_id, queue, legal)
+		var preferred := _v076_commodity_ai_facility_choice(actor_id, available)
+		if preferred.is_empty():
+			preferred = _preferred_v075_ai_action(available, actor_id)
+		if preferred.is_empty():
+			break
+		var domain := str(preferred.get("action_domain", "facility"))
+		var queued := _v076_commit_auto_card_action(actor_id, preferred)
+		if not bool(queued.get("accepted", false)):
+			return queued
+	return lock_player_submission(actor_id)
+
+
+func _v076_commodity_ai_own_installations(actor_id: String) -> Array:
+	var result: Array = []
+	var view: Dictionary = _v076_commodity_core.call("private_snapshot", _v076_commodity_session, actor_id)
+	for installed in view.get("installations", []) as Array:
+		if installed.get("status") == "active":
+			result.append({"facility_id": installed.facility_id, "product_id": installed.product_id, "mode": installed.mode})
+	# A same-batch second card may complete a pair, but a queued install is not
+	# displayed as committed and is never used as native production evidence.
+	for action in _queued_by_player.get(actor_id, []) as Array:
+		if action.get("action_domain", "") != "commodity":
+			continue
+		var binding: Dictionary = action.commodity_install_binding
+		result.append({"facility_id": binding.facility.facility_id, "product_id": binding.card.commodity_id, "mode": binding.mode})
+	return result
+
+
+func _v076_commodity_ai_install_choice(actor_id: String, options: Array) -> Dictionary:
+	var configured := _v076_commodity_ai_own_installations(actor_id)
+	var best: Dictionary = {}
+	var best_score := -1
+	for option in options:
+		var repeated := false
+		var complementary := false
+		for installed in configured:
+			if installed.product_id != option.commodity_id:
+				continue
+			if installed.facility_id == option.target_facility_id and installed.mode == option.commodity_mode:
+				repeated = true
+			if installed.mode == option.commodity_mode:
+				continue
+			for slot in _facility_slots:
+				if slot.get("facility_id") == installed.facility_id and slot.get("region_id") == option.target_region_id:
+					complementary = true
+		if repeated:
+			continue
+		var score := 100 if complementary else (20 if option.commodity_mode == "production" else 10)
+		if score > best_score:
+			best_score = score
+			best = option
+	return best.duplicate(true)
+
+
+func _v076_commodity_ai_track_choice(actor_id: String, own_items: Array) -> Dictionary:
+	var configured := _v076_commodity_ai_own_installations(actor_id)
+	var best: Dictionary = {}
+	var best_score := -1
+	for item in own_items:
+		if item.get("card_kind") != "commodity_card" or not bool(item.get("claimable", false)):
+			continue
+		var catalog: Dictionary = DBG_CORE.CARD_RUNTIME_CATALOG_V06.card_snapshot(str(item.get("card_definition_id", "")))
+		var machine: Dictionary = catalog.get("machine", {})
+		var product_id := str(machine.get("card_id", ""))
+		var color := str(machine.get("industry_id", ""))
+		var score := 0
+		for slot in _facility_slots:
+			if slot.get("occupancy") == "occupied" and slot.get("owner_id") == actor_id and slot.get("industry_id") == color:
+				score = maxi(score, 10)
+		for installed in configured:
+			if installed.product_id == product_id:
+				score = maxi(score, 100)
+		if score > best_score:
+			best_score = score
+			best = item
+	return best.duplicate(true)
+
+
+func _v076_commodity_ai_facility_choice(actor_id: String, available: Array) -> Dictionary:
+	var native: Dictionary = _v076_commodity_facade.call("commodity_install_authority_view", _v076_commodity_session, actor_id)
+	var wanted: Dictionary = {}
+	for card in native.get("cards", []) as Array:
+		wanted[str(card.primary_color)] = true
+	var configured_facilities: Array = []
+	for slot in _facility_slots:
+		if slot.get("occupancy") == "occupied" and slot.get("owner_id") == actor_id and slot.get("facility_type") in ["factory", "market"]:
+			configured_facilities.append(slot)
+	for queued in _queued_by_player.get(actor_id, []) as Array:
+		if queued.get("action_domain", "facility") != "facility":
+			continue
+		var card := _card_for_queued_action(actor_id, str(queued.get("card_instance_id", "")))
+		configured_facilities.append({"industry_id": card.get("primary_color"), "facility_type": card.get("card_type"), "region_id": queued.get("target_region_id")})
+	var best: Dictionary = {}
+	var best_score := -1
+	for option in available:
+		if option.get("action_domain", "facility") != "facility" or not wanted.has(str(option.get("industry_id", ""))) \
+				or option.get("facility_type") not in ["factory", "market"]:
+			continue
+		var duplicate := false
+		var complementary := false
+		for facility in configured_facilities:
+			if facility.get("industry_id") != option.industry_id or facility.get("region_id") != option.target_region_id:
+				continue
+			if facility.get("facility_type") == option.facility_type:
+				duplicate = true
+			else:
+				complementary = true
+		if duplicate:
+			continue
+		var score := 100 if complementary else (20 if option.facility_type == "factory" else 10)
+		if score > best_score:
+			best_score = score
+			best = option
+	return best.duplicate(true)
+
+var _v076_claim_scoped_withdrawal_metrics_v1: Dictionary = {
+	"availability_calls": 0, "availability_supported": 0, "availability_fallback": 0,
+	"remove_calls": 0, "remove_supported": 0, "remove_fallback": 0, "removal_successes": 0,
+}
+
+# Opt-in, source-native withdrawal read scope. No cached verdict or row survives
+# this invocation. Only the claimed actor's original fresh DBG readiness read
+# authorizes the card; all other raw hands are inspected solely to force the
+# complete compatibility path for an alias or unsupported identity container.
+func _v076_claim_scoped_withdrawal_row_v1(
+	adapter: Node, unit_uid: int, submission_id: String
+) -> Dictionary:
+	var unsupported := {"supported": false}
+	if OS.get_environment("V076_MILITARY_CLAIM_SCOPED_WITHDRAWAL") != "1" \
+		or not Thread.is_main_thread() or not is_inside_tree() \
+		or get_script() != load("res://scripts/v075_runtime/v075_runtime_owner.gd") \
+		or not _v076_world_time_enabled or _match_id.is_empty() \
+		or unit_uid <= 0 or submission_id.is_empty() \
+		or not is_instance_valid(adapter) \
+		or adapter != _v076_monster_production_adapter \
+		or adapter.get_script() != load("res://scripts/v076/direct_action/v076_v075_production_adapter_v1.gd"):
+		return unsupported
+	var flow: Node = get_parent()
+	if not is_instance_valid(flow) \
+		or flow.get_script() != load("res://scripts/v075_runtime/v075_application_flow.gd") \
+		or flow.get("_runtime_owner") != self \
+		or flow.get("_v076_production_adapter") != adapter \
+		or not bool(flow.get("_v076_production_ready")) \
+		or adapter.get_parent() != flow or adapter.get("_runtime_owner") != self:
+		return unsupported
+	var main_ancestor: Node = flow
+	while main_ancestor != null and main_ancestor.scene_file_path != "res://scenes/main.tscn":
+		main_ancestor = main_ancestor.get_parent()
+	if main_ancestor == null:
+		return unsupported
+	var kernel: Node = flow.get("_v076_kernel") as Node
+	var input_owner: Node = flow.get("_v076_private_direct_action_owner") as Node
+	if not is_instance_valid(kernel) or not is_instance_valid(input_owner) \
+		or kernel != _v076_time_kernel or adapter.get("_kernel") != kernel \
+		or kernel.get_parent() != flow or input_owner.get_parent() != flow \
+		or kernel.get_script() != load("res://scripts/v076/simulation/v076_deterministic_kernel.gd") \
+		or input_owner.get_script() != load("res://scripts/v076/direct_action/v076_private_direct_action_input_owner_v1.gd") \
+		or not bool(input_owner.get("_configured")) or input_owner.get("_kernel") != kernel \
+		or input_owner.get("_source_authorization_port") != adapter \
+		or input_owner.get("_card_catalog_owner") != adapter \
+		or input_owner.get("_asset_quantity_owner") != adapter \
+		or input_owner.get("_military_unit_state_owner") != adapter \
+		or input_owner.get("_facility_damage_intent_owner") != self \
+		or input_owner.get("_monster_damage_command_pipeline") != adapter:
+		return unsupported
+	# Use the existing exact pending-consumer authorization; no user-provided
+	# lease or reference can turn this read optimization into a new write lane.
+	var lease_variant: Variant = flow.get("_v076_private_submission_lease")
+	if not bool(input_owner.get("_private_damage_call_active")) or not (lease_variant is Dictionary) \
+		or (lease_variant as Dictionary).get("submission_id") != submission_id \
+		or not bool(input_owner.call("_private_damage_authorized", flow, lease_variant as Dictionary, int(flow.get("_v076_ai_pending_nonce")))):
+		return unsupported
+	var clock_variant: Variant = kernel.call("world_phase_snapshot")
+	if not (clock_variant is Dictionary) or not bool((clock_variant as Dictionary).get("valid", false)) \
+		or (clock_variant as Dictionary).get("match_id") != _match_id:
+		return unsupported
+	# Use the existing detached native domain getter, never a caller-provided
+	# DTO or live _domain_states reference. No mutable authority alias escapes.
+	var domain_variant: Variant = kernel.call("domain_state", "future.private_direct_action_input")
+	if not (domain_variant is Dictionary):
+		return unsupported
+	var ledger_variant: Variant = (domain_variant as Dictionary).get("submission_ledger")
+	if not (ledger_variant is Dictionary):
+		return unsupported
+	var entry_variant: Variant = (ledger_variant as Dictionary).get(submission_id)
+	if not (entry_variant is Dictionary):
+		return unsupported
+	var entry: Dictionary = entry_variant as Dictionary
+	if entry.get("submission_id") != submission_id or entry.get("action_kind") != "MILITARY" \
+		or entry.get("phase") != "WITHDRAWAL_READY" \
+		or typeof(entry.get("military_unit_uid")) != TYPE_INT or entry.get("military_unit_uid") != unit_uid \
+		or not (entry.get("root_payload") is Dictionary) \
+		or typeof(entry.get("actor_id")) != TYPE_STRING or typeof(entry.get("request_fingerprint")) != TYPE_STRING:
+		return unsupported
+	var actor_id: String = entry.get("actor_id")
+	var root: Dictionary = entry.get("root_payload") as Dictionary
+	if not _player_ids.has(actor_id) or root.get("submission_id") != submission_id \
+		or root.get("actor_id") != actor_id or root.get("request_fingerprint") != entry.get("request_fingerprint") \
+		or not (root.get("action_payload") is Dictionary):
+		return unsupported
+	var action: Dictionary = root.get("action_payload") as Dictionary
+	if typeof(action.get("card_instance_id")) != TYPE_STRING \
+		or typeof(action.get("military_unit_uid")) != TYPE_INT or action.get("military_unit_uid") != unit_uid:
+		return unsupported
+	var card_id: String = action.get("card_instance_id")
+	if card_id.is_empty() or v076_military_unit_uid_for_card(card_id) != unit_uid:
+		return unsupported
+	var claim_variant: Variant = _v076_production_military_submission_by_uid.get(unit_uid)
+	var requests_variant: Variant = input_owner.get("_submission_fingerprint_by_id")
+	var intake_variant: Variant = input_owner.get("_intake_settlement_fingerprint_by_id")
+	if not (claim_variant is Dictionary) or not (requests_variant is Dictionary) or not (intake_variant is Dictionary):
+		return unsupported
+	var claim: Dictionary = claim_variant as Dictionary
+	if claim.size() != 4 or claim.get("unit_uid") != unit_uid \
+		or claim.get("submission_id") != submission_id or claim.get("card_instance_id") != card_id \
+		or typeof(claim.get("request_fingerprint")) != TYPE_STRING \
+		or (claim.get("request_fingerprint") as String).length() != 64 \
+		or claim.get("request_fingerprint") != entry.get("request_fingerprint") \
+		or (requests_variant as Dictionary).get(submission_id) != entry.get("request_fingerprint") \
+		or not (intake_variant as Dictionary).has(submission_id):
+		return unsupported
+	# Conservative alias eligibility: UID is a String hash, not a unique ID.
+	# Any doubtful foreign representation uses the unchanged full roster path.
+	for other_actor: String in _player_ids:
+		if other_actor == actor_id:
+			continue
+		var other_dbg: RefCounted = _dbg_by_player.get(other_actor) as RefCounted
+		if not is_instance_valid(other_dbg) or other_dbg.get_script() != DBG_CORE:
+			return unsupported
+		var other_state_variant: Variant = other_dbg.get("_state")
+		if not (other_state_variant is Dictionary):
+			return unsupported
+		var other_state: Dictionary = other_state_variant as Dictionary
+		var other_hand_variant: Variant = other_state.get("hand")
+		if other_state.get("owner_player_id") != other_actor or not (other_hand_variant is Array):
+			return unsupported
+		var other_hand: Array = other_hand_variant as Array
+		if other_hand.size() > DBG_CORE.HAND_LIMIT or other_hand.is_typed():
+			return unsupported
+		for other_card_variant: Variant in other_hand:
+			if not (other_card_variant is Dictionary):
+				return unsupported
+			var other_card: Dictionary = other_card_variant as Dictionary
+			if other_card.is_typed() or typeof(other_card.get("instance_id")) != TYPE_STRING \
+				or typeof(other_card.get("card_type")) != TYPE_STRING:
+				return unsupported
+			var other_card_id: String = other_card.get("instance_id")
+			if other_card_id.is_empty() or v076_military_unit_uid_for_card(other_card_id) == unit_uid:
+				return unsupported
+	var dbg: RefCounted = _dbg_by_player.get(actor_id) as RefCounted
+	if not is_instance_valid(dbg) or dbg.get_script() != DBG_CORE:
+		return unsupported
+	# This method performs the original complete, fresh is_ready()/viewer gate.
+	var hand: Array = dbg.call("authoritative_hand_identity_rows_v1", actor_id) as Array
+	var found: Dictionary = {}
+	for card_variant: Variant in hand:
+		var card: Dictionary = card_variant as Dictionary
+		if v076_military_unit_uid_for_card(str(card.get("instance_id", ""))) != unit_uid:
+			continue
+		if not found.is_empty():
+			return unsupported
+		found = card
+	if found.is_empty() or found.get("instance_id") != card_id \
+		or CardDefinitionsV075.card_domain(str(found.get("card_type", ""))) != "military":
+		return {"supported": true, "available": false}
+	return {"supported": true, "available": true, "actor_id": actor_id, "card_instance_id": card_id, "unit_uid": unit_uid}
+
+
+func v076_claimed_withdrawal_card_available_v1(
+	adapter: Node, unit_uid: int, submission_id: String
+) -> Dictionary:
+	var row := _v076_claim_scoped_withdrawal_row_v1(adapter, unit_uid, submission_id)
+	_v076_claim_scoped_withdrawal_metrics_v1["availability_calls"] = int(_v076_claim_scoped_withdrawal_metrics_v1["availability_calls"]) + 1
+	var metric_key := "availability_supported" if bool(row.get("supported", false)) else "availability_fallback"
+	_v076_claim_scoped_withdrawal_metrics_v1[metric_key] = int(_v076_claim_scoped_withdrawal_metrics_v1[metric_key]) + 1
+	return {"supported": bool(row.get("supported", false)), "available": bool(row.get("available", false))}
+
+
+func v076_remove_claimed_withdrawal_card_v1(
+	adapter: Node, unit_uid: int, submission_id: String, _reason: String
+) -> Dictionary:
+	# Repeat all eligibility and actor authority gates after asset consumption.
+	# An unsupported result lets the caller freshly re-read the original index.
+	var row := _v076_claim_scoped_withdrawal_row_v1(adapter, unit_uid, submission_id)
+	_v076_claim_scoped_withdrawal_metrics_v1["remove_calls"] = int(_v076_claim_scoped_withdrawal_metrics_v1["remove_calls"]) + 1
+	var metric_key := "remove_supported" if bool(row.get("supported", false)) else "remove_fallback"
+	_v076_claim_scoped_withdrawal_metrics_v1[metric_key] = int(_v076_claim_scoped_withdrawal_metrics_v1[metric_key]) + 1
+	if not bool(row.get("supported", false)):
+		return {"supported": false, "removed": false}
+	if not bool(row.get("available", false)):
+		return {"supported": true, "removed": false}
+	var actor_id := str(row.get("actor_id", ""))
+	var card_id := str(row.get("card_instance_id", ""))
+	var dbg: RefCounted = _dbg_by_player.get(actor_id) as RefCounted
+	var request_id := MilitaryWithdrawalIdentity.request_id(submission_id, actor_id, card_id)
+	if request_id.is_empty():
+		return {"supported": true, "removed": false}
+	# Identical original DBG command/receipt transaction, rollback, postcondition,
+	# journal identity, discard transition and success-only claim release.
+	var intent := dbg.call(
+		"create_intent", request_id, actor_id,
+		DBG_CORE.ACTION_PLAY_CARD, {"instance_id": card_id}
+	) as Dictionary
+	var receipt := dbg.call("apply_intent", intent) as Dictionary
+	var removed := bool(receipt.get("success", false))
+	if removed:
+		_v076_claim_scoped_withdrawal_metrics_v1["removal_successes"] = int(_v076_claim_scoped_withdrawal_metrics_v1["removal_successes"]) + 1
+		_v076_production_military_submission_by_uid.erase(unit_uid)
+		_clear_v075_submission_caches()
+	return {"supported": true, "removed": removed}
+
+
+func v076_claim_scoped_withdrawal_metrics_snapshot_v1() -> Dictionary:
+	# Only fixed primitive diagnostics, never a validity token or authority.
+	# These counters never enter DBG, Kernel, receipt, Save or public payloads.
+	return _v076_claim_scoped_withdrawal_metrics_v1.duplicate()

@@ -66,6 +66,10 @@ class TrustedTimeAuthority extends RefCounted:
 
 
 class CashParticipant extends RefCounted:
+	# One authority for the existing fixed cash purchase. The quote is read-only
+	# and never adds a reservation, debit, mutable fee, or public cash field.
+	const NORMAL_CARD_PURCHASE_CASH_PRICE := 1
+
 	var _authority_id: String
 	var _credits := 24
 	var _reservations: Dictionary = {}
@@ -77,6 +81,18 @@ class CashParticipant extends RefCounted:
 
 	func acquisition_authority_id_v1() -> String:
 		return _authority_id
+
+	func normal_card_cash_quote_v1() -> Dictionary:
+		var affordable := _credits >= NORMAL_CARD_PURCHASE_CASH_PRICE
+		return {
+			"schema_version": "v076.normal_card_cash_quote.v1",
+			"cash_price": NORMAL_CARD_PURCHASE_CASH_PRICE,
+			"credits_remaining": _credits,
+			"credits_affordable": affordable,
+			"disabled_reason": "" if affordable else "fixed_purchase_credit_unavailable",
+			"disabled_text": "" if affordable else "现金不足，暂时不能购买普通牌。",
+			"acquisition_route": "personal_discard",
+		}
 
 	func capture_checkpoint_v1() -> Dictionary:
 		return {
@@ -92,7 +108,7 @@ class CashParticipant extends RefCounted:
 		_cursor += 1
 		if role != "cash":
 			return _receipt(request, reservation_id, false, "cash_role_invalid")
-		if _credits <= 0:
+		if _credits < NORMAL_CARD_PURCHASE_CASH_PRICE:
 			return _receipt(request, reservation_id, false, "fixed_purchase_credit_unavailable")
 		_reservations[reservation_id] = request.duplicate(true)
 		return _receipt(request, reservation_id, true, "participant_prepared")
@@ -106,7 +122,7 @@ class CashParticipant extends RefCounted:
 		var request := _reservations.get(reservation_id, {}) as Dictionary
 		if request.is_empty():
 			return {"accepted": false, "reason_code": "reservation_missing"}
-		_credits -= 1
+		_credits -= NORMAL_CARD_PURCHASE_CASH_PRICE
 		var receipt := _receipt(
 			request,
 			reservation_id,
@@ -1191,10 +1207,14 @@ func lock_player_submission(actor_id: String) -> Dictionary:
 		stored["facility_action"] = facility_actions[index]
 		stored_queue.append(stored)
 	var dbg := _dbg_by_player.get(actor_id) as RefCounted
-	var dbg_state := dbg.call("core_authority_snapshot") as Dictionary
-	var dbg_batch_id := int(
-		(dbg_state.get("state", {}) as Dictionary).get("batch_index", 0)
-	)
+	var dbg_batch_id := 0
+	if Thread.is_main_thread() and dbg.get_script() == DBG_CORE:
+		dbg_batch_id = int(dbg.call("authoritative_batch_index"))
+	else:
+		var dbg_state := dbg.call("core_authority_snapshot") as Dictionary
+		dbg_batch_id = int(
+			(dbg_state.get("state", {}) as Dictionary).get("batch_index", 0)
+		)
 	var dbg_lock := dbg.call(
 		"create_authority_intent",
 		"intent.dbg.lock.%s.%s" % [_batch_id(), actor_id],
@@ -1321,10 +1341,24 @@ func resolve_next_action() -> Dictionary:
 	return public_receipt
 
 
+func _normal_card_cash_quote_for_viewer(viewer_id: String) -> Dictionary:
+	if not _player_ids.has(viewer_id):
+		return {}
+	var cash := _cash_by_player.get(viewer_id) as CashParticipant
+	return cash.normal_card_cash_quote_v1() if cash != null else {}
+
+
+func _record_v076_acquisition_leaf_performance(_section: String, _elapsed_usec: int) -> void:
+	# Inherited rulesets retain their exact authority path; V075 records primitives.
+	pass
+
+
 func acquire_track_item(actor_id: String, source_instance_id: String) -> Dictionary:
 	if _phase != "submission" or not _player_ids.has(actor_id):
 		return _reject_action("track_acquisition_outside_submission")
+	var v076_leaf_started_ai_acquire_v073_track_read := Time.get_ticks_usec()
 	var projection := _track_core.call("player_projection_v1", actor_id) as Dictionary
+	_record_v076_acquisition_leaf_performance("ai_acquire_v073_track_read", Time.get_ticks_usec() - v076_leaf_started_ai_acquire_v073_track_read)
 	var private_facts := projection.get("viewer_private_facts", {}) as Dictionary
 	var item: Dictionary = {}
 	for item_variant in private_facts.get("own_segment_items", []) as Array:
@@ -1334,11 +1368,13 @@ func acquire_track_item(actor_id: String, source_instance_id: String) -> Diction
 			break
 	if item.is_empty() or not bool(item.get("claimable", false)):
 		return _reject_action("track_item_not_claimable")
+	var v076_leaf_started_ai_acquire_source_identity := Time.get_ticks_usec()
 	var source := _track_core.call(
 		"visible_source_identity_v1",
 		actor_id,
 		source_instance_id
 	) as Dictionary
+	_record_v076_acquisition_leaf_performance("ai_acquire_source_identity", Time.get_ticks_usec() - v076_leaf_started_ai_acquire_source_identity)
 	var cash_router := (
 		_acquisition_routers.get("cash") as AcquisitionParticipantRouter
 	)
@@ -1349,12 +1385,25 @@ func acquire_track_item(actor_id: String, source_instance_id: String) -> Diction
 				else "personal_discard"
 		) as AcquisitionParticipantRouter
 	)
+	# Each real visible acquisition receives a source/revision-bound one-use
+	# token.  Reusing an actor/batch token blocked every later legal card claim
+	# in that batch after the first token had correctly been consumed.
+	var acquisition_identity := "%s|%d" % [
+		str(source.get("source_instance_id", "")),
+		int(source.get("source_track_revision", 0)),
+	]
+	var acquisition_suffix := acquisition_identity.sha256_text().left(24)
 	var authorization := TRACK_CORE.seal_viewer_segment_authorization_v1({
 		"schema_version": TRACK_CORE.SCHEMA_VERSION,
-		"capability_id": "capability.v073.track.%s.%d" % [actor_id, _batch_number],
-		"authorization_id": "authorization.v073.track.%s.%d" % [
+		"capability_id": "capability.v073.track.%s.%d.%s" % [
 			actor_id,
 			_batch_number,
+			acquisition_suffix,
+		],
+		"authorization_id": "authorization.v073.track.%s.%d.%s" % [
+			actor_id,
+			_batch_number,
+			acquisition_suffix,
 		],
 		"authorization_authority_id": _runtime_track_authorization_authority_id(),
 		"authorized_actor_id": actor_id,
@@ -1377,6 +1426,7 @@ func acquire_track_item(actor_id: String, source_instance_id: String) -> Diction
 		_batch_number,
 		source_instance_id.sha256_text().left(12),
 	]
+	var v076_leaf_started_ai_acquire_intent := Time.get_ticks_usec()
 	var intent := _track_core.call(
 		"build_visible_acquisition_intent_v1",
 		request_id,
@@ -1385,20 +1435,42 @@ func acquire_track_item(actor_id: String, source_instance_id: String) -> Diction
 		source,
 		authorization
 	) as Dictionary
+	_record_v076_acquisition_leaf_performance("ai_acquire_intent", Time.get_ticks_usec() - v076_leaf_started_ai_acquire_intent)
 	if intent.is_empty():
 		return _reject_action("track_intent_invalid")
 	var port := _track_port
+	var v076_leaf_started_ai_acquire_port_binding := Time.get_ticks_usec()
 	var rebound := _track_core.call(
 		"bind_acquisition_authority_port_v1",
 		port
 	) as Dictionary
+	_record_v076_acquisition_leaf_performance("ai_acquire_port_binding", Time.get_ticks_usec() - v076_leaf_started_ai_acquire_port_binding)
 	if not bool(rebound.get("accepted", false)):
 		return _reject_action("track_port_rebind_failed")
-	var prepared := port.call("prepare_v1", intent) as Dictionary
+	var prepared: Dictionary
+	var committed: Dictionary
+	var v076_owner_script: Script = get_script() as Script
+	var v076_native_owner: bool = v076_owner_script == (load("res://scripts/v073_runtime/v073_sample_runtime_owner.gd") as Script) or v076_owner_script == (load("res://scripts/v074_runtime/v074_runtime_owner.gd") as Script) or v076_owner_script == (load("res://scripts/v075_runtime/v075_runtime_owner.gd") as Script)
+	if v076_native_owner and Thread.is_main_thread() and port.get_script() == TRACK_ACQUISITION_PORT and port.has_method("_v076_acquire_native_atomic_stages"):
+		# Original same-call prepare/commit order, costs and error receipts; a
+		# private atomic entry prevents cross-call actor mutations during rollback.
+		var stages: Dictionary = port.call("_v076_acquire_native_atomic_stages", intent) as Dictionary
+		prepared = stages.get("prepared", {}) as Dictionary
+		committed = stages.get("committed", {}) as Dictionary
+		_record_v076_acquisition_leaf_performance("ai_acquire_native_prepare", int(stages.get("prepare_usec", 0)))
+		if bool(prepared.get("accepted", false)):
+			_record_v076_acquisition_leaf_performance("ai_acquire_native_commit", int(stages.get("commit_usec", 0)))
+	else:
+		var prepare_started: int = Time.get_ticks_usec()
+		prepared = port.call("prepare_v1", intent) as Dictionary
+		_record_v076_acquisition_leaf_performance("ai_acquire_native_prepare", Time.get_ticks_usec() - prepare_started)
+		committed = {}
+		if bool(prepared.get("accepted", false)):
+			var commit_started: int = Time.get_ticks_usec()
+			committed = port.call("commit_v1", str(prepared.get("transaction_id", ""))) as Dictionary
+			_record_v076_acquisition_leaf_performance("ai_acquire_native_commit", Time.get_ticks_usec() - commit_started)
 	if not bool(prepared.get("accepted", false)):
 		return _reject_action(str(prepared.get("reason_code", "track_prepare_failed")))
-	var transaction_id := str(prepared.get("transaction_id", ""))
-	var committed := port.call("commit_v1", transaction_id) as Dictionary
 	if not bool(committed.get("accepted", false)):
 		return _reject_action(str(committed.get("reason_code", "track_commit_failed")))
 	_public_history.append({
@@ -1410,7 +1482,9 @@ func acquire_track_item(actor_id: String, source_instance_id: String) -> Diction
 		"card_kind": str(item.get("card_kind", "")),
 		"primary_color": str(item.get("primary_color", "")),
 	})
+	var v076_leaf_started_ai_acquire_local_publication := Time.get_ticks_usec()
 	_emit_local_state()
+	_record_v076_acquisition_leaf_performance("ai_acquire_local_publication", Time.get_ticks_usec() - v076_leaf_started_ai_acquire_local_publication)
 	return {
 		"accepted": true,
 		"reason_code": "unified_track_acquisition_committed",
@@ -1444,6 +1518,7 @@ func finish_maintenance(actor_id: String) -> Dictionary:
 		return _reject_action("maintenance_not_active")
 	if bool(_maintenance_done.get(actor_id, false)):
 		return {"accepted": true, "reason_code": "maintenance_already_finished"}
+	var actor_started_usec := _v076_boundary_profile_start()
 	var dbg := _dbg_by_player.get(actor_id) as RefCounted
 	var intent := dbg.call(
 		"create_intent",
@@ -1453,6 +1528,7 @@ func finish_maintenance(actor_id: String) -> Dictionary:
 		{}
 	) as Dictionary
 	var receipt := dbg.call("apply_intent", intent) as Dictionary
+	_record_v076_boundary_profile("maintenance_finish_dbg_actor", actor_started_usec)
 	if not bool(receipt.get("success", false)):
 		return _reject_action(str(receipt.get("reason_code", "maintenance_end_failed")))
 	_maintenance_done[actor_id] = true
@@ -1467,6 +1543,7 @@ func set_track_stance(actor_id: String, increase_color: String, decrease_color: 
 	if _phase != "submission" or increase_color not in COLORS \
 			or decrease_color not in COLORS or increase_color == decrease_color:
 		return _reject_action("track_stance_invalid")
+	var authority_started_usec := _v076_boundary_profile_start()
 	var intent := _track_core.call(
 		"build_intent_v1",
 		"intent.stance.%s.%d" % [actor_id, _batch_number],
@@ -1475,9 +1552,12 @@ func set_track_stance(actor_id: String, increase_color: String, decrease_color: 
 		{"increase_color": increase_color, "decrease_color": decrease_color}
 	) as Dictionary
 	var receipt := _track_core.call("apply_intent_v1", intent) as Dictionary
+	_record_v076_boundary_profile("track_stance_authority", authority_started_usec)
 	if not bool(receipt.get("accepted", false)):
 		return _reject_action(str(receipt.get("reason_code", "stance_rejected")))
+	var emit_started_usec := _v076_boundary_profile_start()
 	_emit_local_state()
+	_record_v076_boundary_profile("track_stance_publication", emit_started_usec)
 	return receipt
 
 
@@ -1605,14 +1685,12 @@ func _canonical_ai_observation(actor_id: String) -> Dictionary:
 		actor_id,
 		legal_input
 	) as Dictionary
-	var asset_observation := ASSET_BATCH_CORE.asset_ai_observation(
+	var asset_batch_observation: Dictionary = ASSET_BATCH_CORE.asset_batch_ai_observation(
 		_asset_state,
 		actor_id
 	)
-	var batch_observation := ASSET_BATCH_CORE.batch_ai_observation(
-		_asset_state,
-		actor_id
-	)
+	var asset_observation: Dictionary = asset_batch_observation.get("six_color_assets", {}) as Dictionary
+	var batch_observation: Dictionary = asset_batch_observation.get("card_batch", {}) as Dictionary
 	var facility_observation := _facility_ai_observation(
 		_facility_state,
 		actor_id
@@ -1659,21 +1737,34 @@ func _canonical_ai_observation(actor_id: String) -> Dictionary:
 func ai_observation(actor_id: String) -> Dictionary:
 	if not _player_ids.has(actor_id) or _track_core == null 			or _asset_state.is_empty() or _facility_state.is_empty():
 		return {}
+	var observation_source_started_usec := Time.get_ticks_usec()
 	var canonical := _canonical_ai_observation(actor_id)
+	_record_ai_observation_source_performance("ai_observation_base_canonical", Time.get_ticks_usec() - observation_source_started_usec)
 	if canonical.is_empty():
 		return {}
-	return {
+	var observation := {
 		"ruleset_id": _runtime_ruleset_id(),
 		"actor_id": actor_id,
 		"phase": _phase,
 		"batch_number": _batch_number,
 		"canonical_observation": canonical,
-		"legal_actions": legal_card_actions(actor_id),
-		"public_roster": _public_roster(actor_id),
-		"public_history": _public_history.duplicate(true),
-		"self_is_local_human": actor_id == _local_player_id,
 	}
+	observation_source_started_usec = Time.get_ticks_usec()
+	observation["legal_actions"] = legal_card_actions(actor_id)
+	_record_ai_observation_source_performance("ai_observation_base_legal", Time.get_ticks_usec() - observation_source_started_usec)
+	observation_source_started_usec = Time.get_ticks_usec()
+	observation["public_roster"] = _public_roster(actor_id)
+	_record_ai_observation_source_performance("ai_observation_base_roster", Time.get_ticks_usec() - observation_source_started_usec)
+	observation_source_started_usec = Time.get_ticks_usec()
+	observation["public_history"] = _public_history.duplicate(true)
+	_record_ai_observation_source_performance("ai_observation_base_history", Time.get_ticks_usec() - observation_source_started_usec)
+	observation["self_is_local_human"] = actor_id == _local_player_id
+	return observation
 
+
+func _record_ai_observation_source_performance(_section: String, _elapsed_usec: int) -> void:
+	# Derived V075 records primitives only; other runtime owners remain unchanged.
+	pass
 
 func run_accelerated_until_settled(max_steps: int = 2000) -> Dictionary:
 	if _match_id.is_empty():
@@ -1820,7 +1911,9 @@ func _process_maintenance() -> void:
 		if actor_id == _local_player_id and not _automate_local_human:
 			continue
 		if not bool(_maintenance_done.get(actor_id, false)):
+			var actor_started_usec := _v076_boundary_profile_start()
 			_auto_maintenance(actor_id)
+			_record_v076_boundary_profile("maintenance_auto_actor", actor_started_usec)
 
 
 func _auto_queue_and_lock(actor_id: String) -> Dictionary:
@@ -1905,12 +1998,24 @@ func _auto_maintenance(actor_id: String) -> void:
 
 
 func _begin_batch() -> void:
+	var begin_started_usec := _v076_boundary_profile_start()
+	if not _v076_begin_batch_base_prepare():
+		_record_v076_boundary_profile("begin_batch_base_total", begin_started_usec)
+		return
+	for actor_id in _player_ids:
+		_v076_begin_batch_base_actor(actor_id)
+	_v076_begin_batch_base_finish()
+	_record_v076_boundary_profile("begin_batch_base_total", begin_started_usec)
+
+
+func _v076_begin_batch_base_prepare() -> bool:
 	_batch_number += 1
 	_phase = "submission"
 	_ai_submission_started = false
 	_opened_at_msec = _clock_msec
 	_submission_deadline_msec = _opened_at_msec + SUBMISSION_WINDOW_MSEC
 	_hidden_order = _rotated_player_order(_batch_number - 1)
+	var asset_started_usec := _v076_boundary_profile_start()
 	_asset_state = ASSET_BATCH_CORE.create_state(
 		_batch_id(),
 		_player_ids,
@@ -1920,12 +2025,14 @@ func _begin_batch() -> void:
 		_opened_at_msec,
 		ASSET_BATCH_CORE.DEFAULT_GDP_MILLI_PER_ASSET
 	)
+	_record_v076_boundary_profile("begin_batch_asset_create", asset_started_usec)
 	if _asset_state.is_empty():
 		_fail("asset_batch_start_rejected", {})
-		return
+		return false
 	var idle_facility_queues := {}
 	for preview_actor_id in _player_ids:
 		idle_facility_queues[preview_actor_id] = []
+	var facility_started_usec := _v076_boundary_profile_start()
 	_facility_state = _facility_lock_batch(
 		_batch_id(),
 		_player_ids,
@@ -1933,21 +2040,32 @@ func _begin_batch() -> void:
 		idle_facility_queues,
 		_facility_slots
 	)
+	_record_v076_boundary_profile("begin_batch_facility_preview", facility_started_usec)
 	if _facility_state.is_empty():
 		_fail("facility_batch_preview_rejected", {})
-		return
+		return false
 	_queued_by_player = {}
 	_locked_by_player = {}
 	_maintenance_done = {}
-	for actor_id in _player_ids:
-		_queued_by_player[actor_id] = []
-		_locked_by_player[actor_id] = false
-		_maintenance_done[actor_id] = false
-		var increase_index := posmod(actor_id.hash() + _batch_number, COLORS.size())
-		var decrease_index := posmod(increase_index + 3, COLORS.size())
-		if actor_id != _local_player_id or _automate_local_human:
-			set_track_stance(actor_id, COLORS[increase_index], COLORS[decrease_index])
+	return true
+
+
+func _v076_begin_batch_base_actor(actor_id: String) -> void:
+	_queued_by_player[actor_id] = []
+	_locked_by_player[actor_id] = false
+	_maintenance_done[actor_id] = false
+	var increase_index := posmod(actor_id.hash() + _batch_number, COLORS.size())
+	var decrease_index := posmod(increase_index + 3, COLORS.size())
+	if actor_id != _local_player_id or _automate_local_human:
+		var stance_started_usec := _v076_boundary_profile_start()
+		set_track_stance(actor_id, COLORS[increase_index], COLORS[decrease_index])
+		_record_v076_boundary_profile("begin_batch_stance_actor", stance_started_usec)
+
+
+func _v076_begin_batch_base_finish() -> void:
+	var emit_started_usec := _v076_boundary_profile_start()
 	_emit_local_state()
+	_record_v076_boundary_profile("begin_batch_base_publication", emit_started_usec)
 
 
 func _begin_resolution() -> void:
@@ -1978,20 +2096,37 @@ func _begin_resolution() -> void:
 
 
 func _complete_batch_resolution() -> void:
+	if not _v076_complete_batch_base_begin():
+		return
+	for actor_id in _player_ids:
+		if not _v076_complete_batch_base_dbg_actor(actor_id):
+			return
+	_v076_complete_batch_base_finish()
+
+
+func _v076_complete_batch_base_begin() -> bool:
+	var boundary_asset_track_started_usec := Time.get_ticks_usec()
 	var local_assets_before := _local_asset_balances()
+	var refresh_started_usec := _v076_boundary_profile_start()
 	var refreshed := ASSET_BATCH_CORE.refresh_assets_after_batch(_asset_state)
+	_record_v076_boundary_profile("batch_tail_asset_refresh", refresh_started_usec)
 	if not bool(refreshed.get("accepted", false)):
 		_fail("asset_refresh_failed", refreshed)
-		return
+		return false
+	var sync_started_usec := _v076_boundary_profile_start()
 	_asset_state = (refreshed.get("state", {}) as Dictionary).duplicate(true)
 	_sync_asset_balances()
+	_record_v076_boundary_profile("batch_tail_asset_sync", sync_started_usec)
+	var observer_started_usec := _v076_boundary_profile_start()
 	_emit_local_asset_refresh_observation(local_assets_before)
+	_record_v076_boundary_profile("batch_tail_asset_observers", observer_started_usec)
 	var completion_receipt := (
 		refreshed.get("receipt", {}) as Dictionary
 	).duplicate(true)
 	if completion_receipt.is_empty():
 		_fail("asset_completion_receipt_missing", {})
-		return
+		return false
+	var track_started_usec := _v076_boundary_profile_start()
 	var boundary_intent := _track_core.call(
 		"build_intent_v1",
 		"intent.track.batch_boundary.%d" % _batch_number,
@@ -2003,24 +2138,57 @@ func _complete_batch_resolution() -> void:
 		"apply_intent_v1",
 		boundary_intent
 	) as Dictionary
+	_record_v076_boundary_profile("batch_tail_track_commit", track_started_usec)
+	_record_v076_batch_boundary_performance("batch_boundary_asset_track", Time.get_ticks_usec() - boundary_asset_track_started_usec)
 	if not bool(boundary_receipt.get("accepted", false)):
 		_fail("track_batch_boundary_failed", boundary_receipt)
-		return
-	for actor_id in _player_ids:
-		var dbg := _dbg_by_player.get(actor_id) as RefCounted
-		var intent := dbg.call(
-			"create_authority_intent",
-			"intent.dbg.complete.%s.%d" % [actor_id, _batch_number],
-			DBG_CORE.ACTION_COMPLETE_BATCH,
-			{}
-		) as Dictionary
-		var receipt := dbg.call("apply_intent", intent) as Dictionary
-		if not bool(receipt.get("success", false)):
-			_fail("dbg_batch_completion_failed", receipt)
-			return
+		return false
+	return true
+
+
+func _v076_complete_batch_base_dbg_actor(actor_id: String) -> bool:
+	var boundary_dbg_started_usec := Time.get_ticks_usec()
+	var dbg := _dbg_by_player.get(actor_id) as RefCounted
+	var intent := dbg.call(
+		"create_authority_intent",
+		"intent.dbg.complete.%s.%d" % [actor_id, _batch_number],
+		DBG_CORE.ACTION_COMPLETE_BATCH,
+		{}
+	) as Dictionary
+	var receipt := dbg.call("apply_intent", intent) as Dictionary
+	_record_v076_batch_boundary_performance("batch_boundary_dbg_actor", Time.get_ticks_usec() - boundary_dbg_started_usec)
+	if not bool(receipt.get("success", false)):
+		_fail("dbg_batch_completion_failed", receipt)
+		return false
+	return true
+
+
+func _v076_complete_batch_base_finish() -> void:
+	var solar_started_usec := _v076_boundary_profile_start()
 	_update_region_solar()
+	_record_v076_boundary_profile("batch_tail_solar_update", solar_started_usec)
 	_phase = "maintenance"
+	var emit_started_usec := _v076_boundary_profile_start()
 	_emit_local_state()
+	_record_v076_boundary_profile("batch_tail_base_publication", emit_started_usec)
+
+
+func _v076_boundary_profile_enabled() -> bool:
+	return false
+
+
+func _v076_boundary_profile_start() -> int:
+	return Time.get_ticks_usec() if _v076_boundary_profile_enabled() else -1
+
+
+func _record_v076_boundary_profile(section: String, started_usec: int) -> void:
+	if started_usec >= 0:
+		_record_v076_batch_boundary_performance(section, Time.get_ticks_usec() - started_usec)
+
+
+func _record_v076_batch_boundary_performance(_section: String, _elapsed_usec: int) -> void:
+	# Primitive read-only diagnostics; actual V075 owner records fixed sections.
+	pass
 
 
 func _local_asset_balances() -> Dictionary:
@@ -2066,13 +2234,22 @@ func _emit_local_asset_refresh_observation(before_assets: Dictionary) -> void:
 
 
 func _finish_macro_boundary() -> void:
+	var macro_started_usec := _v076_boundary_profile_start()
+	var qualification_started_usec := _v076_boundary_profile_start()
 	if _public_progress_points >= _victory_target():
 		if not _latch_victory_qualification():
+			_record_v076_boundary_profile("macro_boundary_qualification", qualification_started_usec)
+			_record_v076_boundary_profile("macro_boundary_base_total", macro_started_usec)
 			return
+	_record_v076_boundary_profile("macro_boundary_qualification", qualification_started_usec)
 	var major_round_complete := _batch_number >= _player_ids.size()
 	if _victory_qualification_latched and major_round_complete:
+		var settlement_started_usec := _v076_boundary_profile_start()
 		_begin_terminal_settlement_boundary()
+		_record_v076_boundary_profile("macro_boundary_terminal_settlement", settlement_started_usec)
+		_record_v076_boundary_profile("macro_boundary_base_total", macro_started_usec)
 		return
+	var advance_started_usec := _v076_boundary_profile_start()
 	var advance_intent := _track_core.call(
 		"build_intent_v1",
 		"intent.track.advance.%d" % _batch_number,
@@ -2081,11 +2258,18 @@ func _finish_macro_boundary() -> void:
 		{"steps": 1}
 	) as Dictionary
 	var advanced := _track_core.call("apply_intent_v1", advance_intent) as Dictionary
+	_record_v076_boundary_profile("macro_boundary_track_advance", advance_started_usec)
 	if not bool(advanced.get("accepted", false)):
 		_fail("track_advance_failed", advanced)
+		_record_v076_boundary_profile("macro_boundary_base_total", macro_started_usec)
 		return
+	var observer_started_usec := _v076_boundary_profile_start()
 	_on_authoritative_track_advanced(advanced)
+	_record_v076_boundary_profile("macro_boundary_track_observers", observer_started_usec)
+	var begin_started_usec := _v076_boundary_profile_start()
 	_begin_batch()
+	_record_v076_boundary_profile("macro_boundary_begin_batch", begin_started_usec)
+	_record_v076_boundary_profile("macro_boundary_base_total", macro_started_usec)
 
 
 func _on_authoritative_track_advanced(_receipt: Dictionary) -> void:

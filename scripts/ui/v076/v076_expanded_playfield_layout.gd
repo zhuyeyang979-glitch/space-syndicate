@@ -1,0 +1,713 @@
+extends Control
+## Reversible geometry for the existing table. No gameplay or projection owner.
+## The production composition binds this module after the inherited screen is ready.
+## Original node ancestry and card/target signals are deliberately retained.
+
+signal candidate_changed(enabled: bool)
+signal layout_applied(snapshot: Dictionary)
+
+const FLAG := "V076_EXPANDED_PLAYFIELD_LAYOUT"
+const SCHEMA := "V076ExpandedPlayfieldLayoutV1"
+const GUTTER := 12.0
+const GAP := 8.0
+const WINDOW_HEADER := 34.0
+const WINDOW_PADDING := 8.0
+const PATHS := {
+	"root": "RootMargin",
+	"shell": "RootMargin/Shell",
+	"header": "RootMargin/Shell/Header",
+	"supply": "RootMargin/Shell/TrackPanel",
+	"table": "RootMargin/Shell/TableArea",
+	"roster": "RootMargin/Shell/TableArea/RosterPanel",
+	"planet": "RootMargin/Shell/TableArea/PlanetBoard",
+	"planet_stage": "RootMargin/Shell/TableArea/PlanetBoard/PlanetRows/PlanetStageViewport",
+	"sidebar": "RootMargin/Shell/TableArea/V075RightSidebar",
+	"combat": "RootMargin/Shell/TableArea/V075RightSidebar/V075CombatStackHost",
+	"combat_overlay": "RootMargin/Shell/TableArea/V075RightSidebar/V075CombatStackHost/V075CombatOverlay",
+	"feed": "RootMargin/Shell/TableArea/V075RightSidebar/PublicActionFeedPanel",
+	"target": "RootMargin/Shell/TargetPanel",
+	"hand": "RootMargin/Shell/DockPanel",
+	"assets": "RootMargin/Shell/DockPanel/DockMargin/DockRows/DockHeader/AssetRail",
+	"public": "RootMargin/Shell/TableArea/PlanetBoard/PlanetRows/PlanetStageViewport/CentralPublicActionArrangement",
+}
+
+var _screen: Control
+var _nodes: Dictionary = {}
+var _original: Array[Dictionary] = []
+var _enabled := false
+var _requested_enabled := false
+var _focus := false
+var _focus_visibility: Dictionary = {}
+var _pending := false
+var _applying := false
+var _exiting := false
+var _generation := 0
+var _last_snapshot: Dictionary = {}
+var _last_error := ""
+var _toolbar: HBoxContainer
+var _toolbar_spacer: Control
+var _panel_frames: Dictionary = {}
+var _panel_buttons: Dictionary = {}
+var _opened := {"roster": false, "feed": false, "public": false, "combat": true}
+var _panel_positions: Dictionary = {}
+var _drag_panel := ""
+var _drag_offset := Vector2.ZERO
+var _front_sequence := 0
+
+
+func _ready() -> void:
+	set_process_input(false)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	z_index = 80
+	_build_surface()
+	_requested_enabled = OS.get_environment(FLAG) == "1"
+	if not is_instance_valid(_screen) and get_parent() is Control:
+		var parent_control := get_parent() as Control
+		if parent_control.has_node(NodePath(PATHS["planet"])):
+			bind_screen(parent_control)
+	set_candidate_enabled(_requested_enabled)
+
+
+func bind_screen(screen: Control) -> bool:
+	if _exiting:
+		return false
+	if screen == _screen and not _nodes.is_empty():
+		return true
+	if _enabled:
+		set_candidate_enabled(false)
+	_disconnect_screen()
+	_nodes.clear()
+	_original.clear()
+	_screen = screen
+	_last_error = ""
+	if not is_instance_valid(screen):
+		_last_error = "screen_missing"
+		return false
+	for key in PATHS:
+		var node := screen.get_node_or_null(NodePath(str(PATHS[key]))) as Control
+		if node == null:
+			_last_error = "required_surface_missing:" + str(key)
+			_nodes.clear()
+			return false
+		_nodes[key] = node
+	if not screen.resized.is_connected(request_layout):
+		screen.resized.connect(request_layout)
+	if not screen.tree_exiting.is_connected(_on_screen_exiting):
+		screen.tree_exiting.connect(_on_screen_exiting)
+	# Only resize/minimum changes request work. Never subscribe to every
+	# Container sort or rebuild/layout the table every frame.
+	var hand := _nodes["hand"] as Control
+	if not hand.minimum_size_changed.is_connected(request_layout):
+		hand.minimum_size_changed.connect(request_layout)
+	if _requested_enabled:
+		set_candidate_enabled(true)
+	return true
+
+
+func set_candidate_enabled(enabled: bool) -> void:
+	if _exiting:
+		_requested_enabled = false
+		_enabled = false
+		return
+	_requested_enabled = enabled
+	if enabled == _enabled:
+		if enabled:
+			request_layout()
+		return
+	if enabled:
+		if _nodes.is_empty() or not is_instance_valid(_screen):
+			_last_error = "bind_screen_required"
+			return
+		_capture_original()
+		_enabled = true
+		_focus = false
+		_focus_visibility.clear()
+		# Reuse the live resource rail outside the old crowded DockHeader HBox.
+		# Original parent/path and every authority-owned child remain unchanged.
+		(_nodes["assets"] as Control).set_as_top_level(true)
+		refresh_asset_readability()
+		((_nodes["assets"] as Control).get_parent() as Control).update_minimum_size()
+		_toolbar.visible = true
+		set_process_input(true)
+		request_layout()
+	else:
+		_enabled = false
+		_focus = false
+		_drag_panel = ""
+		refresh_asset_readability()
+		_restore_original()
+		_focus_visibility.clear()
+		if is_instance_valid(_toolbar):
+			_toolbar.visible = false
+		for frame in _panel_frames.values():
+			(frame as Control).visible = false
+		set_process_input(false)
+	candidate_changed.emit(_enabled)
+
+
+func candidate_enabled() -> bool:
+	return _enabled
+
+
+func refresh_asset_readability() -> void:
+	## Called once after the original owner rebuilds the six resource groups.
+	## No per-frame or Container-sort subscription and no authority model lookup.
+	if _exiting:
+		return
+	for group in _asset_readability_groups():
+		group.call("set_readable_display_enabled", _enabled)
+	request_layout()
+
+
+func asset_readability_snapshot() -> Dictionary:
+	var groups := _asset_readability_groups()
+	var enabled_count := 0
+	var minimum_name_size := 0
+	var minimum_value_size := 0
+	var maximum_group_width := 0.0
+	var maximum_group_height := 0.0
+	var value_parity := true
+	var restored := true
+	for group in groups:
+		var facts := group.call("readable_display_snapshot") as Dictionary
+		if bool(facts.get("enabled", false)):
+			enabled_count += 1
+			var name_size := int(facts.get("name_font_size", 0))
+			var value_size := int(facts.get("value_font_size", 0))
+			minimum_name_size = name_size if minimum_name_size == 0 else mini(minimum_name_size, name_size)
+			minimum_value_size = value_size if minimum_value_size == 0 else mini(minimum_value_size, value_size)
+		var group_minimum := facts.get("minimum", Vector2.ZERO) as Vector2
+		maximum_group_width = maxf(maximum_group_width, group_minimum.x)
+		maximum_group_height = maxf(maximum_group_height, group_minimum.y)
+		value_parity = value_parity and bool(facts.get("value_matches_available_model", false))
+		restored = restored and bool(facts.get("original_pip_row_restored", false)) and bool(facts.get("original_style_restored", false))
+	return {
+		"group_count": groups.size(), "enabled_group_count": enabled_count,
+		"minimum_name_font_size": minimum_name_size,
+		"minimum_value_font_size": minimum_value_size,
+		"maximum_group_minimum_width": maximum_group_width,
+		"maximum_group_minimum_height": maximum_group_height,
+		"available_value_parity": value_parity,
+		"original_groups_restored": restored,
+	}
+
+
+func _asset_readability_groups() -> Array[Control]:
+	var result: Array[Control] = []
+	var assets := _nodes.get("assets") as Control
+	if not is_instance_valid(assets):
+		return result
+	for grid in assets.get_children():
+		for group in grid.get_children():
+			if group is Control and group.has_method("set_readable_display_enabled") and group.has_method("readable_display_snapshot"):
+				result.append(group as Control)
+				if result.size() >= 6:
+					return result
+	return result
+
+
+func supply_host() -> Control:
+	return _nodes.get("supply") as Control
+
+
+func floating_host() -> Control:
+	return self
+
+
+func get_supply_rect() -> Rect2:
+	return _last_snapshot.get("supply_rect", Rect2()) as Rect2
+
+
+func get_planet_rect() -> Rect2:
+	return _last_snapshot.get("planet_rect", Rect2()) as Rect2
+
+
+func set_planet_focus_enabled(enabled: bool) -> void:
+	if not _enabled or enabled == _focus:
+		return
+	_drag_panel = ""
+	if enabled:
+		_focus_visibility.clear()
+		for key in ["header", "supply", "target", "hand", "assets"]:
+			_focus_visibility[key] = (_nodes[key] as Control).visible
+	else:
+		for key in _focus_visibility:
+			var node := _nodes.get(key) as Control
+			if is_instance_valid(node):
+				node.visible = bool(_focus_visibility[key])
+		_focus_visibility.clear()
+	_focus = enabled
+	request_layout()
+
+
+func show_panel(panel: String, show: bool = true) -> void:
+	if not _enabled or not _opened.has(panel):
+		return
+	_opened[panel] = show
+	# Information windows share a default location. Keep one of these open
+	# at a time; combat remains independent and no owner state is discarded.
+	if show and panel in ["roster", "feed", "public"]:
+		for other in ["roster", "feed", "public"]:
+			if other != panel:
+				_opened[other] = false
+	if show:
+		_raise_panel(panel)
+	if not show and _drag_panel == panel:
+		_drag_panel = ""
+	request_layout()
+
+
+func request_layout() -> void:
+	if _exiting or not _enabled or _pending or _applying or not is_inside_tree():
+		return
+	_pending = true
+	call_deferred("_apply_requested_layout")
+
+
+func layout_snapshot() -> Dictionary:
+	var result := _last_snapshot.duplicate(true)
+	result["schema"] = SCHEMA
+	result["candidate_enabled"] = _enabled
+	result["focus_enabled"] = _focus
+	result["layout_pending"] = _pending
+	result["generation"] = _generation
+	result["last_error"] = _last_error
+	result["original_parent_restored"] = _parents_match()
+	result["opened_panels"] = _opened.duplicate()
+	result["resource_readability"] = asset_readability_snapshot()
+	return result
+
+
+func _apply_requested_layout() -> void:
+	_pending = false
+	if _exiting or not _enabled or not is_instance_valid(_screen) or not is_inside_tree():
+		return
+	var viewport_size := _screen.get_viewport_rect().size
+	if viewport_size.x < 1.0 or viewport_size.y < 1.0:
+		return
+	_applying = true
+	var wide := viewport_size.x >= 1500.0 and viewport_size.y >= 880.0
+	var safe := Rect2(Vector2(GUTTER, 10.0), viewport_size - Vector2(GUTTER * 2.0, 52.0))
+	var header := _nodes["header"] as Control
+	var hand := _nodes["hand"] as Control
+	var target := _nodes["target"] as Control
+	var assets := _nodes["assets"] as Control
+	var header_height := maxf(78.0, header.get_minimum_size().y)
+	var hand_height := maxf(198.0, hand.get_combined_minimum_size().y)
+	var target_height := maxf(34.0, target.get_combined_minimum_size().y) if target.visible else 0.0
+	var header_rect := Rect2(safe.position, Vector2(safe.size.x, header_height))
+	var toolbar_minimum := _toolbar.get_combined_minimum_size()
+	var asset_minimum := assets.get_combined_minimum_size()
+	var inline_resources := toolbar_minimum.x + asset_minimum.x + GAP * 2.0 <= safe.size.x
+	var toolbar_height := maxf(30.0, toolbar_minimum.y)
+	if inline_resources:
+		toolbar_height = maxf(toolbar_height, asset_minimum.y)
+	var toolbar_rect := Rect2(Vector2(safe.position.x, header_rect.end.y + 4.0), Vector2(safe.size.x, toolbar_height))
+	var hand_rect := Rect2(Vector2(safe.position.x, safe.end.y - hand_height), Vector2(safe.size.x, hand_height))
+	var target_rect := Rect2(Vector2(safe.position.x, hand_rect.position.y - GAP - target_height), Vector2(safe.size.x, target_height))
+	var table_bottom := target_rect.position.y - (GAP if target_height > 0.0 else 0.0)
+	var resource_height := maxf(40.0, asset_minimum.y)
+	var resource_y := toolbar_rect.end.y + 6.0
+	var table_top := toolbar_rect.end.y + GAP if inline_resources else resource_y + resource_height + GAP
+	var table_rect := Rect2(Vector2(safe.position.x, table_top), Vector2(safe.size.x, maxf(1.0, table_bottom - table_top)))
+	var supply_width := 196.0 if wide else 176.0
+	var supply_rect := Rect2(table_rect.position, Vector2(supply_width, maxf(1.0, safe.end.y - table_rect.position.y)))
+	var planet_rect := Rect2(Vector2(supply_rect.end.x + GAP, table_rect.position.y), Vector2(maxf(1.0, table_rect.size.x - supply_width - GAP), table_rect.size.y))
+	# The supply occupies the full left column; hand/confirmation stay together
+	# in the right column rather than being covered by that vertical rail.
+	hand_rect.position.x = planet_rect.position.x
+	hand_rect.size.x = planet_rect.size.x
+	target_rect.position.x = planet_rect.position.x
+	target_rect.size.x = planet_rect.size.x
+	var resource_rect := Rect2(Vector2(planet_rect.position.x, resource_y), Vector2(planet_rect.size.x, resource_height))
+	if inline_resources:
+		resource_rect = _toolbar_resource_rect(toolbar_rect)
+	if _focus:
+		planet_rect = Rect2(Vector2(GUTTER, 48.0), viewport_size - Vector2(GUTTER * 2.0, 60.0))
+		for key in ["header", "supply", "target", "hand", "assets"]:
+			(_nodes[key] as Control).visible = false
+	_toolbar.visible = not _focus
+	_place(_nodes["root"] as Control, Rect2(Vector2.ZERO, viewport_size))
+	var root_scroll := _nodes["root"] as ScrollContainer
+	root_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root_scroll.follow_focus = false
+	root_scroll.clip_contents = true
+	root_scroll.scroll_horizontal = 0
+	root_scroll.scroll_vertical = 0
+	_place(_nodes["shell"] as Control, safe)
+	_place(header, header_rect)
+	_place(_nodes["supply"] as Control, supply_rect)
+	_place(_nodes["table"] as Control, table_rect)
+	_place(_nodes["planet"] as Control, planet_rect)
+	_place(target, target_rect)
+	_place(hand, hand_rect)
+	_place(_toolbar, toolbar_rect)
+	_place(assets, resource_rect)
+	# The stage remains a child of the original PlanetRows; its expand flag
+	# gives it all free height after the original map title row.
+	var stage := _nodes["planet_stage"] as Control
+	stage.custom_minimum_size = Vector2.ZERO
+	stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	(_nodes["planet"] as Control).custom_minimum_size = Vector2.ZERO
+	(_nodes["table"] as Control).custom_minimum_size = Vector2.ZERO
+	# The table background must not intercept the separate left supply column.
+	(_nodes["table"] as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	(_nodes["shell"] as Control).custom_minimum_size = Vector2.ZERO
+	# Both children leave the HBox/VBox negotiation while retaining their exact
+	# production paths. There is no new copy of a player projection or card.
+	_place(_nodes["sidebar"] as Control, Rect2(Vector2(planet_rect.end.x - 324.0, table_rect.position.y), Vector2(324.0, table_rect.size.y)))
+	(_nodes["sidebar"] as Control).custom_minimum_size = Vector2.ZERO
+	(_nodes["sidebar"] as Control).clip_contents = false
+	(_nodes["sidebar"] as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_apply_floating_panel("roster", planet_rect, viewport_size)
+	_apply_floating_panel("feed", planet_rect, viewport_size)
+	_apply_floating_panel("public", planet_rect, viewport_size)
+	_apply_floating_panel("combat", planet_rect, viewport_size)
+	_generation += 1
+	_last_snapshot = {
+		"schema": SCHEMA,
+		"candidate_enabled": true,
+		"viewport_size": viewport_size,
+		"header_rect": header.get_global_rect(),
+		"toolbar_rect": _toolbar.get_global_rect(),
+		"resource_rect": assets.get_global_rect(),
+		"resource_inline": inline_resources,
+		"supply_rect": (_nodes["supply"] as Control).get_global_rect(),
+		"planet_rect": (_nodes["planet"] as Control).get_global_rect(),
+		"hand_rect": hand.get_global_rect(),
+		"target_rect": target.get_global_rect(),
+		"table_height": table_rect.size.y,
+		"sidebar_width": 324.0,
+		"main_table_single_viewport": true,
+		"new_native_window_count": 0,
+		"authority_reads": 0,
+		"node_parent_changes": 0,
+		"core_controls_in_bounds": _core_rects_in_bounds(viewport_size),
+		"panel_rects": _panel_rects(),
+	}
+	_applying = false
+	layout_applied.emit(layout_snapshot())
+
+
+func _toolbar_resource_rect(toolbar_rect: Rect2) -> Rect2:
+	# Budget the same Spacer region from actual child minima. Container sorting
+	# may still be deferred after resize, so never use its old physical width.
+	var separation := float(_toolbar.get_theme_constant("separation"))
+	var spacer_index := _toolbar_spacer.get_index()
+	var left_width := separation * float(spacer_index)
+	var right_count := _toolbar.get_child_count() - spacer_index - 1
+	var right_width := separation * float(right_count)
+	for index in range(spacer_index):
+		var child := _toolbar.get_child(index) as Control
+		left_width += child.get_combined_minimum_size().x
+	for index in range(spacer_index + 1, _toolbar.get_child_count()):
+		var child := _toolbar.get_child(index) as Control
+		right_width += child.get_combined_minimum_size().x
+	return Rect2(
+		toolbar_rect.position + Vector2(left_width + GAP, 0.0),
+		Vector2(maxf(1.0, toolbar_rect.size.x - left_width - right_width - GAP * 2.0), toolbar_rect.size.y)
+	)
+
+
+func _apply_floating_panel(panel: String, planet_rect: Rect2, viewport_size: Vector2) -> void:
+	var content := _nodes[panel] as Control
+	var frame := _panel_frames[panel] as Control
+	var show := bool(_opened[panel]) and not _focus
+	content.visible = show
+	frame.visible = show
+	(_panel_buttons[panel] as Button).set_pressed_no_signal(bool(_opened[panel]))
+	if not show:
+		# Hidden top-level descendants must also leave their old container's
+		# minimum calculation, even before their first open.
+		content.set_as_top_level(true)
+		return
+	var width := 324.0 if panel == "combat" else (420.0 if panel == "public" else (300.0 if panel == "feed" else 268.0))
+	var available_body_height := maxf(46.0, planet_rect.size.y - WINDOW_HEADER - WINDOW_PADDING * 2.0)
+	var desired_body_height := minf(320.0, available_body_height)
+	if panel == "combat":
+		var overlay := _nodes["combat_overlay"] as Control
+		desired_body_height = minf(maxf(46.0, overlay.custom_minimum_size.y), available_body_height)
+		if overlay.custom_minimum_size.y > available_body_height:
+			overlay.custom_minimum_size.y = available_body_height
+	var window_size := Vector2(width + WINDOW_PADDING * 2.0, desired_body_height + WINDOW_HEADER + WINDOW_PADDING * 2.0)
+	var default_position := planet_rect.position + Vector2(GAP, GAP)
+	if panel == "combat":
+		default_position.x = planet_rect.end.x - window_size.x - GAP
+	var position_value: Vector2 = _panel_positions.get(panel, default_position)
+	var rect := _clamp_window(Rect2(position_value, window_size), viewport_size)
+	_place(frame, rect)
+	var body_rect := Rect2(rect.position + Vector2(WINDOW_PADDING, WINDOW_HEADER + WINDOW_PADDING), Vector2(rect.size.x - WINDOW_PADDING * 2.0, rect.size.y - WINDOW_HEADER - WINDOW_PADDING * 2.0))
+	_place(content, body_rect)
+	content.custom_minimum_size = Vector2.ZERO
+	content.clip_contents = true
+	content.z_as_relative = false
+	content.z_index = frame.z_index + 1
+	var header := frame.get_node("Header") as Control
+	header.position = Vector2(8.0, 3.0)
+	header.size = Vector2(rect.size.x - 16.0, WINDOW_HEADER - 6.0)
+
+
+func _place(node: Control, rect: Rect2) -> void:
+	node.set_as_top_level(true)
+	node.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	if node.global_position != rect.position:
+		node.global_position = rect.position
+	if node.size != rect.size:
+		node.size = rect.size
+
+
+func _clamp_window(rect: Rect2, viewport_size: Vector2) -> Rect2:
+	var result := rect
+	result.size = result.size.min(viewport_size - Vector2(GUTTER * 2.0, 48.0))
+	result.position.x = clampf(result.position.x, GUTTER, maxf(GUTTER, viewport_size.x - GUTTER - result.size.x))
+	result.position.y = clampf(result.position.y, 44.0, maxf(44.0, viewport_size.y - GUTTER - result.size.y))
+	return result
+
+
+func _core_rects_in_bounds(viewport_size: Vector2) -> bool:
+	var bounds := Rect2(Vector2.ZERO, viewport_size)
+	for key in ["header", "supply", "planet", "target", "hand", "assets"]:
+		var node := _nodes[key] as Control
+		if node.visible and not bounds.grow(1.0).encloses(node.get_global_rect()):
+			return false
+	return true
+
+
+func _panel_rects() -> Dictionary:
+	var result := {}
+	for panel in _panel_frames:
+		var frame := _panel_frames[panel] as Control
+		result[panel] = {"visible": frame.visible, "rect": frame.get_global_rect()}
+	return result
+
+
+func _capture_original() -> void:
+	_original.clear()
+	for key in _nodes:
+		var node := _nodes[key] as Control
+		var anchors: Array[float] = []
+		var offsets: Array[float] = []
+		for side in range(4):
+			anchors.append(node.get_anchor(side))
+			offsets.append(node.get_offset(side))
+		var record := {
+			"node": node, "parent": node.get_parent(), "index": node.get_index(),
+			"anchors": anchors, "offsets": offsets,
+			"top_level": node.is_set_as_top_level(), "visible": node.visible,
+			"minimum": node.custom_minimum_size,
+			"horizontal": node.size_flags_horizontal, "vertical": node.size_flags_vertical,
+			"clip": node.clip_contents, "mouse_filter": node.mouse_filter,
+			"z_index": node.z_index, "z_relative": node.z_as_relative,
+		}
+		if node is ScrollContainer:
+			record["horizontal_scroll_mode"] = (node as ScrollContainer).horizontal_scroll_mode
+			record["vertical_scroll_mode"] = (node as ScrollContainer).vertical_scroll_mode
+			record["follow_focus"] = (node as ScrollContainer).follow_focus
+			record["scroll_horizontal"] = (node as ScrollContainer).scroll_horizontal
+			record["scroll_vertical"] = (node as ScrollContainer).scroll_vertical
+		_original.append(record)
+
+
+func _restore_original() -> void:
+	if _exiting:
+		_original.clear()
+		return
+	for record in _original:
+		var node := record["node"] as Control
+		var parent := record["parent"] as Node
+		if not is_instance_valid(node) or not is_instance_valid(parent):
+			continue
+		if node.get_parent() != parent:
+			node.reparent(parent, false)
+		var restored_index := mini(int(record["index"]), parent.get_child_count() - 1)
+		if node.get_index() != restored_index:
+			parent.move_child(node, restored_index)
+		node.set_as_top_level(bool(record["top_level"]))
+		node.custom_minimum_size = record["minimum"] as Vector2
+		node.size_flags_horizontal = int(record["horizontal"])
+		node.size_flags_vertical = int(record["vertical"])
+		node.clip_contents = bool(record["clip"])
+		node.mouse_filter = int(record["mouse_filter"])
+		node.z_index = int(record["z_index"])
+		node.z_as_relative = bool(record["z_relative"])
+		for side in range(4):
+			node.set_anchor(side, float((record["anchors"] as Array)[side]), false, false)
+			node.set_offset(side, float((record["offsets"] as Array)[side]))
+		node.visible = bool(record["visible"])
+		if node is ScrollContainer:
+			var scroll := node as ScrollContainer
+			scroll.horizontal_scroll_mode = int(record["horizontal_scroll_mode"])
+			scroll.vertical_scroll_mode = int(record["vertical_scroll_mode"])
+			scroll.follow_focus = bool(record["follow_focus"])
+			scroll.scroll_horizontal = int(record["scroll_horizontal"])
+			scroll.scroll_vertical = int(record["scroll_vertical"])
+	_original.clear()
+
+
+func _parents_match() -> bool:
+	for record in _original:
+		var node := record["node"] as Control
+		if not is_instance_valid(node) or node.get_parent() != record["parent"] or node.get_index() != int(record["index"]):
+			return false
+	return true
+
+
+func _build_surface() -> void:
+	if is_instance_valid(_toolbar):
+		return
+	_toolbar = HBoxContainer.new()
+	_toolbar.name = "InformationPanelDock"
+	_toolbar.visible = false
+	_toolbar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toolbar.add_theme_constant_override("separation", 6)
+	add_child(_toolbar)
+	for panel in ["roster", "feed", "public", "combat"]:
+		var title := {"roster": "玩家", "feed": "行动记录", "public": "公开排列", "combat": "战斗与技能"}[panel] as String
+		var button := Button.new()
+		button.name = str(panel).capitalize() + "PanelToggle"
+		button.text = title
+		button.toggle_mode = true
+		button.tooltip_text = "打开或收起" + title + "浮窗"
+		button.custom_minimum_size = Vector2(100.0 if panel != "combat" else 116.0, 28.0)
+		button.toggled.connect(_on_panel_toggled.bind(panel))
+		_toolbar.add_child(button)
+		_panel_buttons[panel] = button
+		_build_panel(panel, title)
+	var spacer := Control.new()
+	spacer.name = "ResourceRailSpace"
+	_toolbar_spacer = spacer
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toolbar.add_child(spacer)
+	var return_button := Button.new()
+	return_button.name = "RestoreOriginalLayoutButton"
+	return_button.text = "原布局"
+	return_button.tooltip_text = "恢复原桌面布局"
+	return_button.custom_minimum_size = Vector2(92.0, 28.0)
+	return_button.pressed.connect(set_candidate_enabled.bind(false))
+	_toolbar.add_child(return_button)
+
+
+func _build_panel(panel: String, title: String) -> void:
+	var frame := Panel.new()
+	frame.name = str(panel).capitalize() + "FloatingFrame"
+	frame.visible = false
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.z_as_relative = false
+	frame.z_index = 81
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.026, 0.044, 0.073, 0.97)
+	style.border_color = Color(0.26, 0.65, 0.67, 0.86)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(6)
+	style.shadow_size = 10
+	style.shadow_color = Color(0.0, 0.0, 0.0, 0.35)
+	frame.add_theme_stylebox_override("panel", style)
+	add_child(frame)
+	var header := HBoxContainer.new()
+	header.name = "Header"
+	header.mouse_filter = Control.MOUSE_FILTER_STOP
+	header.mouse_default_cursor_shape = Control.CURSOR_MOVE
+	header.gui_input.connect(_on_window_header_input.bind(panel))
+	frame.add_child(header)
+	var label := Label.new()
+	label.text = title
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.mouse_filter = Control.MOUSE_FILTER_PASS
+	label.add_theme_font_size_override("font_size", 14)
+	header.add_child(label)
+	var close_button := Button.new()
+	close_button.name = "DockWindowButton"
+	close_button.text = "收起"
+	close_button.custom_minimum_size = Vector2(52.0, 26.0)
+	close_button.pressed.connect(show_panel.bind(panel, false))
+	header.add_child(close_button)
+	_panel_frames[panel] = frame
+
+
+func _on_panel_toggled(pressed: bool, panel: String) -> void:
+	show_panel(panel, pressed)
+
+
+func _raise_panel(panel: String) -> void:
+	if not _panel_frames.has(panel):
+		return
+	_front_sequence = (_front_sequence + 1) % 8
+	(_panel_frames[panel] as Control).z_index = 82 + _front_sequence * 2
+
+
+func _on_window_header_input(event: InputEvent, panel: String) -> void:
+	if not _enabled or _focus:
+		return
+	if event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		if button.button_index == MOUSE_BUTTON_LEFT and button.pressed:
+			var frame := _panel_frames[panel] as Control
+			_drag_panel = panel
+			_drag_offset = get_global_mouse_position() - frame.global_position
+			_raise_panel(panel)
+			header_accept_event(panel)
+
+
+func header_accept_event(panel: String) -> void:
+	var frame := _panel_frames.get(panel) as Control
+	if is_instance_valid(frame):
+		(frame.get_node("Header") as Control).accept_event()
+
+
+func _input(event: InputEvent) -> void:
+	if _drag_panel.is_empty() or not _enabled or _focus:
+		return
+	if event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		if button.button_index == MOUSE_BUTTON_LEFT and not button.pressed:
+			_drag_panel = ""
+	elif event is InputEventMouseMotion:
+		var frame := _panel_frames[_drag_panel] as Control
+		var rect := _clamp_window(Rect2(get_global_mouse_position() - _drag_offset, frame.size), _screen.get_viewport_rect().size)
+		_panel_positions[_drag_panel] = rect.position
+		request_layout()
+		get_viewport().set_input_as_handled()
+
+
+func _disconnect_screen() -> void:
+	if is_instance_valid(_screen):
+		if _screen.resized.is_connected(request_layout):
+			_screen.resized.disconnect(request_layout)
+		if _screen.tree_exiting.is_connected(_on_screen_exiting):
+			_screen.tree_exiting.disconnect(_on_screen_exiting)
+	var hand := _nodes.get("hand") as Control
+	if is_instance_valid(hand) and hand.minimum_size_changed.is_connected(request_layout):
+		hand.minimum_size_changed.disconnect(request_layout)
+
+
+func _on_screen_exiting() -> void:
+	_cancel_for_tree_exit()
+
+
+func _exit_tree() -> void:
+	_cancel_for_tree_exit()
+
+
+func _cancel_for_tree_exit() -> void:
+	# Tree exit is not a layout-mode switch: all original surfaces are already
+	# leaving the scene. Moving/reparenting children here would mutate a busy
+	# parent. Explicitly disable the candidate before a live module detachment.
+	if _exiting:
+		return
+	_exiting = true
+	_pending = false
+	_applying = false
+	_enabled = false
+	_requested_enabled = false
+	_focus = false
+	_drag_panel = ""
+	set_process_input(false)
+	_disconnect_screen()
+	_focus_visibility.clear()
+	_original.clear()
+	_nodes.clear()
+	_screen = null

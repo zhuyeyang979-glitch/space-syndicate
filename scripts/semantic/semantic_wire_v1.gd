@@ -250,8 +250,11 @@ static func positive_integer_array_error(value: Variant, allow_empty := false) -
 
 
 static func canonical_json(value: Variant) -> String:
-	if not is_closed_data(value):
+	var closed_depth_marker: int = _canonical_closed_data_depth(value)
+	if closed_depth_marker <= 0:
 		return ""
+	if closed_depth_marker <= 513:
+		return JSON.stringify(value, "", true)
 	if value is String or value is bool or value is int:
 		return JSON.stringify(value)
 	if value is Array:
@@ -270,21 +273,62 @@ static func canonical_json(value: Variant) -> String:
 	return "{" + ",".join(members) + "}"
 
 
+static func _canonical_closed_data_depth(value: Variant) -> int:
+	# One-based depth keeps a VM failure default of zero distinct from success.
+	if value is String or value is bool:
+		return 1
+	if value is int:
+		return 1 if is_safe_integer(value) else -1
+	var maximum_depth: int = 1
+	if value is Array:
+		for item in value as Array:
+			var child_depth: int = _canonical_closed_data_depth(item)
+			if child_depth <= 0:
+				return -1
+			maximum_depth = maxi(maximum_depth, child_depth + 1)
+		return maximum_depth
+	if value is Dictionary:
+		for key_variant in (value as Dictionary).keys():
+			if not (key_variant is String):
+				return -1
+			var child_depth: int = _canonical_closed_data_depth((value as Dictionary).get(key_variant))
+			if child_depth <= 0:
+				return -1
+			maximum_depth = maxi(maximum_depth, child_depth + 1)
+		return maximum_depth
+	return -1
+
+
 static func fingerprint(value: Variant, omitted_field := "") -> String:
-	if not is_closed_data(value):
+	var closed_depth_marker: int = _canonical_closed_data_depth(value)
+	if closed_depth_marker <= 0:
 		return ""
-	var fingerprint_input: Variant = detached_copy(value)
+	var fingerprint_input: Variant = value
+	if value is Dictionary or value is Array:
+		fingerprint_input = value.duplicate(true)
 	if not omitted_field.is_empty() and fingerprint_input is Dictionary:
 		(fingerprint_input as Dictionary).erase(omitted_field)
-	var canonical := canonical_json(fingerprint_input)
+	# Only this validated, detached local snapshot reaches the native fast path.
+	var serialize_local: Callable = func() -> String:
+		if closed_depth_marker <= 513:
+			return JSON.stringify(fingerprint_input, "", true)
+		return canonical_json(fingerprint_input)
+	var canonical: String = serialize_local.call()
 	return canonical.sha256_text().to_lower() if not canonical.is_empty() else ""
 
 
 static func sealed_copy(unsealed: Dictionary, fingerprint_field: String) -> Dictionary:
-	if not is_closed_data(unsealed) or unsealed.has(fingerprint_field):
+	var closed_depth_marker: int = _canonical_closed_data_depth(unsealed)
+	if closed_depth_marker <= 0 or unsealed.has(fingerprint_field):
 		return {}
-	var sealed := unsealed.duplicate(true)
-	sealed[fingerprint_field] = fingerprint(sealed)
+	var sealed: Dictionary = unsealed.duplicate(true)
+	# Serialize before appending the seal, preserving the original field order.
+	var serialize_local: Callable = func() -> String:
+		if closed_depth_marker <= 513:
+			return JSON.stringify(sealed, "", true)
+		return canonical_json(sealed)
+	var canonical: String = serialize_local.call()
+	sealed[fingerprint_field] = canonical.sha256_text().to_lower() if not canonical.is_empty() else ""
 	return sealed
 
 

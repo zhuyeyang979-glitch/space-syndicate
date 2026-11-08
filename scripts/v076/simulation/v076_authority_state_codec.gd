@@ -48,7 +48,7 @@ static func serialize(value: Variant) -> Dictionary:
 			"serialized": "",
 			"sha256": "",
 		}
-	var serialized := JSON.stringify(_canonicalize_valid(value))
+	var serialized := JSON.stringify(value, "", true)
 	return {
 		"valid": true,
 		"reason": "",
@@ -160,15 +160,17 @@ static func _count_type(value: Variant, target_type: int) -> int:
 
 
 static func _presentation_key_forbidden(key: String) -> bool:
-	var expanded := ""
-	for index in range(key.length()):
-		var character := key.substr(index, 1)
-		var is_upper := character >= "A" and character <= "Z"
-		var previous_is_lower := index > 0 and key.substr(index - 1, 1) >= "a" and key.substr(index - 1, 1) <= "z"
-		var next_is_lower := index + 1 < key.length() and key.substr(index + 1, 1) >= "a" and key.substr(index + 1, 1) <= "z"
-		if is_upper and index > 0 and (previous_is_lower or next_is_lower):
-			expanded += "_"
-		expanded += character.to_lower()
+	var expanded := key
+	if key != key.to_lower():
+		expanded = ""
+		for index in range(key.length()):
+			var character := key.substr(index, 1)
+			var is_upper := character >= "A" and character <= "Z"
+			var previous_is_lower := index > 0 and key.substr(index - 1, 1) >= "a" and key.substr(index - 1, 1) <= "z"
+			var next_is_lower := index + 1 < key.length() and key.substr(index + 1, 1) >= "a" and key.substr(index + 1, 1) <= "z"
+			if is_upper and index > 0 and (previous_is_lower or next_is_lower):
+				expanded += "_"
+			expanded += character.to_lower()
 	var normalized := expanded
 	for separator in [".", "-", "/", "[", "]", " "]:
 		normalized = normalized.replace(separator, "_")

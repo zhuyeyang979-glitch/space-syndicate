@@ -1,6 +1,8 @@
 extends RefCounted
 class_name V074WarehouseRuntimePolicy
 
+const FrozenContext := preload("res://scripts/presentation/v076_frozen_native_read_context.gd")
+
 const CATALOG_PATH := "res://data/v074/v074_facility_warehouse_catalog.json"
 const RULESET_ID := "v0.7.4"
 const FACILITY_TYPE := "warehouse"
@@ -41,6 +43,64 @@ const PRIVATE_FORBIDDEN_FIELDS := [
 static var _catalog_cache: Dictionary = {}
 
 
+# _catalog() at this event is captured in full, including in-place cache edits.
+# No revision/file hash replaces this actual dependency. Frozen read entrypoints
+# never call _catalog(), open a file, or inspect _catalog_cache.
+static func capture_read_context() -> Dictionary:
+	if not Thread.is_main_thread():
+		return {}
+	var actual_catalog: Dictionary = _catalog()
+	return FrozenContext.detached_read_only({
+		"schema_version": 1,
+		"context_id": "v076.warehouse.native_read_context.v1",
+		"program_context": _read_program_context(),
+		"catalog": actual_catalog,
+	})
+
+
+static func read_context_validation_report(value: Variant) -> Dictionary:
+	var valid: bool = _read_context_valid(value)
+	return {"valid": valid, "reason_code": "none" if valid else "warehouse_read_context_invalid"}
+
+
+static func _read_context_valid(value: Variant) -> bool:
+	if not (value is Dictionary) or not FrozenContext.is_frozen_data(value):
+		return false
+	var context: Dictionary = value as Dictionary
+	return FrozenContext.has_exact_fields(context, ["schema_version", "context_id", "program_context", "catalog"]) \
+		and typeof(context.get("schema_version")) == TYPE_INT and context.get("schema_version") == 1 \
+		and context.get("context_id") == "v076.warehouse.native_read_context.v1" \
+		and context.get("program_context") == _read_program_context() \
+		and context.get("catalog") is Dictionary
+
+
+static func _catalog_for_read_context(read_context: Variant) -> Dictionary:
+	# Only the null default invokes the original live authority dependency.
+	# Every non-null call has passed _read_context_valid in the native method.
+	if read_context == null:
+		return _catalog()
+	return (read_context as Dictionary).get("catalog") as Dictionary
+
+
+static func slot_runtime_error_with_context(slot: Dictionary, read_context: Dictionary) -> String:
+	return slot_runtime_error(slot, read_context)
+
+
+static func runtime_facts_with_context(rank: int, solar_state: String, read_context: Dictionary) -> Dictionary:
+	return runtime_facts(rank, solar_state, read_context)
+
+
+static func _read_program_context() -> Dictionary:
+	return {
+		"CATALOG_PATH": CATALOG_PATH,
+		"RULESET_ID": RULESET_ID,
+		"FACILITY_TYPE": FACILITY_TYPE,
+		"SOLAR_STATES": SOLAR_STATES,
+		"PUBLIC_FIELDS": PUBLIC_FIELDS,
+		"PRIVATE_FORBIDDEN_FIELDS": PRIVATE_FORBIDDEN_FIELDS,
+	}
+
+
 static func contract_snapshot() -> Dictionary:
 	var catalog := _catalog()
 	return {
@@ -72,10 +132,12 @@ static func contract_snapshot() -> Dictionary:
 	}
 
 
-static func rank_profile(rank: int) -> Dictionary:
+static func rank_profile(rank: int, read_context: Variant = null) -> Dictionary:
+	if read_context != null and not _read_context_valid(read_context):
+		return {}
 	if rank < 1 or rank > 4:
 		return {}
-	var catalog := _catalog()
+	var catalog := _catalog_for_read_context(read_context)
 	var profiles := catalog.get("rank_profiles", {}) as Dictionary
 	var profile_variant: Variant = profiles.get(str(rank))
 	if not (profile_variant is Dictionary):
@@ -94,8 +156,10 @@ static func primary_asset_cost_for_rank(rank: int) -> int:
 	return int(rank_profile(rank).get("primary_asset_cost", -1))
 
 
-static func solar_multiplier(solar_state: String) -> float:
-	var multipliers := _catalog().get("solar_multipliers", {}) as Dictionary
+static func solar_multiplier(solar_state: String, read_context: Variant = null) -> float:
+	if read_context != null and not _read_context_valid(read_context):
+		return 0.0
+	var multipliers := _catalog_for_read_context(read_context).get("solar_multipliers", {}) as Dictionary
 	if solar_state == "sunlit":
 		return float(multipliers.get("sunlit", 2.0))
 	if solar_state == "dark":
@@ -103,11 +167,13 @@ static func solar_multiplier(solar_state: String) -> float:
 	return 0.0
 
 
-static func runtime_facts(rank: int, solar_state: String) -> Dictionary:
-	var profile := rank_profile(rank)
+static func runtime_facts(rank: int, solar_state: String, read_context: Variant = null) -> Dictionary:
+	if read_context != null and not _read_context_valid(read_context):
+		return {}
+	var profile := rank_profile(rank, read_context)
 	if profile.is_empty() or solar_state not in SOLAR_STATES:
 		return {}
-	var multiplier := solar_multiplier(solar_state)
+	var multiplier := solar_multiplier(solar_state, read_context)
 	var ingress := float(profile.get("ingress_throughput", 0)) * multiplier
 	var egress := float(profile.get("egress_throughput", 0)) * multiplier
 	if (
@@ -130,13 +196,13 @@ static func runtime_facts(rank: int, solar_state: String) -> Dictionary:
 		"solar_efficiency_state": solar_state,
 		"solar_efficiency_multiplier": multiplier,
 		"commercial_art_key": str(
-			_catalog().get(
+			_catalog_for_read_context(read_context).get(
 				"commercial_art_key",
 				"model.facility.warehouse.base"
 			)
 		),
 		"warehouse_stock_runtime_phase": str(
-			_catalog().get(
+			_catalog_for_read_context(read_context).get(
 				"warehouse_stock_runtime_phase",
 				"existing_external_owner_or_deferred"
 			)
@@ -146,8 +212,11 @@ static func runtime_facts(rank: int, solar_state: String) -> Dictionary:
 
 static func decorate_slot(
 	slot: Dictionary,
-	solar_state: String = "dark"
+	solar_state: String = "dark",
+	read_context: Variant = null
 ) -> Dictionary:
+	if read_context != null and not _read_context_valid(read_context):
+		return {}
 	var result := slot.duplicate(true)
 	for field_name in [
 		"capacity",
@@ -165,7 +234,7 @@ static func decorate_slot(
 		or str(result.get("occupancy", "")) != "occupied"
 	):
 		return result
-	var facts := runtime_facts(int(result.get("rank", 0)), solar_state)
+	var facts := runtime_facts(int(result.get("rank", 0)), solar_state, read_context)
 	if facts.is_empty():
 		return {}
 	for field_name in facts.keys():
@@ -216,7 +285,9 @@ static func private_boundary_projection(slot: Dictionary) -> Dictionary:
 	}
 
 
-static func slot_runtime_error(slot: Dictionary) -> String:
+static func slot_runtime_error(slot: Dictionary, read_context: Variant = null) -> String:
+	if read_context != null and not _read_context_valid(read_context):
+		return "warehouse_read_context_invalid"
 	if str(slot.get("facility_type", "")) != FACILITY_TYPE:
 		return ""
 	if str(slot.get("occupancy", "")) == "empty":
@@ -237,7 +308,7 @@ static func slot_runtime_error(slot: Dictionary) -> String:
 		return "warehouse_occupancy_invalid"
 	var rank := int(slot.get("rank", 0))
 	var solar_state := str(slot.get("solar_efficiency_state", ""))
-	var expected := runtime_facts(rank, solar_state)
+	var expected := runtime_facts(rank, solar_state, read_context)
 	if expected.is_empty():
 		return "warehouse_runtime_profile_invalid"
 	for field_name in [

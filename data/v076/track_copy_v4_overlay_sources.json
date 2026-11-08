@@ -1,0 +1,56 @@
+[
+  {
+    "bytes": 192696,
+    "sha256": "84219ac45bc15ca359dbec9cc14be854ed9610d5d2eb8f7b71c2a5a244e53d29",
+    "payload": "candidates/track_copy_v4/payload/scripts/v07_semantic/v07_unified_card_track_core.gd.txt",
+    "path": "scripts/v07_semantic/v07_unified_card_track_core.gd"
+  },
+  {
+    "bytes": 11010,
+    "sha256": "990c1f2d21a8b6e1f7f1aafae5e7fcf9bdc0b605d8fea9906c585f1daa8c3ad4",
+    "payload": "candidates/track_copy_v4/payload/scripts/presentation/v076_native_actor_acquisition_checkpoint.gd.txt",
+    "path": "scripts/presentation/v076_native_actor_acquisition_checkpoint.gd"
+  },
+  {
+    "bytes": 59471,
+    "sha256": "4720402ca0a4905c7aec43b0287954acd8913b8ffcb0117f6844b671122e63d7",
+    "payload": "candidates/track_copy_v4/payload/scripts/presentation/v076_batch_combat_maintenance_pending.gd.txt",
+    "path": "scripts/presentation/v076_batch_combat_maintenance_pending.gd"
+  },
+  {
+    "sha256": "1b41ce04143e0605818a3c272e093d91d0a4ec3544590208542f90fae6145b5e",
+    "payload": "candidates/track_copy_v4/payload/scripts/ui/v076/v076_local_playtest_hub_router.gd.txt",
+    "path": "scripts/ui/v076/v076_local_playtest_hub_router.gd",
+    "bytes": 7591
+  },
+  {
+    "sha256": "12df43f395f7a9a9150786c39ccbf5a1ab40d9703cf2bece892a6b3993d6362c",
+    "payload": "candidates/track_copy_v4/payload/scenes/candidates/V076PlaytestHub.tscn.txt",
+    "path": "scenes/candidates/V076PlaytestHub.tscn",
+    "bytes": 809
+  },
+  {
+    "sha256": "90b236c84bc2c814b4552e5d0bfc1160ab5eaab963a3636840a65acf4722a68b",
+    "payload": "candidates/track_copy_v4/payload/scenes/candidates/V076NativeRunSaveCandidate.tscn.txt",
+    "path": "scenes/candidates/V076NativeRunSaveCandidate.tscn",
+    "bytes": 2134
+  },
+  {
+    "sha256": "aac785ba9153d6b6a49ed7ded9fb6c6daff498ef86c79694c008e108ad40524e",
+    "payload": "candidates/track_copy_v4/payload/scripts/v076/save/v076_native_run_save_candidate_controller.gd.txt",
+    "path": "scripts/v076/save/v076_native_run_save_candidate_controller.gd",
+    "bytes": 19271
+  },
+  {
+    "sha256": "ef745468129e15c9493f38285549e12c5e341d921681fa40e6bf9d623bb9e564",
+    "payload": "candidates/track_copy_v4/payload/scenes/candidates/V076CombatFeedbackMain.tscn.txt",
+    "path": "scenes/candidates/V076CombatFeedbackMain.tscn",
+    "bytes": 1530
+  },
+  {
+    "sha256": "4c44d5eed76266e3a0d685cca7f2535043f96a6993f2c34e9809f50210a748e0",
+    "payload": "candidates/track_copy_v4/payload/tests/diagnostics/v076_ai_purchase_frame_probe.gd.txt",
+    "path": "tests/diagnostics/v076_ai_purchase_frame_probe.gd",
+    "bytes": 10746
+  }
+]

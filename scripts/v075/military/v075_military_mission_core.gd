@@ -484,12 +484,15 @@ static func resolve_region_assault(
 	for target_variant in legal_targets:
 		var target := target_variant as Dictionary
 		var target_id := str(target.get("target_facility_id", ""))
+		var allocated_damage: int = int(damage_by_id.get(target_id, 0))
+		if allocated_damage == 0:
+			continue
 		allocations.append({
 			"target_facility_id": target_id,
 			"expected_generation": int(
 				target.get("expected_generation", 0)
 			),
-			"damage_amount": int(damage_by_id.get(target_id, 0)),
+			"damage_amount": allocated_damage,
 		})
 	var combat_receipt_id := _combat_receipt_id(locked)
 	var damage_batch := CombatDamageCore.build_facility_damage_batch(

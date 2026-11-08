@@ -37,7 +37,9 @@ param(
 $ErrorActionPreference = "Stop"
 $ProjectPath = (Resolve-Path -LiteralPath $ProjectPath).Path.TrimEnd('\', '/')
 $GodotPath = (Resolve-Path -LiteralPath $GodotPath).Path
-$EvidenceRoot = [IO.Path]::GetFullPath($EvidenceRoot)
+Import-Module (Join-Path $PSScriptRoot 'local_storage_policy.psm1') -Force
+$storage = Get-SpaceSyndicateStorage -ProjectPath $ProjectPath -ExpectedWriteGiB 3
+$EvidenceRoot = Assert-SpaceSyndicateOutputPath $EvidenceRoot
 $projectPrefix = $ProjectPath + [IO.Path]::DirectorySeparatorChar
 if (
     $EvidenceRoot.Equals($ProjectPath, [StringComparison]::OrdinalIgnoreCase) -or

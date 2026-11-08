@@ -1,6 +1,8 @@
 extends RefCounted
 class_name V07AssetBatchCore
 
+const FrozenContext := preload("res://scripts/presentation/v076_frozen_native_read_context.gd")
+
 const CardDefinitions := preload(
 	"res://scripts/v07_semantic/v072_card_definition_registry.gd"
 )
@@ -1714,6 +1716,11 @@ static func asset_ai_observation(state: Dictionary, viewer_id: String) -> Dictio
 	return _asset_view_contract(state, viewer_id, ASSET_AI_OBSERVATION_ID)
 
 
+static func asset_batch_ai_observation(state: Dictionary, viewer_id: String) -> Dictionary:
+	# One complete fresh validation; both existing privacy DTOs retain their seals.
+	return _player_view_contracts(state, viewer_id, ASSET_AI_OBSERVATION_ID, BATCH_AI_OBSERVATION_ID)
+
+
 static func asset_player_projection(state: Dictionary, viewer_id: String) -> Dictionary:
 	return _asset_view_contract(state, viewer_id, ASSET_PLAYER_PROJECTION_ID)
 
@@ -1724,6 +1731,147 @@ static func batch_ai_observation(state: Dictionary, viewer_id: String) -> Dictio
 
 static func batch_player_projection(state: Dictionary, viewer_id: String) -> Dictionary:
 	return _batch_view_contract(state, viewer_id, BATCH_PLAYER_PROJECTION_ID)
+
+
+# Capture only on the event-producing main thread. This core has no mutable
+# registry reader: CardDefinitions contributes immutable loaded constants only.
+static func capture_read_context() -> Dictionary:
+	if not Thread.is_main_thread():
+		return {}
+	return FrozenContext.detached_read_only({
+		"schema_version": 1,
+		"context_id": "v076.asset_batch.native_read_context.v1",
+		"program_context": _read_program_context(),
+	})
+
+
+static func read_context_validation_report(value: Variant) -> Dictionary:
+	var valid: bool = _read_context_valid(value)
+	return {"valid": valid, "reason_code": "none" if valid else "asset_read_context_invalid"}
+
+
+static func _read_context_valid(value: Variant) -> bool:
+	if not (value is Dictionary) or not FrozenContext.is_frozen_data(value):
+		return false
+	var context: Dictionary = value as Dictionary
+	return FrozenContext.has_exact_fields(context, ["schema_version", "context_id", "program_context"]) \
+		and typeof(context.get("schema_version")) == TYPE_INT and context.get("schema_version") == 1 \
+		and context.get("context_id") == "v076.asset_batch.native_read_context.v1" \
+		and context.get("program_context") == _read_program_context()
+
+
+static func asset_batch_player_projection_with_context(state: Dictionary, viewer_id: String, read_context: Dictionary) -> Dictionary:
+	if not _read_context_valid(read_context):
+		return {}
+	# Same complete native validator, both privacy projections and both seals.
+	# No result/token skips validation and no live registry is read.
+	return asset_batch_player_projection(state, viewer_id)
+
+
+static func monster_skill_available_asset_view_with_context(state: Dictionary, viewer_id: String, read_context: Dictionary) -> Dictionary:
+	if not _read_context_valid(read_context):
+		return {}
+	return monster_skill_available_asset_view(state, viewer_id)
+
+
+static func validation_report_with_context(state: Variant, read_context: Dictionary) -> Dictionary:
+	if not _read_context_valid(read_context):
+		return {"valid": false, "reason_code": "asset_read_context_invalid"}
+	return validation_report(state)
+
+
+static func _read_program_context() -> Dictionary:
+	return {
+		"SCHEMA_VERSION": SCHEMA_VERSION,
+		"STATE_VERSION": STATE_VERSION,
+		"RULESET_ID": RULESET_ID,
+		"BALANCE_PROFILE_ID": BALANCE_PROFILE_ID,
+		"BALANCE_PROFILE_FINGERPRINT": BALANCE_PROFILE_FINGERPRINT,
+		"PROFILE_FINGERPRINT_INPUT": PROFILE_FINGERPRINT_INPUT,
+		"ASSET_CORE_AUTHORITY_ID": ASSET_CORE_AUTHORITY_ID,
+		"ASSET_AI_OBSERVATION_ID": ASSET_AI_OBSERVATION_ID,
+		"ASSET_PLAYER_PROJECTION_ID": ASSET_PLAYER_PROJECTION_ID,
+		"ASSET_INTENT_ID": ASSET_INTENT_ID,
+		"ASSET_RECEIPT_ID": ASSET_RECEIPT_ID,
+		"ASSET_SAVE_STATE_ID": ASSET_SAVE_STATE_ID,
+		"MONSTER_SKILL_RESERVATION_REQUEST_ID": MONSTER_SKILL_RESERVATION_REQUEST_ID,
+		"MONSTER_SKILL_RESERVATION_RECEIPT_ID": MONSTER_SKILL_RESERVATION_RECEIPT_ID,
+		"MONSTER_SKILL_SETTLEMENT_INTENT_ID": MONSTER_SKILL_SETTLEMENT_INTENT_ID,
+		"MONSTER_SKILL_RESERVATION_PREFIX": MONSTER_SKILL_RESERVATION_PREFIX,
+		"PRIVATE_DIRECT_ACTION_RESERVATION_REQUEST_ID": PRIVATE_DIRECT_ACTION_RESERVATION_REQUEST_ID,
+		"PRIVATE_DIRECT_ACTION_RESERVATION_RECEIPT_ID": PRIVATE_DIRECT_ACTION_RESERVATION_RECEIPT_ID,
+		"PRIVATE_DIRECT_ACTION_SETTLEMENT_INTENT_ID": PRIVATE_DIRECT_ACTION_SETTLEMENT_INTENT_ID,
+		"PRIVATE_DIRECT_ACTION_RESERVATION_PREFIX": PRIVATE_DIRECT_ACTION_RESERVATION_PREFIX,
+		"BATCH_CORE_AUTHORITY_ID": BATCH_CORE_AUTHORITY_ID,
+		"BATCH_AI_OBSERVATION_ID": BATCH_AI_OBSERVATION_ID,
+		"BATCH_PLAYER_PROJECTION_ID": BATCH_PLAYER_PROJECTION_ID,
+		"BATCH_INTENT_ID": BATCH_INTENT_ID,
+		"BATCH_RECEIPT_ID": BATCH_RECEIPT_ID,
+		"BATCH_SAVE_STATE_ID": BATCH_SAVE_STATE_ID,
+		"PUBLIC_PROJECTION_ID": PUBLIC_PROJECTION_ID,
+		"INTERNAL_INTENT_ID": INTERNAL_INTENT_ID,
+		"INTERNAL_RECEIPT_ID": INTERNAL_RECEIPT_ID,
+		"INTERNAL_SAVE_STATE_ID": INTERNAL_SAVE_STATE_ID,
+		"CHECKPOINT_ID": CHECKPOINT_ID,
+		"PRIVACY_POLICY_ID": PRIVACY_POLICY_ID,
+		"TIME_ATTESTATION_INTERFACE_ID": TIME_ATTESTATION_INTERFACE_ID,
+		"TIME_ATTESTATION_LOOKUP_METHOD": TIME_ATTESTATION_LOOKUP_METHOD,
+		"SIX_COLOR_ASSET_STATE_ID": SIX_COLOR_ASSET_STATE_ID,
+		"ASSET_CYCLE_SNAPSHOT_ID": ASSET_CYCLE_SNAPSHOT_ID,
+		"ASSET_RESERVATION_STATE_ID": ASSET_RESERVATION_STATE_ID,
+		"CARD_BATCH_STATE_ID": CARD_BATCH_STATE_ID,
+		"PREBOUND_TARGET_STATE_ID": PREBOUND_TARGET_STATE_ID,
+		"ANONYMOUS_RESOLUTION_STATE_ID": ANONYMOUS_RESOLUTION_STATE_ID,
+		"WINDOW_DURATION_MS": WINDOW_DURATION_MS,
+		"MAX_ACTIONS_PER_PLAYER": MAX_ACTIONS_PER_PLAYER,
+		"ASSET_CAP": ASSET_CAP,
+		"INITIAL_ASSETS_PER_COLOR": INITIAL_ASSETS_PER_COLOR,
+		"INITIAL_REMAINDER_MILLI_PER_COLOR": INITIAL_REMAINDER_MILLI_PER_COLOR,
+		"ZERO_DEADLOCK_MECHANISM": ZERO_DEADLOCK_MECHANISM,
+		"MAX_ASSET_REFRESH_PER_COLOR_PER_BATCH": MAX_ASSET_REFRESH_PER_COLOR_PER_BATCH,
+		"DEFAULT_GDP_MILLI_PER_ASSET": DEFAULT_GDP_MILLI_PER_ASSET,
+		"MAX_SAFE_INTEGER": MAX_SAFE_INTEGER,
+		"COLORS": COLORS,
+		"ACTION_KINDS": ACTION_KINDS,
+		"DIRECT_SETTLEMENT_OUTCOMES": DIRECT_SETTLEMENT_OUTCOMES,
+		"INVALID_TARGET_POLICY_IDS": INVALID_TARGET_POLICY_IDS,
+		"DEFAULT_INVALID_TARGET_POLICY_ID": DEFAULT_INVALID_TARGET_POLICY_ID,
+		"INVALID_TARGET_OUTCOME_BY_POLICY": INVALID_TARGET_OUTCOME_BY_POLICY,
+		"SETTLEMENT_OUTCOMES": SETTLEMENT_OUTCOMES,
+		"STATE_FIELDS": STATE_FIELDS,
+		"WINDOW_FIELDS": WINDOW_FIELDS,
+		"PLAYER_FIELDS": PLAYER_FIELDS,
+		"ACTION_FIELDS": ACTION_FIELDS,
+		"TARGET_BINDING_FIELDS": TARGET_BINDING_FIELDS,
+		"AUTHORITY_QUEUE_FIELDS": AUTHORITY_QUEUE_FIELDS,
+		"PUBLIC_QUEUE_FIELDS": PUBLIC_QUEUE_FIELDS,
+		"ACTION_RESULT_FIELDS": ACTION_RESULT_FIELDS,
+		"INTENT_FIELDS": INTENT_FIELDS,
+		"RECEIPT_FIELDS": RECEIPT_FIELDS,
+		"TIME_ATTESTATION_FIELDS": TIME_ATTESTATION_FIELDS,
+		"INTENT_RECEIPT_LEDGER_ENTRY_FIELDS": INTENT_RECEIPT_LEDGER_ENTRY_FIELDS,
+		"ASSET_CORE_CONTRACT_FIELDS": ASSET_CORE_CONTRACT_FIELDS,
+		"ASSET_VIEW_CONTRACT_FIELDS": ASSET_VIEW_CONTRACT_FIELDS,
+		"ASSET_INTENT_CONTRACT_FIELDS": ASSET_INTENT_CONTRACT_FIELDS,
+		"ASSET_RECEIPT_CONTRACT_FIELDS": ASSET_RECEIPT_CONTRACT_FIELDS,
+		"ASSET_SAVE_CONTRACT_FIELDS": ASSET_SAVE_CONTRACT_FIELDS,
+		"BATCH_CORE_CONTRACT_FIELDS": BATCH_CORE_CONTRACT_FIELDS,
+		"BATCH_VIEW_CONTRACT_FIELDS": BATCH_VIEW_CONTRACT_FIELDS,
+		"BATCH_INTENT_CONTRACT_FIELDS": BATCH_INTENT_CONTRACT_FIELDS,
+		"BATCH_RECEIPT_CONTRACT_FIELDS": BATCH_RECEIPT_CONTRACT_FIELDS,
+		"BATCH_SAVE_CONTRACT_FIELDS": BATCH_SAVE_CONTRACT_FIELDS,
+	}
+
+
+static func asset_batch_player_projection(state: Dictionary, viewer_id: String) -> Dictionary:
+	# A single synchronous read validates this authority once, then constructs the
+	# existing independently sealed DTOs. No validation result survives this call.
+	return _player_view_contracts(
+		state,
+		viewer_id,
+		ASSET_PLAYER_PROJECTION_ID,
+		BATCH_PLAYER_PROJECTION_ID
+	)
 
 
 static func asset_intent_adapter(
@@ -2214,42 +2362,9 @@ static func _asset_view_contract(
 	viewer_id: String,
 	contract_id: String
 ) -> Dictionary:
-	if not _state_error(state).is_empty() \
-			or not (state.get("player_ids") as Array).has(viewer_id):
-		return {}
-	var player := (state.get("players") as Dictionary).get(viewer_id) as Dictionary
-	var available := _zero_color_map()
-	for color in COLORS:
-		available[color] = int((player.get("assets") as Dictionary).get(color, 0)) \
-			- int((player.get("reserved_totals") as Dictionary).get(color, 0))
-	var public_costs: Array = []
-	for action_variant in player.get("local_queue") as Array:
-		var action := action_variant as Dictionary
-		public_costs.append({
-			"action_id": action.get("action_id"),
-			"cost": (action.get("cost") as Dictionary).duplicate(true),
-			"any_payment": (action.get("any_payment") as Dictionary).duplicate(true),
-		})
-	return _seal({
-		"schema_version": SCHEMA_VERSION,
-		"state_version": STATE_VERSION,
-		"ruleset_id": RULESET_ID,
-		"balance_profile_id": BALANCE_PROFILE_ID,
-		"balance_profile_fingerprint": BALANCE_PROFILE_FINGERPRINT,
-		"default_invalid_target_policy_id": DEFAULT_INVALID_TARGET_POLICY_ID,
-		"max_asset_refresh_per_color_per_batch": (
-			MAX_ASSET_REFRESH_PER_COLOR_PER_BATCH
-		),
-		"contract_id": contract_id,
-		"viewer_id": viewer_id,
-		"state_revision": state.get("revision"),
-		"own_exact_assets": (player.get("assets") as Dictionary).duplicate(true),
-		"own_remainders": (player.get("remainders_milli") as Dictionary).duplicate(true),
-		"own_reservations": (player.get("reservations") as Dictionary).duplicate(true),
-		"own_available_assets": available,
-		"own_projected_refresh": _projected_refresh_after_success(state, player),
-		"public_costs": public_costs,
-	}, "projection_fingerprint")
+	return _player_view_contracts(state, viewer_id, contract_id, "").get(
+		"six_color_assets", {}
+	) as Dictionary
 
 
 static func _batch_view_contract(
@@ -2257,42 +2372,95 @@ static func _batch_view_contract(
 	viewer_id: String,
 	contract_id: String
 ) -> Dictionary:
+	return _player_view_contracts(state, viewer_id, "", contract_id).get(
+		"card_batch", {}
+	) as Dictionary
+
+
+static func _player_view_contracts(
+	state: Dictionary,
+	viewer_id: String,
+	asset_contract_id: String,
+	batch_contract_id: String
+) -> Dictionary:
+	# This internal entry remains fail-closed even if called directly: there is
+	# no caller-supplied validation token or unchecked state-reading helper.
+	if not ["", ASSET_AI_OBSERVATION_ID, ASSET_PLAYER_PROJECTION_ID].has(asset_contract_id) \
+			or not ["", BATCH_AI_OBSERVATION_ID, BATCH_PLAYER_PROJECTION_ID].has(batch_contract_id) \
+			or (asset_contract_id.is_empty() and batch_contract_id.is_empty()):
+		return {}
 	if not _state_error(state).is_empty() \
 			or not (state.get("player_ids") as Array).has(viewer_id):
 		return {}
 	var player := (state.get("players") as Dictionary).get(viewer_id) as Dictionary
-	var own_queue: Array = []
-	var own_targets := {}
-	for action_variant in player.get("local_queue") as Array:
-		var action := (action_variant as Dictionary).duplicate(true)
-		action.erase("lock_fingerprint")
-		own_queue.append(action)
-		own_targets[str(action.get("action_id", ""))] = (
-			action.get("target_binding") as Dictionary
-		).duplicate(true)
-	var anonymous_queue: Array = []
-	var aftermath: Array = []
-	for entry_variant in state.get("authority_queue") as Array:
-		var public_entry := ((entry_variant as Dictionary).get("public") as Dictionary).duplicate(true)
-		anonymous_queue.append(public_entry)
-		if str(public_entry.get("result", "")) != "pending":
-			aftermath.append(public_entry.duplicate(true))
-	return _seal({
-		"schema_version": SCHEMA_VERSION,
-		"state_version": STATE_VERSION,
-		"ruleset_id": RULESET_ID,
-		"balance_profile_id": BALANCE_PROFILE_ID,
-		"balance_profile_fingerprint": BALANCE_PROFILE_FINGERPRINT,
-		"default_invalid_target_policy_id": DEFAULT_INVALID_TARGET_POLICY_ID,
-		"contract_id": contract_id,
-		"viewer_id": viewer_id,
-		"state_revision": state.get("revision"),
-		"own_local_queue": own_queue,
-		"own_prebound_targets": own_targets,
-		"own_reserved_costs": (player.get("reservations") as Dictionary).duplicate(true),
-		"anonymous_public_queue": anonymous_queue,
-		"public_resolution_aftermath": aftermath,
-	}, "projection_fingerprint")
+	var result := {}
+	if not asset_contract_id.is_empty():
+		var available := _zero_color_map()
+		for color in COLORS:
+			available[color] = int((player.get("assets") as Dictionary).get(color, 0)) \
+				- int((player.get("reserved_totals") as Dictionary).get(color, 0))
+		var public_costs: Array = []
+		for action_variant in player.get("local_queue") as Array:
+			var action := action_variant as Dictionary
+			public_costs.append({
+				"action_id": action.get("action_id"),
+				"cost": (action.get("cost") as Dictionary).duplicate(true),
+				"any_payment": (action.get("any_payment") as Dictionary).duplicate(true),
+			})
+		result["six_color_assets"] = _seal({
+			"schema_version": SCHEMA_VERSION,
+			"state_version": STATE_VERSION,
+			"ruleset_id": RULESET_ID,
+			"balance_profile_id": BALANCE_PROFILE_ID,
+			"balance_profile_fingerprint": BALANCE_PROFILE_FINGERPRINT,
+			"default_invalid_target_policy_id": DEFAULT_INVALID_TARGET_POLICY_ID,
+			"max_asset_refresh_per_color_per_batch": (
+				MAX_ASSET_REFRESH_PER_COLOR_PER_BATCH
+			),
+			"contract_id": asset_contract_id,
+			"viewer_id": viewer_id,
+			"state_revision": state.get("revision"),
+			"own_exact_assets": (player.get("assets") as Dictionary).duplicate(true),
+			"own_remainders": (player.get("remainders_milli") as Dictionary).duplicate(true),
+			"own_reservations": (player.get("reservations") as Dictionary).duplicate(true),
+			"own_available_assets": available,
+			"own_projected_refresh": _projected_refresh_after_success(state, player),
+			"public_costs": public_costs,
+		}, "projection_fingerprint")
+	if not batch_contract_id.is_empty():
+		var own_queue: Array = []
+		var own_targets := {}
+		for action_variant in player.get("local_queue") as Array:
+			var action := (action_variant as Dictionary).duplicate(true)
+			action.erase("lock_fingerprint")
+			own_queue.append(action)
+			own_targets[str(action.get("action_id", ""))] = (
+				action.get("target_binding") as Dictionary
+			).duplicate(true)
+		var anonymous_queue: Array = []
+		var aftermath: Array = []
+		for entry_variant in state.get("authority_queue") as Array:
+			var public_entry := ((entry_variant as Dictionary).get("public") as Dictionary).duplicate(true)
+			anonymous_queue.append(public_entry)
+			if str(public_entry.get("result", "")) != "pending":
+				aftermath.append(public_entry.duplicate(true))
+		result["card_batch"] = _seal({
+			"schema_version": SCHEMA_VERSION,
+			"state_version": STATE_VERSION,
+			"ruleset_id": RULESET_ID,
+			"balance_profile_id": BALANCE_PROFILE_ID,
+			"balance_profile_fingerprint": BALANCE_PROFILE_FINGERPRINT,
+			"default_invalid_target_policy_id": DEFAULT_INVALID_TARGET_POLICY_ID,
+			"contract_id": batch_contract_id,
+			"viewer_id": viewer_id,
+			"state_revision": state.get("revision"),
+			"own_local_queue": own_queue,
+			"own_prebound_targets": own_targets,
+			"own_reserved_costs": (player.get("reservations") as Dictionary).duplicate(true),
+			"anonymous_public_queue": anonymous_queue,
+			"public_resolution_aftermath": aftermath,
+		}, "projection_fingerprint")
+	return result
 
 
 static func _projected_refresh_after_success(
@@ -3021,7 +3189,8 @@ static func _lock_player_in_state(
 		player.get("reservations") as Dictionary
 	).keys():
 		var reservation_id := str(reservation_id_variant)
-		if _is_monster_skill_reservation_id(reservation_id):
+		if _is_monster_skill_reservation_id(reservation_id) \
+				or _is_private_direct_action_reservation_id(reservation_id):
 			combined_reservations[reservation_id] = (
 				(player.get("reservations") as Dictionary).get(
 					reservation_id
@@ -4727,9 +4896,37 @@ static func _fingerprint(value: Variant) -> String:
 	return canonical.sha256_text().to_lower() if not canonical.is_empty() else ""
 
 
+static func _native_canonical_detached_eligible(value: Variant, depth: int = 0) -> bool:
+	# A closed non-null subset of the original public predicate. Bound detached
+	# copy depth conservatively; deeper trees retain the original recursion.
+	# This helper returns eligibility only, never unchecked serialized data.
+	if depth > 64:
+		return false
+	if value is String or value is bool:
+		return true
+	if value is int:
+		return _safe_integer(value)
+	if value is Array:
+		for child in value as Array:
+			if not _native_canonical_detached_eligible(child, depth + 1):
+				return false
+		return true
+	if value is Dictionary:
+		for key in (value as Dictionary).keys():
+			if not (key is String) or not _native_canonical_detached_eligible((value as Dictionary).get(key), depth + 1):
+				return false
+		return true
+	return false
+
+
 static func _canonical_json(value: Variant) -> String:
 	if not _is_pure_data(value):
 		return ""
+	# The original complete pure-data check just succeeded in this exact call.
+	# Native JSON sees only a detached, bounded, closed non-null local value.
+	if _native_canonical_detached_eligible(value):
+		var native_local: Variant = value.duplicate(true) if value is Dictionary or value is Array else value
+		return JSON.stringify(native_local, "", true)
 	if value is String or value is bool or value is int:
 		return JSON.stringify(value)
 	if value is Array:

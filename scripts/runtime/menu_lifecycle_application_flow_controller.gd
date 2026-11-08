@@ -14,6 +14,8 @@ const SETTINGS_SCENE := preload("res://scenes/ui/CommercialSettingsSurface.tscn"
 const RULES_BOARD_SCENE := preload("res://scenes/ui/RulesQuickReferenceBoard.tscn")
 const RULES_SNAPSHOT_SCRIPT := preload("res://scripts/viewmodels/rules_quick_reference_snapshot_v06.gd")
 const COMPENDIUM_HUB_SNAPSHOT := preload("res://scripts/viewmodels/compendium_hub_snapshot.gd")
+const STANDARD_COMMODITY_PROFILE := preload("res://scripts/v076/economy/v076_commodity_chain_candidate_profile.gd")
+const STANDARD_ECONOMIC_SETUP_META := &"space_syndicate_pending_standard_economic_mode"
 const PRESENTATION_WINDOW_MODES := ["windowed", "fullscreen"]
 const PRESENTATION_RESOLUTIONS := ["1366x768", "1600x960", "1920x1080"]
 const PRESENTATION_LANGUAGES := ["zh-Hans", "en"]
@@ -30,6 +32,8 @@ const DEFAULT_PRESENTATION_SETTINGS := {
 }
 
 signal new_game_requested
+signal finished_new_game_requested
+signal tutorial_chapters_requested
 signal presentation_settings_changed(snapshot: Dictionary)
 
 @export var menu_overlay_path: NodePath
@@ -37,6 +41,7 @@ signal presentation_settings_changed(snapshot: Dictionary)
 @export var world_session_state_path: NodePath
 @export var application_flow_port_path: NodePath
 @export var codex_navigation_owner_path: NodePath
+@export var compendium_flow_path: NodePath
 @export var game_screen_path: NodePath
 @export var v075_application_flow_path: NodePath
 @export var open_root_on_ready := true
@@ -49,6 +54,7 @@ var _close_count := 0
 var _load_request_count := 0
 var _load_run_button: Button
 var _last_shell_kind: StringName = &""
+var _initial_root_open_generation := 0
 var _v075_saved_pace_multiplier := 1
 var _v075_pause_depth := 0
 var _settings_surface: Control
@@ -68,9 +74,46 @@ var _menu_input_response_max_ms := 0.0
 func _ready() -> void:
 	if Engine.is_editor_hint():
 		return
+	_bind_export_safe_menu_signals()
 	call_deferred("_propagate_presentation_settings_to_game_screen")
 	if open_root_on_ready:
-		call_deferred("open_root_menu")
+		call_deferred("_open_initial_root_if_current", _initial_root_open_generation)
+
+
+func _invalidate_initial_root_open() -> void:
+	_initial_root_open_generation += 1
+
+
+func _open_initial_root_if_current(generation: int) -> void:
+	# Only the queued bootstrap opening is conditional. Explicit opens retain
+	# their original API. Candidate restore closes set the existing shell kind
+	# to table without calling a base close, so generation alone is insufficient.
+	if not is_inside_tree() or is_queued_for_deletion() or not open_root_on_ready \
+		or generation != _initial_root_open_generation or _last_shell_kind != &"":
+		return
+	open_root_menu()
+
+
+func _bind_export_safe_menu_signals() -> void:
+	var overlay := _menu_overlay()
+	if overlay != null:
+		_connect_menu_signal(overlay, &"continue_requested", &"close_to_table")
+		_connect_menu_signal(overlay, &"main_menu_requested", &"open_root_menu")
+		_connect_menu_signal(overlay, &"quick_nav_action_requested", &"_on_root_lobby_action_requested")
+	var screen := _game_screen()
+	if screen == null:
+		return
+	var button := screen.get_node_or_null(
+		"RootMargin/Shell/Header/HeaderMargin/HeaderRows/HeaderPrimaryRow/CommercialMenuButton"
+	) as BaseButton
+	if button != null:
+		_connect_menu_signal(button, &"pressed", &"open_pause_menu")
+
+
+func _connect_menu_signal(source: Object, signal_name: StringName, method_name: StringName) -> void:
+	var handler := Callable(self, method_name)
+	if source.has_signal(signal_name) and not source.is_connected(signal_name, handler):
+		source.connect(signal_name, handler)
 
 
 func prepare_application_page(_action_id: StringName) -> void:
@@ -94,7 +137,7 @@ func open_root_menu() -> bool:
 
 
 func open_pause_menu() -> bool:
-	if not _has_active_table():
+	if not _has_active_table() or _session_finished():
 		return open_root_menu()
 	if not _present_shell(
 		"暂停菜单",
@@ -121,6 +164,7 @@ func present_requested_shell(title: String, summary: String, can_continue: bool)
 
 
 func close_to_table() -> bool:
+	_invalidate_initial_root_open()
 	var overlay := _menu_overlay()
 	if overlay == null:
 		return false
@@ -155,6 +199,9 @@ func handle_key_request(keycode: Key) -> bool:
 	match keycode:
 		KEY_ESCAPE:
 			if is_menu_visible():
+				var codex_flow := get_node_or_null(compendium_flow_path) as CompendiumApplicationFlowController
+				if _last_shell_kind == &"compendium" and codex_flow != null:
+					return codex_flow.back_from_catalog()
 				close_to_table()
 			else:
 				var screen := _game_screen()
@@ -183,11 +230,13 @@ func handle_application_intent(intent: Dictionary) -> void:
 	"""
 	if str(intent.get("intent_kind", "")) != "new_game.start":
 		return
+	_invalidate_initial_root_open()
 	if is_menu_visible():
 		close_to_embedded_new_game()
 
 
 func toggle_table_pause() -> bool:
+	_invalidate_initial_root_open()
 	var coordinator := _coordinator()
 	if coordinator == null:
 		var flow := _v075_application_flow()
@@ -270,7 +319,7 @@ func _present_shell(title: String, body: String, can_continue: bool, show_main_a
 		"hint_visible": not root_table_menu and not compact_page,
 		"continue_disabled": not can_continue,
 		"continue_visible": can_continue and show_main_actions and not root_table_menu,
-		"back_visible": not show_main_actions,
+		"back_visible": not root_table_menu,
 		"nav_visible": not root_table_menu,
 		"run_save_visible": show_main_actions,
 		"root_table_menu": root_table_menu,
@@ -286,6 +335,7 @@ func _present_shell(title: String, body: String, can_continue: bool, show_main_a
 
 
 func _pause_for_application_surface() -> void:
+	_invalidate_initial_root_open()
 	var coordinator := _coordinator()
 	if coordinator != null:
 		coordinator.pause_session()
@@ -336,6 +386,8 @@ func _attach_pause_summary() -> void:
 func _on_root_lobby_action_requested(action_id: String) -> void:
 	var started_usec := Time.get_ticks_usec()
 	match action_id:
+		"tutorial_chapters":
+			tutorial_chapters_requested.emit()
 		"continue":
 			close_to_table()
 		"load_run":
@@ -350,6 +402,8 @@ func _on_root_lobby_action_requested(action_id: String) -> void:
 			_on_root_compendium_requested()
 		"setup":
 			_on_root_setup_requested()
+		"new_run_commodity_candidate":
+			_open_standard_economic_setup(STANDARD_COMMODITY_PROFILE.PROFILE_ID)
 		"quit":
 			get_tree().quit()
 	_record_menu_input_response(started_usec)
@@ -379,11 +433,37 @@ func _record_menu_input_response(started_usec: int) -> void:
 
 
 func _on_root_setup_requested() -> void:
+	# The ordinary menu always resets the existing setup to legacy.
+	_open_standard_economic_setup("legacy")
+
+
+func _open_standard_economic_setup(economic_mode: String) -> void:
 	if _application_flow_port() != null:
-		_submit_application_action("setup")
+		# The legacy application shell has no current candidate-mode contract.
+		if economic_mode == "legacy":
+			_submit_application_action("setup")
 		return
-	# Candidate 5 keeps the already-proven embedded New Game surface as the
-	# setup owner.  The shell only closes itself and hands input back to it.
+	var flow := _v075_application_flow()
+	var phase := "idle"
+	if flow != null and flow.has_method("runtime_phase"):
+		phase = str(flow.call("runtime_phase"))
+		if phase not in ["idle", "settled", "failed"]:
+			return
+	var screen := _game_screen()
+	if screen == null or not screen.has_method("set_standard_economic_mode"):
+		return
+	if not bool(screen.call("set_standard_economic_mode", economic_mode)):
+		return
+	var root_window := get_tree().root
+	if root_window.has_meta(STANDARD_ECONOMIC_SETUP_META):
+		root_window.remove_meta(STANDARD_ECONOMIC_SETUP_META)
+	if phase in ["settled", "failed"]:
+		# Presentation enum only. The existing Bootstrap still owns replacement.
+		root_window.set_meta(STANDARD_ECONOMIC_SETUP_META, economic_mode)
+		finished_new_game_requested.emit()
+		return
+	# The already-owned embedded New Game surface remains the setup owner for
+	# the first run. A finished run needs a fresh application composition.
 	new_game_requested.emit()
 	close_to_embedded_new_game()
 
@@ -396,6 +476,11 @@ func _on_root_rules_requested() -> void:
 
 
 func _on_root_compendium_requested() -> void:
+	var flow := get_node_or_null(compendium_flow_path) as CompendiumApplicationFlowController
+	if flow != null:
+		if not _present_shell("卡牌图鉴", "公开卡牌目录", false, false, false): return
+		if flow.open_cards(): _last_shell_kind = &"compendium"
+		return
 	if _application_flow_port() != null:
 		_submit_application_action("compendium")
 		return
@@ -431,7 +516,7 @@ func _load_run_from_menu() -> void:
 		_load_request_count += 1
 		var overlay := _menu_overlay()
 		if overlay != null:
-			overlay.set_run_save_summary("读取局面：当前 Alpha 0.7 为 New Game Only，暂无可用存档。")
+			overlay.set_run_save_summary("读取局面：当前版本暂无可读取的存档。")
 		return
 	_load_request_count += 1
 	var result := coordinator.request_run_load("")
@@ -454,12 +539,14 @@ func _refresh_run_save_state() -> void:
 	if coordinator == null:
 		if _load_run_button != null:
 			_load_run_button.disabled = true
-		overlay.set_run_save_summary("存档：当前 Alpha 0.7 为 New Game Only，Continue 保持 Disabled。")
+			_load_run_button.visible = false
+		overlay.set_run_save_summary("存档：本局暂不支持中途保存。")
 		return
 	var inspection := coordinator.inspect_run_save("")
 	var has_save := bool(inspection.get("ok", false)) and bool(inspection.get("applied", false))
 	if _load_run_button != null:
 		_load_run_button.disabled = not has_save
+		_load_run_button.visible = has_save
 	overlay.set_run_save_summary(str(inspection.get("summary", "存档：运行时恢复服务不可用。")))
 
 
@@ -470,6 +557,7 @@ func _request_full_refresh() -> void:
 
 
 func close_to_embedded_new_game() -> void:
+	_invalidate_initial_root_open()
 	var overlay := _menu_overlay()
 	if overlay != null:
 		overlay.visible = false
@@ -696,12 +784,14 @@ func _available_width(overlay: Node) -> float:
 
 
 func _pause_v075_pacing() -> void:
+	# Changing pages within the open menu does not nest a second pause.
+	if _v075_pause_depth > 0: return
 	var flow := _v075_application_flow()
 	if flow == null or not flow.has_method("issue_intent") or not flow.has_method("submit_intent"):
 		return
 	if _v075_pause_depth == 0 and flow.has_method("pacing_snapshot"):
 		_v075_saved_pace_multiplier = int((flow.call("pacing_snapshot") as Dictionary).get("effective_multiplier", 1))
-		if _v075_saved_pace_multiplier < 1:
+		if _v075_saved_pace_multiplier not in [0, 1, 2, 4]:
 			_v075_saved_pace_multiplier = 1
 	var intent := flow.call("issue_intent", "ui.pacing.set", {"multiplier": 0}) as Dictionary
 	flow.call("submit_intent", intent)
@@ -741,21 +831,24 @@ func _session_finished() -> bool:
 	if coordinator != null:
 		return coordinator.session_is_finished()
 	var flow := _v075_application_flow()
-	if flow != null and flow.has_method("human_decision_snapshot"):
-		return bool((flow.call("pacing_snapshot") as Dictionary).get("human_decision_reason_code", "") == "match_terminal") \
-			or bool((flow.call("local_snapshot") as Dictionary).get("terminal", false))
+	if flow != null and flow.has_method("runtime_phase"):
+		return str(flow.call("runtime_phase")) in ["settled", "failed"]
 	return true
 
 
 func _root_lobby_snapshot() -> Dictionary:
 	var can_continue := _has_active_table() and not _session_finished()
+	var can_start_new_game := true
+	var flow := _v075_application_flow()
+	if flow != null and flow.has_method("runtime_phase"):
+		can_start_new_game = str(flow.call("runtime_phase")) in ["idle", "settled", "failed"]
 	return {
 		"accent": Color("#f59e0b"),
 		"tooltip": "星球赌桌大厅：保存、开局、继续和资料库入口。",
 		"title": "SPACE SYNDICATE",
 		"title_tooltip": "主菜单保留开新一桌、继续牌桌、资料库和游戏规则。",
 		"status": "星球赌桌｜控区、GDP与公开审计",
-		"status_tooltip": "终局按现金排名。",
+		"status_tooltip": "标准终局：全场设施行动达到本局目标后结算；胜者按设施、资产、座位顺序比较。",
 		"planet_mark": "◎",
 		"planet_title": "星球赌桌大厅",
 		"planet_hint": "建城｜怪兽｜下注｜推理",
@@ -769,11 +862,13 @@ func _root_lobby_snapshot() -> Dictionary:
 			{"text": "牌轨 匿名｜亮牌不亮人", "accent": Color("#c084fc"), "tooltip": "出牌公开，牌主隐藏。"},
 		],
 		"actions": [
-			{"id": "new_run", "kicker": "01｜开桌", "label": "开始新局", "detail": "先设置席位、AI、角色与起始怪兽牌", "accent": Color("#22c55e"), "featured": true},
-			{"id": "compendium", "kicker": "02｜资料", "label": "资料库", "detail": "图鉴、卡牌、商品、区域", "accent": Color("#f472b6")},
+			{"id": "tutorial_chapters", "kicker": "00｜入门", "label": "教学章节", "detail": "从零建造：目标、重试和本机进度", "tooltip": "选择教学关卡" if can_start_new_game else "请先完成当前对局", "accent": Color("#38bdf8"), "disabled": not can_start_new_game},
+			{"id": "new_run", "kicker": "01｜开桌", "label": "开始新局", "detail": "先设置席位、AI、角色与起始怪兽牌" if can_start_new_game else "当前对局进行中，请先继续牌桌", "tooltip": "进入开局准备" if can_start_new_game else "完成当前对局后可开始新局", "accent": Color("#22c55e"), "featured": true, "disabled": not can_start_new_game},
+			{"id": "compendium", "kicker": "02｜资料", "label": "资料库", "detail": "浏览标准牌与起始牌的公开定义", "accent": Color("#f472b6")},
 		],
 		"utilities": [
 			{"id": "continue", "label": "继续牌桌" if can_continue else "暂无牌桌", "tooltip": "回到当前星球" if can_continue else "先开新一桌。", "accent": Color("#22c55e"), "disabled": not can_continue},
+			{"id": "new_run_commodity_candidate", "label": "标准局·真实商品经济（候选）", "tooltip": "真实商品产销、仓储与物流；全场设施行动达到本局目标后结算；胜者仍按设施、资产、座位比较，GDP不直接判胜。仅支持新局，暂不支持中途保存。" if can_start_new_game else "请先完成当前对局", "accent": Color("#38bdf8"), "disabled": not can_start_new_game},
 			{"id": "rules", "label": "游戏规则", "accent": Color("#93c5fd")},
 			{"id": "settings", "label": "设置", "accent": Color("#a78bfa")},
 			{"id": "load_run", "label": "读取局面", "accent": Color("#94a3b8")},
@@ -784,8 +879,12 @@ func _root_lobby_snapshot() -> Dictionary:
 
 
 func _quick_nav_entries() -> Array:
+	var can_start_new_game := true
+	var flow := _v075_application_flow()
+	if flow != null and flow.has_method("runtime_phase"):
+		can_start_new_game = str(flow.call("runtime_phase")) in ["idle", "settled", "failed"]
 	return [
-		{"id": "setup", "label": "开局", "tooltip": "进入开局配置。", "accent": Color("#38bdf8")},
+		{"id": "setup", "label": "开局", "tooltip": "进入开局配置。" if can_start_new_game else "当前对局进行中，请先继续牌桌。", "accent": Color("#38bdf8"), "disabled": not can_start_new_game},
 		{"id": "standings", "label": "局势", "tooltip": "查看局势排名。", "accent": Color("#facc15")},
 		{"id": "economy", "label": "经济", "tooltip": "查看经济总览。", "accent": Color("#4ade80")},
 		{"id": "intel", "label": "情报", "tooltip": "查看情报档案。", "accent": Color("#c084fc")},

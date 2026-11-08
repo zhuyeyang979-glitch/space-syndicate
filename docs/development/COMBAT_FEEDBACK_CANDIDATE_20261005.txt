@@ -1,0 +1,88 @@
+【2026-10-05 后续：桌面 Hub 集成更新，以本段为当前入口说明】
+原桌面“太空辛迪加·试玩”仍指向 Launch Local Playtest.cmd，现已在统一选择页新增“进入战斗反馈候选”，不再只靠独立脚本入口。
+最短路线：桌面试玩 → 战斗反馈候选 → 教学章节 → 完成前三章后进入第四章“军队与设施攻防”。战斗菜单/顶部标题明确候选身份；只保存章节完成进度、不支持本局中途存档；商品经济 Save V3 续档仍使用原独立候选配置。
+当前1280×800、1600×960：四入口正常启动返回，实际 Hub→教学C4→购买/抽回军队→2能源敌方设施攻击→演出完成后结果→返回候选章节并读回进度→正常退出均 PASS；没有注入解锁。C1–C3通过场景正常输入取得后以完整字节复制到两尺寸隔离配置，不能称为从桌面连续全通关。
+本轮最终军事样本 batch1购买、batch4抽回/出手、设施总伤害5、目标设施3，与下面较早军队样本的批次/目标数分开。旧181源当前有7条授权漂移，不能继承“源不变”；经济116源仍无漂移。必要文本/布局/编译检查通过。
+军队最大帧342.259ms的既有性能FAIL保留。editor MCP play 因无Hidden/no-focus选项且禁止抢同机前台而未运行；不宣称MCP运行/stop验收通过。所有本轮项目写入经实际MCP及完整字节读回；无上传/附件/远端/Git写入。
+当前详细记录：docs/development/HUB_COMBAT_ENTRY_INTEGRATION_20261005.txt
+当前两尺寸真实控件报告：
+E:/SpaceSyndicateData/evidence/ae850e00e6a28132/hci/c4-1280i/runtime-gui/combat-hub-c4-gui-report.json
+E:/SpaceSyndicateData/evidence/ae850e00e6a28132/hci/c4-1600a/runtime-gui/combat-hub-c4-gui-report.json
+
+【以下为同日较早战斗反馈交付记录，原文保留作为历史。旧入口、样本、上传记录与历史测试不构成本轮许可或当前验收结论。】
+
+太空辛迪加：战斗反馈候选试玩交付（2026-10-05）
+
+交付状态
+本轮完成同工程正式 Main 的候选战斗展示接入及真实军队闭环验证。功能通过，严重卡顿未通过；不是商品化、发布、Human Green 或全局视觉验收。本轮按最新范围停止性能重构，生产性能代码未改。
+工程：D:\ss-v076-generation9-platform-qualification-7a2e10c7-001
+分支：codex/v076-generation9-platform-qualification-7a2e10c7-001
+HEAD：c74093a01092a991562cca0d5ee89c12e364e9cf
+不需要新建工程或拉取覆盖；全部本机未提交改动保留，无 commit/push/PR/deploy。
+
+启动与最短试玩路线
+双击工程根目录 Launch Combat Feedback Playtest.cmd。它通过既有统一启动器的 combat_feedback 路线启动 scenes/candidates/V076CombatFeedbackMain.tscn；此场景继承 scenes/main.tscn，只替换 CombatSurface 与章节协调器的展示脚本。使用既有 local-playtest 玩家配置；自动验证使用单独 E 盘 validation 配置，没有改用户存档。
+桌面旧“太空辛迪加·试玩.lnk”仍指向 Launch Local Playtest.cmd；既有经济 Save V3 入口保持。新战斗候选请使用上面的独立命名启动器，不是独立演示工程。
+进入“渐进章节”。第四关尚未开放时，按序完成前三关，进度会保存；没有运行时注入手牌、资产或解锁。第四关会配置4人、12区、seed20260930、map seed900626424、STANDARD/BALANCED与关卡专用供应规则；这些不是标准自由模式的全局新规则。
+第四关尽早通过供牌轨购买“潜航舰队”（military.submarine_fleet.energy.rank_1）。普通购买先入弃牌堆，完成正常维护/DBG抽回之后才使用；建造Starter经济设施、用商品取得能源资产。抽到后按卡面条件选择合法区域目标并确认2能源费用，派遣，观察蓄力→光束施放→命中→设施总伤害→源军队撤回→结算。
+本轮复现卡来自track.card.00000033，购买在第1批，抽回在第5批、第6批出手，目标region.000，设施总伤害5、4个设施sink实际接收，执行和撤回各1次。现金购价未可靠暴露，不在指南猜数值。
+结果出现后“继续练习”，选中/固定、关闭、从“重开窗口”菜单重开，收起/返回星球；再执行一张合法Starter设施公开行动。最后“结束练习→章节”，应回到保留第四关已完成进度的候选章节选择。界面已有1×/2×/4×/PAUSE，本轮未改其规则。
+
+实际实现
+1. Candidate Surface在原show cue/deferred play之间替换尚未播放的AttackStage，复用原receipt、窗口记录、导演完成/去重及隐私链路。动画不扣血、不扣费、不写区域或设施权威状态。
+2. Candidate Stage按公开receipt区分：真实已提交伤害、强度意图、区域伤害预算、分配预算、真实0伤害及未公开。只有明确真实正伤害播放命中数字/命中表现；0或未知没有伪造扣血/击退/闪白或“-0”，没有把未知成功误称失效。
+3. 军队区域攻击的公开status=withdrawn属于源军队；目标显示“设施总伤害5”等明确设施结果，避免目标区域被误写“已撤回”。其他军队目标状态未一概判过。
+4. 第四关目标/保存/原暂停仍立即处理。仅章节结果的遮罩、弹窗和抢焦点等到全部真实pending attack finish，再给予0.55秒实际墙钟阅读；自动军队窗口额外保留0.65秒实际墙钟后走原收起逻辑。5秒有界fallback，实际两尺寸均为0。暂停与真实规则/逐事件结算顺序未延后。
+5. 正常返回章节重建同工程候选Main，保存进度不丢、候选展示不被原Main覆盖。沿用原fresh guards和错误处理，没有新增游戏规则。
+6. 正式候选CMD/统一启动器路线，原桌面/原CMD与V3 source116保持。
+
+最终实跑证据（全E输出，容量门禁Small/0.25GiB通过）
+E根：E:\SpaceSyndicateData\evidence\ae850e00e6a28132\combat-feedback-20261005
+355c，1600×960：85/85，96.589秒，0 script error/diagnostic，native mission1、visual finish1、popup1、fallback0。
+356b，1280×800：85/85，97.740秒，同上。
+各保存12张实际攻击采样PNG及3张战后stills。正式输入链Input.parse/InputBridge正常控件，无OS抢焦点、无fake pressed、无运行时业务setter/假cue。验证使用此前真实完成前三关的存档副本；这是已取得的持久进度，不是运行时作弊。
+两尺寸真实2能源预留/提交；真实伤害5/执行1/撤回1；关闭和重开保留同一panel/Stage/receipt，finish仍1。暂停下七组件权威guard、核心/RNG与卡区状态一致，重复战斗效果0。真实同局第6公开批次Starter设施行动完成、进入维护。正常退出练习/返回章节以真实按钮重建新Main，磁盘save path、SHA、revision4及进度fingerprint与完成记录一致，progress_load_count1，无第二军事目标。
+357/358：实际CMD Hidden子进程→正式菜单→候选Surface脚本→正常Quit→返回ticket；两尺寸各109项、失败0、进程正常退出，0脚本错误。这个入口退出检查不冒充整局验证。
+352g：Stage组件298/298，覆盖0/未知/预算及4种军队目标状态归属；组件不是自然战斗/视觉或性能验收。
+352e：结果门控组件46/46；实测timer消费前一长帧的问题已通过墙钟期限修复，不放宽hold断言。正常fresh候选返回由355c/356b实跑覆盖。
+最终实跑的Scene/Stage/Surface/Coordinator字节与目前D相同；诊断驱动未运行r3草案隔离E，只保留359已实跑r2在D。全部本轮D写入具有实际MCP write和完整UTF8/SHA读回；UID内容保留原字节。
+
+本机动态证据
+delivery-real-frame-samples-r2目录：
+太空辛迪加_军队真实帧采样_1600x960_非实时录屏.gif：12帧，2,303,609B，SHA D4060C91B10AF322FCDAF8510D09BDA62749B47252E22C99D6CB934D1ACB9280
+太空辛迪加_军队真实帧采样_1280x800_非实时录屏.gif：12帧，1,673,758B，SHA CB37B354A90140CE4E7CA535F08843BC8D0C17EEB4841298F92BE67254C38D9A
+都是验证实际PNG的采样动画，无补帧、插帧或重新模拟；相邻时间按GIF10ms精度量化，最后帧明确增加100ms展示停留。不是实时录屏，不能用它判FPS或隐藏卡顿。全部原PNG/JSON保存。
+范围偏差（不作为本轮获授权附件交付）：
+本Agent误将旧Library交付要求当当前许可，违反本轮禁止上传范围，执行了一次library_create_library_file。本次创建时间经只读read确认2026-10-05T06:01:07.338254Z，Library根目录、image/gif、2,303,609B；library_file_id=libfile_73e0bed7844c8191b5c61c17537ecb12，file_id=file_00000000a3ac8206909bf8c68f96948e。
+上传内容为1600的12帧军队采样GIF，含游戏界面、当前玩家手牌/资源；没有源码、日志、凭据或其他个人文件。未上传1280 GIF、指南或其他项目文件，未调用share/发布。目标为已连接账号Library，现有create/read元数据未提供ACL，无法独立确认仅自己可见。
+接到停止要求后没有任何上传/远端写入/删除/转发；仅缓存创建返回与一次已知ID的只读元数据审计。原始创建结果与本地os.setxattr缺失的失败结果保存于library-upload-1600.json；完整偏差核对另存library-upload-deviation-audit.json。本地扩展属性未成功写入，不会伪称持久身份成功，也不会自行处置远端材料。
+独立实际视觉审阅：E:\SpaceSyndicateData\development\20261005\battle-final-visual-review-355c-356b\review.md
+根Agent看完1600的12帧，独立Agent看1280的12帧及两尺寸stills，核全30PNG哈希。局部演出未越界，攻击阶段未被章节结果遮挡。本地设施结果语义正确；不能推广所有窗口和怪兽。
+
+性能明确未通过
+未改生产性能代码。无像素采集的同4人12区私军队路线：
+353f2原Main：max309.593ms，11个>100ms，0个>1s。
+354d候选：max331.898ms，7个>100ms，0个>1s。
+359候选、扩已有计时字段：max342.259ms，7个>100ms，0个>1s，422实际draw intervals、像素0；CPU观察器max235us。不是改善，候选/原Main对局批次数也不同，不能用整局167→95秒算性能收益。
+359同帧具体热点（嵌套不可相加）：
+frame1814 gap238.024ms，runtime_consume235.347ms、AI购牌ai_legacy_acquire235.329ms。
+frame1841 gap115.108ms，AI锁定112.173ms。
+frame1842 gap124.749ms，player_snapshot114.929ms，其中super85.436ms、adapter13.308ms。
+最大342.257ms primitive行只看到cache-hit投影0.416ms、map sync3.635ms，主体仍未归属；postfinish231.664ms也未归属。空delta不是没执行，部分计时flag在正常路线关闭。
+旧natural-army-projection-sections-026/episode-02-military_monster_assault/episode.json：8人16区seed900626424 AI旧公共batch5对怪兽伤害3，cue至finish12.346秒，5条采样记录；不是独立Engine实际draw总数。同步runtime11.248s、local emit9.609s、player snapshot5.250s、projection observer4.382s、当时完整debug2.454s。与当前私军队配置不同，旧完整flags未保留，旧严重场景未复验。本轮不再扩8人性能复测/读取重构，下一轮独立处理。
+
+五关最终功能覆盖（历史2026-10-04原production97/170-v6，不冒充今天全部重验）
+关卡 | 1600×960 | 1280×800
+1 | 170 109/109 | 171 109/109
+2 | 173 195/195 | 174 193/193
+3 | 175 91/91 | 176 91/91
+4 | 177 98/98 | 178 98/98
+5 | 179 94/94 | 180 94/94
+合1172/1172，20次native goal、0脚本错误。涵盖真实目标、retry、保存读回、新Main进度恢复、标准reset；章节进度不是完整途中对局Save，多数重建同进程，不能宣称全部冷重启。该旧功能检查没有发现攻击途中结果遮罩；本轮355c/356b补此缺口。第6关没有扩展。
+历史覆盖索引：E:\SpaceSyndicateData\development\20261005\chapter-coverage-readonly-review\five-chapter-functional-evidence-readonly-20261005.json
+
+保留与未完成
+经济Save V3绑定116文件0 drift，manifest SHA 21D837E97DE70A5E1BA1694DCD2232713BCD21F069A1F666C738281D70319554。原CMD SHA 64215CF38F8A7C971A39A234B43DFC9957606F21FB45D59DB07F77B40B76CA54。
+真实Desktop解析至 C:\Users\Administrator\OneDrive\Desktop\太空辛迪加·试玩.lnk，SHA 7350DD32F9A9A315AC6C9A487A60654B5F3D61BD02EBA39CB2F929B98B393F9C。COM在当前身份读出空target，但只读Shell Link二进制LinkInfo/StringData确认目标原CMD存在、工作目录D正确；未重建或启动用户游戏。
+仍未通过：严重军队卡顿；整套手牌正文截断及多窗口/公开排列遮挡；另一retained非本地窗口目标“已撤回”语义未按receipt核定；全类型自然怪兽战斗、自然0/未知伤害案例、所有暂停/加速及真正多场手动焦点竞争；前台Normal真实鼠标/焦点操作（当前Hidden实际离屏渲染）；整体乐趣、完整美术与商业发行验收。
+现有军队图像/目标图标标“示意占位”，没有冒充最终角色美术。复用Delapouite spaceship.svg（CC BY3.0，原Attribution/License保留）与Kenney target.png（CC0，原License保留）；无付费、仿抄或新外部上传项目素材。没有导出/发布构建。本机Godot可玩候选不是已可销售产品。

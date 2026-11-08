@@ -31,7 +31,7 @@ func compose(source: Dictionary) -> Dictionary:
 		return _sanitize_public_snapshot(snapshot, private_cash_tokens, {})
 	var receipt: Dictionary = source.get("outcome_receipt", {}) if source.get("outcome_receipt", {}) is Dictionary else {}
 	if receipt.is_empty() or str(receipt.get("outcome_id", "")).is_empty():
-		snapshot = _empty_snapshot({"reason": "缺少版本化胜利结果。"})
+		snapshot = _empty_snapshot({"reason": "缺少已确认的胜利结果。"})
 		return _sanitize_public_snapshot(snapshot, private_cash_tokens, {})
 	var comparison_entries := _dictionary_array(source.get("money_source_entries", []), 8)
 	var rank_entries := _dictionary_array(source.get("rank_entries", []), 8)
@@ -69,7 +69,7 @@ func _empty_snapshot(source: Dictionary) -> Dictionary:
 	var reason := str(source.get("reason", "没有可用胜利结果。"))
 	return {
 		"summary_text": "游戏结束：%s" % reason,
-		"board": {"title": "终局审计｜赛后记分板", "accent": Color("#facc15"), "chips": [], "kpis": [{"title": "结果不可用", "body": reason, "meta": "没有重新计算或猜测排名。", "accent": Color("#facc15")}], "money_sources": [], "event_lines": [], "ranks": [], "actions": _after_actions()},
+		"board": {"title": "终局结算｜赛后记分板", "accent": Color("#facc15"), "chips": [], "kpis": [{"title": "结果不可用", "body": reason, "meta": "没有重新计算或猜测排名。", "accent": Color("#facc15")}], "money_sources": [], "event_lines": [], "ranks": [], "actions": _after_actions()},
 	}
 
 
@@ -78,7 +78,7 @@ func _summary_text(source: Dictionary, receipt: Dictionary, has_public_audit_cas
 	return "\n".join([
 		"游戏结束：%s" % str(source.get("reason", _reason_label(str(receipt.get("reason_code", ""))))),
 		"胜者：%s%s。" % ["、".join(names) if not names.is_empty() else "无人", "（共同胜利）" if bool(receipt.get("co_victory", false)) else ""],
-		"排名只采用outcome receipt公开比较顺序：%s；完全相同则共同胜利。" % _public_comparison_order(receipt, has_public_audit_cash),
+		"排名只采用已确认的公开比较顺序：%s；完全相同则共同胜利。" % _public_comparison_order(receipt, has_public_audit_cash),
 		"复盘只展示已授权的公开/终局数据，不重新打开手牌内容、私人情报或电脑对手计划。",
 	])
 
@@ -89,8 +89,8 @@ func _board_snapshot(source: Dictionary, receipt: Dictionary, comparison_entries
 	var map_facts: Dictionary = source.get("map_facts", {}) if source.get("map_facts", {}) is Dictionary else {}
 	var first_rank_cash_is_public := _entry_has_public_audit_cash(first_rank, public_audit_cash_by_player)
 	return {
-		"title": "终局审计｜赛后记分板",
-		"title_tooltip": "本面板只展示VictoryControl的版本化outcome receipt。",
+		"title": "终局结算｜赛后记分板",
+		"title_tooltip": "本面板只展示已确认的公开结算结果。",
 		"tooltip": "胜利结果已经确认；展示层不重新排序或计算分数。",
 		"accent": Color("#facc15"),
 		"kpi_columns": clampi(int(source.get("kpi_columns", 4)), 1, 4),
@@ -98,17 +98,17 @@ func _board_snapshot(source: Dictionary, receipt: Dictionary, comparison_entries
 		"rank_columns": clampi(int(source.get("rank_columns", 4)), 1, 4),
 		"action_columns": 3,
 		"chips": [
-			{"text": "胜者:%s" % _short_text("、".join(names), 18), "accent": Color("#facc15"), "tooltip": "来自outcome receipt的胜者集合。"},
+			{"text": "胜者:%s" % _short_text("、".join(names), 18), "accent": Color("#facc15"), "tooltip": "已确认的胜者。"},
 			{"text": "控区%d" % int(source.get("required_controlled_region_count", 0)), "accent": Color("#bbf7d0"), "tooltip": "本局胜利门槛。"},
-			{"text": "Top-K %d/min" % int(source.get("required_top_n_gdp_per_minute", 0)), "accent": Color("#bfdbfe"), "tooltip": "本局胜利门槛。"},
+			{"text": "前K区 %d/min" % int(source.get("required_top_n_gdp_per_minute", 0)), "accent": Color("#bfdbfe"), "tooltip": "本局胜利门槛。"},
 		],
 		"kpis": [
 			{"title": "胜利结果", "body": "%s%s" % ["、".join(names), "共同胜利" if bool(receipt.get("co_victory", false)) else "胜利"], "meta": _reason_label(str(receipt.get("reason_code", ""))), "accent": Color("#facc15")},
-			{"title": "Top-K归属GDP", "body": "%d GDP/min" % int(first_rank.get("top_n_gdp_per_minute", 0)), "meta": "第一比较项", "accent": Color("#38bdf8")},
+			{"title": "前K区商品产值", "body": "%d GDP/min" % int(first_rank.get("top_n_gdp_per_minute", 0)), "meta": "第一比较项", "accent": Color("#38bdf8")},
 			{"title": "控制区域", "body": "%d区" % int(first_rank.get("controlled_region_count", 0)), "meta": "第二比较项", "accent": Color("#4ade80")},
-			{"title": "准确现金（审计公开）" if first_rank_cash_is_public else "现金并列判定", "body": _cash_disclosure_marker(first_rank, public_audit_cash_by_player, "kpi"), "meta": "Victory权威审计名单公开" if first_rank_cash_is_public else "无权威公开资格；数值保密", "accent": Color("#fef3c7")},
+			{"title": "准确现金（审计公开）" if first_rank_cash_is_public else "现金并列判定", "body": _cash_disclosure_marker(first_rank, public_audit_cash_by_player, "kpi"), "meta": "终局审计名单已公开" if first_rank_cash_is_public else "无权威公开资格；数值保密", "accent": Color("#fef3c7")},
 		],
-		"money_title": "审计比较｜版本化结果",
+		"money_title": "排名依据｜已确认结果",
 		"money_sources": _comparison_snapshots(comparison_entries, public_audit_cash_by_player),
 		"event_title": "公开事件｜牌轨与地图",
 		"event_lines": _event_lines(source, map_facts),
@@ -126,11 +126,11 @@ func _comparison_snapshots(entries: Array, public_audit_cash_by_player: Dictiona
 		var rank := int(entry.get("rank", snapshots.size()))
 		snapshots.append({
 			"title": "#%d %s%s" % [rank + 1, str(entry.get("name", "玩家")), "｜胜者" if bool(entry.get("winner", rank == 0)) else ""],
-			"start_line": "Top-K归属GDP %d/min" % int(entry.get("top_n_gdp_per_minute", 0)),
+			"start_line": "前K区商品产值 %d/min" % int(entry.get("top_n_gdp_per_minute", 0)),
 			"settlement_line": _cash_disclosure_marker(entry, public_audit_cash_by_player, "settlement"),
 			"income_line": "城市经营¥%d｜卡牌收益¥%d｜角色收益¥%d" % [int(entry.get("city_income", 0)), int(entry.get("card_income", 0)), int(entry.get("role_income", 0))],
 			"status_line": "GDP/min %d｜%s" % [int(entry.get("gdp_per_minute", 0)), "已淘汰" if bool(entry.get("eliminated", false)) else "终点有效"],
-			"tooltip": "排名、Top-K GDP与控区直接来自公开结果；收入字段只用于赛后解释，不参与胜负重算。",
+			"tooltip": "排名、前K区商品产值与控区直接来自公开结果；收入字段只用于赛后解释，不参与胜负重算。",
 			"accent": Color("#facc15") if bool(entry.get("winner", rank == 0)) else _seat_accent(int(entry.get("player_index", rank))),
 		})
 	return snapshots
@@ -146,7 +146,7 @@ func _rank_snapshots(entries: Array, public_audit_cash_by_player: Dictionary) ->
 			"stats": _cash_disclosure_marker(entry, public_audit_cash_by_player, "rank_stats"),
 			"income": "全域GDP/min %d" % int(entry.get("gdp_per_minute", 0)),
 			"identity": str(entry.get("identity", "公开角色与主要经济路线")),
-			"tooltip": "顺序来自outcome receipt；展示层不重新排序。",
+			"tooltip": "顺序来自已确认的公开结算；展示层不重新排序。",
 			"accent": Color("#facc15") if bool(entry.get("winner", false)) else _seat_accent(int(entry.get("player_index", rank))),
 		})
 	return snapshots
@@ -188,7 +188,7 @@ func _public_comparison_order(receipt: Dictionary, has_public_audit_cash: bool) 
 			var label := ""
 			match key:
 				"top_n_gdp_per_minute", "top_k_gdp_per_minute", "top_k_gdp_per_minute_cents":
-					label = "Top-K个人归属GDP"
+					label = "前K区商品产值"
 				"controlled_region_count":
 					label = "控制区域总数"
 				"cash", "cash_cents", "cash_ledger_cents", "available", "available_cents", "escrow", "escrow_cents":
@@ -196,7 +196,7 @@ func _public_comparison_order(receipt: Dictionary, has_public_audit_cash: bool) 
 			if not label.is_empty() and not labels.has(label):
 				labels.append(label)
 	if labels.is_empty():
-		labels = ["Top-K个人归属GDP", "控制区域总数", cash_label]
+		labels = ["前K区商品产值", "控制区域总数", cash_label]
 	elif not labels.has(cash_label):
 		labels.append(cash_label)
 	return " → ".join(labels)

@@ -45,8 +45,19 @@ func _run() -> void:
 	var public_cue: Dictionary = director.call("enqueue_receipt", {
 		"receipt_id": "receipt.facility.001",
 		"receipt_kind": "facility_commit_receipt",
-	}, {"target_anchor": "region.000", "current_player_authorized": true})
+	}, {
+		"target_anchor": "region.000",
+		"target_region_id": "region.000",
+		"target_region_label": "港口",
+		"current_player_authorized": true,
+	})
 	_expect(not public_cue.is_empty() and str(public_cue.get("cue_id", "")) == "FACILITY_BUILD", "facility receipt queues the facility build cue")
+	var public_projection := public_cue.get("projection", {}) as Dictionary
+	_expect(
+		str(public_projection.get("target_region_label", "")) == "港口"
+		and str(public_projection.get("target_region_id", "")) == "region.000",
+		"public cue preserves the sanitized read-only region name beside its canonical ID"
+	)
 	var duplicate: Dictionary = director.call("enqueue_receipt", {
 		"receipt_id": "receipt.facility.001",
 		"receipt_kind": "facility_commit_receipt",
@@ -60,8 +71,16 @@ func _run() -> void:
 	var private_cue: Dictionary = director.call("enqueue_receipt", {
 		"receipt_id": "receipt.private.002",
 		"receipt_kind": "private_card_play_receipt",
-	}, {"current_player_authorized": true, "public_label": "private"})
+	}, {
+		"current_player_authorized": true,
+		"public_label": "private",
+		"target_region_label": "不可跨越隐私边界",
+	})
 	_expect(not private_cue.is_empty() and str(private_cue.get("cue_id", "")) == "CARD_PLAY_PRIVATE", "authorized private receipt queues a private cue")
+	_expect(
+		not (private_cue.get("projection", {}) as Dictionary).has("target_region_label"),
+		"non-public cue projection does not widen its existing whitelist"
+	)
 	director.call("set_motion_policy", true)
 	var reduced_cue: Dictionary = director.call("enqueue_receipt", {
 		"receipt_id": "receipt.track.001",

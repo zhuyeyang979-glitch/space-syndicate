@@ -6,7 +6,8 @@ class_name V076V075ProductionAdapterV1
 ## V075RuntimeOwner remains the only production card, asset, military-source,
 ## and combat mutation authority.  This adapter only translates the narrow
 ## V076 Direct Action dependency surface.  It stores only bindings and
-## diagnostics; it owns no gameplay authority, ledger, queue, tick, map,
+## diagnostics and an opt-in non-authoritative receipt-drain cursor; it owns
+## no gameplay authority, ledger, authoritative queue, tick, map,
 ## asset, unit, damage, or presentation facts.
 
 const CardDefinitionsV075 := preload(
@@ -55,6 +56,15 @@ var _monster_root_submission_count := 0
 var _monster_terminal_receipt_attempt_count := 0
 var _monster_terminal_receipt_commit_count := 0
 var _monster_consumer_failure_count := 0
+
+# Scheduling memory only: never submitted, sorted, mutated, or exposed.
+const MONSTER_DRAIN_SCAN_PER_STEP := 64
+const MONSTER_DRAIN_FLOW_SOURCE_PATH := "res://scripts/v075_runtime/v075_application_flow.gd"
+const MONSTER_DRAIN_FLOW_SOURCE_SHA256 := "1DC5AB79A4B6D923C03C0D7F6101CA406D8F3086F6AAB4CE23C4CA78C790F8E1"
+const MONSTER_DRAIN_OWN_SOURCE_PATH := "res://scripts/v076/direct_action/v076_v075_production_adapter_v1.gd"
+const MONSTER_DRAIN_OWN_SOURCE_DIGEST := "257D56CF196F780229E109B73C1F1A36609053B6CD799EF41770F710C5FD29AD"
+var _monster_receipt_drain_cursor: Dictionary = {}
+var _monster_receipt_drain_fault := ""
 
 
 func bind_runtime_owner(runtime_owner: Variant) -> Dictionary:
@@ -412,7 +422,7 @@ func prepare_monster_autonomy_cutover(plan: Dictionary) -> Dictionary:
 		MonsterCodec.DOMAIN_ID,
 		MonsterCodec.START_PRODUCTION_BATCH_COMMAND_TYPE,
 		"system.v075.autonomy_consumer",
-		int(_kernel.call("current_tick")) + 1,
+		int(_kernel.call("command_tick", MonsterCodec.DOMAIN_ID)) + 1,
 		30,
 		0,
 		{
@@ -456,7 +466,57 @@ func submit_prepared_monster_autonomy(prepared: Dictionary) -> Dictionary:
 	}
 
 
+func monster_terminal_drain_snapshot() -> Dictionary:
+	# Read-only observer of the existing Kernel and Runtime receipt owner.
+	if not _monster_production_configured or not _bound() or _kernel == null:
+		return {"valid": false, "reason": "monster_drain_not_configured"}
+	var pending := _kernel.call("pending_command_observation", MonsterCodec.DOMAIN_ID) as Dictionary
+	if typeof(pending.get("valid")) != TYPE_BOOL or not pending["valid"] or typeof(pending.get("current_tick")) != TYPE_INT or int(pending["current_tick"]) < 0 or typeof(pending.get("pending_command_count")) != TYPE_INT or int(pending["pending_command_count"]) < 0 or typeof(pending.get("domain_id")) != TYPE_STRING or pending["domain_id"] != MonsterCodec.DOMAIN_ID:
+		return {"valid": false, "reason": "monster_pending_observation_invalid"}
+	var state := _monster_state()
+	if not (state.get("monsters") is Dictionary) or not (state.get("move_receipts") is Array):
+		return {"valid": false, "reason": "monster_drain_state_invalid"}
+	var moving_count := 0
+	for value in (state["monsters"] as Dictionary).values():
+		if not (value is Dictionary) or typeof(value.get("status")) != TYPE_STRING or not MonsterCodec.MOVEMENT_STATUSES.has(value["status"]) or typeof(value.get("production_cutover")) != TYPE_BOOL:
+			return {"valid": false, "reason": "monster_drain_movement_invalid"}
+		if str(value["status"]) == "MOVING":
+			moving_count += 1
+	var unconsumed_count := 0
+	for value in state["move_receipts"] as Array:
+		if not (value is Dictionary):
+			return {"valid": false, "reason": "monster_drain_receipt_invalid"}
+		var receipt := value as Dictionary
+		if typeof(receipt.get("kind")) != TYPE_STRING or receipt["kind"] not in ["MOVE_ACCEPTED", "MOVE_STEP"]:
+			return {"valid": false, "reason": "monster_drain_receipt_kind_invalid"}
+		if receipt["kind"] == "MOVE_ACCEPTED":
+			continue
+		if typeof(receipt.get("status")) != TYPE_STRING or receipt["status"] not in ["MOVING", "ARRIVED", "MAX_DISTANCE"] or typeof(receipt.get("production_cutover")) != TYPE_BOOL or typeof(receipt.get("production_movement_id")) != TYPE_STRING or typeof(receipt.get("monster_id")) != TYPE_STRING:
+			return {"valid": false, "reason": "monster_drain_receipt_identity_invalid"}
+		var source := (state["monsters"] as Dictionary).get(receipt["monster_id"], {}) as Dictionary
+		if typeof(source.get("production_cutover")) != TYPE_BOOL or source["production_cutover"] != receipt["production_cutover"]:
+			return {"valid": false, "reason": "monster_drain_receipt_source_conflict"}
+		var movement_id: String = receipt["production_movement_id"]
+		if bool(receipt["production_cutover"]) == movement_id.is_empty():
+			return {"valid": false, "reason": "monster_drain_receipt_identity_invalid"}
+		if receipt["status"] == "MOVING" or not receipt["production_cutover"]:
+			continue
+		var prior := _runtime_owner.call("v076_monster_production_receipt_status", movement_id) as Dictionary
+		if typeof(prior.get("consumed")) != TYPE_BOOL or typeof(prior.get("result_fingerprint")) != TYPE_STRING:
+			return {"valid": false, "reason": "monster_drain_consumption_invalid"}
+		if not bool(prior["consumed"]):
+			unconsumed_count += 1
+		elif not preload("res://scripts/v075/presentation/v075_presentation_receipt_identity_v2.gd").valid_sha256(str(prior["result_fingerprint"])):
+			return {"valid": false, "reason": "monster_drain_consumed_identity_invalid"}
+	return {"valid": true, "drained": int(pending["pending_command_count"]) == 0 and moving_count == 0 and unconsumed_count == 0,
+		"domain_id": MonsterCodec.DOMAIN_ID, "current_tick": pending["current_tick"],
+		"pending_command_count": pending["pending_command_count"], "moving_count": moving_count,
+		"unconsumed_terminal_receipt_count": unconsumed_count, "writes_gameplay_authority": false}
+
+
 func drain_monster_production_receipts() -> Dictionary:
+	if not _monster_receipt_drain_cursor.is_empty() or not _monster_receipt_drain_fault.is_empty():
+		return _reject("v076_monster_production_drain_cursor_not_closed")
 	if not _monster_production_configured:
 		return _reject("v076_monster_production_not_configured")
 	var committed_count := 0
@@ -505,6 +565,262 @@ func drain_monster_production_receipts() -> Dictionary:
 		"duplicate_count": duplicate_count,
 	}
 
+
+# Opt-in scheduling only; each complete Owner receipt transaction stays atomic.
+func begin_monster_production_receipt_drain(consumer: Object, tick: int) -> Dictionary:
+	if not Thread.is_main_thread():
+		return _reject("v076_monster_production_drain_thread_invalid")
+	if not _monster_receipt_drain_fault.is_empty():
+		return _reject(_monster_receipt_drain_fault)
+	if not _monster_receipt_drain_cursor.is_empty():
+		return _reject("v076_monster_production_drain_cursor_already_active")
+	var binding := _monster_receipt_drain_binding(consumer, tick)
+	if not bool(binding.get("accepted", false)):
+		return binding
+	var state := _monster_state()
+	if not (state.get("move_receipts") is Array):
+		return _reject("v076_monster_production_drain_receipt_array_invalid")
+	# Detached Kernel snapshot. Keep ignored/duplicate entries in original order.
+	_monster_receipt_drain_cursor = {
+		"binding": binding.get("binding", {}) as Dictionary,
+		"receipts": state["move_receipts"] as Array,
+		"next_index": 0, "committed_count": 0, "duplicate_count": 0,
+		"owner_plan_token": "",
+	}
+	return _advance_monster_production_receipt_drain(consumer, tick)
+
+
+func resume_monster_production_receipt_drain(consumer: Object, tick: int) -> Dictionary:
+	if not Thread.is_main_thread():
+		return _reject("v076_monster_production_drain_thread_invalid")
+	if not _monster_receipt_drain_fault.is_empty():
+		return _reject(_monster_receipt_drain_fault)
+	if _monster_receipt_drain_cursor.is_empty():
+		return _reject("v076_monster_production_drain_cursor_missing")
+	var binding := _monster_receipt_drain_binding(consumer, tick)
+	if not bool(binding.get("accepted", false)):
+		return _fail_monster_production_receipt_drain(str(binding.get("reason", "v076_monster_production_drain_binding_invalid")))
+	if binding.get("binding", {}) != _monster_receipt_drain_cursor["binding"]:
+		return _fail_monster_production_receipt_drain("v076_monster_production_drain_binding_changed")
+	# Unexpected same-Tick append/reorder/edit fail-stops, with no full-drain retry.
+	var state := _monster_state()
+	if not (state.get("move_receipts") is Array) or not _same_monster_drain_value(state["move_receipts"], _monster_receipt_drain_cursor["receipts"]):
+		return _fail_monster_production_receipt_drain("v076_monster_production_drain_receipt_array_changed")
+	return _advance_monster_production_receipt_drain(consumer, tick)
+
+
+func close_monster_production_receipt_drain(consumer: Object) -> Dictionary:
+	if not Thread.is_main_thread():
+		return _reject("v076_monster_production_drain_thread_invalid")
+	if _monster_receipt_drain_cursor.is_empty():
+		return {"accepted": true, "reason": "", "authority_writes": 0}
+	var binding := _monster_receipt_drain_cursor["binding"] as Dictionary
+	if not is_instance_valid(consumer) or consumer.get_instance_id() != int(binding["consumer_instance_id"]):
+		return _reject("v076_monster_production_drain_close_consumer_invalid")
+	if _runtime_owner.has_method("close_v076_monster_production_result_plan_for_shutdown"):
+		var closed: Dictionary = _runtime_owner.call("close_v076_monster_production_result_plan_for_shutdown", consumer) as Dictionary
+		if not bool(closed.get("accepted", false)):
+			return _reject(str(closed.get("reason_code", "v076_monster_production_plan_close_failed")))
+	# Drop only scheduling memory. Exact-once marks stay owned by Runtime.
+	# The Adapter remains closed until replacement by a fresh composition.
+	if _monster_receipt_drain_fault.is_empty():
+		_monster_receipt_drain_fault = "v076_monster_production_drain_cursor_abandoned"
+	_monster_receipt_drain_cursor = {}
+	return {"accepted": true, "reason": "", "authority_writes": 0}
+
+
+func _monster_receipt_drain_binding(consumer: Object, tick: int) -> Dictionary:
+	if not Thread.is_main_thread() or not _monster_production_configured or not _bound() or not is_instance_valid(_kernel) or not is_instance_valid(_runtime_owner):
+		return _reject("v076_monster_production_drain_not_configured")
+	if not is_instance_valid(consumer) or not consumer.has_method("_on_v076_tick_committed") or tick <= 0:
+		return _reject("v076_monster_production_drain_consumer_invalid")
+	if not _monster_receipt_drain_program_qualified(consumer):
+		return {"accepted": false, "reason": "v076_monster_production_drain_program_unqualified", "fallback_required": true, "pending": false, "authority_committed": false}
+	if not (consumer is Node) or get_parent() != consumer or _kernel.get_parent() != consumer or _runtime_owner.get_parent() != consumer:
+		return _reject("v076_monster_production_drain_parent_binding_invalid")
+	if consumer.get("_v076_production_adapter") != self or consumer.get("_v076_kernel") != _kernel or consumer.get("_runtime_owner") != _runtime_owner or int(consumer.get("_v076_ai_pending_tick")) != tick or not bool(consumer.get("_v076_private_tick_active")):
+		return _reject("v076_monster_production_drain_composition_invalid")
+	if str(consumer.get("_v076_private_phase_cursor")) != "prefix" or not bool(consumer.get("_v076_monster_receipt_drain_pending_enabled")) or not bool(consumer.get("_v076_private_damage_pending_enabled")) or not bool(consumer.get("_v076_map_worker_candidate_enabled")):
+		return _reject("v076_monster_production_drain_lane_invalid")
+	if not _kernel.has_method("pending_tick_consumer_snapshot"):
+		return _reject("v076_monster_production_drain_kernel_contract_missing")
+	var pending := _kernel.call("pending_tick_consumer_snapshot", Callable(consumer, "_on_v076_tick_committed")) as Dictionary
+	if not bool(pending.get("accepted", false)) or int(pending.get("current_tick", -1)) != tick or int(_kernel.call("current_tick")) != tick or not str(pending.get("reason", "")).is_empty():
+		return _reject("v076_monster_production_drain_kernel_binding_invalid")
+	if not bool(_kernel.get("_tick_consumer_ack_required")) or not bool(_kernel.get("_tick_consumer_active")) or not bool(_kernel.get("_tick_consumer_pending_mode")) or bool(_kernel.get("_tick_consumer_acknowledged")) or bool(_kernel.get("_tick_consumer_pending")):
+		return _reject("v076_monster_production_drain_kernel_pending_contract_invalid")
+	return {"accepted": true, "reason": "", "binding": {
+		"consumer_instance_id": consumer.get_instance_id(),
+		"adapter_instance_id": get_instance_id(),
+		"kernel_instance_id": _kernel.get_instance_id(),
+		"owner_instance_id": _runtime_owner.get_instance_id(),
+		"session_sequence": int(consumer.get("_session_sequence")),
+		"kernel_tick": tick, "match_id": str(_runtime_owner.get("_match_id")),
+		"batch_number": int(_runtime_owner.get("_batch_number")),
+		"owner_clock_msec": int(_runtime_owner.get("_clock_msec")),
+	}}
+
+
+func _monster_receipt_drain_program_qualified(consumer: Object) -> bool:
+	var flow_script := consumer.get_script() as GDScript
+	var own_script := get_script() as GDScript
+	var kernel_script := _kernel.get_script() as GDScript
+	var owner_script := _runtime_owner.get_script() as GDScript
+	if flow_script == null or own_script == null or kernel_script == null or owner_script == null:
+		return false
+	if flow_script != load(MONSTER_DRAIN_FLOW_SOURCE_PATH) or own_script != load(MONSTER_DRAIN_OWN_SOURCE_PATH) or kernel_script != load("res://scripts/v076/simulation/v076_deterministic_kernel.gd") or owner_script != load("res://scripts/v075_runtime/v075_runtime_owner.gd"):
+		return false
+	if flow_script.resource_path != MONSTER_DRAIN_FLOW_SOURCE_PATH or flow_script.get_base_script() != null or flow_script.source_code.sha256_text().to_upper() != MONSTER_DRAIN_FLOW_SOURCE_SHA256 or FileAccess.get_file_as_string(MONSTER_DRAIN_FLOW_SOURCE_PATH).sha256_text().to_upper() != MONSTER_DRAIN_FLOW_SOURCE_SHA256:
+		return false
+	if own_script.resource_path != MONSTER_DRAIN_OWN_SOURCE_PATH or own_script.get_base_script() != null or kernel_script.resource_path != "res://scripts/v076/simulation/v076_deterministic_kernel.gd" or owner_script.resource_path != "res://scripts/v075_runtime/v075_runtime_owner.gd":
+		return false
+	var literal := 'const MONSTER_DRAIN_OWN_SOURCE_DIGEST := "%s"' % MONSTER_DRAIN_OWN_SOURCE_DIGEST
+	var empty_literal := 'const MONSTER_DRAIN_' + 'OWN_SOURCE_DIGEST := ""'
+	var compiled_source := own_script.source_code
+	var physical_source := FileAccess.get_file_as_string(MONSTER_DRAIN_OWN_SOURCE_PATH)
+	return compiled_source.count(literal) == 1 and physical_source.count(literal) == 1 and compiled_source.replace(literal, empty_literal).sha256_text().to_upper() == MONSTER_DRAIN_OWN_SOURCE_DIGEST and physical_source.replace(literal, empty_literal).sha256_text().to_upper() == MONSTER_DRAIN_OWN_SOURCE_DIGEST
+
+
+func _advance_monster_production_receipt_drain(consumer: Object, tick: int) -> Dictionary:
+	# A pending atomic receipt retains this index/attempt. Polling its owned
+	# producer never rebuilds the consumer DTO or commits a second transaction.
+	var plan_token: String = str(_monster_receipt_drain_cursor.get("owner_plan_token", ""))
+	if not plan_token.is_empty():
+		var resumed: Dictionary = _runtime_owner.call("resume_v076_monster_production_result_plan", consumer, tick, plan_token) as Dictionary
+		if bool(resumed.get("pending", false)) and bool(resumed.get("accepted", false)):
+			return _monster_receipt_drain_progress(0, 0, 0, true, resumed)
+		if not bool(resumed.get("accepted", false)) or not (resumed.get("consumer_result") is Dictionary):
+			_monster_consumer_failure_count += 1
+			return _fail_monster_production_receipt_drain(str(resumed.get("reason_code", "v076_monster_production_plan_resume_failed")))
+		return _complete_monster_production_receipt_consume(resumed.get("consumer_result") as Dictionary, 0)
+	var receipts: Array = _monster_receipt_drain_cursor["receipts"] as Array
+	var scanned_count: int = 0
+	var duplicate_count: int = 0
+	while int(_monster_receipt_drain_cursor["next_index"]) < receipts.size() and scanned_count < MONSTER_DRAIN_SCAN_PER_STEP:
+		var index: int = int(_monster_receipt_drain_cursor["next_index"])
+		var receipt_variant: Variant = receipts[index]
+		if not (receipt_variant is Dictionary):
+			return _fail_monster_production_receipt_drain("v076_monster_production_receipt_not_dictionary")
+		var receipt: Dictionary = receipt_variant as Dictionary
+		scanned_count += 1
+		if str(receipt.get("kind", "")) != "MOVE_STEP" or not bool(receipt.get("production_cutover", false)) or str(receipt.get("status", "")) not in ["ARRIVED", "MAX_DISTANCE"]:
+			_monster_receipt_drain_cursor["next_index"] = index + 1
+			continue
+		_monster_terminal_receipt_attempt_count += 1
+		var prior: Dictionary = _runtime_owner.call("v076_monster_production_receipt_status", str(receipt.get("production_movement_id", ""))) as Dictionary
+		if bool(prior.get("consumed", false)):
+			duplicate_count += 1
+			_monster_receipt_drain_cursor["duplicate_count"] = int(_monster_receipt_drain_cursor["duplicate_count"]) + 1
+			_monster_receipt_drain_cursor["next_index"] = index + 1
+			continue
+		var consumer_result: Dictionary = _build_monster_consumer_result(receipt)
+		if not bool(consumer_result.get("accepted", false)):
+			_monster_consumer_failure_count += 1
+			return _fail_monster_production_receipt_drain(str(consumer_result.get("reason", "v076_monster_production_consumer_result_failed")), consumer_result)
+		var admission: Dictionary = _runtime_owner.call("begin_v076_monster_production_result_plan", consumer_result.get("result", {}) as Dictionary, consumer, tick) as Dictionary
+		if bool(admission.get("accepted", false)) and bool(admission.get("pending", false)):
+			var token: String = str(admission.get("plan_token", ""))
+			if token.is_empty():
+				_monster_consumer_failure_count += 1
+				return _fail_monster_production_receipt_drain("v076_monster_production_plan_token_missing")
+			_monster_receipt_drain_cursor["owner_plan_token"] = token
+			return _monster_receipt_drain_progress(scanned_count, 0, duplicate_count, true, admission)
+		if not bool(admission.get("fallback_required", false)):
+			_monster_consumer_failure_count += 1
+			return _fail_monster_production_receipt_drain(str(admission.get("reason_code", "v076_monster_production_plan_admission_failed")))
+		# Only before the Owner admitted any job/authority. Same receipt, one
+		# original consume call; do not restart the cursor or full-history drain.
+		var consumed: Dictionary = _runtime_owner.call("consume_v076_monster_production_result", consumer_result.get("result", {}) as Dictionary) as Dictionary
+		return _complete_monster_production_receipt_consume(consumed, scanned_count, duplicate_count)
+	return _monster_receipt_drain_progress(scanned_count, 0, duplicate_count)
+
+
+func _complete_monster_production_receipt_consume(consumed: Dictionary, scanned_count: int, earlier_duplicate_count: int = 0) -> Dictionary:
+	if not bool(consumed.get("accepted", false)):
+		_monster_consumer_failure_count += 1
+		return _fail_monster_production_receipt_drain(str(consumed.get("reason_code", "v076_monster_production_consumer_rejected")))
+	var committed_count: int = 0
+	var duplicate_count: int = earlier_duplicate_count
+	if bool(consumed.get("duplicate", false)):
+		duplicate_count += 1
+		_monster_receipt_drain_cursor["duplicate_count"] = int(_monster_receipt_drain_cursor["duplicate_count"]) + 1
+	else:
+		committed_count += 1
+		_monster_terminal_receipt_commit_count += 1
+		_monster_receipt_drain_cursor["committed_count"] = int(_monster_receipt_drain_cursor["committed_count"]) + 1
+	_monster_receipt_drain_cursor["next_index"] = int(_monster_receipt_drain_cursor["next_index"]) + 1
+	_monster_receipt_drain_cursor["owner_plan_token"] = ""
+	return _monster_receipt_drain_progress(scanned_count, committed_count, duplicate_count)
+
+
+func _monster_receipt_drain_progress(scanned_count: int, committed_count: int, duplicate_count: int, force_pending: bool = false, plan: Dictionary = {}) -> Dictionary:
+	var receipts: Array = _monster_receipt_drain_cursor["receipts"] as Array
+	var pending: bool = force_pending or int(_monster_receipt_drain_cursor["next_index"]) < receipts.size()
+	var result: Dictionary = {"accepted": true, "reason": "", "pending": pending,
+		"committed_count": committed_count, "duplicate_count": duplicate_count,
+		"total_committed_count": int(_monster_receipt_drain_cursor["committed_count"]),
+		"total_duplicate_count": int(_monster_receipt_drain_cursor["duplicate_count"]),
+		"scanned_count": scanned_count, "next_index": int(_monster_receipt_drain_cursor["next_index"]),
+		"receipt_count": receipts.size()}
+	if not plan.is_empty():
+		result["facility_plan_pending"] = true
+		result["facility_plan_guard_blocked"] = bool(plan.get("guard_blocked", false))
+		result["facility_plan_reason"] = str(plan.get("reason_code", ""))
+	if not pending:
+		_monster_receipt_drain_cursor = {}
+	return result
+
+
+func _fail_monster_production_receipt_drain(reason: String, original_failure: Dictionary = {}) -> Dictionary:
+	if _monster_receipt_drain_fault.is_empty():
+		_monster_receipt_drain_fault = reason if not reason.is_empty() else "v076_monster_production_drain_cursor_failed"
+	if not original_failure.is_empty():
+		return original_failure
+	return _reject(_monster_receipt_drain_fault)
+
+
+func _same_monster_drain_value(left: Variant, right: Variant) -> bool:
+	# Keep typed structural equality; do not build audit JSON on each resume.
+	if typeof(left) != typeof(right):
+		return false
+	if left is Array:
+		var left_array := left as Array
+		var right_array := right as Array
+		if left_array.size() != right_array.size():
+			return false
+		for index in range(left_array.size()):
+			if not _same_monster_drain_value(left_array[index], right_array[index]):
+				return false
+		return true
+	if left is Dictionary:
+		var left_dictionary := left as Dictionary
+		var right_dictionary := right as Dictionary
+		if left_dictionary.size() != right_dictionary.size():
+			return false
+		var right_keys := right_dictionary.keys()
+		var string_keys := true
+		for right_key: Variant in right_keys:
+			if typeof(right_key) != TYPE_STRING:
+				string_keys = false
+				break
+		for key: Variant in left_dictionary.keys():
+			if string_keys and typeof(key) == TYPE_STRING:
+				if not right_dictionary.has(key) or not _same_monster_drain_value(left_dictionary[key], right_dictionary[key]):
+					return false
+				continue
+			# Compare unknown/malformed keys without validating later receipts
+			# ahead of the original sequential per-receipt failure boundary.
+			var found := false
+			for right_key: Variant in right_keys:
+				if typeof(key) == typeof(right_key) and key == right_key:
+					if not _same_monster_drain_value(left_dictionary[key], right_dictionary[right_key]):
+						return false
+					found = true
+					break
+			if not found:
+				return false
+		return true
+	return left == right
 
 func _build_monster_consumer_result(receipt: Dictionary) -> Dictionary:
 	var monster_id := str(receipt.get("monster_id", ""))
@@ -868,3 +1184,20 @@ func _bound() -> bool:
 
 static func _reject(reason: String) -> Dictionary:
 	return {"accepted": false, "reason": reason}
+
+# Optional native production read scope; existing generic index APIs and
+# source-qualification guards remain unchanged. Unsupported callers fall back.
+func claimed_withdrawal_card_available_v1(unit_uid: int, submission_id: String) -> Dictionary:
+	if not _bound() or OS.get_environment("V076_MILITARY_CLAIM_SCOPED_WITHDRAWAL") != "1" \
+		or get_script() != load("res://scripts/v076/direct_action/v076_v075_production_adapter_v1.gd") \
+		or not _runtime_owner.has_method("v076_claimed_withdrawal_card_available_v1"):
+		return {"supported": false, "available": false}
+	return _runtime_owner.call("v076_claimed_withdrawal_card_available_v1", self, unit_uid, submission_id) as Dictionary
+
+
+func remove_claimed_withdrawal_card_v1(unit_uid: int, submission_id: String, reason: String) -> Dictionary:
+	if not _bound() or OS.get_environment("V076_MILITARY_CLAIM_SCOPED_WITHDRAWAL") != "1" \
+		or get_script() != load("res://scripts/v076/direct_action/v076_v075_production_adapter_v1.gd") \
+		or not _runtime_owner.has_method("v076_remove_claimed_withdrawal_card_v1"):
+		return {"supported": false, "removed": false}
+	return _runtime_owner.call("v076_remove_claimed_withdrawal_card_v1", self, unit_uid, submission_id, reason) as Dictionary

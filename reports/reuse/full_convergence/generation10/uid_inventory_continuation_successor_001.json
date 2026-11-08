@@ -1,0 +1,40 @@
+{
+  "schema": "space_syndicate.v076.uid_inventory_continuation_successor.v1",
+  "kind": "FINITE_UID_CONTENT_SUCCESSOR_NOT_WORKTREE_ADMISSION",
+  "project_identity": "17151af3e3831ae9",
+  "historical_full_code_mcp_status": "FAIL_UNPROVEN",
+  "flags": {
+    "required_gate_complete": false,
+    "asset_release_complete": false,
+    "production_green": false,
+    "human_green": false,
+    "qualification_changed": false,
+    "uid_files_modified": false,
+    "workspace_delta_approved": false
+  },
+  "authorization": {
+    "path": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_authorization_001.json",
+    "sha256": "39193cbaa390f9721d261b14b90e92015f7de6d0f3e53a608f27deff608626eb"
+  },
+  "snapshot": {
+    "path": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_snapshot_001.json",
+    "sha256": "6368d7123c2b12c62f7028f790164fdda7e981043fce3b5526357fda1f875286"
+  },
+  "source_successor": {
+    "path": "reports/reuse/full_convergence/generation10/continuity_source_successor_revalidation_022.json",
+    "sha256": "494a28c6df414b85b4cb153afc58d6eb2ff72dbce5de39cce03c7711a4c0f7dc"
+  },
+  "authorization_source_document": {
+    "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/main13-uid995-successor-20261017T040818Z/045-uid-AUTHORIZATION-MCP-SOURCE-DOCUMENT.json",
+    "sha256": "c088ce7a7e2603ebdfd64cea1d8df2f08ec07adb35465bfdb00a1f76ccced00b"
+  },
+  "snapshot_source_document": {
+    "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/main13-uid995-successor-20261017T040818Z/084-UID-SNAPSHOT-MCP-SOURCE-DOCUMENT.json",
+    "sha256": "26021413c2be450656cba3de7c285300ff868509c22cefe986dc614444ba460f"
+  },
+  "original_uid_inventory_sha256": "d3cc942e74a3a7988aa51e43e8b409438a962d3e4c02723663554bf4bc80ea60",
+  "uid_inventory_sha256": "b8c0c5ac508191f15754620082c947851e55c9516e4033841cab9c4c318c5fed",
+  "uid_count": 995,
+  "historical_original_map_status": "UNPROVEN",
+  "scope": "UID_CONTENT_ONLY"
+}

@@ -1,0 +1,116 @@
+{
+  "schema": "space_syndicate.v076.main13_fixture_successor_authorization.v2",
+  "kind": "EXISTING_DEVELOPMENT_AUTHORIZATION_WITH_PARENT_SCOPE_CONFIRMATION",
+  "project_identity": "17151af3e3831ae9",
+  "historical_full_code_mcp_status": "FAIL_UNPROVEN",
+  "flags": {
+    "required_gate_complete": false,
+    "asset_release_complete": false,
+    "production_green": false,
+    "human_green": false,
+    "qualification_changed": false,
+    "uid_files_modified": false,
+    "workspace_delta_approved": false
+  },
+  "authority": {
+    "kind": "EXISTING_DEVELOPMENT_AUTHORIZATION_WITH_PARENT_SCOPE_CONFIRMATION",
+    "new_user_specific_approval": false,
+    "source_message_time": "NOT_PROVIDED",
+    "scope_confirmation": {
+      "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/test-fixture-finite-successor-20261017T052728Z/003-PARENT-SCOPE-CONFIRMATION-AND-EXISTING-AUTHORITY.json",
+      "sha256": "30c1ddb5ecee82ad61c338dccc9ccba98a7f42fe682bcf068ab4122ac382440d"
+    },
+    "existing_development_authority": {
+      "path": "reports/reuse/full_convergence/generation10/commercial_slice_layered_authorization_001.json",
+      "sha256": "73add2b32c712381bde1b0f9fa267c65c08ed413a26274bdd71547d306cdc2b2"
+    }
+  },
+  "scope_confirmed_utc": "2026-10-17T05:28:13.7311583Z",
+  "record_paths": {
+    "main_authorization": "reports/reuse/full_convergence/generation10/main_composition_13_role_authorization_002.json",
+    "boundary_successor": "reports/reuse/full_convergence/generation10/continuity_source_boundary_successor_003.json",
+    "source_successor": "reports/reuse/full_convergence/generation10/continuity_source_successor_revalidation_023.json",
+    "uid_authorization": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_authorization_002.json",
+    "uid_snapshot": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_snapshot_001.json",
+    "uid_successor": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_successor_002.json"
+  },
+  "predecessors": {
+    "main_authorization": {
+      "path": "reports/reuse/full_convergence/generation10/main_composition_13_role_authorization_001.json",
+      "sha256": "ada9543d4ec805f7f148e9e7c90d373b0b0e80d534205db91c2d3e0e67e52b74"
+    },
+    "boundary_successor": {
+      "path": "reports/reuse/full_convergence/generation10/continuity_source_boundary_successor_002.json",
+      "sha256": "51bc8b575e952c12fd0c37003314c799fb2cef0d60d2cee4a34bfbb36e0605e4"
+    },
+    "source_successor": {
+      "path": "reports/reuse/full_convergence/generation10/continuity_source_successor_revalidation_022.json",
+      "sha256": "494a28c6df414b85b4cb153afc58d6eb2ff72dbce5de39cce03c7711a4c0f7dc"
+    },
+    "uid_authorization": {
+      "path": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_authorization_001.json",
+      "sha256": "39193cbaa390f9721d261b14b90e92015f7de6d0f3e53a608f27deff608626eb"
+    },
+    "uid_snapshot": {
+      "path": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_snapshot_001.json",
+      "sha256": "6368d7123c2b12c62f7028f790164fdda7e981043fce3b5526357fda1f875286"
+    },
+    "uid_successor": {
+      "path": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_successor_001.json",
+      "sha256": "96e2072d04f9a961d518ce3b0feab9211a008400ae83f7114704287c26533574"
+    }
+  },
+  "source_paths": [
+    "tools/invoke_local_development.ps1",
+    "tools/product_continuity/current_work_baseline_successor.py",
+    "tools/product_continuity/current_work_baseline_successor_selftest.py",
+    "tools/product_continuity/current_work_continuation.py",
+    "tools/product_continuity/current_work_continuation_selftest.py",
+    "tools/product_continuity/current_work_development_lane_selftest.py",
+    "tools/product_continuity/product_surface_reachability_audit.py",
+    "tools/product_continuity/version_continuity_selftest.py",
+    "tools/v076/v076_full_code_mcp_provenance.py",
+    "tools/v076/v076_full_code_mcp_provenance_selftest.py"
+  ],
+  "changed_source_paths": [
+    "tools/product_continuity/current_work_baseline_successor.py",
+    "tools/product_continuity/current_work_baseline_successor_selftest.py",
+    "tools/product_continuity/current_work_continuation_selftest.py",
+    "tools/product_continuity/current_work_development_lane_selftest.py"
+  ],
+  "before_sources": {
+    "tools/invoke_local_development.ps1": "bb92351a1f0ab24aa3de1761ff925a6ed504544f17b401beaa66c6548180edad",
+    "tools/product_continuity/current_work_baseline_successor.py": "37056dd12af3657921310440cfb0def42b1a581a785ba37e9c08d711a3762fda",
+    "tools/product_continuity/current_work_baseline_successor_selftest.py": "0a8499cf3920b9a88d2977bc270a18b7b356fd7af75715c2b7dc42d646280278",
+    "tools/product_continuity/current_work_continuation.py": "92f160a9f0e5e17395c387ce9cc69f3ace3d2a005312ae17060857f708094ba0",
+    "tools/product_continuity/current_work_continuation_selftest.py": "cb51bf1ef23ac7093b3097583634ce6b69fc8770b28d7ef09041386194561e5a",
+    "tools/product_continuity/current_work_development_lane_selftest.py": "7b9379c0e8031342748bb56d83753e53c54df456efb677f7cba6c03e4e34d957",
+    "tools/product_continuity/product_surface_reachability_audit.py": "3994ba7ef00d485280eee0640788c79b276b78e9ce4c21e50ac6262846b44573",
+    "tools/product_continuity/version_continuity_selftest.py": "610794c873adcaf0dc6c1e94f88b04487d7311e5ee6f92d10fc58e16c3f344ac",
+    "tools/v076/v076_full_code_mcp_provenance.py": "c57948d3f3f4397ded97f7ec260d3e813f59085f6100166ef156124405f5205c",
+    "tools/v076/v076_full_code_mcp_provenance_selftest.py": "531711158af85490390b519135c59dba432bd426ca5121a276183950527d1ad8"
+  },
+  "main_scene": {
+    "path": "scenes/main.tscn",
+    "sha256": "6224984c80953c2cc01a067a35dcd4959539bd5916c022e6cec91cf99b76edcd"
+  },
+  "main_resource_roles": {
+    "bootstrap": "res://scripts/v075_runtime/v075_application_bootstrap.gd",
+    "runtime_composition": "res://scenes/runtime/V075RuntimeComposition.tscn",
+    "game_screen": "res://scenes/ui/v075/V075SampleGameScreen.tscn",
+    "loading_overlay": "res://scenes/ui/v075/V075NewGameLoadingOverlay.tscn",
+    "menu_lifecycle": "res://scenes/runtime/MenuLifecycleApplicationFlowController.tscn",
+    "compendium_flow": "res://scripts/runtime/compendium_application_flow_controller.gd",
+    "navigation_port": "res://scripts/runtime/compendium_navigation_port.gd",
+    "navigation_owner": "res://scripts/runtime/codex_navigation_runtime_controller.gd",
+    "readonly_query": "res://scripts/presentation/compendium_readonly_query_port.gd",
+    "public_source": "res://scripts/runtime/card_codex_public_source_service.gd",
+    "public_snapshot": "res://scripts/runtime/card_codex_public_snapshot_service.gd",
+    "chapter_coordinator": "res://scripts/v076/chapter/v076_chapter_coordinator.gd",
+    "combat_reopen_header_bridge": "res://scripts/ui/v076/v076_combat_reopen_header_bridge.gd"
+  },
+  "role_sources": {
+    "scripts/v076/chapter/v076_chapter_coordinator.gd": "7090f9f39b90176aeb00ec53c670974d9e328eb329d95f8405bba153cc9ddbfe",
+    "scripts/ui/v076/v076_combat_reopen_header_bridge.gd": "3922011e2e995f6d137f62e6bb56bc4dd0f34c1ff344baeeed9f97d05079707d"
+  }
+}

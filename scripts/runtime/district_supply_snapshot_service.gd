@@ -595,6 +595,10 @@ func _safe_action_reason_code(state: Dictionary) -> String:
 
 
 func _buy_scan_text(state: Dictionary, price: int) -> String:
+	if str(state.get("reason_code", "")) == "cash_insufficient":
+		var shortfall_detail := str(state.get("detail", "")).strip_edges()
+		if not shortfall_detail.is_empty():
+			return shortfall_detail
 	var parts: Array = [str(state.get("label", "仅浏览")), "¥%d" % price]
 	if bool(state.get("requires_discard", false)):
 		parts.append("手满限制")

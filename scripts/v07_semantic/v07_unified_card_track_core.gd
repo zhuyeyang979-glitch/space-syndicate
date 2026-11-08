@@ -13,6 +13,8 @@ const V075CardDefinitions := preload(
 const CARD_RUNTIME_CATALOG_V06 := preload(
 	"res://resources/cards/runtime/card_runtime_catalog_v06.tres"
 )
+const ChapterCommoditySupply := preload("res://scripts/v076/chapter/v076_chapter_commodity_supply_profile.gd")
+const V076FrozenPrepareData := preload("res://scripts/presentation/v076_frozen_native_read_context.gd")
 
 const SCHEMA_VERSION := 2
 const STATE_VERSION := 5
@@ -409,9 +411,45 @@ const COMPLETED_BATCH_RECEIPT_FIELDS := [
 	"receipt_fingerprint",
 ]
 
+# Only complete successful native readiness; no state/result aliases escape.
+const _NATIVE_TRACK_READY_BASE_PATH := "res://scripts/v07_semantic/v07_unified_card_track_core.gd"
+const _NATIVE_TRACK_READY_SHARED_PATH := "res://scripts/v074/track/v074_shared_sushi_track_core.gd"
+const _NATIVE_TRACK_READY_SOURCE_DIGEST := "30D68C83E2EF5A829ACB6D18E2E81FE7126C4AB8B34763BEB879100791471B09"
+const _NATIVE_TRACK_READY_SHARED_DIGEST := "9F96D2D6CCDEE44508709F5117E1988220F31EE5281AB6A5414F6591BE046CFB"
+const _NATIVE_TRACK_READY_MAX_BYTES := 4 * 1024 * 1024
+const _NATIVE_TRACK_READY_MAX_NODES := 65536
+var _native_track_ready_memo: Callable = Callable():
+	set(_untrusted_value):
+		# Reflection cannot supply a verdict, byte witness, context or code.
+		_native_track_ready_memo = _make_native_track_ready_memo(weakref(self))
+
 var _state: Dictionary = {}
+# Fixed diagnostic primitives; never part of native authority/save/receipt data.
+var _acquisition_operation_performance: Dictionary = {
+	"track_acquire_prepare_initial_readiness_and_hash": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"track_acquire_prepare_repeat_readiness": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"track_acquire_prepare_repeat_source_guard": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"track_acquire_prepare_intent_contract": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"track_acquire_prepare_viewer_source": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"track_acquire_prepare_live_source": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"track_acquire_prepare_proposal_seal": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"track_acquire_prepare_proposal_validation": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"track_acquire_prepare_final_state_hash": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"track_acquire_prepare_local_guard": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"track_acquire_prepare_local_reads": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"track_acquire_commit_revalidation": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"track_acquire_commit_native_apply": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"track_acquire_commit_post_state_hash": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"track_acquire_finalize_access": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"track_acquire_finalize_lineage_hash": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"track_acquire_prepare_scope_capture": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"track_acquire_prepare_scope_reuse": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+}
 var _acquisition_authority_port: WeakRef = null
 var _active_acquisition_transactions: Dictionary = {}
+# Fresh per-prepare only; never persists authority, a revision memo or a DTO flag.
+var _v076_prepare_read_scope_enabled: bool = OS.get_environment("SPACE_SYNDICATE_EXPERIMENTAL_MAP_WORKER") == "1"
+var _v076_prepare_read_record: Dictionary = {}
 
 
 func _init(roster_ids: Array = [], seed: int = 1, config: Dictionary = {}) -> void:
@@ -601,7 +639,200 @@ func initialize(roster_ids: Array, seed: int, config: Dictionary = {}) -> Dictio
 
 
 func is_configured() -> bool:
-	return not _state.is_empty() and _state_error(_state).is_empty()
+	if _state.is_empty():
+		return false
+	# Unknown subclasses and thread callers retain the complete original path.
+	if not Thread.is_main_thread():
+		return _state_error(_state).is_empty()
+	var active: Script = get_script() as Script
+	if active == null or active.resource_path not in [_NATIVE_TRACK_READY_BASE_PATH, _NATIVE_TRACK_READY_SHARED_PATH]:
+		return _state_error(_state).is_empty()
+	var native_base: Script = load(_NATIVE_TRACK_READY_BASE_PATH) as Script
+	var native_shared: Script = load(_NATIVE_TRACK_READY_SHARED_PATH) as Script
+	var exact_program: bool = (active == native_base and active.get_base_script() == null) or (active == native_shared and active.get_base_script() == native_base and native_base.get_base_script() == null)
+	if not exact_program:
+		return _state_error(_state).is_empty()
+	if not _native_track_ready_memo.is_valid():
+		_native_track_ready_memo = Callable()
+	return bool(_native_track_ready_memo.call())
+
+
+func _native_track_ready_exact_program() -> bool:
+	var active: Script = get_script() as Script
+	var native_base: Script = load(_NATIVE_TRACK_READY_BASE_PATH) as Script
+	if active == native_base:
+		return active.get_base_script() == null
+	var native_shared: Script = load(_NATIVE_TRACK_READY_SHARED_PATH) as Script
+	return active == native_shared and active.get_base_script() == native_base and native_base.get_base_script() == null
+
+
+static func _make_native_track_ready_memo(owner_weak: WeakRef) -> Callable:
+	# Everything retained is a private scalar/String/typed-byte copy. The weak
+	# reference cannot keep an authority alive; callers cannot insert records.
+	var remembered_state: Array[PackedByteArray] = [PackedByteArray()]
+	var remembered_context: Array[PackedByteArray] = [PackedByteArray()]
+	var verified_sources: Array[Array] = [[]]
+	return func() -> bool:
+		var owner: RefCounted = owner_weak.get_ref() as RefCounted
+		if owner == null:
+			return false
+		var state_variant: Variant = owner.get("_state")
+		if not state_variant is Dictionary:
+			return false
+		var current: Dictionary = state_variant as Dictionary
+		# No captured records are touched by the off-thread/derived fallback.
+		if not Thread.is_main_thread():
+			return not current.is_empty() and str(owner.call("_state_error", current)).is_empty()
+		var active: Script = owner.get_script() as Script
+		if active == null or active.resource_path not in [_NATIVE_TRACK_READY_BASE_PATH, _NATIVE_TRACK_READY_SHARED_PATH]:
+			return not current.is_empty() and str(owner.call("_state_error", current)).is_empty()
+		var native_base: Script = load(_NATIVE_TRACK_READY_BASE_PATH) as Script
+		var native_shared: Script = load(_NATIVE_TRACK_READY_SHARED_PATH) as Script
+		var exact_program: bool = (active == native_base and active.get_base_script() == null) or (active == native_shared and active.get_base_script() == native_base and native_base.get_base_script() == null)
+		if not exact_program:
+			return not current.is_empty() and str(owner.call("_state_error", current)).is_empty()
+		if current.is_empty():
+			remembered_state[0] = PackedByteArray()
+			remembered_context[0] = PackedByteArray()
+			return false
+		var programs: Array[Script] = [load(_NATIVE_TRACK_READY_BASE_PATH) as Script]
+		if owner.get_script() != programs[0]:
+			programs.append(load(_NATIVE_TRACK_READY_SHARED_PATH) as Script)
+		# Fixed actual validator Script dependencies. No exposed const Array
+		# controls the dependency readset or source-digest expectations.
+		programs.append_array([CardDefinitions, V074CardDefinitions, V075CardDefinitions, V074CardDefinitions.FacilityTypes])
+		var expected_paths: Array[String] = [_NATIVE_TRACK_READY_BASE_PATH]
+		if programs.size() == 6:
+			expected_paths.append(_NATIVE_TRACK_READY_SHARED_PATH)
+		expected_paths.append_array(["res://scripts/v07_semantic/v072_card_definition_registry.gd", "res://scripts/v074/facility/v074_card_definition_registry.gd", "res://scripts/v075/cards/v075_card_definition_registry.gd", "res://scripts/v074/facility/v074_facility_type_registry.gd"])
+		var path_ok: bool = programs.size() == expected_paths.size()
+		for index: int in range(programs.size()):
+			if programs[index] == null or programs[index].resource_path != expected_paths[index]:
+				path_ok = false
+				break
+		if not path_ok:
+			remembered_state[0] = PackedByteArray()
+			remembered_context[0] = PackedByteArray()
+			return str(owner.call("_state_error", current)).is_empty()
+		var sources: Array[String] = []
+		for program: Script in programs:
+			sources.append(program.source_code)
+		var source_ok: bool = sources == verified_sources[0] and not (verified_sources[0] as Array).is_empty()
+		if not source_ok:
+			var expected: Array[String] = [_NATIVE_TRACK_READY_SOURCE_DIGEST]
+			if programs.size() == 6:
+				expected.append(_NATIVE_TRACK_READY_SHARED_DIGEST)
+			expected.append_array(["66BFD6D5D019A88CDACE6AA763F3B3A68955A797F0450235BE663C02D0EE6452", "D67E6E6C5C6A8F962075EA83FFD6A1AB0DEE7F9C644C0D845D9927152F68FB7E", "0A06F99A7ED010595865ED7D1C339FE15516586891E60C2C912729A745D92932", "4801EB041311ECF8B5D7616E58CCA49E7B1D98B14380D2F49FF1F966871250FF"])
+			source_ok = expected.size() == sources.size()
+			for index: int in range(sources.size()):
+				var source: String = sources[index]
+				if index == 0:
+					# Exclude exactly this self-digest literal, never a code body.
+					source = source.replace('const _NATIVE_TRACK_READY_SOURCE_DIGEST := "%s"' % _NATIVE_TRACK_READY_SOURCE_DIGEST, 'const _NATIVE_TRACK_READY_SOURCE_DIGEST := ""')
+				if source.sha256_text().to_upper() != expected[index]:
+					source_ok = false
+					break
+			if source_ok:
+				verified_sources[0] = sources.duplicate()
+		if not source_ok:
+			remembered_state[0] = PackedByteArray()
+			remembered_context[0] = PackedByteArray()
+			return str(owner.call("_state_error", current)).is_empty()
+		# Actual current program/data constants, not a caller-supplied context.
+		# Fresh complete bytes also detect Array.assign/read-only alias changes.
+		var constants: Dictionary = {}
+		var context_ok := true
+		for index: int in range(programs.size()):
+			var program: Script = programs[index]
+			var data: Dictionary = {}
+			var current_constants: Dictionary = program.get_script_constant_map()
+			for key: Variant in current_constants:
+				var value: Variant = current_constants[key]
+				if value is Object:
+					if not _native_track_ready_known_dependency(str(key), value):
+						context_ok = false
+						break
+				else:
+					# Compiler-owned constant names are StringName API keys. Their
+					# textual names identify policy fields; authority keys stay strict.
+					data[str(key)] = value
+			if not context_ok:
+				break
+			# Resource paths can be changed/taken over independently of identity.
+			# A fixed position keeps every actual dependency in the full witness.
+			constants[str(index)] = data
+		var budget: Array[int] = [_NATIVE_TRACK_READY_MAX_NODES]
+		var seen_strings: Dictionary = {}
+		if not context_ok or not _native_track_ready_input_eligible(current, budget, seen_strings) or not _native_track_ready_input_eligible(constants, budget, seen_strings):
+			remembered_state[0] = PackedByteArray()
+			remembered_context[0] = PackedByteArray()
+			return str(owner.call("_state_error", current)).is_empty()
+		var current_bytes: PackedByteArray = var_to_bytes(current)
+		var context_bytes: PackedByteArray = var_to_bytes(constants)
+		if current_bytes.is_empty() or current_bytes.size() + context_bytes.size() > _NATIVE_TRACK_READY_MAX_BYTES:
+			remembered_state[0] = PackedByteArray()
+			remembered_context[0] = PackedByteArray()
+			return str(owner.call("_state_error", current)).is_empty()
+		if remembered_state[0] == current_bytes and remembered_context[0] == context_bytes:
+			return true
+		remembered_state[0] = PackedByteArray()
+		remembered_context[0] = PackedByteArray()
+		# Complete original current state validation. False is never retained.
+		var ready: bool = str(owner.call("_state_error", current)).is_empty()
+		if ready:
+			remembered_state[0] = current_bytes
+			remembered_context[0] = context_bytes
+		return ready
+
+
+static func _native_track_ready_known_dependency(key: String, value: Object) -> bool:
+	# These exact identities are preloads, not Object property reads. The V06
+	# catalog and chapter/frozen helpers are outside _state_error's read graph.
+	match key:
+		"CardDefinitions": return value == CardDefinitions
+		"V074CardDefinitions", "V074Definitions": return value == V074CardDefinitions
+		"V075CardDefinitions": return value == V075CardDefinitions
+		"FacilityTypes": return value == V074CardDefinitions.FacilityTypes
+		"CARD_RUNTIME_CATALOG_V06": return value == CARD_RUNTIME_CATALOG_V06
+		"ChapterCommoditySupply": return value == ChapterCommoditySupply
+		"V076FrozenPrepareData": return value == V076FrozenPrepareData
+	return false
+
+
+static func _native_track_ready_input_eligible(value: Variant, budget: Array[int], seen_strings: Dictionary, depth: int = 0) -> bool:
+	budget[0] -= 1
+	if budget[0] < 0 or depth > 64:
+		return false
+	match typeof(value):
+		TYPE_BOOL, TYPE_INT:
+			return true
+		TYPE_STRING:
+			var text: String = value
+			if seen_strings.has(text):
+				return true
+			# Round-trip eligibility prevents native UTF8 serialization collisions.
+			var utf8: PackedByteArray = text.to_utf8_buffer()
+			if utf8.has(0) or utf8.get_string_from_utf8() != text:
+				return false
+			seen_strings[text] = true
+			return true
+		TYPE_ARRAY:
+			var array: Array = value as Array
+			if array.is_typed() and (array.get_typed_builtin() not in [TYPE_NIL, TYPE_BOOL, TYPE_INT, TYPE_STRING, TYPE_ARRAY, TYPE_DICTIONARY] or array.get_typed_script() != null or not array.get_typed_class_name().is_empty()):
+				return false
+			for child: Variant in array:
+				if not _native_track_ready_input_eligible(child, budget, seen_strings, depth + 1):
+					return false
+			return true
+		TYPE_DICTIONARY:
+			var dictionary: Dictionary = value as Dictionary
+			if dictionary.is_typed() and (dictionary.get_typed_key_builtin() not in [TYPE_NIL, TYPE_STRING] or dictionary.get_typed_value_builtin() not in [TYPE_NIL, TYPE_BOOL, TYPE_INT, TYPE_STRING, TYPE_ARRAY, TYPE_DICTIONARY] or dictionary.get_typed_key_script() != null or dictionary.get_typed_value_script() != null or not dictionary.get_typed_key_class_name().is_empty() or not dictionary.get_typed_value_class_name().is_empty()):
+				return false
+			for key: Variant in dictionary.keys():
+				if typeof(key) != TYPE_STRING or not _native_track_ready_input_eligible(key, budget, seen_strings, depth + 1) or not _native_track_ready_input_eligible(dictionary[key], budget, seen_strings, depth + 1):
+					return false
+			return true
+	return false
 
 
 func interface_contract_v1() -> Dictionary:
@@ -791,7 +1022,11 @@ func visible_source_identity_v1(
 	if not is_configured() \
 		or not (_state.get("roster_ids", []) as Array).has(viewer_actor_id):
 		return {}
-	var track := _state.get("track_state", {}) as Dictionary
+	return _v076_visible_source_identity_from_state(_state, viewer_actor_id, source_instance_id)
+
+
+static func _v076_visible_source_identity_from_state(source_state: Dictionary, viewer_actor_id: String, source_instance_id: String) -> Dictionary:
+	var track := source_state.get("track_state", {}) as Dictionary
 	for item_variant in track.get("items", []) as Array:
 		var item := item_variant as Dictionary
 		if str(item.get("instance_id", "")) != source_instance_id \
@@ -935,11 +1170,510 @@ func bind_acquisition_authority_port_v1(authority_port: RefCounted) -> Dictionar
 	return _operation_result(true, "acquisition_authority_port_bound")
 
 
+func _record_acquisition_operation_performance(section: String, elapsed_usec: int) -> void:
+	var row := _acquisition_operation_performance[section] as Dictionary
+	row["count"] = int(row["count"]) + 1
+	row["total_usec"] = int(row["total_usec"]) + elapsed_usec
+	row["last_usec"] = elapsed_usec
+	row["max_usec"] = maxi(int(row["max_usec"]), elapsed_usec)
+
+
+func acquisition_operation_performance_snapshot() -> Dictionary:
+	# Primitive diagnostic read only; no configured/state/projection/hash getter.
+	return _acquisition_operation_performance.duplicate(true)
+
+
+func _v076_prepare_native_bindings() -> Array:
+	# Actual Main uses the fixed V074 shared-scroll subclass. Its two native
+	# state-validation overrides allow vacancies after a participant commit.
+	# Keep unknown/derived implementations on the original complete read path.
+	var active: Script = get_script() as Script
+	if active == null:
+		return []
+	if active.resource_path == "res://scripts/v07_semantic/v07_unified_card_track_core.gd":
+		return [active]
+	if active.resource_path != "res://scripts/v074/track/v074_shared_sushi_track_core.gd":
+		return []
+	var base: Script = active.get_base_script()
+	if base == null or base.resource_path != "res://scripts/v07_semantic/v07_unified_card_track_core.gd" \
+			or base.get_base_script() != null:
+		return []
+	return [active, base]
+
+
+func _v076_prepare_constant_bindings() -> Array:
+	# These are the complete actual child/base Script/data dependencies of
+	# _state_error's count/segment overrides and selected registry definition/
+	# track-spawn calls. CARD_RUNTIME_CATALOG_V06 is used by config/spawn paths,
+	# never this validator or the two pure read builders.
+	var native_bindings: Array = _v076_prepare_native_bindings()
+	if native_bindings.is_empty():
+		return []
+	return native_bindings + [CardDefinitions, V074CardDefinitions, V075CardDefinitions, V074CardDefinitions.FacilityTypes]
+
+
+func _v076_capture_prepare_constant_context() -> Dictionary:
+	if _v076_prepare_native_bindings().is_empty():
+		return {}
+	var context: Dictionary = {}
+	var references: Array[Dictionary] = []
+	for script_variant: Variant in _v076_prepare_constant_bindings():
+		if not script_variant is Script:
+			return {}
+		var script: Script = script_variant as Script
+		var constants: Dictionary = script.get_script_constant_map()
+		var data: Dictionary = {}
+		for key_variant: Variant in constants.keys():
+			var key: String = str(key_variant)
+			var value: Variant = constants[key_variant]
+			if value is Object:
+				# Explicit loaded dependency identities only. The sole mutable
+				# Resource listed here is outside this closed prepare read graph.
+				var known_dependency: bool = value in _v076_prepare_constant_bindings() or value in [ChapterCommoditySupply, V076FrozenPrepareData, CARD_RUNTIME_CATALOG_V06]
+				if not known_dependency:
+					return {}
+				continue
+			# Prove the *actual* native const Array/Dictionary tree is immutable;
+			# a mutable table/cache fails closed rather than trusting Script ID.
+			if not V076FrozenPrepareData.is_frozen_data(value):
+				return {}
+			data[key] = value
+		context[script.resource_path] = data
+		constants.make_read_only()
+		var reference := {"script": script, "constants": constants}
+		reference.make_read_only()
+		references.append(reference)
+	references.make_read_only()
+	return {"context": V076FrozenPrepareData.detached_read_only(context), "references": references}
+
+
+func _v076_prepare_constant_context_matches(scope: Dictionary) -> bool:
+	var references_variant: Variant = scope.get("constant_references")
+	if not references_variant is Array:
+		return false
+	var bindings: Array = _v076_prepare_constant_bindings()
+	var references: Array = references_variant as Array
+	if references.size() != bindings.size():
+		return false
+	for index: int in range(bindings.size()):
+		var reference: Dictionary = references[index] as Dictionary
+		if not is_same(bindings[index], reference.get("script")):
+			return false
+		var constants: Dictionary = (bindings[index] as Script).get_script_constant_map()
+		var captured: Dictionary = reference.get("constants", {}) as Dictionary
+		if constants.size() != captured.size():
+			return false
+		for key_variant: Variant in constants.keys():
+			if not captured.has(key_variant):
+				return false
+			var actual: Variant = constants[key_variant]
+			var prior: Variant = captured[key_variant]
+			if typeof(actual) != typeof(prior):
+				return false
+			if is_same(actual, prior):
+				continue
+			# Some Script APIs may return detached const containers. Retain a
+			# complete fresh typed-byte witness if the immutable alias differs.
+			if actual is Array or actual is Dictionary:
+				if not V076FrozenPrepareData.is_frozen_data(actual) or var_to_bytes(actual) != var_to_bytes(prior):
+					return false
+			else:
+				return false
+	return true
+
+
+# Default OFF. Only the adjacent successful second FULL prepare may be reused
+# at registration within the exact same synchronous native Port invocation.
+const _V076_REGISTRATION_REUSE_PORT_PATH := "res://scripts/v07_semantic/v07_track_acquisition_authority_port.gd"
+const _V076_REGISTRATION_REUSE_PORT_DIGEST := "BCD344BBC47235E461838F57C66B14CC8258DF7F7FC3E8621A799E201E94FE86"
+
+var _v076_registration_revalidation_provider: Callable:
+	set(_requested):
+		# Assignment cannot install a caller-supplied Callable certificate.
+		_v076_registration_revalidation_provider = _v076_make_registration_revalidation_provider(weakref(self))
+
+
+func _v076_clear_registration_revalidation() -> void:
+	_v076_registration_revalidation_provider = Callable()
+
+
+func _v076_registration_reuse_port_eligible(port: RefCounted, validating: bool) -> bool:
+	if OS.get_environment("V076_NATIVE_REGISTRATION_REUSE") != "1" \
+			or not Thread.is_main_thread() or port == null \
+			or not _native_track_ready_exact_program() \
+			or not _v076_prepare_immediate_readiness_reuse_safe():
+		return false
+	var native_port: Script = load(_V076_REGISTRATION_REUSE_PORT_PATH) as Script
+	if native_port == null or port.get_script() != native_port \
+			or native_port.resource_path != _V076_REGISTRATION_REUSE_PORT_PATH \
+			or native_port.get_base_script() != null \
+			or native_port.source_code.sha256_text().to_upper() != _V076_REGISTRATION_REUSE_PORT_DIGEST \
+			or _acquisition_authority_port == null \
+			or _acquisition_authority_port.get_ref() != port \
+			or port.get("_track_authority") != self \
+			or int(port.get("_v076_actor_atomic_depth")) != 1 \
+			or not bool(port.get("_v076_registration_reuse_qualified")):
+		return false
+	return bool(port.get("_v076_registration_revalidation_active")) == validating
+
+
+func _v076_registration_revalidation_witness(port: RefCounted, intent: Dictionary) -> Dictionary:
+	# Every check uses full current typed bytes and independent retained bytes.
+	# No revision/header/readonly identity substitutes for authority content.
+	var programs: Array[Script] = [
+		load(_NATIVE_TRACK_READY_BASE_PATH) as Script,
+		load(_NATIVE_TRACK_READY_SHARED_PATH) as Script,
+		CardDefinitions, V074CardDefinitions, V075CardDefinitions,
+		V074CardDefinitions.FacilityTypes,
+		load(_V076_REGISTRATION_REUSE_PORT_PATH) as Script,
+	]
+	var paths: Array[String] = [
+		_NATIVE_TRACK_READY_BASE_PATH, _NATIVE_TRACK_READY_SHARED_PATH,
+		"res://scripts/v07_semantic/v072_card_definition_registry.gd",
+		"res://scripts/v074/facility/v074_card_definition_registry.gd",
+		"res://scripts/v075/cards/v075_card_definition_registry.gd",
+		"res://scripts/v074/facility/v074_facility_type_registry.gd",
+		_V076_REGISTRATION_REUSE_PORT_PATH,
+	]
+	var sources: Array[String] = []
+	var constants: Dictionary = {}
+	for index: int in range(programs.size()):
+		var program: Script = programs[index]
+		if program == null or program.resource_path != paths[index]:
+			return {}
+		sources.append(program.source_code)
+		var data: Dictionary = {}
+		var actual: Dictionary = program.get_script_constant_map()
+		for key: Variant in actual:
+			var value: Variant = actual[key]
+			if value is Object:
+				var known: bool = _native_track_ready_known_dependency(str(key), value)
+				if index == 6:
+					known = (str(key) == "TrackCore" and value == programs[0]) \
+						or (str(key) == "_V076_ACTOR_CHECKPOINT" \
+							and value == load("res://scripts/presentation/v076_native_actor_acquisition_checkpoint.gd"))
+				if not known:
+					return {}
+			else:
+				data[str(key)] = value
+		constants[str(index)] = data
+	var budget: Array[int] = [_NATIVE_TRACK_READY_MAX_NODES]
+	var seen_strings: Dictionary = {}
+	if not _native_track_ready_input_eligible(_state, budget, seen_strings) \
+			or not _native_track_ready_input_eligible(intent, budget, seen_strings) \
+			or not _native_track_ready_input_eligible(constants, budget, seen_strings):
+		return {}
+	var state_bytes: PackedByteArray = var_to_bytes(_state)
+	var intent_bytes: PackedByteArray = var_to_bytes(intent)
+	var policy_bytes: PackedByteArray = var_to_bytes(constants)
+	if state_bytes.is_empty() or intent_bytes.is_empty() or policy_bytes.is_empty() \
+			or state_bytes.size() + intent_bytes.size() + policy_bytes.size() > _NATIVE_TRACK_READY_MAX_BYTES:
+		return {}
+	return {
+		"state": state_bytes.duplicate(), "intent": intent_bytes.duplicate(),
+		"policy": policy_bytes.duplicate(), "sources": sources.duplicate(),
+		"port_id": port.get_instance_id(), "track_id": get_instance_id(),
+	}
+
+
+static func _v076_registration_witness_equal(left: Dictionary, right: Dictionary) -> bool:
+	# Both dictionaries are privately produced fixed-shape witnesses. Compare
+	# exact typed data packets and immutable String contents natively; never
+	# re-serialize the full source-code bundle just to compare it.
+	return not left.is_empty() and not right.is_empty() \
+		and left["state"] == right["state"] and left["intent"] == right["intent"] \
+		and left["policy"] == right["policy"] and left["sources"] == right["sources"] \
+		and left["port_id"] == right["port_id"] and left["track_id"] == right["track_id"]
+
+
+static func _v076_make_registration_revalidation_provider(owner_weak: WeakRef) -> Callable:
+	# This closure executes FULL validation itself. No supplied report/proof is
+	# accepted. Read consumes a privately captured successful result once.
+	var remembered: Array[Dictionary] = [{}]
+	var result_packet: Array[PackedByteArray] = [PackedByteArray()]
+	var result_witness: Array[PackedByteArray] = [PackedByteArray()]
+	return func(command: String, port: RefCounted, intent: Dictionary) -> Dictionary:
+		var owner: RefCounted = owner_weak.get_ref() as RefCounted
+		if owner == null:
+			return {}
+		if command == "validate":
+			remembered[0] = {}
+			result_packet[0] = PackedByteArray()
+			result_witness[0] = PackedByteArray()
+			var before: Dictionary = owner.call("_v076_registration_revalidation_witness", port, intent) as Dictionary
+			var actual: Dictionary = owner.call("_v076_prepare_visible_acquisition_body", intent, {}) as Dictionary
+			var after: Dictionary = owner.call("_v076_registration_revalidation_witness", port, intent) as Dictionary
+			if bool(owner.call("_v076_registration_reuse_port_eligible", port, true)) \
+					and bool(actual.get("accepted", false)) \
+					and _v076_registration_witness_equal(before, after) \
+					and is_pure_data(actual):
+				remembered[0] = after.duplicate(true)
+				result_packet[0] = var_to_bytes(actual).duplicate()
+				result_witness[0] = result_packet[0].duplicate()
+			return actual
+		if command != "read":
+			return {}
+		var previous: Dictionary = remembered[0]
+		var packet: PackedByteArray = result_packet[0].duplicate()
+		var packet_witness: PackedByteArray = result_witness[0].duplicate()
+		remembered[0] = {}
+		result_packet[0] = PackedByteArray()
+		result_witness[0] = PackedByteArray()
+		if previous.is_empty() \
+				or not bool(owner.call("_v076_registration_reuse_port_eligible", port, false)):
+			return {}
+		var current: Dictionary = owner.call("_v076_registration_revalidation_witness", port, intent) as Dictionary
+		if not _v076_registration_witness_equal(current, previous) \
+				or packet.is_empty() or packet != packet_witness:
+			return {}
+		# Godot bytes_to_var rejects Object decoding; with_objects is separate.
+		var decoded: Variant = bytes_to_var(packet)
+		if not decoded is Dictionary or not is_pure_data(decoded):
+			return {}
+		owner.call("_record_acquisition_operation_performance", "track_acquire_prepare_scope_reuse", 0)
+		return decoded as Dictionary
+
+func _v076_issue_prepare_read_scope() -> Dictionary:
+	# Safe lane: old same-call const aliases are not an independent witness.
+	# The formal prepare body executes the complete original read functions.
+	return {}
+
+
+func _v076_prepare_scope_matches(_scope: Dictionary) -> bool:
+	# Reflection cannot enable or inject a trusted same-call validation token.
+	return false
+
+
+func _v076_prepare_viewer_projection(interface_id: String, actor_id: String, scope: Dictionary) -> Dictionary:
+	if not _v076_prepare_scope_matches(scope):
+		return _viewer_projection(interface_id, actor_id)
+	var snapshot: Dictionary = scope["snapshot"] as Dictionary
+	if not (snapshot.get("roster_ids", []) as Array).has(actor_id):
+		return {}
+	return _v076_viewer_projection_from_state(snapshot, interface_id, actor_id)
+
+
+func _v076_prepare_visible_source_identity(actor_id: String, source_id: String, scope: Dictionary) -> Dictionary:
+	if not _v076_prepare_scope_matches(scope):
+		return visible_source_identity_v1(actor_id, source_id)
+	var snapshot: Dictionary = scope["snapshot"] as Dictionary
+	if not (snapshot.get("roster_ids", []) as Array).has(actor_id):
+		return {}
+	return _v076_visible_source_identity_from_state(snapshot, actor_id, source_id)
+
+
 func prepare_visible_acquisition_v1(intent: Dictionary) -> Dictionary:
-	var before_fingerprint := fingerprint(_state) if is_configured() else ""
-	if not is_configured():
+	var previous_record := _v076_prepare_read_record
+	var started_usec := Time.get_ticks_usec()
+	var scope := _v076_issue_prepare_read_scope()
+	_record_acquisition_operation_performance("track_acquire_prepare_scope_capture", Time.get_ticks_usec() - started_usec)
+	var result: Dictionary = {}
+	var current_port: RefCounted = _acquisition_authority_port.get_ref() as RefCounted \
+		if _acquisition_authority_port != null else null
+	if _v076_registration_reuse_port_eligible(current_port, true):
+		if not _v076_registration_revalidation_provider.is_valid():
+			_v076_registration_revalidation_provider = Callable()
+		result = _v076_registration_revalidation_provider.call("validate", current_port, intent) as Dictionary
+	else:
+		result = _v076_prepare_visible_acquisition_body(intent, scope)
+	# All early rejects in the common body restore the predecessor here too.
+	_v076_prepare_read_record = previous_record
+	return result
+
+
+func _v076_prepare_immediate_readiness_reuse_safe() -> bool:
+	# Only the adjacent pure native fingerprint/performance segment may reuse
+	# its local Boolean. No token, old prepare scope, state or context is kept.
+	if not Thread.is_main_thread():
+		return false
+	var active: Script = get_script() as Script
+	var native_base: Script = load(_NATIVE_TRACK_READY_BASE_PATH) as Script
+	var native_shared: Script = load(_NATIVE_TRACK_READY_SHARED_PATH) as Script
+	if native_base == null or native_shared == null \
+			or (active != native_base and active != native_shared) \
+			or native_base.resource_path != _NATIVE_TRACK_READY_BASE_PATH \
+			or native_shared.resource_path != _NATIVE_TRACK_READY_SHARED_PATH \
+			or native_base.get_base_script() != null \
+			or native_shared.get_base_script() != native_base:
+		return false
+	# Complete current programs close fingerprint/is_pure_data/canonical_json,
+	# performance writes and readiness's reflection-resistant Callable setter.
+	var base_source: String = native_base.source_code.replace(
+		'const _NATIVE_TRACK_READY_SOURCE_DIGEST := "%s"' % _NATIVE_TRACK_READY_SOURCE_DIGEST,
+		'const _NATIVE_TRACK_READY_SOURCE_DIGEST := ""'
+	)
+	return base_source.sha256_text().to_upper() == _NATIVE_TRACK_READY_SOURCE_DIGEST \
+		and native_shared.source_code.sha256_text().to_upper() == _NATIVE_TRACK_READY_SHARED_DIGEST
+
+
+
+func _v076_prepare_local_reads_safe(intent: Dictionary) -> bool:
+	# Fresh qualification BEFORE the first validator/intent callback. No token,
+	# state verdict, source DTO or historical policy is retained across calls.
+	if not Thread.is_main_thread() or not _v076_prepare_immediate_readiness_reuse_safe():
+		return false
+	var programs: Array[Script] = [
+		CardDefinitions, V074CardDefinitions, V075CardDefinitions,
+		V074CardDefinitions.FacilityTypes,
+	]
+	var paths: Array[String] = [
+		"res://scripts/v07_semantic/v072_card_definition_registry.gd",
+		"res://scripts/v074/facility/v074_card_definition_registry.gd",
+		"res://scripts/v075/cards/v075_card_definition_registry.gd",
+		"res://scripts/v074/facility/v074_facility_type_registry.gd",
+	]
+	var digests: Array[String] = [
+		"66BFD6D5D019A88CDACE6AA763F3B3A68955A797F0450235BE663C02D0EE6452",
+		"D67E6E6C5C6A8F962075EA83FFD6A1AB0DEE7F9C644C0D845D9927152F68FB7E",
+		"0A06F99A7ED010595865ED7D1C339FE15516586891E60C2C912729A745D92932",
+		"4801EB041311ECF8B5D7616E58CCA49E7B1D98B14380D2F49FF1F966871250FF",
+	]
+	for index: int in range(programs.size()):
+		var program: Script = programs[index]
+		if program == null or program != load(paths[index]) \
+				or program.resource_path != paths[index] or program.get_base_script() != null \
+				or program.source_code.sha256_text().to_upper() != digests[index]:
+			return false
+	# Fixed primitive diagnostic rows can be excluded from authority with one
+	# conservative key test per Dictionary, without nodes x row comparisons.
+	if not _acquisition_operation_performance.has("track_acquire_prepare_local_guard") or not _acquisition_operation_performance.has("track_acquire_prepare_local_reads"):
+		return false
+	for section: Variant in _acquisition_operation_performance:
+		if typeof(section) != TYPE_STRING:
+			return false
+		var row_value: Variant = _acquisition_operation_performance[section]
+		if not row_value is Dictionary:
+			return false
+		var row: Dictionary = row_value
+		if row.size() != 4 or row.is_read_only():
+			return false
+		for key: String in ["count", "total_usec", "last_usec", "max_usec"]:
+			if not row.has(key) or typeof(row[key]) != TYPE_INT:
+				return false
+	var budget := PackedInt32Array([_NATIVE_TRACK_READY_MAX_NODES])
+	if not _v076_prepare_local_data(_state, budget, false, true) \
+			or not _v076_prepare_local_data(intent, budget, false, true):
+		return false
+	programs.append_array([load(_NATIVE_TRACK_READY_BASE_PATH) as Script, load(_NATIVE_TRACK_READY_SHARED_PATH) as Script])
+	for program: Script in programs:
+		var constants: Dictionary = program.get_script_constant_map()
+		for key: Variant in constants:
+			var value: Variant = constants[key]
+			if value is Object:
+				if not _native_track_ready_known_dependency(str(key), value):
+					return false
+			elif not _v076_prepare_local_data(value, budget, true, false):
+				return false
+	return true
+
+
+static func _v076_prepare_local_data(value: Variant, budget: PackedInt32Array, read_only: bool, exclude_diagnostic_rows: bool, depth: int = 0) -> bool:
+	budget[0] -= 1
+	if budget[0] < 0 or depth > 64:
+		return false
+	match typeof(value):
+		TYPE_BOOL, TYPE_INT, TYPE_STRING:
+			return true
+		TYPE_ARRAY:
+			var array: Array = value
+			if (read_only and not array.is_read_only()) \
+					or (array.is_typed() and (array.get_typed_builtin() not in [TYPE_BOOL, TYPE_INT, TYPE_STRING, TYPE_ARRAY, TYPE_DICTIONARY] or array.get_typed_script() != null or not array.get_typed_class_name().is_empty())):
+				return false
+			for child: Variant in array:
+				if not _v076_prepare_local_data(child, budget, read_only, exclude_diagnostic_rows, depth + 1):
+					return false
+			return true
+		TYPE_DICTIONARY:
+			var dictionary: Dictionary = value
+			if (read_only and not dictionary.is_read_only()) \
+					or (exclude_diagnostic_rows and dictionary.has("total_usec")) \
+					or (dictionary.is_typed() and (dictionary.get_typed_key_builtin() not in [TYPE_NIL, TYPE_STRING] or dictionary.get_typed_value_builtin() not in [TYPE_NIL, TYPE_BOOL, TYPE_INT, TYPE_STRING, TYPE_ARRAY, TYPE_DICTIONARY] or dictionary.get_typed_key_script() != null or dictionary.get_typed_value_script() != null or not dictionary.get_typed_key_class_name().is_empty() or not dictionary.get_typed_value_class_name().is_empty())):
+				return false
+			for key: Variant in dictionary:
+				if typeof(key) != TYPE_STRING or not _v076_prepare_local_data(dictionary[key], budget, read_only, exclude_diagnostic_rows, depth + 1):
+					return false
+			return true
+	return false
+
+
+func _v076_native_prepare_source_fingerprint(actor_id: String) -> String:
+	if actor_id == "system":
+		return fingerprint(_state)
+	if not (_state.get("roster_ids", []) as Array).has(actor_id):
+		return ""
+	var projection: Dictionary = V07UnifiedCardTrackCore._v076_viewer_projection_from_state(_state, AI_INTERFACE_ID, actor_id)
+	return str(projection.get("source_core_fingerprint", ""))
+
+
+func _v076_native_prepare_live_error(intent: Dictionary) -> String:
+	var source_identity := intent.get("source_identity", {}) as Dictionary
+	var authorization := intent.get("viewer_segment_authorization", {}) as Dictionary
+	var consumed_error := _authorization_already_consumed(
+		str(authorization.get("capability_id", "")),
+		str(authorization.get("authorization_id", ""))
+	)
+	if not consumed_error.is_empty():
+		return consumed_error
+	var track := _state.get("track_state", {}) as Dictionary
+	var track_revision := int(track.get("revision", 0))
+	if int(source_identity.get("source_track_revision", -1)) != track_revision \
+			or int(authorization.get("source_track_revision", -1)) != track_revision:
+		return "source_track_revision_stale"
+	var actor_id := str(intent.get("actor_id", ""))
+	var source_instance_id := str(source_identity.get("source_instance_id", ""))
+	for item_variant in track.get("items", []) as Array:
+		var item := item_variant as Dictionary
+		if str(item.get("instance_id", "")) != source_instance_id:
+			continue
+		if int(track.get("scroll_sequence", 0)) < int(item.get("claimable_from_scroll_sequence", -1)):
+			return "track_replacement_locked_until_next_scroll"
+		break
+	var live_identity: Dictionary = {}
+	if (_state.get("roster_ids", []) as Array).has(actor_id):
+		live_identity = V07UnifiedCardTrackCore._v076_visible_source_identity_from_state(_state, actor_id, source_instance_id)
+	if live_identity.is_empty():
+		return "source_not_in_actor_visible_segment"
+	if live_identity != source_identity:
+		return "source_identity_live_mismatch"
+	if str(authorization.get("authorized_source_identity_id", "")) != str(live_identity.get("source_identity_id", "")) \
+			or str(authorization.get("authorized_source_instance_id", "")) != source_instance_id \
+			or str(authorization.get("authorized_actor_id", "")) != actor_id \
+			or str(authorization.get("authorized_segment_owner_id", "")) != actor_id:
+		return "authorization_live_binding_mismatch"
+	return ""
+
+func _v076_prepare_visible_acquisition_body(intent: Dictionary, prepare_read_scope: Dictionary = {}) -> Dictionary:
+	var started_track_acquire_prepare_initial_readiness_and_hash := Time.get_ticks_usec()
+	var local_native_reads := false
+	var active_local_script: Script = get_script() as Script
+	if OS.get_environment("V076_NATIVE_PREPARE_LOCAL_READS") == "1" and Thread.is_main_thread() \
+			and (active_local_script == load(_NATIVE_TRACK_READY_BASE_PATH) or active_local_script == load(_NATIVE_TRACK_READY_SHARED_PATH)):
+		var started_local_guard := Time.get_ticks_usec()
+		local_native_reads = _v076_prepare_local_reads_safe(intent)
+		if local_native_reads:
+			_record_acquisition_operation_performance("track_acquire_prepare_local_guard", Time.get_ticks_usec() - started_local_guard)
+			_record_acquisition_operation_performance("track_acquire_prepare_local_reads", 0)
+	var qualified_full_hash: bool = local_native_reads and OS.get_environment("V076_NATIVE_PREPARE_LOCAL_FULL_HASH") == "1"
+	var configured_initial: bool = _v076_prepare_scope_matches(prepare_read_scope) or is_configured()
+	# Qualified native data remains owned, pure and callback-free through this
+	# synchronous body. Serialize the COMPLETE state at both original positions;
+	# no cached/final-event hash and no omission substitutes for either full hash.
+	var before_fingerprint := (JSON.stringify(_state, "", true).sha256_text().to_lower() if qualified_full_hash else fingerprint(_state)) if configured_initial else ""
+	_record_acquisition_operation_performance("track_acquire_prepare_initial_readiness_and_hash", Time.get_ticks_usec() - started_track_acquire_prepare_initial_readiness_and_hash)
+	var started_track_acquire_prepare_repeat_readiness := Time.get_ticks_usec()
+	var started_repeat_source_guard := Time.get_ticks_usec()
+	# Reject derived dispatch before invoking the reusable helper at all.
+	var active_prepare_script: Script = get_script() as Script
+	var native_prepare_program: bool = Thread.is_main_thread() and (active_prepare_script == load(_NATIVE_TRACK_READY_BASE_PATH) or active_prepare_script == load(_NATIVE_TRACK_READY_SHARED_PATH))
+	var immediate_reuse_safe := configured_initial and native_prepare_program and _v076_prepare_immediate_readiness_reuse_safe()
+	_record_acquisition_operation_performance("track_acquire_prepare_repeat_source_guard", Time.get_ticks_usec() - started_repeat_source_guard)
+	var configured_again: bool = configured_initial if immediate_reuse_safe else (_v076_prepare_scope_matches(prepare_read_scope) or is_configured())
+	_record_acquisition_operation_performance("track_acquire_prepare_repeat_readiness", Time.get_ticks_usec() - started_track_acquire_prepare_repeat_readiness)
+	if not configured_again:
 		return _acquisition_prepare_result(false, "core_not_configured")
+	var started_track_acquire_prepare_intent_contract := Time.get_ticks_usec()
 	var intent_error := _intent_error(intent)
+	_record_acquisition_operation_performance("track_acquire_prepare_intent_contract", Time.get_ticks_usec() - started_track_acquire_prepare_intent_contract)
 	if not intent_error.is_empty():
 		return _acquisition_prepare_result(false, intent_error)
 	var action_id := str(intent.get("action_id", ""))
@@ -955,11 +1689,16 @@ func prepare_visible_acquisition_v1(intent: Dictionary) -> Dictionary:
 			else "request_id_collision"
 		return _acquisition_prepare_result(false, reason)
 	var actor_id := str(intent.get("actor_id", ""))
-	if int(intent.get("source_revision", -1)) != _intent_source_revision(actor_id) \
+	var started_track_acquire_prepare_viewer_source := Time.get_ticks_usec()
+	var source_stale: bool = int(intent.get("source_revision", -1)) != _intent_source_revision(actor_id) \
 		or str(intent.get("source_core_fingerprint", "")) \
-			!= _intent_source_fingerprint(actor_id):
+			!= (_v076_native_prepare_source_fingerprint(actor_id) if local_native_reads else _intent_source_fingerprint(actor_id, prepare_read_scope))
+	_record_acquisition_operation_performance("track_acquire_prepare_viewer_source", Time.get_ticks_usec() - started_track_acquire_prepare_viewer_source)
+	if source_stale:
 		return _acquisition_prepare_result(false, "source_state_stale")
-	var acquisition_error := _acquisition_live_error(intent)
+	var started_track_acquire_prepare_live_source := Time.get_ticks_usec()
+	var acquisition_error := _v076_native_prepare_live_error(intent) if local_native_reads else _acquisition_live_error(intent, prepare_read_scope)
+	_record_acquisition_operation_performance("track_acquire_prepare_live_source", Time.get_ticks_usec() - started_track_acquire_prepare_live_source)
 	if not acquisition_error.is_empty():
 		return _acquisition_prepare_result(false, acquisition_error)
 
@@ -987,6 +1726,7 @@ func prepare_visible_acquisition_v1(intent: Dictionary) -> Dictionary:
 			"reservation_kind": "destination_capacity",
 		})
 	var track := _state.get("track_state", {}) as Dictionary
+	var started_track_acquire_prepare_proposal_seal := Time.get_ticks_usec()
 	var proposal := sealed_copy({
 		"schema_version": SCHEMA_VERSION,
 		"interface_id": ACQUISITION_PROPOSAL_INTERFACE_ID,
@@ -1009,9 +1749,16 @@ func prepare_visible_acquisition_v1(intent: Dictionary) -> Dictionary:
 		),
 		"asset_reservation_required": false,
 	}, "proposal_fingerprint")
-	if not _acquisition_proposal_error(proposal).is_empty():
+	_record_acquisition_operation_performance("track_acquire_prepare_proposal_seal", Time.get_ticks_usec() - started_track_acquire_prepare_proposal_seal)
+	var started_track_acquire_prepare_proposal_validation := Time.get_ticks_usec()
+	var proposal_error := _acquisition_proposal_error(proposal)
+	_record_acquisition_operation_performance("track_acquire_prepare_proposal_validation", Time.get_ticks_usec() - started_track_acquire_prepare_proposal_validation)
+	if not proposal_error.is_empty():
 		return _acquisition_prepare_result(false, "acquisition_proposal_invalid")
-	if fingerprint(_state) != before_fingerprint:
+	var started_track_acquire_prepare_final_state_hash := Time.get_ticks_usec()
+	var after_fingerprint := JSON.stringify(_state, "", true).sha256_text().to_lower() if qualified_full_hash else fingerprint(_state)
+	_record_acquisition_operation_performance("track_acquire_prepare_final_state_hash", Time.get_ticks_usec() - started_track_acquire_prepare_final_state_hash)
+	if after_fingerprint != before_fingerprint:
 		return _acquisition_prepare_result(false, "prepare_mutated_track_authority")
 	return {
 		"accepted": true,
@@ -1070,7 +1817,14 @@ func register_prepared_acquisition_transaction_v1(
 			"acquisition_transaction_not_prepared",
 			transaction_id
 		)
-	var prepared_again := prepare_visible_acquisition_v1(intent_variant as Dictionary)
+	var prepared_again: Dictionary = {}
+	if _v076_registration_reuse_port_eligible(authority_port, false) \
+			and _v076_registration_revalidation_provider.is_valid():
+		prepared_again = _v076_registration_revalidation_provider.call(
+			"read", authority_port, intent_variant as Dictionary
+		) as Dictionary
+	if prepared_again.is_empty():
+		prepared_again = prepare_visible_acquisition_v1(intent_variant as Dictionary)
 	if not bool(prepared_again.get("accepted", false)) \
 		or prepared_again.get("proposal", {}) != proposal_variant:
 		return _transaction_operation_result(
@@ -1168,7 +1922,9 @@ func commit_prepared_acquisition_v1(
 		return _failure_receipt({}, "acquisition_transaction_not_prepared")
 	var intent := intent_variant as Dictionary
 	var proposal := proposal_variant as Dictionary
+	var started_track_acquire_commit_revalidation := Time.get_ticks_usec()
 	var prepared_again := prepare_visible_acquisition_v1(intent)
+	_record_acquisition_operation_performance("track_acquire_commit_revalidation", Time.get_ticks_usec() - started_track_acquire_commit_revalidation)
 	if not bool(prepared_again.get("accepted", false)):
 		return _failure_receipt(intent, str(prepared_again.get(
 			"reason_code", "acquisition_revalidation_failed"
@@ -1201,7 +1957,9 @@ func commit_prepared_acquisition_v1(
 	transaction["authority_state"] = before
 	transaction["status"] = "track_committing"
 	_active_acquisition_transactions[transaction_id] = transaction
+	var started_track_acquire_commit_native_apply := Time.get_ticks_usec()
 	var receipt := _apply_validated_intent(intent)
+	_record_acquisition_operation_performance("track_acquire_commit_native_apply", Time.get_ticks_usec() - started_track_acquire_commit_native_apply)
 	if not bool(receipt.get("accepted", false)):
 		transaction["status"] = "prepared"
 		transaction["authority_state"] = {}
@@ -1209,7 +1967,9 @@ func commit_prepared_acquisition_v1(
 		return receipt
 	transaction = _active_acquisition_transactions.get(transaction_id, {}) as Dictionary
 	transaction["status"] = "track_committed"
+	var started_track_acquire_commit_post_state_hash := Time.get_ticks_usec()
 	transaction["post_commit_fingerprint"] = fingerprint(_state)
+	_record_acquisition_operation_performance("track_acquire_commit_post_state_hash", Time.get_ticks_usec() - started_track_acquire_commit_post_state_hash)
 	transaction["track_receipt_fingerprint"] = str(
 		receipt.get("receipt_fingerprint", "")
 	)
@@ -1221,10 +1981,12 @@ func finalize_acquisition_transaction_v1(
 	transaction_id: String,
 	authority_port: RefCounted
 ) -> Dictionary:
+	var started_track_acquire_finalize_access := Time.get_ticks_usec()
 	var transaction_error := _acquisition_transaction_access_error(
 		transaction_id,
 		authority_port
 	)
+	_record_acquisition_operation_performance("track_acquire_finalize_access", Time.get_ticks_usec() - started_track_acquire_finalize_access)
 	if not transaction_error.is_empty():
 		return _transaction_operation_result(false, transaction_error, transaction_id)
 	var transaction := _active_acquisition_transactions.get(
@@ -1236,7 +1998,10 @@ func finalize_acquisition_transaction_v1(
 			"acquisition_transaction_not_track_committed",
 			transaction_id
 		)
-	if str(transaction.get("post_commit_fingerprint", "")) != fingerprint(_state):
+	var started_track_acquire_finalize_lineage_hash := Time.get_ticks_usec()
+	var lineage_diverged: bool = str(transaction.get("post_commit_fingerprint", "")) != fingerprint(_state)
+	_record_acquisition_operation_performance("track_acquire_finalize_lineage_hash", Time.get_ticks_usec() - started_track_acquire_finalize_lineage_hash)
+	if lineage_diverged:
 		return _transaction_operation_result(
 			false,
 			"acquisition_transaction_lineage_diverged",
@@ -1651,7 +2416,11 @@ func _viewer_projection(interface_id: String, viewer_actor_id: String) -> Dictio
 	if not is_configured() \
 		or not (_state.get("roster_ids", []) as Array).has(viewer_actor_id):
 		return {}
-	var track := _state.get("track_state", {}) as Dictionary
+	return _v076_viewer_projection_from_state(_state, interface_id, viewer_actor_id)
+
+
+static func _v076_viewer_projection_from_state(source_state: Dictionary, interface_id: String, viewer_actor_id: String) -> Dictionary:
+	var track := source_state.get("track_state", {}) as Dictionary
 	var scroll_sequence := int(track.get("scroll_sequence", 0))
 	var own_items: Array = []
 	for item_variant in track.get("items", []) as Array:
@@ -1676,7 +2445,7 @@ func _viewer_projection(interface_id: String, viewer_actor_id: String) -> Dictio
 			"claimability_state": "claimable" if claimable else "incoming_locked",
 		}
 		if str(item.get("card_kind", "")) == "normal_card":
-			var definition_registry: Variant = _active_card_definitions()
+			var definition_registry: Variant = _definition_registry_for_state(source_state)
 			var definition: Dictionary = definition_registry.definition(
 				str(item.get("card_definition_id", ""))
 			)
@@ -1693,13 +2462,13 @@ func _viewer_projection(interface_id: String, viewer_actor_id: String) -> Dictio
 				definition.get("starter_badge", false)
 			)
 		own_items.append(projected_item)
-	var color_cycle := _state.get("color_cycle_state", {}) as Dictionary
+	var color_cycle := source_state.get("color_cycle_state", {}) as Dictionary
 	var pending := color_cycle.get("pending_stances", {}) as Dictionary
 	var own_pending: Dictionary = {}
 	if pending.has(viewer_actor_id):
 		own_pending = (pending.get(viewer_actor_id, {}) as Dictionary).duplicate(true)
-	var lead := _state.get("hidden_lead_cycle_state", {}) as Dictionary
-	var batch_boundary := _state.get("batch_boundary_state", {}) as Dictionary
+	var lead := source_state.get("hidden_lead_cycle_state", {}) as Dictionary
+	var batch_boundary := source_state.get("batch_boundary_state", {}) as Dictionary
 	var public_facts := {
 		"single_unified_track": true,
 		"allowed_card_kinds": CARD_KIND_IDS.duplicate(),
@@ -1709,7 +2478,7 @@ func _viewer_projection(interface_id: String, viewer_actor_id: String) -> Dictio
 		"balance_profile_id": BALANCE_PROFILE_ID,
 		"balance_profile_fingerprint": BALANCE_PROFILE_FINGERPRINT,
 		"card_kind_ratio_basis_points": (
-			(_state.get("type_supply_state", {}) as Dictionary)
+			(source_state.get("type_supply_state", {}) as Dictionary)
 				.get("ratio_basis_points", {}) as Dictionary
 		).duplicate(true),
 		"color_cycle_number": int(color_cycle.get("cycle_number", 0)),
@@ -1753,7 +2522,7 @@ func _viewer_projection(interface_id: String, viewer_actor_id: String) -> Dictio
 			"double" if self_is_current_lead else "normal"
 		)
 	var source_revision := int(
-		(_state.get("projection_revisions", {}) as Dictionary)
+		(source_state.get("projection_revisions", {}) as Dictionary)
 			.get(viewer_actor_id, 0)
 	)
 	var source_projection_fingerprint := fingerprint({
@@ -1781,10 +2550,10 @@ func _viewer_projection(interface_id: String, viewer_actor_id: String) -> Dictio
 	return sealed_copy(result, "projection_fingerprint")
 
 
-func _intent_source_fingerprint(actor_id: String) -> String:
+func _intent_source_fingerprint(actor_id: String, prepare_read_scope: Dictionary = {}) -> String:
 	if actor_id == "system":
 		return fingerprint(_state)
-	var projection := _viewer_projection(AI_INTERFACE_ID, actor_id)
+	var projection := _v076_prepare_viewer_projection(AI_INTERFACE_ID, actor_id, prepare_read_scope)
 	return str(projection.get("source_core_fingerprint", ""))
 
 
@@ -2002,7 +2771,7 @@ func _incoming_claimable_scroll_sequence_for_advance(
 	return int(track.get("scroll_sequence", 0))
 
 
-func _acquisition_live_error(intent: Dictionary) -> String:
+func _acquisition_live_error(intent: Dictionary, prepare_read_scope: Dictionary = {}) -> String:
 	var source_identity := intent.get("source_identity", {}) as Dictionary
 	var authorization := (
 		intent.get("viewer_segment_authorization", {}) as Dictionary
@@ -2031,7 +2800,7 @@ func _acquisition_live_error(intent: Dictionary) -> String:
 		):
 			return "track_replacement_locked_until_next_scroll"
 		break
-	var live_identity := visible_source_identity_v1(actor_id, source_instance_id)
+	var live_identity := _v076_prepare_visible_source_identity(actor_id, source_instance_id, prepare_read_scope)
 	if live_identity.is_empty():
 		return "source_not_in_actor_visible_segment"
 	if live_identity != source_identity:
@@ -3014,6 +3783,10 @@ func _state_error(value: Dictionary) -> String:
 	var instance_ids: Array[String] = []
 	var path_positions: Array[int] = []
 	var maximum_supply_draw_index := -1
+	# The selected registry is one of this Core's fixed pure Script catalogs.
+	# Reuse its freshly-built supply templates only inside this validation call.
+	var spawn_definition_ids: Array[String] = []
+	var spawn_definition_ids_ready := false
 	for item_variant in items:
 		if not (item_variant is Dictionary):
 			return "track_item_not_dictionary"
@@ -3039,7 +3812,10 @@ func _state_error(value: Dictionary) -> String:
 		if str(item.get("card_kind", "")) == "normal_card":
 			var definition_id := str(item.get("card_definition_id", ""))
 			var definition: Dictionary = definition_registry.definition(definition_id)
-			if not definition_registry.track_spawn_definition_ids().has(definition_id) \
+			if not spawn_definition_ids_ready:
+				spawn_definition_ids = definition_registry.track_spawn_definition_ids()
+				spawn_definition_ids_ready = true
+			if not spawn_definition_ids.has(definition_id) \
 					or definition.is_empty() \
 					or str(definition.get("origin_class", "")) != "standard" \
 					or int(definition.get("level", 0)) != TRACK_ITEM_LEVEL \
@@ -3107,9 +3883,12 @@ func _state_error(value: Dictionary) -> String:
 		for template_id in templates:
 			if not _is_stable_id(template_id):
 				return "%s_template_invalid" % field_name
+		if field_name == "normal_supply_state" and not spawn_definition_ids_ready:
+			spawn_definition_ids = definition_registry.track_spawn_definition_ids()
+			spawn_definition_ids_ready = true
 		if field_name == "normal_supply_state" \
 				and _array_counts(templates) != _array_counts(
-					definition_registry.track_spawn_definition_ids()
+					spawn_definition_ids
 				):
 			return "normal_supply_templates_not_canonical"
 		if _array_counts(templates) \
@@ -3714,6 +4493,7 @@ static func _config_error(config: Dictionary) -> String:
 			"match_instance_id",
 			"card_definition_registry_id",
 			"commodity_definition_ids",
+			"commodity_definition_pool_id",
 		]
 	):
 		return "config_fields_invalid"
@@ -3730,8 +4510,16 @@ static func _config_error(config: Dictionary) -> String:
 	if not (commodity_definition_ids_variant is Array):
 		return "commodity_definition_ids_invalid"
 	var commodity_definition_ids := commodity_definition_ids_variant as Array
+	var pool_id: Variant = config.get("commodity_definition_pool_id", "")
+	if typeof(pool_id) != TYPE_STRING or pool_id not in ["", ChapterCommoditySupply.POOL_ID]:
+		return "commodity_definition_pool_invalid"
+	var teaching_pool: bool = pool_id == ChapterCommoditySupply.POOL_ID
+	# The opt-in is a single closed new-game profile. Arbitrary smaller pools,
+	# duplicates and standard-mode six-SKU overrides remain invalid.
+	if teaching_pool and commodity_definition_ids != ChapterCommoditySupply.DEFINITION_IDS:
+		return "commodity_teaching_definition_binding_invalid"
 	if not commodity_definition_ids.is_empty():
-		if commodity_definition_ids.size() != 12:
+		if commodity_definition_ids.size() != (6 if teaching_pool else 12):
 			return "commodity_definition_count_invalid"
 		var seen_commodity_definitions: Dictionary = {}
 		var color_counts: Dictionary = {}
@@ -3755,7 +4543,7 @@ static func _config_error(config: Dictionary) -> String:
 				return "commodity_definition_catalog_binding_invalid"
 			color_counts[color_id] = int(color_counts.get(color_id, 0)) + 1
 		for color_id in COLOR_IDS:
-			if int(color_counts.get(color_id, 0)) != 2:
+			if int(color_counts.get(color_id, 0)) != (1 if teaching_pool else 2):
 				return "commodity_definition_color_coverage_invalid"
 	if str(config.get("balance_profile_id", BALANCE_PROFILE_ID)) \
 			!= BALANCE_PROFILE_ID:
@@ -3843,9 +4631,35 @@ static func is_pure_data(value: Variant) -> bool:
 	return false
 
 
+static func _native_canonical_detached_eligible(value: Variant, depth: int = 0) -> bool:
+	# A closed non-null subset of the original public predicate. Bound detached
+	# copy depth conservatively; deeper trees retain the original recursion.
+	# This helper returns eligibility only, never unchecked serialized data.
+	if depth > 64:
+		return false
+	if value is String or value is bool or value is int:
+		return true
+	if value is Array:
+		for child in value as Array:
+			if not _native_canonical_detached_eligible(child, depth + 1):
+				return false
+		return true
+	if value is Dictionary:
+		for key in (value as Dictionary).keys():
+			if not (key is String) or not _native_canonical_detached_eligible((value as Dictionary).get(key), depth + 1):
+				return false
+		return true
+	return false
+
+
 static func canonical_json(value: Variant) -> String:
 	if not is_pure_data(value):
 		return ""
+	# The original complete pure-data check just succeeded in this exact call.
+	# Native JSON sees only a detached, bounded, closed non-null local value.
+	if _native_canonical_detached_eligible(value):
+		var native_local: Variant = value.duplicate(true) if value is Dictionary or value is Array else value
+		return JSON.stringify(native_local, "", true)
 	if value is String or value is bool or value is int:
 		return JSON.stringify(value)
 	if value is Array:
@@ -3871,6 +4685,12 @@ static func fingerprint(value: Variant, omitted_field: String = "") -> String:
 		if value is Dictionary or value is Array else value
 	if source is Dictionary and not omitted_field.is_empty():
 		(source as Dictionary).erase(omitted_field)
+	# OFF until natural frame acceptance. The first complete original purity
+	# validation and detached copy above still precede omission/serialization.
+	# Reuse that local copy only for the original bounded native-JSON subset.
+	if OS.get_environment("V076_NATIVE_TRACK_FINGERPRINT_SINGLE_DETACH") == "1" \
+			and _native_canonical_detached_eligible(source):
+		return JSON.stringify(source, "", true).sha256_text().to_lower()
 	var canonical := canonical_json(source)
 	return canonical.sha256_text().to_lower() if not canonical.is_empty() else ""
 

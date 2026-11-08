@@ -570,43 +570,220 @@ static func set_phase(state: Dictionary, phase: String) -> Dictionary:
 	return _success(next, "phase_updated")
 
 
-static func terminal_quiescence_report(state: Dictionary) -> Dictionary:
+# Selectors choose DTOs, never supply validation authority. Every entry validates
+# the current full state once; closures remain local to this synchronous call.
+static func projection_bundle_for_viewer(
+	state: Dictionary,
+	viewer_player_id: String,
+	requested_projections: Array = [
+		"terminal_quiescence",
+		"public_projection",
+		"owner_private_projection",
+	]
+) -> Dictionary:
 	var state_reason := _state_error(state)
-	if state_reason != "":
+	if requested_projections.is_empty():
+		return {}
+	var selected := {}
+	for projection_kind in requested_projections:
+		if (
+			not (projection_kind is String)
+			or not [
+				"terminal_quiescence",
+				"public_projection",
+				"owner_private_projection",
+			].has(projection_kind)
+			or selected.has(projection_kind)
+		):
+			return {}
+		selected[projection_kind] = true
+	var build_terminal := func() -> Dictionary:
+		if state_reason != "":
+			return {
+				"schema": "V075MonsterSkillTerminalQuiescenceV1",
+				"valid": false,
+				"green": false,
+				"reason_code": state_reason,
+				"private_queue_count": -1,
+				"resolving_count": -1,
+				"atomic_inflight_count": -1,
+			}
+		var private_queue_count := (state.get("private_queue") as Array).size()
+		var resolving_count := int(
+			str(state.get("resolving_request_id", "")) != ""
+		)
+		var atomic_inflight_count := int(bool(
+			(state.get("atomic_transaction") as Dictionary).get(
+				"inflight",
+				false
+			)
+		))
+		var green := (
+			private_queue_count == 0
+			and resolving_count == 0
+			and atomic_inflight_count == 0
+		)
 		return {
 			"schema": "V075MonsterSkillTerminalQuiescenceV1",
-			"valid": false,
-			"green": false,
-			"reason_code": state_reason,
-			"private_queue_count": -1,
-			"resolving_count": -1,
-			"atomic_inflight_count": -1,
+			"valid": true,
+			"green": green,
+			"reason_code": "none" if green else "private_skill_work_pending",
+			"private_queue_count": private_queue_count,
+			"resolving_count": resolving_count,
+			"atomic_inflight_count": atomic_inflight_count,
 		}
-	var private_queue_count := (state.get("private_queue") as Array).size()
-	var resolving_count := int(
-		str(state.get("resolving_request_id", "")) != ""
-	)
-	var atomic_inflight_count := int(bool(
-		(state.get("atomic_transaction") as Dictionary).get(
-			"inflight",
-			false
-		)
-	))
-	var green := (
-		private_queue_count == 0
-		and resolving_count == 0
-		and atomic_inflight_count == 0
-	)
-	return {
-		"schema": "V075MonsterSkillTerminalQuiescenceV1",
-		"valid": true,
-		"green": green,
-		"reason_code": "none" if green else "private_skill_work_pending",
-		"private_queue_count": private_queue_count,
-		"resolving_count": resolving_count,
-		"atomic_inflight_count": atomic_inflight_count,
-	}
 
+	var build_public := func() -> Dictionary:
+		if state_reason != "":
+			return {}
+		var public_used_sources := {}
+		for result_variant in state.get("public_results") as Array:
+			var result := result_variant as Dictionary
+			if result.get("batch_id") == state.get("batch_id"):
+				public_used_sources[str(result.get(
+					"source_instance_id",
+					""
+				))] = true
+		var summaries: Array = []
+		for source_id in _sorted_keys(state.get("sources") as Dictionary):
+			var source := (state.get("sources") as Dictionary).get(
+				source_id
+			) as Dictionary
+			summaries.append({
+				"source_instance_id": source_id,
+				"source_generation": source.get("source_generation"),
+				"owner_player_id": source.get("owner_player_id"),
+				"rank": source.get("rank"),
+				"status": source.get("status"),
+				"unlocked_skill_count": (
+					source.get("unlocked_skill_definition_ids") as Array
+				).size(),
+				"batch_active_skill_use_count": (
+					1 if public_used_sources.has(source_id) else 0
+				),
+			})
+		var results: Array = []
+		for result_variant in state.get("public_results") as Array:
+			var source_result := result_variant as Dictionary
+			var projected := {}
+			for field in PUBLIC_RESULT_FIELDS:
+				projected[field] = _copy(source_result.get(field))
+			results.append(projected)
+		return _seal({
+			"schema_version": SCHEMA_VERSION,
+			"contract_id": PUBLIC_PROJECTION_ID,
+			"ruleset_id": RULESET_ID,
+			"batch_id": state.get("batch_id"),
+			"state_revision": state.get("revision"),
+			"sources": summaries,
+			"public_results": results,
+		}, "projection_fingerprint")
+
+	var build_private := func() -> Dictionary:
+		if state_reason != "" or not _stable_id(viewer_player_id):
+			return {}
+		var projected_sources: Array = []
+		for source_id in _sorted_keys(state.get("sources") as Dictionary):
+			var source := (state.get("sources") as Dictionary).get(
+				source_id
+			) as Dictionary
+			if (
+				str(source.get("owner_player_id", "")) != viewer_player_id
+				or ["destroyed", "withdrawn"].has(
+					str(source.get("status", ""))
+				)
+			):
+				continue
+			var cards: Array = []
+			for skill_id_variant in source.get(
+				"unlocked_skill_definition_ids"
+			) as Array:
+				var skill_id := str(skill_id_variant)
+				var skill_state := (source.get("skill_states") as Dictionary).get(
+					skill_id
+				) as Dictionary
+				if str(skill_state.get("status", "")) == "REVOKED":
+					continue
+				var definition := (state.get(
+					"skill_definitions"
+				) as Dictionary).get(skill_id) as Dictionary
+				cards.append({
+					"skill_definition_id": skill_id,
+					"public_effect_id": definition.get("public_effect_id"),
+					"required_rank": definition.get("required_rank"),
+					"ultimate": definition.get("ultimate"),
+					"asset_cost_by_color": _copy(
+						definition.get("asset_cost_by_color")
+					),
+					"target_contract": _copy(
+						definition.get("target_contract")
+					),
+					"range_contract": _copy(definition.get("range_contract")),
+					"cooldown_batches": definition.get("cooldown_batches"),
+					"status": skill_state.get("status"),
+					"cooldown_remaining_batches": skill_state.get(
+						"cooldown_remaining_batches"
+					),
+				})
+			var pending_target := {}
+			for entry_variant in state.get("private_queue") as Array:
+				var entry := entry_variant as Dictionary
+				if (
+					str(entry.get("source_instance_id", "")) == source_id
+					and int(entry.get("source_generation", -1))
+					== int(source.get("source_generation", -2))
+					and int(entry.get("source_action_generation", -1))
+					== int(source.get("action_generation", -2))
+					and str(entry.get("owner_player_id", ""))
+					== viewer_player_id
+				):
+					pending_target = {
+						"request_id": entry.get("request_id"),
+						"stage": entry.get("stage"),
+						"skill_definition_id": entry.get(
+							"skill_definition_id"
+						),
+						"target_request": _copy(entry.get("target_request")),
+					}
+					break
+			projected_sources.append({
+				"source_instance_id": source_id,
+				"source_generation": source.get("source_generation"),
+				"owner_player_id": viewer_player_id,
+				"rank": source.get("rank"),
+				"status": source.get("status"),
+				"batch_active_skill_use_count": source.get(
+					"batch_active_skill_use_count"
+				),
+				"skill_cards": cards,
+				"pending_target_request": pending_target,
+			})
+		return _seal({
+			"schema_version": SCHEMA_VERSION,
+			"contract_id": PRIVATE_PROJECTION_ID,
+			"ruleset_id": RULESET_ID,
+			"viewer_player_id": viewer_player_id,
+			"batch_id": state.get("batch_id"),
+			"state_revision": state.get("revision"),
+			"sources": projected_sources,
+		}, "projection_fingerprint")
+
+	var projections := {}
+	for projection_kind in requested_projections:
+		match projection_kind:
+			"terminal_quiescence":
+				projections["terminal_quiescence"] = build_terminal.call()
+			"public_projection":
+				projections["public_projection"] = build_public.call()
+			"owner_private_projection":
+				projections["owner_private_projection"] = build_private.call()
+	return projections
+
+
+static func terminal_quiescence_report(state: Dictionary) -> Dictionary:
+	return projection_bundle_for_viewer(
+		state, "", ["terminal_quiescence"]
+	).get("terminal_quiescence", {}) as Dictionary
 
 static func submit_request(
 	state: Dictionary,
@@ -1648,141 +1825,14 @@ static func owner_private_projection(
 	state: Dictionary,
 	viewer_player_id: String
 ) -> Dictionary:
-	if _state_error(state) != "" or not _stable_id(viewer_player_id):
-		return {}
-	var projected_sources: Array = []
-	for source_id in _sorted_keys(state.get("sources") as Dictionary):
-		var source := (state.get("sources") as Dictionary).get(
-			source_id
-		) as Dictionary
-		if (
-			str(source.get("owner_player_id", "")) != viewer_player_id
-			or ["destroyed", "withdrawn"].has(
-				str(source.get("status", ""))
-			)
-		):
-			continue
-		var cards: Array = []
-		for skill_id_variant in source.get(
-			"unlocked_skill_definition_ids"
-		) as Array:
-			var skill_id := str(skill_id_variant)
-			var skill_state := (source.get("skill_states") as Dictionary).get(
-				skill_id
-			) as Dictionary
-			if str(skill_state.get("status", "")) == "REVOKED":
-				continue
-			var definition := (state.get(
-				"skill_definitions"
-			) as Dictionary).get(skill_id) as Dictionary
-			cards.append({
-				"skill_definition_id": skill_id,
-				"public_effect_id": definition.get("public_effect_id"),
-				"required_rank": definition.get("required_rank"),
-				"ultimate": definition.get("ultimate"),
-				"asset_cost_by_color": _copy(
-					definition.get("asset_cost_by_color")
-				),
-				"target_contract": _copy(
-					definition.get("target_contract")
-				),
-				"range_contract": _copy(definition.get("range_contract")),
-				"cooldown_batches": definition.get("cooldown_batches"),
-				"status": skill_state.get("status"),
-				"cooldown_remaining_batches": skill_state.get(
-					"cooldown_remaining_batches"
-				),
-			})
-		var pending_target := {}
-		for entry_variant in state.get("private_queue") as Array:
-			var entry := entry_variant as Dictionary
-			if (
-				str(entry.get("source_instance_id", "")) == source_id
-				and int(entry.get("source_generation", -1))
-				== int(source.get("source_generation", -2))
-				and int(entry.get("source_action_generation", -1))
-				== int(source.get("action_generation", -2))
-				and str(entry.get("owner_player_id", ""))
-				== viewer_player_id
-			):
-				pending_target = {
-					"request_id": entry.get("request_id"),
-					"stage": entry.get("stage"),
-					"skill_definition_id": entry.get(
-						"skill_definition_id"
-					),
-					"target_request": _copy(entry.get("target_request")),
-				}
-				break
-		projected_sources.append({
-			"source_instance_id": source_id,
-			"source_generation": source.get("source_generation"),
-			"owner_player_id": viewer_player_id,
-			"rank": source.get("rank"),
-			"status": source.get("status"),
-			"batch_active_skill_use_count": source.get(
-				"batch_active_skill_use_count"
-			),
-			"skill_cards": cards,
-			"pending_target_request": pending_target,
-		})
-	return _seal({
-		"schema_version": SCHEMA_VERSION,
-		"contract_id": PRIVATE_PROJECTION_ID,
-		"ruleset_id": RULESET_ID,
-		"viewer_player_id": viewer_player_id,
-		"batch_id": state.get("batch_id"),
-		"state_revision": state.get("revision"),
-		"sources": projected_sources,
-	}, "projection_fingerprint")
-
+	return projection_bundle_for_viewer(
+		state, viewer_player_id, ["owner_private_projection"]
+	).get("owner_private_projection", {}) as Dictionary
 
 static func public_projection(state: Dictionary) -> Dictionary:
-	if _state_error(state) != "":
-		return {}
-	var public_used_sources := {}
-	for result_variant in state.get("public_results") as Array:
-		var result := result_variant as Dictionary
-		if result.get("batch_id") == state.get("batch_id"):
-			public_used_sources[str(result.get(
-				"source_instance_id",
-				""
-			))] = true
-	var summaries: Array = []
-	for source_id in _sorted_keys(state.get("sources") as Dictionary):
-		var source := (state.get("sources") as Dictionary).get(
-			source_id
-		) as Dictionary
-		summaries.append({
-			"source_instance_id": source_id,
-			"source_generation": source.get("source_generation"),
-			"owner_player_id": source.get("owner_player_id"),
-			"rank": source.get("rank"),
-			"status": source.get("status"),
-			"unlocked_skill_count": (
-				source.get("unlocked_skill_definition_ids") as Array
-			).size(),
-			"batch_active_skill_use_count": (
-				1 if public_used_sources.has(source_id) else 0
-			),
-		})
-	var results: Array = []
-	for result_variant in state.get("public_results") as Array:
-		var source_result := result_variant as Dictionary
-		var projected := {}
-		for field in PUBLIC_RESULT_FIELDS:
-			projected[field] = _copy(source_result.get(field))
-		results.append(projected)
-	return _seal({
-		"schema_version": SCHEMA_VERSION,
-		"contract_id": PUBLIC_PROJECTION_ID,
-		"ruleset_id": RULESET_ID,
-		"batch_id": state.get("batch_id"),
-		"state_revision": state.get("revision"),
-		"sources": summaries,
-		"public_results": results,
-	}, "projection_fingerprint")
-
+	return projection_bundle_for_viewer(
+		state, "", ["public_projection"]
+	).get("public_projection", {}) as Dictionary
 
 static func public_projection_privacy_report(
 	projection: Dictionary

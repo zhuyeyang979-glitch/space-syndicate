@@ -1,0 +1,44 @@
+{
+  "schema": "space_syndicate.v076.uid_inventory_fixture_binding_successor.v2",
+  "kind": "FINITE_UNCHANGED_UID_PROOF_REBIND_NOT_CONTENT_APPROVAL",
+  "project_identity": "17151af3e3831ae9",
+  "historical_full_code_mcp_status": "FAIL_UNPROVEN",
+  "flags": {
+    "required_gate_complete": false,
+    "asset_release_complete": false,
+    "production_green": false,
+    "human_green": false,
+    "qualification_changed": false,
+    "uid_files_modified": false,
+    "workspace_delta_approved": false
+  },
+  "authorization": {
+    "path": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_authorization_002.json",
+    "sha256": "bb02c97472e8dfcbf6ac96befb965781801077d392ee323c580a371bc2be757a"
+  },
+  "content_authorization": {
+    "path": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_authorization_001.json",
+    "sha256": "39193cbaa390f9721d261b14b90e92015f7de6d0f3e53a608f27deff608626eb"
+  },
+  "snapshot": {
+    "path": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_snapshot_001.json",
+    "sha256": "6368d7123c2b12c62f7028f790164fdda7e981043fce3b5526357fda1f875286"
+  },
+  "predecessor": {
+    "path": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_successor_001.json",
+    "sha256": "96e2072d04f9a961d518ce3b0feab9211a008400ae83f7114704287c26533574"
+  },
+  "source_successor": {
+    "path": "reports/reuse/full_convergence/generation10/continuity_source_successor_revalidation_023.json",
+    "sha256": "2c2aa36a5c2abe97dbe96eb0ae3541defd44ed8524c484204ab37c382af4da10"
+  },
+  "authorization_source_document": {
+    "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/test-fixture-finite-successor-20261017T052728Z/027-uid-AUTH002-MCP-SOURCE-DOCUMENT.json",
+    "sha256": "b5d7d231d1637fe27d0743559f2c5b6dfec196348ddc9d31051f06e62072ae7d"
+  },
+  "original_uid_inventory_sha256": "d3cc942e74a3a7988aa51e43e8b409438a962d3e4c02723663554bf4bc80ea60",
+  "uid_inventory_sha256": "b8c0c5ac508191f15754620082c947851e55c9516e4033841cab9c4c318c5fed",
+  "uid_count": 995,
+  "historical_original_map_status": "UNPROVEN",
+  "scope": "UID_PROOF_REBIND_ONLY_NO_CONTENT_CHANGE"
+}

@@ -1,6 +1,8 @@
 extends Node
 class_name V074ApplicationFlow
 
+const PlayerMapReadOwner := preload("res://scripts/v074_runtime/v074_runtime_owner.gd")
+
 signal projection_changed(snapshot: Dictionary)
 signal receipt_ready(receipt: Dictionary)
 signal final_settlement_presented(settlement: Dictionary)
@@ -156,6 +158,14 @@ func planet_map_view_payload(
 		selected_card_instance_id,
 		selected_region_id
 	) as Dictionary
+
+
+func read_local_target_rail_model(identity: Dictionary, selected_card_instance_id: String) -> Dictionary:
+	if _runtime_owner == null or not is_instance_valid(_runtime_owner) or _runtime_owner.get_script() != PlayerMapReadOwner:
+		return {}
+	if str(identity.get("viewer_id", "")) != str(_runtime_owner.call("local_player_id")):
+		return {}
+	return _runtime_owner.call("read_player_map_target_rail_model", identity, selected_card_instance_id) as Dictionary
 
 
 func region_popup(region_id: String) -> Dictionary:

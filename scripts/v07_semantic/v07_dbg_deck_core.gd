@@ -104,6 +104,23 @@ const ACTION_ACCEPT_COMMODITY_CLAIM := "accept_commodity_track_claim"
 const ACTION_MERGE_COMMODITIES := "merge_commodities"
 const ACTION_LOCK_LOCAL_QUEUE := "lock_local_queue"
 const ACTION_END_MAINTENANCE := "end_maintenance"
+# Owner-only Native DBG port; never advertised as a player intent.
+const ACTION_COMMODITY_INSTALL_TRANSITION := "commodity_install_transition"
+const COMMODITY_INSTALL_RECEIPT_SCHEMA_ID := "v076.dbg_commodity_transition_receipt.v1"
+const COMMODITY_INSTALL_CHECKPOINT_SCHEMA_ID := "v076.dbg_commodity_install_checkpoint.v1"
+const COMMODITY_INSTALL_TRANSITION_FIELDS := [
+	"instance_id", "expected_locked", "next_locked", "remove",
+]
+const COMMODITY_INSTALL_ARGUMENT_FIELDS := [
+	"session_id", "operation_id", "expected_card", "transition",
+]
+const COMMODITY_INSTALL_RECEIPT_FIELDS := [
+	"schema", "session_id", "operation_id", "owner_player_id", "instance_id",
+	"transition", "expected_card_fingerprint", "result_card_fingerprint", "native_revision",
+]
+const COMMODITY_INSTALL_HISTORY_FIELDS := [
+	"session_id", "operation_id", "expected_card", "transition", "native_receipt",
+]
 
 const DECISION_PLAYER_EXPLICIT := "player_explicit"
 const DECISION_AUTHORITY := "authority"
@@ -129,6 +146,7 @@ const ACTION_KINDS := [
 	ACTION_MERGE_COMMODITIES,
 	ACTION_LOCK_LOCAL_QUEUE,
 	ACTION_END_MAINTENANCE,
+	ACTION_COMMODITY_INSTALL_TRANSITION,
 ]
 const CARD_FIELDS := [
 	"instance_id",
@@ -490,6 +508,7 @@ const STATE_FIELDS := [
 	"commodity_inventory",
 	"commodity_claim_history",
 	"commodity_merge_history",
+	"commodity_install_history",
 	"next_commodity_instance_sequence",
 	"bound_source_state",
 	"local_queue_state",
@@ -538,6 +557,7 @@ const DOCUMENT_PLAYER_FIELDS := [
 	"discard_order",
 	"merge_results_and_lineage",
 	"commodity_inventory",
+	"commodity_install_history",
 	"bound_source_state",
 	"local_queue_state",
 	"normal_deck_minimum_count_rule_version",
@@ -747,16 +767,64 @@ const PRIVATE_PROJECTION_KEYS := [
 	"other_card_asset_costs",
 ]
 
+# Pure receipt results only; typed-byte storage and entry overhead are bounded.
+const _NATIVE_RECEIPT_MEMO_SCRIPT_PATH := "res://scripts/v07_semantic/v07_dbg_deck_core.gd"
+const _NATIVE_RECEIPT_MEMO_MAX_ENTRIES := 4096
+const _NATIVE_RECEIPT_MEMO_MAX_BYTES := 16 * 1024 * 1024
+const _NATIVE_RECEIPT_MEMO_MAX_ENTRY_BYTES := 64 * 1024
+const _NATIVE_READY_MEMO_MAX_BYTES := 4 * 1024 * 1024
+const _NATIVE_VALIDATOR_SOURCE_DIGEST := "F89B180480D5058B7D081401AB6F2BA0C737ACFA3C6D1A8DB6498D0BD56AEEBF"
+const _NATIVE_RECEIPT_MEMO_TYPED_BUILTINS := [TYPE_BOOL, TYPE_INT, TYPE_STRING, TYPE_ARRAY, TYPE_DICTIONARY]
+
 var _state: Dictionary = {}
+# Captured records are never returned or stored in an Object-readable field.
+var _native_receipt_validation_memo: Callable = Callable():
+	set(_untrusted_callable):
+		# Object.set may reach this property. Never accept caller code/results;
+		# every assignment replaces the backing value with our fresh factory.
+		_native_receipt_validation_memo = _make_native_receipt_validation_memo()
+var _native_ready_validation_memo: Callable = Callable():
+	set(_untrusted_callable):
+		# Reflection callers cannot supply readiness code or a trusted result.
+		# Only this weak Owner reference and private byte storage survive.
+		var owner_weak: WeakRef = weakref(self)
+		_native_ready_validation_memo = _make_native_ready_validation_memo(owner_weak)
+# Explicit production-owned lane; default Native API keeps exact byte memo.
+# The epoch and successful verdict live only inside this protected factory.
+var _native_owned_ready_epoch: Callable = Callable():
+	set(_untrusted_callable):
+		_native_owned_ready_epoch = _make_native_owned_ready_epoch(weakref(self))
+
+
 var _track_receipt_authority: RefCounted = null
+# Bound production Kernel is a verifier, never a DBG-owned clock.
+var _maintenance_clock: WeakRef = null
+var _maintenance_match_id := ""
 var _commodity_slot_reservations: Dictionary = {}
 var _commodity_slot_commit_receipts: Dictionary = {}
+# Session/issued-checkpoint capabilities are process-local, not save authority.
+var _commodity_install_session_id := ""
+var _commodity_install_issued_checkpoints: Dictionary = {}
+# Only the synchronous Owner 1..5 commodity queue-lock transaction uses this.
+# These process-local capabilities never enter authority state/save/projections.
+var _commodity_install_compound_scope: Dictionary = {}
+var _commodity_install_retired_compound_ids: Dictionary = {}
+var _commodity_install_restoring_scoped_checkpoint := false
 
 
 func initialize(owner_player_id: String, fixed_seed: int) -> Dictionary:
+	_invalidate_native_owned_ready_epoch()
+	if not _commodity_install_compound_scope.is_empty():
+		return {"initialized": false, "reason_code": "initialize_during_commodity_compound_forbidden"}
+	_maintenance_clock = null
+	_maintenance_match_id = ""
 	_track_receipt_authority = null
 	_commodity_slot_reservations = {}
 	_commodity_slot_commit_receipts = {}
+	_commodity_install_session_id = ""
+	_commodity_install_issued_checkpoints = {}
+	_commodity_install_compound_scope = {}
+	_commodity_install_retired_compound_ids = {}
 	if not _stable_id(owner_player_id):
 		return {"initialized": false, "reason_code": "owner_player_id_invalid"}
 	var starter_rng := _new_rng_cursor(
@@ -797,6 +865,7 @@ func initialize(owner_player_id: String, fixed_seed: int) -> Dictionary:
 		"commodity_inventory": [],
 		"commodity_claim_history": [],
 		"commodity_merge_history": [],
+		"commodity_install_history": [],
 		"next_commodity_instance_sequence": 1,
 		"bound_source_state": _empty_bound_source_state(),
 		"local_queue_state": _new_local_queue_state(1, false),
@@ -827,10 +896,411 @@ func initialize(owner_player_id: String, fixed_seed: int) -> Dictionary:
 
 
 func is_ready() -> bool:
-	return not _state.is_empty() and _state_valid(_state)
+	if _state.is_empty():
+		return false
+	# Derived authorities and off-main-thread callers retain the original path.
+	if not Thread.is_main_thread() \
+			or get_script() != load(_NATIVE_RECEIPT_MEMO_SCRIPT_PATH):
+		return _state_valid(_state)
+	if not _native_receipt_validation_memo.is_valid():
+		_native_receipt_validation_memo = Callable()
+	if not _native_owned_ready_epoch.is_valid():
+		_native_owned_ready_epoch = Callable()
+	var owned_verdict: Variant = _native_owned_ready_epoch.call("ready")
+	if owned_verdict is bool:
+		return owned_verdict
+	if not _native_ready_validation_memo.is_valid():
+		_native_ready_validation_memo = Callable()
+	return bool(_native_ready_validation_memo.call())
+
+
+func enable_owner_ready_epoch_v1(runtime_owner: Node) -> Dictionary:
+	if not _native_owned_ready_epoch.is_valid():
+		_native_owned_ready_epoch = Callable()
+	var enabled: bool = bool(_native_owned_ready_epoch.call("enable", runtime_owner))
+	return {
+		"enabled": enabled,
+		"reason_code": "native_owner_ready_epoch_enabled" if enabled else "native_owner_ready_epoch_unavailable",
+	}
+
+
+func _invalidate_native_owned_ready_epoch() -> void:
+	if _native_owned_ready_epoch.is_valid():
+		_native_owned_ready_epoch.call("invalidate")
+
+
+func _owned_authority_fingerprint(core_only: bool) -> String:
+	if Thread.is_main_thread() and get_script() == load(_NATIVE_RECEIPT_MEMO_SCRIPT_PATH) \
+			and _native_owned_ready_epoch.is_valid():
+		var value: Variant = _native_owned_ready_epoch.call("core_fingerprint" if core_only else "state_fingerprint")
+		if value is String and not (value as String).is_empty():
+			return value as String
+	return _core_fingerprint(_state) if core_only else _fingerprint(_state)
+
+
+func _begin_native_owned_hash_mutation() -> void:
+	if _native_owned_ready_epoch.is_valid():
+		_native_owned_ready_epoch.call("begin_hash_mutation")
+
+
+func _end_native_owned_hash_mutation() -> void:
+	if _native_owned_ready_epoch.is_valid():
+		_native_owned_ready_epoch.call("end_hash_mutation")
+
+
+static func _make_native_owned_ready_epoch(owner_weak: WeakRef) -> Callable:
+	var runtime_weak: Array[WeakRef] = [null]
+	var generation: Array[int] = [0]
+	var checked_generation: Array[int] = [-1]
+	var checked_policy: Array[PackedByteArray] = [PackedByteArray()]
+	var enabled: Array[bool] = [false]
+	var hash_mutation_depth: Array[int] = [0]
+	var hash_generation: Array[int] = [-1]
+	var core_hash: Array[String] = [""]
+	var state_hash: Array[String] = [""]
+	var reset_hashes: Callable = func() -> void:
+		hash_generation[0] = -1
+		core_hash[0] = ""
+		state_hash[0] = ""
+	var source_guard: Callable = _make_native_validator_source_guard(false)
+	var remembered_runtime_source: Array[String] = [""]
+	# Closed exact Creator source: unsupported hot changes use original ready.
+	var expected_runtime_source_digest: String = "E11B24D109A6E7D8E7097CF7A393EB2EB412762CDC0F8D2EF0E1A0DFFB137FD0"
+	var counters: Dictionary = {"ready_calls": 0, "cache_hits": 0, "complete_misses": 0, "invalidations": 0, "fallbacks": 0, "core_fp_hits": 0, "core_fp_computations": 0, "state_fp_hits": 0, "state_fp_computations": 0, "hash_active_fallbacks": 0, "readiness_during_hash_mutation": 0}
+	return func(operation: String, runtime_owner: Node = null) -> Variant:
+		var current_owner: RefCounted = owner_weak.get_ref() as RefCounted
+		if operation == "metrics":
+			var result: Dictionary = counters.duplicate()
+			result["generation"] = generation[0]
+			result["checked_generation"] = checked_generation[0]
+			result["enabled"] = enabled[0]
+			result["hash_generation"] = hash_generation[0]
+			result["hash_mutation_depth"] = hash_mutation_depth[0]
+			return result
+		if operation in ["invalidate", "begin_hash_mutation", "end_hash_mutation"]:
+			if operation == "begin_hash_mutation":
+				hash_mutation_depth[0] += 1
+			elif operation == "end_hash_mutation":
+				hash_mutation_depth[0] = maxi(0, hash_mutation_depth[0] - 1)
+			generation[0] += 1
+			checked_generation[0] = -1
+			reset_hashes.call()
+			checked_policy[0] = PackedByteArray()
+			counters["invalidations"] = int(counters["invalidations"]) + 1
+			return null
+		if operation == "enable":
+			if current_owner == null or not Thread.is_main_thread() \
+					or current_owner.get_script() != load(_NATIVE_RECEIPT_MEMO_SCRIPT_PATH) \
+					or runtime_owner == null \
+					or runtime_owner.get_script() != load("res://scripts/v075_runtime/v075_runtime_owner.gd"):
+				return false
+			var bindings_variant: Variant = runtime_owner.get("_dbg_by_player")
+			var state_variant: Variant = current_owner.get("_state")
+			if not bindings_variant is Dictionary or not state_variant is Dictionary \
+					or not is_same((bindings_variant as Dictionary).get((state_variant as Dictionary).get("owner_player_id")), current_owner):
+				return false
+			runtime_weak[0] = weakref(runtime_owner)
+			enabled[0] = true
+			generation[0] += 1
+			checked_generation[0] = -1
+			reset_hashes.call()
+			checked_policy[0] = PackedByteArray()
+			return true
+		if operation not in ["ready", "core_fingerprint", "state_fingerprint"] or not enabled[0]:
+			return null
+		if operation == "ready":
+			counters["ready_calls"] = int(counters["ready_calls"]) + 1
+			if hash_mutation_depth[0] > 0:
+				counters["readiness_during_hash_mutation"] = int(counters["readiness_during_hash_mutation"]) + 1
+		var bound_runtime: Node = runtime_weak[0].get_ref() as Node if runtime_weak[0] != null else null
+		if current_owner == null or not Thread.is_main_thread() \
+				or current_owner.get_script() != load(_NATIVE_RECEIPT_MEMO_SCRIPT_PATH) \
+				or bound_runtime == null \
+				or bound_runtime.get_script() != load("res://scripts/v075_runtime/v075_runtime_owner.gd"):
+			counters["fallbacks"] = int(counters["fallbacks"]) + 1
+			return null
+		var variant: Variant = current_owner.get("_state")
+		var bindings: Variant = bound_runtime.get("_dbg_by_player")
+		if not variant is Dictionary or not bindings is Dictionary \
+				or not is_same((bindings as Dictionary).get((variant as Dictionary).get("owner_player_id")), current_owner):
+			checked_generation[0] = -1
+			reset_hashes.call()
+			checked_policy[0] = PackedByteArray()
+			counters["fallbacks"] = int(counters["fallbacks"]) + 1
+			return null
+		var runtime_source: String = (bound_runtime.get_script() as Script).source_code
+		if runtime_source != remembered_runtime_source[0] or remembered_runtime_source[0].is_empty():
+			var normalized_runtime_source: String = runtime_source.replace(
+				'const _V076_UNUSED_FACILITY_REFRESH_SOURCE_DIGEST := "%s"' % expected_runtime_source_digest,
+				'const _V076_UNUSED_FACILITY_REFRESH_SOURCE_DIGEST := ""'
+			)
+			if normalized_runtime_source.sha256_text().to_upper() != expected_runtime_source_digest:
+				checked_generation[0] = -1
+				reset_hashes.call()
+				checked_policy[0] = PackedByteArray()
+				counters["fallbacks"] = int(counters["fallbacks"]) + 1
+				return null
+			remembered_runtime_source[0] = runtime_source
+		var current: Dictionary = variant as Dictionary
+		if current.is_empty():
+			checked_generation[0] = -1
+			reset_hashes.call()
+			checked_policy[0] = PackedByteArray()
+			return false
+		# Hot source and all five mutable validator policies are checked fresh.
+		# Keep full metadata eligibility; bytes alone can alias typed empties.
+		if not bool(source_guard.call()):
+			checked_generation[0] = -1
+			reset_hashes.call()
+			checked_policy[0] = PackedByteArray()
+			counters["fallbacks"] = int(counters["fallbacks"]) + 1
+			return _state_valid(current) if operation == "ready" else null
+		if operation in ["core_fingerprint", "state_fingerprint"]:
+			# Both authority hashes read only current owned state and the exact
+			# source-bound pure canonical functions; no mutable rules/catalog DTO.
+			# Original public read gates still check their full fresh policy.
+			if hash_mutation_depth[0] > 0:
+				counters["hash_active_fallbacks"] = int(counters["hash_active_fallbacks"]) + 1
+				return null
+			if checked_generation[0] != generation[0]:
+				return null
+			if hash_generation[0] != generation[0]:
+				reset_hashes.call()
+				hash_generation[0] = generation[0]
+			if operation == "core_fingerprint":
+				if core_hash[0].is_empty():
+					core_hash[0] = _core_fingerprint(current)
+					counters["core_fp_computations"] = int(counters["core_fp_computations"]) + 1
+				else:
+					counters["core_fp_hits"] = int(counters["core_fp_hits"]) + 1
+				return core_hash[0]
+			if state_hash[0].is_empty():
+				state_hash[0] = _fingerprint(current)
+				counters["state_fp_computations"] = int(counters["state_fp_computations"]) + 1
+			else:
+				counters["state_fp_hits"] = int(counters["state_fp_hits"]) + 1
+			return state_hash[0]
+		var policy: PackedByteArray = _native_complete_validator_policy_bytes()
+		if policy.is_empty():
+			checked_generation[0] = -1
+			reset_hashes.call()
+			checked_policy[0] = PackedByteArray()
+			counters["fallbacks"] = int(counters["fallbacks"]) + 1
+			return _state_valid_with_native_receipt_memo(current, current_owner)
+		if checked_generation[0] == generation[0] and checked_policy[0] == policy:
+			counters["cache_hits"] = int(counters["cache_hits"]) + 1
+			return true
+		checked_generation[0] = -1
+		reset_hashes.call()
+		checked_policy[0] = PackedByteArray()
+		counters["complete_misses"] = int(counters["complete_misses"]) + 1
+		if not _native_receipt_memo_metadata_eligible(current):
+			return _state_valid_with_native_receipt_memo(current, current_owner)
+		var bytes: PackedByteArray = var_to_bytes(current)
+		if bytes.is_empty() or bytes.size() + policy.size() > _NATIVE_READY_MEMO_MAX_BYTES:
+			return _state_valid_with_native_receipt_memo(current, current_owner)
+		var valid: bool = _state_valid_with_native_receipt_memo(current, current_owner)
+		if valid:
+			checked_generation[0] = generation[0]
+			checked_policy[0] = policy
+		return valid
+
+
+static func _make_native_ready_validation_memo(owner_weak: WeakRef) -> Callable:
+	# Closed complete input AND actual current validator rules. No aliases escape.
+	var remembered_state: Array[PackedByteArray] = [PackedByteArray()]
+	var remembered_policy: Array[PackedByteArray] = [PackedByteArray()]
+	var source_guard: Callable = _make_native_validator_source_guard(false)
+	return func() -> bool:
+		var current_owner: RefCounted = owner_weak.get_ref() as RefCounted
+		if current_owner == null:
+			return false
+		var variant: Variant = current_owner.get("_state")
+		if not variant is Dictionary:
+			return false
+		var current: Dictionary = variant as Dictionary
+		if not Thread.is_main_thread() or current_owner.get_script() != load(_NATIVE_RECEIPT_MEMO_SCRIPT_PATH):
+			return _state_valid(current)
+		if current.is_empty():
+			remembered_state[0] = PackedByteArray()
+			remembered_policy[0] = PackedByteArray()
+			return false
+		if not bool(source_guard.call()):
+			remembered_state[0] = PackedByteArray()
+			remembered_policy[0] = PackedByteArray()
+			return _state_valid(current)
+		var policy: PackedByteArray = _native_complete_validator_policy_bytes()
+		if policy.is_empty() or not _native_receipt_memo_metadata_eligible(current):
+			remembered_state[0] = PackedByteArray()
+			remembered_policy[0] = PackedByteArray()
+			return _state_valid_with_native_receipt_memo(current, current_owner)
+		var bytes: PackedByteArray = var_to_bytes(current)
+		if bytes.is_empty() or bytes.size() + policy.size() > _NATIVE_READY_MEMO_MAX_BYTES:
+			remembered_state[0] = PackedByteArray()
+			remembered_policy[0] = PackedByteArray()
+			return _state_valid_with_native_receipt_memo(current, current_owner)
+		if remembered_state[0] == bytes and remembered_policy[0] == policy:
+			return true
+		remembered_state[0] = PackedByteArray()
+		remembered_policy[0] = PackedByteArray()
+		var valid: bool = _state_valid_with_native_receipt_memo(current, current_owner)
+		if valid:
+			remembered_state[0] = bytes
+			remembered_policy[0] = policy
+		return valid
+
+
+static func _make_native_receipt_validation_memo() -> Callable:
+	# The original _receipt_valid closure has one mutable container dependency:
+	# RECEIPT_FIELDS. Its scalar and imported String constants are source-bound.
+	var records: Dictionary = {}
+	var retained_bytes: Array[int] = [0]
+	var remembered_policy: Array[PackedByteArray] = [PackedByteArray()]
+	var source_guard: Callable = _make_native_validator_source_guard(true)
+	return func(receipt: Dictionary) -> bool:
+		if not Thread.is_main_thread():
+			return _receipt_valid(receipt)
+		if not bool(source_guard.call()):
+			records.clear()
+			retained_bytes[0] = 0
+			remembered_policy[0] = PackedByteArray()
+			return _receipt_valid(receipt)
+		# Read this source-bound native program's actual policy on every call.
+		# No Array, verdict or policy bytes are captured across invocations.
+		var fields: Variant = RECEIPT_FIELDS
+		if not fields is Array or not _native_receipt_memo_metadata_eligible(fields):
+			records.clear()
+			retained_bytes[0] = 0
+			remembered_policy[0] = PackedByteArray()
+			return _receipt_valid(receipt)
+		var policy: PackedByteArray = var_to_bytes(fields)
+		if policy.is_empty() or policy.size() > 64 * 1024:
+			records.clear()
+			retained_bytes[0] = 0
+			remembered_policy[0] = PackedByteArray()
+			return _receipt_valid(receipt)
+		if policy != remembered_policy[0]:
+			# Both true and false records belong to their complete current policy.
+			records.clear()
+			retained_bytes[0] = 0
+			remembered_policy[0] = policy
+		if not _native_receipt_memo_metadata_eligible(receipt):
+			return _receipt_valid(receipt)
+		var exact_bytes: PackedByteArray = var_to_bytes(receipt)
+		if exact_bytes.is_empty() or exact_bytes.size() > _NATIVE_RECEIPT_MEMO_MAX_ENTRY_BYTES:
+			return _receipt_valid(receipt)
+		var lookup_key: int = hash(exact_bytes)
+		if records.has(lookup_key):
+			var record: Dictionary = records[lookup_key] as Dictionary
+			if record.get("typed_bytes") == exact_bytes:
+				return bool(record.get("valid"))
+		var valid: bool = _receipt_valid(receipt)
+		if not records.has(lookup_key) and records.size() < _NATIVE_RECEIPT_MEMO_MAX_ENTRIES and retained_bytes[0] + exact_bytes.size() <= _NATIVE_RECEIPT_MEMO_MAX_BYTES:
+			records[lookup_key] = {"typed_bytes": exact_bytes, "valid": valid}
+			retained_bytes[0] += exact_bytes.size()
+		return valid
+
+
+static func _make_native_validator_source_guard(receipt_only: bool) -> Callable:
+	# Fixed private factory list; no Object-readable const Array selects policy.
+	var remembered_sources: Array[Array] = [[]]
+	return func() -> bool:
+		if not Thread.is_main_thread():
+			return false
+		var programs: Array[Script] = [load(_NATIVE_RECEIPT_MEMO_SCRIPT_PATH) as Script, CardDefinitions]
+		var paths: Array[String] = [_NATIVE_RECEIPT_MEMO_SCRIPT_PATH, "res://scripts/v07_semantic/v072_card_definition_registry.gd"]
+		var expected: Array[String] = [_NATIVE_VALIDATOR_SOURCE_DIGEST, "66BFD6D5D019A88CDACE6AA763F3B3A68955A797F0450235BE663C02D0EE6452"]
+		if not receipt_only:
+			programs.append_array([V074CardDefinitions, V075CardDefinitions, V074CardDefinitions.FacilityTypes])
+			paths.append_array(["res://scripts/v074/facility/v074_card_definition_registry.gd", "res://scripts/v075/cards/v075_card_definition_registry.gd", "res://scripts/v074/facility/v074_facility_type_registry.gd"])
+			expected.append_array(["D67E6E6C5C6A8F962075EA83FFD6A1AB0DEE7F9C644C0D845D9927152F68FB7E", "0A06F99A7ED010595865ED7D1C339FE15516586891E60C2C912729A745D92932", "4801EB041311ECF8B5D7616E58CCA49E7B1D98B14380D2F49FF1F966871250FF"])
+		var sources: Array[String] = []
+		for index: int in range(programs.size()):
+			if programs[index] == null or programs[index].resource_path != paths[index]:
+				return false
+			sources.append(programs[index].source_code)
+		if sources == remembered_sources[0] and not (remembered_sources[0] as Array).is_empty():
+			return true
+		for index: int in range(sources.size()):
+			var source: String = sources[index]
+			if index == 0:
+				source = source.replace('const _NATIVE_VALIDATOR_SOURCE_DIGEST := "%s"' % _NATIVE_VALIDATOR_SOURCE_DIGEST, 'const _NATIVE_VALIDATOR_SOURCE_DIGEST := ""')
+			if source.sha256_text().to_upper() != expected[index]:
+				return false
+		remembered_sources[0] = sources.duplicate()
+		return true
+
+
+static func _native_complete_validator_policy_bytes() -> PackedByteArray:
+	# The complete actual mutable-data closure: Native and three registries,
+	# including imported V074 FacilityTypes aliases. Not a caller-issued context.
+	var programs: Array[Script] = [load(_NATIVE_RECEIPT_MEMO_SCRIPT_PATH) as Script, CardDefinitions, V074CardDefinitions, V075CardDefinitions, V074CardDefinitions.FacilityTypes]
+	var context: Dictionary = {}
+	for index: int in range(programs.size()):
+		var constants: Dictionary = programs[index].get_script_constant_map()
+		var data: Dictionary = {}
+		for key: Variant in constants:
+			var value: Variant = constants[key]
+			if value is Object:
+				if not _native_validator_known_dependency(str(key), value):
+					return PackedByteArray()
+			else:
+				data[str(key)] = value
+		# Mutable resource_path cannot overwrite a second real dependency.
+		context[str(index)] = data
+	if not _native_receipt_memo_metadata_eligible(context):
+		return PackedByteArray()
+	var bytes: PackedByteArray = var_to_bytes(context)
+	return bytes if not bytes.is_empty() and bytes.size() <= 1024 * 1024 else PackedByteArray()
+
+
+static func _native_validator_known_dependency(key: String, value: Object) -> bool:
+	# Two mutable catalogs are outside both original validator read closures.
+	# Only exact compiled import identity is allowed; no Resource props cached.
+	match key:
+		"TrackCore": return value == TrackCore
+		"AcquisitionPort": return value == AcquisitionPort
+		"CardDefinitions": return value == CardDefinitions
+		"V074CardDefinitions", "V074Definitions": return value == V074CardDefinitions
+		"V075CardDefinitions": return value == V075CardDefinitions
+		"FacilityTypes": return value == V074CardDefinitions.FacilityTypes
+		"CARD_RUNTIME_CATALOG_V06": return value == CARD_RUNTIME_CATALOG_V06
+		"PRESENTATION_ASSET_CATALOG": return value == PRESENTATION_ASSET_CATALOG
+	return false
+
+
+static func _native_receipt_memo_metadata_eligible(
+	value: Variant, depth: int = 0
+) -> bool:
+	# Memo serialization is narrower than canonical serialization. Unsupported
+	# empty typed metadata must fall back without changing Native acceptance.
+	if depth > 64:
+		return false
+	match typeof(value):
+		TYPE_NIL, TYPE_BOOL, TYPE_INT, TYPE_STRING:
+			return true
+		TYPE_ARRAY:
+			var array := value as Array
+			if array.is_typed() and (array.get_typed_builtin() not in [TYPE_BOOL, TYPE_INT, TYPE_STRING, TYPE_ARRAY, TYPE_DICTIONARY] or array.get_typed_script() != null or not array.get_typed_class_name().is_empty()):
+				return false
+			for child: Variant in array:
+				if not _native_receipt_memo_metadata_eligible(child, depth + 1):
+					return false
+			return true
+		TYPE_DICTIONARY:
+			var dictionary := value as Dictionary
+			if dictionary.is_typed() and (dictionary.get_typed_key_builtin() not in [TYPE_BOOL, TYPE_INT, TYPE_STRING, TYPE_ARRAY, TYPE_DICTIONARY] or dictionary.get_typed_value_builtin() not in [TYPE_BOOL, TYPE_INT, TYPE_STRING, TYPE_ARRAY, TYPE_DICTIONARY] or dictionary.get_typed_key_script() != null or dictionary.get_typed_value_script() != null or not dictionary.get_typed_key_class_name().is_empty() or not dictionary.get_typed_value_class_name().is_empty()):
+				return false
+			for key: Variant in dictionary.keys():
+				if typeof(key) != TYPE_STRING or not _native_receipt_memo_metadata_eligible(dictionary.get(key), depth + 1):
+					return false
+			return true
+	return false
 
 
 func bind_unified_track_receipt_authority(authority: RefCounted) -> Dictionary:
+	if not _commodity_install_compound_scope.is_empty():
+		return {"bound": false, "reason_code": "track_bind_during_commodity_compound_forbidden"}
 	var contract_reason := _track_authority_contract_reason(authority)
 	if not contract_reason.is_empty():
 		return {
@@ -861,6 +1331,7 @@ func bind_unified_track_receipt_authority(authority: RefCounted) -> Dictionary:
 	var bound_entry := _bound_source_entry(_state.get("bound_source_state"))
 	if bound_entry.is_empty():
 		var state_before := _state.duplicate(true)
+		_invalidate_native_owned_ready_epoch()
 		_state["bound_source_state"] = _bound_source_state_for_descriptor(descriptor)
 		if not _state_valid(_state):
 			_state = state_before
@@ -881,6 +1352,8 @@ func bind_unified_track_receipt_authority(authority: RefCounted) -> Dictionary:
 
 
 func unbind_unified_track_receipt_authority() -> Dictionary:
+	if not _commodity_install_compound_scope.is_empty():
+		return {"unbound": false, "reason_code": "track_unbind_during_commodity_compound_forbidden"}
 	_track_receipt_authority = null
 	return {
 		"bound": false,
@@ -893,6 +1366,8 @@ func acquisition_authority_id_v1() -> String:
 
 
 func prepare_acquisition_v1(request: Dictionary) -> Dictionary:
+	if not _commodity_install_compound_scope.is_empty():
+		return _participant_operation(false, "commodity_install_compound_acquisition_forbidden", "reservation.compound.rejected", "transaction.compound.rejected")
 	var transaction_id := str(request.get("transaction_id", ""))
 	var state_fingerprint_before := _fingerprint(_state) if is_ready() else ""
 	if not is_ready():
@@ -1133,10 +1608,445 @@ func abort_prepared_acquisition_v1(
 	)
 
 
+func commodity_install_bind_session(session_id: String) -> Dictionary:
+	# Explicit Owner genesis/recovery call. Never silently binds from a read port.
+	var reason := _commodity_install_identity_reason(
+		session_id, str(_state.get("owner_player_id", "")), true
+	)
+	if not reason.is_empty():
+		return _commodity_install_outcome(false, reason)
+	if not _commodity_install_session_id.is_empty():
+		return _commodity_install_outcome(true, "commodity_install_session_already_bound", {}, true)
+	# A saved pending hold belongs to its original session; a new session
+	# cannot silently take over or unlock that escrow.
+	for row_variant in _state.get("commodity_install_history", []) as Array:
+		var row := row_variant as Dictionary
+		var instance_id := str((row.get("transition", {}) as Dictionary).get("instance_id", ""))
+		var held := _commodity_install_current_hold(instance_id)
+		if not held.is_empty() and str(held.get("session_id", "")) != session_id:
+			return _commodity_install_outcome(false, "commodity_install_pending_session_mismatch")
+	_commodity_install_session_id = session_id
+	return _commodity_install_outcome(true, "commodity_install_session_bound")
+
+
+func commodity_install_begin_compound(
+	session_id: String,
+	scope_id: String,
+	operations: Array,
+	queue_lock_request_id: String,
+	batch_id: int
+) -> Dictionary:
+	var owner_id := str(_state.get("owner_player_id", ""))
+	var reason := _commodity_install_identity_reason(session_id, owner_id, false)
+	if not reason.is_empty():
+		return _commodity_install_outcome(false, reason)
+	if not _commodity_install_compound_scope.is_empty() \
+			or _commodity_install_retired_compound_ids.has(scope_id) \
+			or not _stable_id(scope_id) or not _stable_id(queue_lock_request_id) \
+			or not queue_lock_request_id.begins_with("intent.dbg.lock.") \
+			or operations.is_empty() or operations.size() > COMMODITY_INVENTORY_LIMIT \
+			or batch_id != int(_state.get("batch_index", 0)) \
+			or _state.get("phase") != PHASE_BATCH \
+			or bool((_state.get("local_queue_state", {}) as Dictionary).get("locked", false)) \
+			or not _commodity_slot_reservations.is_empty():
+		return _commodity_install_outcome(false, "commodity_install_compound_begin_invalid")
+	var planned: Dictionary = {}
+	var instance_ids: Dictionary = {}
+	var inventory := _state.get("commodity_inventory", []) as Array
+	var journal := _state.get("receipt_journal", {}) as Dictionary
+	for operation_variant in operations:
+		if not (operation_variant is Dictionary):
+			return _commodity_install_outcome(false, "commodity_install_compound_plan_invalid")
+		var operation := operation_variant as Dictionary
+		if not _exact_fields(operation, ["operation_id", "expected_card", "transition"]):
+			return _commodity_install_outcome(false, "commodity_install_compound_plan_invalid")
+		var arguments := operation.duplicate(true)
+		arguments["session_id"] = session_id
+		if not _commodity_install_arguments_valid(arguments, owner_id):
+			return _commodity_install_outcome(false, "commodity_install_compound_plan_invalid")
+		var card := arguments.get("expected_card", {}) as Dictionary
+		var transition := arguments.get("transition", {}) as Dictionary
+		var operation_id := str(arguments.get("operation_id", ""))
+		var instance_id := str(card.get("instance_id", ""))
+		var index := _commodity_index(inventory, instance_id)
+		if _commodity_install_transition_kind(transition) != "reserve" \
+				or planned.has(operation_id) or journal.has(operation_id) \
+				or operation_id == queue_lock_request_id or instance_ids.has(instance_id) \
+				or index < 0 or inventory[index] != card \
+				or int(card.get("available_from_batch_id", 0)) > batch_id \
+				or not _commodity_install_current_hold(instance_id).is_empty():
+			return _commodity_install_outcome(false, "commodity_install_compound_plan_invalid")
+		planned[operation_id] = arguments
+		instance_ids[instance_id] = true
+	if journal.has(queue_lock_request_id):
+		return _commodity_install_outcome(false, "commodity_install_compound_queue_lock_already_processed")
+	_commodity_install_compound_scope = {
+		"scope_id": scope_id, "session_id": session_id, "owner_id": owner_id,
+		"batch_id": batch_id, "planned": planned,
+		"queue_lock_request_id": queue_lock_request_id,
+		"initial_revision": int(_state.get("revision", 0)),
+		"initial_core_fingerprint": _core_fingerprint(_state),
+		"written_ids": [], "written_receipts": {},
+	}
+	return _commodity_install_outcome(true, "commodity_install_compound_begun")
+
+
+func commodity_install_end_compound(session_id: String, scope_id: String, committed: bool) -> Dictionary:
+	var reason := _commodity_install_identity_reason(
+		session_id, str(_state.get("owner_player_id", "")), false
+	)
+	if not reason.is_empty():
+		return _commodity_install_outcome(false, reason)
+	if _commodity_install_compound_scope.is_empty():
+		if _commodity_install_retired_compound_ids.has(scope_id) \
+				and _commodity_install_retired_compound_ids.get(scope_id) == committed:
+			return _commodity_install_outcome(true, "commodity_install_compound_already_closed", {}, true)
+		return _commodity_install_outcome(false, "commodity_install_compound_not_active")
+	if _commodity_install_compound_scope.get("scope_id") != scope_id \
+			or _commodity_install_compound_scope.get("session_id") != session_id:
+		return _commodity_install_outcome(false, "commodity_install_compound_scope_mismatch")
+	var written := _commodity_install_compound_scope.get("written_ids", []) as Array
+	var planned := _commodity_install_compound_scope.get("planned", {}) as Dictionary
+	if committed:
+		if written.size() != planned.size() + 1 \
+				or written.back() != _commodity_install_compound_scope.get("queue_lock_request_id") \
+				or not bool((_state.get("local_queue_state", {}) as Dictionary).get("locked", false)):
+			return _commodity_install_outcome(false, "commodity_install_compound_commit_incomplete")
+		for operation_id in planned.keys():
+			if not written.has(operation_id):
+				return _commodity_install_outcome(false, "commodity_install_compound_commit_incomplete")
+	elif not written.is_empty() \
+			or int(_state.get("revision", -1)) != int(_commodity_install_compound_scope.get("initial_revision", -2)) \
+			or _core_fingerprint(_state) != _commodity_install_compound_scope.get("initial_core_fingerprint"):
+		return _commodity_install_outcome(false, "commodity_install_compound_abort_requires_rollback")
+	# Even commit must prove a complete chain from this scope's initial state;
+	# no direct state rewrite may be hidden between its declared actions.
+	var chain_fingerprint := str(_commodity_install_compound_scope.get("initial_core_fingerprint", ""))
+	var recorded := _commodity_install_compound_scope.get("written_receipts", {}) as Dictionary
+	var journal := _state.get("receipt_journal", {}) as Dictionary
+	for request_id in written:
+		var receipt_variant: Variant = journal.get(request_id)
+		if not (receipt_variant is Dictionary) or receipt_variant != recorded.get(request_id):
+			return _commodity_install_outcome(false, "commodity_install_compound_receipt_chain_invalid")
+		var receipt := receipt_variant as Dictionary
+		if receipt.get("source_core_fingerprint") != chain_fingerprint:
+			return _commodity_install_outcome(false, "commodity_install_compound_receipt_chain_invalid")
+		chain_fingerprint = str(receipt.get("result_core_fingerprint", ""))
+	if chain_fingerprint != _core_fingerprint(_state):
+		return _commodity_install_outcome(false, "commodity_install_compound_receipt_chain_invalid")
+	_commodity_install_retired_compound_ids[scope_id] = committed
+	_commodity_install_compound_scope = {}
+	return _commodity_install_outcome(true, "commodity_install_compound_committed" if committed else "commodity_install_compound_aborted")
+
+
+func _commodity_install_compound_intent_reason(intent: Dictionary) -> String:
+	if _commodity_install_compound_scope.is_empty():
+		return ""
+	if _commodity_install_compound_scope.get("session_id") != _commodity_install_session_id \
+			or intent.get("actor_player_id") != _commodity_install_compound_scope.get("owner_id") \
+			or _state.get("phase") != PHASE_BATCH \
+			or _state.get("batch_index") != _commodity_install_compound_scope.get("batch_id") \
+			or intent.get("decision_mode") != DECISION_AUTHORITY:
+		return "commodity_install_compound_authority_mismatch"
+	var written := _commodity_install_compound_scope.get("written_ids", []) as Array
+	var request_id := str(intent.get("request_id", ""))
+	var planned := _commodity_install_compound_scope.get("planned", {}) as Dictionary
+	if written.has(request_id):
+		return "commodity_install_compound_operation_already_written"
+	if intent.get("action_kind") == ACTION_COMMODITY_INSTALL_TRANSITION:
+		if not planned.has(request_id) or intent.get("arguments") != planned.get(request_id) \
+				or written.has(_commodity_install_compound_scope.get("queue_lock_request_id")):
+			return "commodity_install_compound_operation_not_predeclared"
+		return ""
+	if intent.get("action_kind") == ACTION_LOCK_LOCAL_QUEUE \
+			and request_id == _commodity_install_compound_scope.get("queue_lock_request_id") \
+			and intent.get("arguments") == {"batch_id": _commodity_install_compound_scope.get("batch_id")} \
+			and written.size() == planned.size():
+		for operation_id in planned.keys():
+			if not written.has(operation_id):
+				return "commodity_install_compound_queue_lock_before_reserves"
+		return ""
+	return "commodity_install_compound_operation_not_predeclared"
+
+
+func _commodity_install_compound_checkpoint_reason(checkpoint: Dictionary, captured_state: Dictionary) -> String:
+	var scope := _commodity_install_compound_scope
+	if scope.is_empty() or scope.get("scope_id") != checkpoint.get("compound_scope_id") \
+			or scope.get("session_id") != checkpoint.get("session_id") \
+			or scope.get("owner_id") != checkpoint.get("owner_player_id"):
+		return "commodity_install_checkpoint_scope_mismatch"
+	var captured_ids := checkpoint.get("compound_written_ids", []) as Array
+	var written := scope.get("written_ids", []) as Array
+	var recorded := scope.get("written_receipts", {}) as Dictionary
+	if captured_ids.size() > written.size() \
+			or int(captured_state.get("revision", -1)) \
+				!= int(scope.get("initial_revision", -2)) + captured_ids.size() \
+			or int(_state.get("revision", -1)) != int(scope.get("initial_revision", -2)) + written.size() \
+			or _state.get("batch_index") != scope.get("batch_id") \
+			or _state.get("phase") != PHASE_BATCH:
+		return "commodity_install_checkpoint_compound_revision_mismatch"
+	for index in range(captured_ids.size()):
+		if captured_ids[index] != written[index]:
+			return "commodity_install_checkpoint_compound_prefix_mismatch"
+	var current_fingerprint := _core_fingerprint(captured_state)
+	var journal := _state.get("receipt_journal", {}) as Dictionary
+	for index in range(captured_ids.size(), written.size()):
+		var request_id: Variant = written[index]
+		var receipt_variant: Variant = journal.get(request_id)
+		if not (receipt_variant is Dictionary) or not recorded.has(request_id) \
+				or receipt_variant != recorded.get(request_id):
+			return "commodity_install_checkpoint_compound_receipt_mismatch"
+		var receipt := receipt_variant as Dictionary
+		if receipt.get("source_core_fingerprint") != current_fingerprint \
+				or not _fingerprint_string(receipt.get("result_core_fingerprint")):
+			return "commodity_install_checkpoint_compound_fingerprint_chain_mismatch"
+		current_fingerprint = str(receipt.get("result_core_fingerprint"))
+	if current_fingerprint != _core_fingerprint(_state):
+		return "commodity_install_checkpoint_compound_fingerprint_chain_mismatch"
+	return ""
+
+
+func commodity_install_authority_view(session_id: String, owner_id: String) -> Dictionary:
+	var reason := _commodity_install_identity_reason(session_id, owner_id, false)
+	if not reason.is_empty():
+		return _commodity_install_outcome(false, reason)
+	return _commodity_install_outcome(true, "commodity_install_authority_view", {
+		"owner_player_id": owner_id,
+		"batch_id": int(_state.get("batch_index", 0)),
+		"native_revision": int(_state.get("revision", 0)),
+		"cards": (_state.get("commodity_inventory", []) as Array).duplicate(true),
+	})
+
+
+func commodity_install_capture_checkpoint(session_id: String) -> Dictionary:
+	var reason := _commodity_install_identity_reason(
+		session_id, str(_state.get("owner_player_id", "")), false
+	)
+	if not reason.is_empty():
+		return _commodity_install_outcome(false, reason)
+	# Capture NOW, including acquisitions/merges after local queue lock.
+	# The existing participant checkpoint also retains its live slot journals.
+	var authority_checkpoint := capture_checkpoint_v1()
+	if authority_checkpoint.is_empty():
+		return _commodity_install_outcome(false, "commodity_install_checkpoint_unavailable")
+	var packet := {
+		"schema": COMMODITY_INSTALL_CHECKPOINT_SCHEMA_ID,
+		"session_id": session_id,
+		"owner_player_id": str(_state.get("owner_player_id", "")),
+		"authority_checkpoint": authority_checkpoint,
+		"compound_scope_id": str(_commodity_install_compound_scope.get("scope_id", "")),
+		"compound_written_ids": (_commodity_install_compound_scope.get("written_ids", []) as Array).duplicate(),
+	}
+	_commodity_install_issued_checkpoints[_fingerprint(packet)] = true
+	return _commodity_install_outcome(true, "commodity_install_checkpoint_captured", {
+		"checkpoint": packet,
+	})
+
+
+func commodity_install_restore_checkpoint(session_id: String, checkpoint: Dictionary) -> Dictionary:
+	var reason := _commodity_install_identity_reason(
+		session_id, str(_state.get("owner_player_id", "")), false
+	)
+	if not reason.is_empty():
+		return _commodity_install_outcome(false, reason)
+	if not _pure_data(checkpoint) or not _exact_fields(checkpoint, [
+			"schema", "session_id", "owner_player_id", "authority_checkpoint",
+			"compound_scope_id", "compound_written_ids",
+		]) or checkpoint.get("schema") != COMMODITY_INSTALL_CHECKPOINT_SCHEMA_ID \
+			or checkpoint.get("session_id") != session_id \
+			or checkpoint.get("owner_player_id") != _state.get("owner_player_id") \
+			or not (checkpoint.get("authority_checkpoint") is Dictionary) \
+			or not (checkpoint.get("compound_scope_id") is String) \
+			or not (checkpoint.get("compound_written_ids") is Array) \
+			or not _commodity_install_issued_checkpoints.has(_fingerprint(checkpoint)):
+		return _commodity_install_outcome(false, "commodity_install_checkpoint_not_issued_here")
+	var authority_checkpoint := checkpoint.get("authority_checkpoint", {}) as Dictionary
+	var core_checkpoint := authority_checkpoint.get("core_checkpoint", {}) as Dictionary
+	var captured_state := core_checkpoint.get("state", {}) as Dictionary
+	var captured_revision := int(captured_state.get("revision", -1))
+	var current_revision := int(_state.get("revision", -2))
+	var captured_core_fingerprint := _core_fingerprint(captured_state)
+	if _commodity_slot_reservations != authority_checkpoint.get("reservations", {}) \
+			or _commodity_slot_commit_receipts != authority_checkpoint.get("commit_receipts", {}):
+		return _commodity_install_outcome(false, "commodity_install_checkpoint_acquisition_fence_changed")
+	var compound_id := str(checkpoint.get("compound_scope_id", ""))
+	if not compound_id.is_empty():
+		var compound_reason := _commodity_install_compound_checkpoint_reason(checkpoint, captured_state)
+		if not compound_reason.is_empty():
+			return _commodity_install_outcome(false, compound_reason)
+	elif not _commodity_install_compound_scope.is_empty():
+		return _commodity_install_outcome(false, "commodity_install_checkpoint_scope_mismatch")
+	elif current_revision == captured_revision:
+		if _core_fingerprint(_state) != captured_core_fingerprint:
+			return _commodity_install_outcome(false, "commodity_install_checkpoint_state_fence_changed")
+	elif current_revision == captured_revision + 1:
+		var processed := _state.get("processed_intent_ids", []) as Array
+		var last_receipt := (_state.get("receipt_journal", {}) as Dictionary).get(processed.back(), {}) as Dictionary
+		if last_receipt.get("action_kind") != ACTION_COMMODITY_INSTALL_TRANSITION \
+				or last_receipt.get("source_core_fingerprint") != captured_core_fingerprint \
+				or last_receipt.get("result_core_fingerprint") != _core_fingerprint(_state):
+			return _commodity_install_outcome(false, "commodity_install_checkpoint_revision_fence_changed")
+	else:
+		return _commodity_install_outcome(false, "commodity_install_checkpoint_revision_fence_changed")
+	_commodity_install_restoring_scoped_checkpoint = not compound_id.is_empty()
+	var restored := rollback_v1(authority_checkpoint)
+	_commodity_install_restoring_scoped_checkpoint = false
+	if not bool(restored.get("rolled_back", false)):
+		return _commodity_install_outcome(false, "commodity_install_checkpoint_restore_rejected")
+	if not compound_id.is_empty():
+		var prefix := (checkpoint.get("compound_written_ids", []) as Array).duplicate()
+		var receipts: Dictionary = {}
+		for request_id in prefix:
+			receipts[request_id] = (_commodity_install_compound_scope.get("written_receipts", {}) as Dictionary).get(request_id, {}).duplicate(true)
+		_commodity_install_compound_scope["written_ids"] = prefix
+		_commodity_install_compound_scope["written_receipts"] = receipts
+	return _commodity_install_outcome(true, "commodity_install_checkpoint_restored")
+
+
+func commodity_install_apply_transition(
+	session_id: String,
+	operation_id: String,
+	owner_id: String,
+	expected_card: Dictionary,
+	transition: Dictionary
+) -> Dictionary:
+	var reason := _commodity_install_identity_reason(session_id, owner_id, false)
+	if not reason.is_empty():
+		return _commodity_install_outcome(false, reason)
+	var arguments := {
+		"session_id": session_id,
+		"operation_id": operation_id,
+		"expected_card": expected_card.duplicate(true),
+		"transition": transition.duplicate(true),
+	}
+	if not _commodity_install_arguments_valid(arguments, owner_id):
+		return _commodity_install_outcome(false, "commodity_install_transition_arguments_invalid")
+	# Replay is based on the immutable request, not a newly-created intent
+	# carrying today's source revision/fingerprint.
+	for row_variant in _state.get("commodity_install_history", []) as Array:
+		var row := row_variant as Dictionary
+		if row.get("operation_id") != operation_id:
+			continue
+		if row.get("session_id") != session_id or row.get("expected_card") != expected_card \
+				or row.get("transition") != transition:
+			return _commodity_install_outcome(false, "commodity_install_operation_id_collision")
+		return _commodity_install_outcome(true, "commodity_install_transition_replayed", {
+			"receipt": (row.get("native_receipt", {}) as Dictionary).duplicate(true),
+		}, true)
+	if (_state.get("receipt_journal", {}) as Dictionary).has(operation_id):
+		return _commodity_install_outcome(false, "commodity_install_operation_id_collision")
+	var intent := create_authority_intent(
+		operation_id, ACTION_COMMODITY_INSTALL_TRANSITION, arguments
+	)
+	var committed := apply_intent(intent)
+	if not bool(committed.get("success", false)):
+		return _commodity_install_outcome(false, str(committed.get(
+			"reason_code", "commodity_install_transition_rejected"
+		)))
+	var history := _state.get("commodity_install_history", []) as Array
+	var row := history.back() as Dictionary
+	return _commodity_install_outcome(true, "commodity_install_transition_committed", {
+		"receipt": (row.get("native_receipt", {}) as Dictionary).duplicate(true),
+	})
+
+
+func _commodity_install_identity_reason(session_id: String, owner_id: String, may_bind: bool) -> String:
+	if not is_ready():
+		return "commodity_install_core_not_ready"
+	if not (session_id is String) or not _stable_id(session_id) \
+			or not (owner_id is String) or owner_id != _state.get("owner_player_id"):
+		return "commodity_install_owner_or_session_invalid"
+	if _commodity_install_session_id.is_empty():
+		return "" if may_bind else "commodity_install_session_not_bound"
+	return "" if session_id == _commodity_install_session_id else "commodity_install_session_mismatch"
+
+
+func _commodity_install_current_hold(instance_id: String) -> Dictionary:
+	var hold: Dictionary = {}
+	for row_variant in _state.get("commodity_install_history", []) as Array:
+		var row := row_variant as Dictionary
+		var transition := row.get("transition", {}) as Dictionary
+		if transition.get("instance_id") != instance_id:
+			continue
+		hold = row if _commodity_install_transition_kind(transition) == "reserve" else {}
+	return hold.duplicate(true)
+
+
+static func _commodity_install_outcome(
+	accepted: bool, reason_code: String, payload: Dictionary = {}, replayed: bool = false
+) -> Dictionary:
+	var out := payload.duplicate(true)
+	out["accepted"] = accepted
+	out["reason_code"] = reason_code
+	out["replayed"] = replayed
+	return out
+
+
+static func _commodity_install_strict_pure(value: Variant, depth: int = 0) -> bool:
+	if depth > 64:
+		return false
+	if value is String or value is bool or value is int:
+		return true
+	if value is Array:
+		for child in value as Array:
+			if not _commodity_install_strict_pure(child, depth + 1):
+				return false
+		return true
+	if value is Dictionary:
+		for key in (value as Dictionary).keys():
+			if not (key is String) or not _commodity_install_strict_pure(
+				(value as Dictionary).get(key), depth + 1
+			):
+				return false
+		return true
+	return false
+
+
+static func _commodity_install_transition_kind(transition: Dictionary) -> String:
+	if not _commodity_install_strict_pure(transition) \
+			or not _exact_fields(transition, COMMODITY_INSTALL_TRANSITION_FIELDS) \
+			or not _stable_id(transition.get("instance_id")) \
+			or not (transition.get("expected_locked") is bool) \
+			or not (transition.get("next_locked") is bool) \
+			or not (transition.get("remove") is bool):
+		return ""
+	var bits := [
+		transition.get("expected_locked"), transition.get("next_locked"), transition.get("remove"),
+	]
+	if bits == [false, true, false]:
+		return "reserve"
+	if bits == [true, false, false]:
+		return "release"
+	if bits == [true, true, true]:
+		return "consume"
+	return ""
+
+
+static func _commodity_install_arguments_valid(arguments: Dictionary, owner_id: String) -> bool:
+	if not _commodity_install_strict_pure(arguments) \
+			or not _exact_fields(arguments, COMMODITY_INSTALL_ARGUMENT_FIELDS) \
+			or not _stable_id(arguments.get("session_id")) \
+			or not _stable_id(arguments.get("operation_id")) \
+			or not str(arguments.get("operation_id", "")).begins_with("commodity.native.") \
+			or not _fingerprint_string(str(arguments.get("operation_id", "")).trim_prefix("commodity.native.")) \
+			or not (arguments.get("expected_card") is Dictionary) \
+			or not (arguments.get("transition") is Dictionary):
+		return false
+	var card := arguments.get("expected_card", {}) as Dictionary
+	var transition := arguments.get("transition", {}) as Dictionary
+	return _commodity_card_valid(card, owner_id) \
+		and not _commodity_install_transition_kind(transition).is_empty() \
+		and transition.get("instance_id") == card.get("instance_id") \
+		and transition.get("expected_locked") == card.get("locked")
+
+
 func capture_checkpoint_v1() -> Dictionary:
+	var dbg_stage_started_usec := Time.get_ticks_usec()
 	var core_checkpoint := capture_checkpoint()
+	_record_resolution_operation_performance("dbg_capture_participant_core", Time.get_ticks_usec() - dbg_stage_started_usec)
 	if core_checkpoint.is_empty():
 		return {}
+	dbg_stage_started_usec = Time.get_ticks_usec()
 	var checkpoint := {
 		"schema_id": ACQUISITION_PARTICIPANT_CHECKPOINT_SCHEMA_ID,
 		"schema_version": SCHEMA_VERSION,
@@ -1149,11 +2059,18 @@ func capture_checkpoint_v1() -> Dictionary:
 		"reservations": _commodity_slot_reservations.duplicate(true),
 		"commit_receipts": _commodity_slot_commit_receipts.duplicate(true),
 	}
+	_record_resolution_operation_performance("dbg_capture_participant_journal_copy", Time.get_ticks_usec() - dbg_stage_started_usec)
+	dbg_stage_started_usec = Time.get_ticks_usec()
 	checkpoint["checkpoint_fingerprint"] = _fingerprint(checkpoint)
+	_record_resolution_operation_performance("dbg_capture_participant_outer_seal", Time.get_ticks_usec() - dbg_stage_started_usec)
 	return checkpoint
 
 
 func rollback_v1(checkpoint: Dictionary) -> Dictionary:
+	if not _commodity_install_compound_scope.is_empty() and not _commodity_install_restoring_scoped_checkpoint \
+			and (_commodity_slot_reservations != checkpoint.get("reservations", {}) \
+				or _commodity_slot_commit_receipts != checkpoint.get("commit_receipts", {})):
+		return _participant_operation(false, "direct_rollback_during_commodity_compound_forbidden", "reservation.compound.rejected", "transaction.compound.rejected")
 	if not _pure_data(checkpoint) \
 			or not _exact_fields(
 				checkpoint,
@@ -1303,6 +2220,18 @@ static func three_wing_contract() -> Dictionary:
 	}
 
 
+func authoritative_batch_index() -> int:
+	# This scalar read retains the original complete readiness gate.
+	# Unknown authorities and off-main callers retain the full export path.
+	if not Thread.is_main_thread() \
+			or get_script() != load(_NATIVE_RECEIPT_MEMO_SCRIPT_PATH):
+		var snapshot := core_authority_snapshot()
+		return int((snapshot.get("state", {}) as Dictionary).get("batch_index", 0))
+	if not is_ready():
+		return 0
+	return int(_state.get("batch_index", 0))
+
+
 func core_authority_snapshot() -> Dictionary:
 	if not is_ready():
 		return {}
@@ -1319,9 +2248,19 @@ func core_authority_snapshot() -> Dictionary:
 		"typed_state_contracts": typed_state_contracts(),
 		"state": state_copy,
 		"document_section": _document_save_section(state_copy),
-		"state_fingerprint": _fingerprint(state_copy),
-		"core_fingerprint": _core_fingerprint(state_copy),
+		"state_fingerprint": _owned_authority_fingerprint(false),
+		"core_fingerprint": _owned_authority_fingerprint(true),
 	}
+
+
+# Actor-private detached selected row. Fresh readiness and viewer guards are
+# identical to player_projection; no full authority/save graph is constructed.
+func authoritative_private_receipt_v1(viewer_player_id: String, request_id: String) -> Dictionary:
+	if not _viewer_is_owner(viewer_player_id):
+		return {}
+	var journal := _state.get("receipt_journal", {}) as Dictionary
+	var row_value: Variant = journal.get(request_id, {})
+	return (row_value as Dictionary).duplicate(true) if row_value is Dictionary else {}
 
 
 func build_legal_target_input(
@@ -1338,7 +2277,7 @@ func build_legal_target_input(
 		"ruleset_id": RULESET_ID,
 		"viewer_player_id": viewer_player_id,
 		"source_revision": int(_state.get("revision", -1)),
-		"source_core_fingerprint": _core_fingerprint(_state),
+		"source_core_fingerprint": _owned_authority_fingerprint(true),
 		"target_authority_id": target_authority_id,
 		"target_authority_revision": target_authority_revision,
 		"targets_by_card_instance_id": targets_by_card_instance_id.duplicate(true),
@@ -1374,7 +2313,7 @@ func ai_observation(
 		"domain_id": DOMAIN_ID,
 		"visibility_scope": "actor_private",
 		"revision": int(_state.get("revision", 0)),
-		"core_fingerprint": _core_fingerprint(_state),
+		"core_fingerprint": _owned_authority_fingerprint(true),
 		"facts": facts,
 		"facts_fingerprint": _fingerprint(facts),
 		"allowed_intent_kinds": _allowed_intent_kinds(),
@@ -1404,12 +2343,28 @@ func player_projection(viewer_player_id: String) -> Dictionary:
 		"domain_id": DOMAIN_ID,
 		"visibility_scope": "viewer_private",
 		"revision": int(_state.get("revision", 0)),
-		"core_fingerprint": _core_fingerprint(_state),
+		"core_fingerprint": _owned_authority_fingerprint(true),
 		"facts": facts,
 		"facts_fingerprint": _fingerprint(facts),
 		"allowed_intent_kinds": _allowed_intent_kinds(),
 	}
 
+
+# Actor-private bounded read contract. The complete original readiness and
+# viewer check run freshly on every call; this is not a validated-state token.
+# Only identity fields consumed by the production military roster escape.
+# The full player_projection() remains unchanged for its original callers.
+func authoritative_hand_identity_rows_v1(viewer_player_id: String) -> Array:
+	if not _viewer_is_owner(viewer_player_id):
+		return []
+	var rows: Array = []
+	for card_variant in _state.get("hand", []) as Array:
+		var card := card_variant as Dictionary
+		rows.append({
+			"instance_id": str(card.get("instance_id", "")),
+			"card_type": str(card.get("card_type", "")),
+		})
+	return rows
 
 ## Issues an owner-private, transient reference to a card that is currently
 ## executable from the authoritative hand. The contract is derived from saved
@@ -1581,6 +2536,9 @@ func create_intent(
 	source_revision: int = -1
 ) -> Dictionary:
 	var revision := int(_state.get("revision", -1)) if source_revision < 0 else source_revision
+	var dbg_stage_started_usec := Time.get_ticks_usec()
+	var intent_source_core_fingerprint := _owned_authority_fingerprint(true)
+	_record_resolution_operation_performance("dbg_create_intent_core_fingerprint", Time.get_ticks_usec() - dbg_stage_started_usec)
 	var intent := {
 		"schema_id": INTENT_SCHEMA_ID,
 		"schema_version": SCHEMA_VERSION,
@@ -1594,11 +2552,13 @@ func create_intent(
 		"actor_player_id": actor_player_id,
 		"action_kind": action_kind,
 		"source_revision": revision,
-		"source_core_fingerprint": _core_fingerprint(_state),
+		"source_core_fingerprint": intent_source_core_fingerprint,
 		"decision_mode": decision_mode,
 		"arguments": arguments.duplicate(true),
 	}
+	dbg_stage_started_usec = Time.get_ticks_usec()
 	intent["intent_fingerprint"] = _fingerprint(intent)
+	_record_resolution_operation_performance("dbg_create_intent_seal", Time.get_ticks_usec() - dbg_stage_started_usec)
 	return intent
 
 
@@ -1619,9 +2579,15 @@ func create_authority_intent(
 
 
 func apply_intent(intent: Dictionary) -> Dictionary:
-	if not is_ready():
+	var dbg_apply_started_usec := Time.get_ticks_usec()
+	var dbg_stage_started_usec := dbg_apply_started_usec
+	var dbg_ready := is_ready()
+	_record_resolution_operation_performance("dbg_apply_readiness", Time.get_ticks_usec() - dbg_stage_started_usec)
+	if not dbg_ready:
 		return _unbound_failure_receipt(intent, "core_not_initialized")
+	dbg_stage_started_usec = Time.get_ticks_usec()
 	var shape_reason := _intent_shape_reason(intent)
+	_record_resolution_operation_performance("dbg_apply_intent_validation", Time.get_ticks_usec() - dbg_stage_started_usec)
 	if not shape_reason.is_empty():
 		return _unbound_failure_receipt(intent, shape_reason)
 	var request_id := str(intent.get("request_id", ""))
@@ -1636,18 +2602,33 @@ func apply_intent(intent: Dictionary) -> Dictionary:
 		return _unbound_failure_receipt(intent, "actor_not_authorized")
 	if int(intent.get("source_revision", -1)) != int(_state.get("revision", -2)):
 		return _unbound_failure_receipt(intent, "source_revision_stale")
-	if str(intent.get("source_core_fingerprint", "")) != _core_fingerprint(_state):
+	dbg_stage_started_usec = Time.get_ticks_usec()
+	var checked_source_core_fingerprint := _owned_authority_fingerprint(true)
+	_record_resolution_operation_performance("dbg_apply_source_core_fingerprint", Time.get_ticks_usec() - dbg_stage_started_usec)
+	if str(intent.get("source_core_fingerprint", "")) != checked_source_core_fingerprint:
 		return _unbound_failure_receipt(intent, "source_core_fingerprint_mismatch")
+	var compound_reason := _commodity_install_compound_intent_reason(intent)
+	if not compound_reason.is_empty():
+		return _unbound_failure_receipt(intent, compound_reason)
 
+	dbg_stage_started_usec = Time.get_ticks_usec()
 	var state_before := _state.duplicate(true)
-	var source_core_fingerprint := _core_fingerprint(state_before)
+	_record_resolution_operation_performance("dbg_apply_rollback_state_copy", Time.get_ticks_usec() - dbg_stage_started_usec)
+	dbg_stage_started_usec = Time.get_ticks_usec()
+	var source_core_fingerprint := checked_source_core_fingerprint
+	_record_resolution_operation_performance("dbg_apply_duplicate_before_core_fingerprint", Time.get_ticks_usec() - dbg_stage_started_usec)
 	var revision_before := int(_state.get("revision", 0))
+	dbg_stage_started_usec = Time.get_ticks_usec()
+	_begin_native_owned_hash_mutation()
 	var result := _dispatch_intent(intent)
+	_record_resolution_operation_performance("dbg_apply_domain_dispatch", Time.get_ticks_usec() - dbg_stage_started_usec)
 	if not _exact_fields(result, RESULT_FIELDS):
 		_state = state_before
+		_end_native_owned_hash_mutation()
 		return _unbound_failure_receipt(intent, "core_result_invalid")
 	if not bool(result.get("success", false)):
 		_state = state_before
+		_end_native_owned_hash_mutation()
 		return _build_receipt(
 			intent, result, revision_before, source_core_fingerprint
 		)
@@ -1660,9 +2641,20 @@ func apply_intent(intent: Dictionary) -> Dictionary:
 	)
 	journal[request_id] = receipt.duplicate(true)
 	_state["receipt_journal"] = journal
-	if not _state_valid(_state):
+	_invalidate_native_owned_ready_epoch()
+	dbg_stage_started_usec = Time.get_ticks_usec()
+	var dbg_postcondition_valid := _state_valid_with_native_receipt_memo(_state, self)
+	_record_resolution_operation_performance("dbg_apply_complete_postcondition", Time.get_ticks_usec() - dbg_stage_started_usec)
+	if not dbg_postcondition_valid:
 		_state = state_before
+		_end_native_owned_hash_mutation()
 		return _unbound_failure_receipt(intent, "postcondition_state_invalid")
+	if not _commodity_install_compound_scope.is_empty():
+		var written := _commodity_install_compound_scope.get("written_ids", []) as Array
+		written.append(request_id)
+		(_commodity_install_compound_scope.get("written_receipts", {}) as Dictionary)[request_id] = receipt.duplicate(true)
+	_end_native_owned_hash_mutation()
+	_record_resolution_operation_performance("dbg_apply_total_success", Time.get_ticks_usec() - dbg_apply_started_usec)
 	return receipt
 
 
@@ -1671,9 +2663,17 @@ func execute_intent(intent: Dictionary) -> Dictionary:
 
 
 func capture_checkpoint() -> Dictionary:
-	if not is_ready():
+	var dbg_stage_started_usec := Time.get_ticks_usec()
+	var dbg_ready := is_ready()
+	_record_resolution_operation_performance("dbg_capture_core_readiness", Time.get_ticks_usec() - dbg_stage_started_usec)
+	if not dbg_ready:
 		return {}
+	dbg_stage_started_usec = Time.get_ticks_usec()
 	var state_copy := _state.duplicate(true)
+	_record_resolution_operation_performance("dbg_capture_core_state_copy", Time.get_ticks_usec() - dbg_stage_started_usec)
+	dbg_stage_started_usec = Time.get_ticks_usec()
+	var state_fingerprint := _owned_authority_fingerprint(false)
+	_record_resolution_operation_performance("dbg_capture_core_state_seal", Time.get_ticks_usec() - dbg_stage_started_usec)
 	return {
 		"schema_id": CHECKPOINT_SCHEMA_ID,
 		"schema_version": SCHEMA_VERSION,
@@ -1682,11 +2682,13 @@ func capture_checkpoint() -> Dictionary:
 		"balance_profile_id": BALANCE_PROFILE_ID,
 		"balance_profile_fingerprint": BALANCE_PROFILE_FINGERPRINT,
 		"state": state_copy,
-		"state_fingerprint": _fingerprint(state_copy),
+		"state_fingerprint": state_fingerprint,
 	}
 
 
 func rollback_to_checkpoint(checkpoint: Dictionary) -> Dictionary:
+	if not _commodity_install_compound_scope.is_empty() and not _commodity_install_restoring_scoped_checkpoint and checkpoint.get("state") != _state:
+		return {"rolled_back": false, "reason_code": "direct_rollback_during_commodity_compound_forbidden"}
 	if not _exact_fields(checkpoint, CHECKPOINT_FIELDS):
 		return {"rolled_back": false, "reason_code": "checkpoint_fields_invalid"}
 	if checkpoint.get("schema_id") != CHECKPOINT_SCHEMA_ID \
@@ -1717,6 +2719,7 @@ func rollback_to_checkpoint(checkpoint: Dictionary) -> Dictionary:
 				"rolled_back": false,
 				"reason_code": "checkpoint_track_lineage_mismatch",
 			}
+	_invalidate_native_owned_ready_epoch()
 	_state = candidate.duplicate(true)
 	return {
 		"rolled_back": true,
@@ -1730,6 +2733,8 @@ func rollback(checkpoint: Dictionary) -> Dictionary:
 
 
 func to_save_state() -> Dictionary:
+	if not _commodity_install_compound_scope.is_empty():
+		return {}
 	if not is_ready():
 		return {}
 	var state_copy := _state.duplicate(true)
@@ -1745,8 +2750,8 @@ func to_save_state() -> Dictionary:
 		"typed_state_contracts": typed_state_contracts(),
 		"state": state_copy,
 		"document_section": _document_save_section(state_copy),
-		"state_fingerprint": _fingerprint(state_copy),
-		"core_fingerprint": _core_fingerprint(state_copy),
+		"state_fingerprint": _owned_authority_fingerprint(false),
+		"core_fingerprint": _owned_authority_fingerprint(true),
 	}
 
 
@@ -1755,16 +2760,25 @@ func to_save_data() -> Dictionary:
 
 
 func apply_save_state(save_state: Dictionary) -> Dictionary:
+	if not _commodity_install_compound_scope.is_empty():
+		return {"applied": false, "reason_code": "save_import_during_commodity_compound_forbidden"}
 	var reason := validate_save_state(save_state)
 	if not reason.is_empty():
 		return {"applied": false, "reason_code": reason}
 	var normalized_state := _normalize_json_numbers(save_state.get("state", {})) as Dictionary
+	if not normalized_state.has("commodity_install_history"):
+		normalized_state = _legacy_install_history_state(normalized_state)
 	if is_ready() and str(normalized_state.get("owner_player_id", "")) \
 			!= str(_state.get("owner_player_id", "")):
 		return {"applied": false, "reason_code": "save_state_owner_mismatch"}
 	_track_receipt_authority = null
 	_commodity_slot_reservations = {}
 	_commodity_slot_commit_receipts = {}
+	_commodity_install_session_id = ""
+	_commodity_install_issued_checkpoints = {}
+	_commodity_install_compound_scope = {}
+	_commodity_install_retired_compound_ids = {}
+	_invalidate_native_owned_ready_epoch()
 	_state = normalized_state
 	return {
 		"applied": true,
@@ -1803,16 +2817,23 @@ static func validate_save_state(save_state: Dictionary) -> String:
 		return "save_state_fingerprint_invalid"
 	if str(save_state.get("core_fingerprint", "")) != _core_fingerprint(candidate):
 		return "save_state_core_fingerprint_invalid"
+	var legacy_missing_install_history := not candidate.has("commodity_install_history")
 	var normalized_candidate: Variant = _normalize_json_numbers(candidate)
+	if legacy_missing_install_history and normalized_candidate is Dictionary:
+		normalized_candidate = _legacy_install_history_state(normalized_candidate as Dictionary)
 	if not (normalized_candidate is Dictionary) \
 			or not _state_valid(normalized_candidate as Dictionary):
 		return "save_state_invariant_invalid"
 	var normalized_document: Variant = _normalize_json_numbers(
 		save_state.get("document_section")
 	)
+	var expected_document := _document_save_section(normalized_candidate as Dictionary)
+	if legacy_missing_install_history:
+		# Exact pre-extension document layout, never erase a supplied invalid field.
+		var players := expected_document.get("players", []) as Array
+		(players[0] as Dictionary).erase("commodity_install_history")
 	if not (normalized_document is Dictionary) \
-			or normalized_document \
-			!= _document_save_section(normalized_candidate as Dictionary):
+			or normalized_document != expected_document:
 		return "save_state_document_section_invalid"
 	return ""
 
@@ -2831,6 +3852,8 @@ func _dispatch_intent(intent: Dictionary) -> Dictionary:
 			return _apply_lock_local_queue(intent)
 		ACTION_END_MAINTENANCE:
 			return _apply_end_maintenance(intent)
+		ACTION_COMMODITY_INSTALL_TRANSITION:
+			return _apply_commodity_install_transition(intent)
 	return _result(false, "action_kind_unsupported")
 
 
@@ -3058,6 +4081,64 @@ func _apply_commodity_claim(intent: Dictionary) -> Dictionary:
 	)
 
 
+func _apply_commodity_install_transition(intent: Dictionary) -> Dictionary:
+	if intent.get("decision_mode") != DECISION_AUTHORITY:
+		return _result(false, "commodity_install_transition_requires_authority")
+	if _state.get("phase") != PHASE_BATCH:
+		return _result(false, "commodity_install_transition_outside_batch")
+	var arguments := intent.get("arguments", {}) as Dictionary
+	var owner_id := str(_state.get("owner_player_id", ""))
+	if not _commodity_install_arguments_valid(arguments, owner_id) \
+			or arguments.get("operation_id") != intent.get("request_id") \
+			or arguments.get("session_id") != _commodity_install_session_id:
+		return _result(false, "commodity_install_transition_arguments_invalid")
+	var expected_card := arguments.get("expected_card", {}) as Dictionary
+	var transition := arguments.get("transition", {}) as Dictionary
+	var instance_id := str(expected_card.get("instance_id", ""))
+	var inventory := _state.get("commodity_inventory", []) as Array
+	var index := _commodity_index(inventory, instance_id)
+	if index < 0 or inventory[index] != expected_card:
+		return _result(false, "commodity_install_bound_source_changed")
+	var kind := _commodity_install_transition_kind(transition)
+	var held := _commodity_install_current_hold(instance_id)
+	if kind == "reserve":
+		if not held.is_empty() or int(expected_card.get("available_from_batch_id", 0)) \
+				> int(_state.get("batch_index", 0)):
+			return _result(false, "commodity_install_source_unavailable")
+	elif held.is_empty() or held.get("session_id") != arguments.get("session_id"):
+		return _result(false, "commodity_install_source_not_reserved_here")
+	if int(_state.get("revision", 0)) >= 1000000000:
+		return _result(false, "commodity_install_revision_out_of_port_range")
+	var next_card := expected_card.duplicate(true)
+	next_card["locked"] = bool(transition.get("next_locked"))
+	var native_receipt := {
+		"schema": COMMODITY_INSTALL_RECEIPT_SCHEMA_ID,
+		"session_id": str(arguments.get("session_id", "")),
+		"operation_id": str(arguments.get("operation_id", "")),
+		"owner_player_id": owner_id,
+		"instance_id": instance_id,
+		"transition": transition.duplicate(true),
+		"expected_card_fingerprint": _fingerprint(expected_card),
+		"result_card_fingerprint": "" if kind == "consume" else _fingerprint(next_card),
+		"native_revision": int(_state.get("revision", 0)) + 1,
+	}
+	if kind == "consume":
+		inventory.remove_at(index)
+	else:
+		inventory[index] = next_card
+	(_state.get("commodity_install_history", []) as Array).append({
+		"session_id": str(arguments.get("session_id", "")),
+		"operation_id": str(arguments.get("operation_id", "")),
+		"expected_card": expected_card.duplicate(true),
+		"transition": transition.duplicate(true),
+		"native_receipt": native_receipt,
+	})
+	return _result(
+		true, "commodity_install_" + {"reserve": "reserved", "release": "released", "consume": "consumed"}[kind],
+		[instance_id], "", "commodity_installed" if kind == "consume" else "commodity_inventory"
+	)
+
+
 func _apply_complete_batch(intent: Dictionary) -> Dictionary:
 	if str(_state.get("phase", "")) != PHASE_BATCH:
 		return _result(false, "batch_already_complete")
@@ -3081,6 +4162,9 @@ func _apply_complete_batch(intent: Dictionary) -> Dictionary:
 func _apply_merge(intent: Dictionary) -> Dictionary:
 	if str(_state.get("phase", "")) != PHASE_MAINTENANCE:
 		return _result(false, "merge_outside_maintenance")
+	var clock_reason := _maintenance_manual_clock_reason()
+	if not clock_reason.is_empty():
+		return _result(false, clock_reason)
 	if str(intent.get("decision_mode", "")) != DECISION_PLAYER_EXPLICIT:
 		return _result(false, "automatic_merge_forbidden")
 	var arguments := intent.get("arguments", {}) as Dictionary
@@ -3165,6 +4249,10 @@ func _apply_merge(intent: Dictionary) -> Dictionary:
 
 
 func _apply_commodity_merge(intent: Dictionary) -> Dictionary:
+	if str(_state.get("phase", "")) == PHASE_MAINTENANCE:
+		var clock_reason := _maintenance_manual_clock_reason()
+		if not clock_reason.is_empty():
+			return _result(false, clock_reason)
 	if str(intent.get("decision_mode", "")) != DECISION_PLAYER_EXPLICIT:
 		return _result(false, "automatic_commodity_merge_forbidden")
 	var arguments := intent.get("arguments", {}) as Dictionary
@@ -3263,13 +4351,61 @@ func _apply_lock_local_queue(intent: Dictionary) -> Dictionary:
 	return _result(true, "local_queue_locked", [], "", "local_queue")
 
 
+func bind_maintenance_clock_v1(authority: Node, match_id: String) -> Dictionary:
+	if _maintenance_clock != null or not is_ready() or int(_state.get("batch_index", 0)) != 1 or str(_state.get("phase", "")) != PHASE_BATCH:
+		return {"bound": false, "reason_code": "maintenance_clock_binding_not_initial"}
+	if not is_instance_valid(authority) or authority.get_script() != preload("res://scripts/v076/simulation/v076_deterministic_kernel.gd"):
+		return {"bound": false, "reason_code": "maintenance_clock_requires_real_kernel"}
+	var observed := authority.call("world_phase_snapshot") as Dictionary
+	if not bool(observed.get("valid", false)) or match_id.is_empty() or str(observed.get("match_id", "")) != match_id:
+		return {"bound": false, "reason_code": "maintenance_clock_match_invalid"}
+	_maintenance_clock = weakref(authority)
+	_maintenance_match_id = match_id
+	return {"bound": true, "reason_code": "maintenance_clock_bound"}
+
+
+func _maintenance_manual_clock_reason() -> String:
+	if _maintenance_clock == null:
+		return ""
+	var authority := _maintenance_clock.get_ref() as Node
+	if not is_instance_valid(authority):
+		return "maintenance_clock_lost"
+	var observed := authority.call("world_phase_snapshot") as Dictionary
+	var phase := observed.get("phase", {}) as Dictionary
+	if not bool(observed.get("valid", false)) or str(observed.get("match_id", "")) != _maintenance_match_id or str(phase.get("kind", "")) != "maintenance" or str(phase.get("batch_id", "")) != "batch.%s.%04d" % [_maintenance_match_id, int(_state.get("batch_index", 0))]:
+		return "maintenance_clock_phase_not_current"
+	if bool(phase.get("expired", false)):
+		return "maintenance_deadline_elapsed"
+	return ""
+
+
+func _maintenance_expiry_current(boundary_id: String) -> bool:
+	if _maintenance_clock == null:
+		return false
+	var authority := _maintenance_clock.get_ref() as Node
+	if not is_instance_valid(authority):
+		return false
+	var observed := authority.call("world_phase_snapshot") as Dictionary
+	var phase := observed.get("phase", {}) as Dictionary
+	return bool(observed.get("valid", false)) and str(observed.get("match_id", "")) == _maintenance_match_id and str(phase.get("boundary_id", "")) == boundary_id and str(phase.get("kind", "")) == "maintenance" and str(phase.get("batch_id", "")) == "batch.%s.%04d" % [_maintenance_match_id, int(_state.get("batch_index", 0))] and bool(phase.get("expired", false)) and int(observed.get("current_tick", -1)) == int(phase.get("deadline_tick", -2))
+
+
 func _apply_end_maintenance(intent: Dictionary) -> Dictionary:
 	if str(_state.get("phase", "")) != PHASE_MAINTENANCE:
 		return _result(false, "maintenance_not_active")
-	if str(intent.get("decision_mode", "")) != DECISION_PLAYER_EXPLICIT:
+	var mode := str(intent.get("decision_mode", ""))
+	var arguments := intent.get("arguments", {}) as Dictionary
+	if mode == DECISION_AUTHORITY:
+		if not _exact_fields(arguments, ["boundary_id"]) or typeof(arguments.get("boundary_id")) != TYPE_STRING or not _maintenance_expiry_current(str(arguments["boundary_id"])):
+			return _result(false, "maintenance_system_expiry_not_verified")
+	elif mode == DECISION_PLAYER_EXPLICIT:
+		if not arguments.is_empty():
+			return _result(false, "maintenance_end_arguments_invalid")
+		var clock_reason := _maintenance_manual_clock_reason()
+		if not clock_reason.is_empty():
+			return _result(false, clock_reason)
+	else:
 		return _result(false, "maintenance_end_requires_player_intent")
-	if not (intent.get("arguments", {}) as Dictionary).is_empty():
-		return _result(false, "maintenance_end_arguments_invalid")
 	_state["phase"] = PHASE_BATCH
 	var next_batch_id := int(_state.get("batch_index", 0)) + 1
 	_state["batch_index"] = next_batch_id
@@ -3339,7 +4475,7 @@ func _legal_target_input_reason(
 	if legal_target_input.get("source_revision") \
 			!= int(_state.get("revision", -1)) \
 			or legal_target_input.get("source_core_fingerprint") \
-			!= _core_fingerprint(_state):
+			!= _owned_authority_fingerprint(true):
 		return "legal_target_input_source_stale"
 	if not _stable_id(legal_target_input.get("target_authority_id")) \
 			or not _nonnegative_int(
@@ -3741,6 +4877,9 @@ func _build_receipt(
 	source_core_fingerprint: String
 ) -> Dictionary:
 	var success := bool(result.get("success", false))
+	var dbg_stage_started_usec := Time.get_ticks_usec()
+	var result_core_fingerprint := _core_fingerprint(_state)
+	_record_resolution_operation_performance("dbg_build_receipt_result_core_fingerprint", Time.get_ticks_usec() - dbg_stage_started_usec)
 	var receipt := {
 		"schema_id": RECEIPT_SCHEMA_ID,
 		"schema_version": SCHEMA_VERSION,
@@ -3754,7 +4893,7 @@ func _build_receipt(
 		"action_kind": str(intent.get("action_kind", "invalid_action")),
 		"intent_fingerprint": str(intent.get("intent_fingerprint", "")),
 		"source_core_fingerprint": source_core_fingerprint,
-		"result_core_fingerprint": _core_fingerprint(_state),
+		"result_core_fingerprint": result_core_fingerprint,
 		"success": success,
 		"reason_code": str(result.get("reason_code", "core_result_invalid")),
 		"revision_before": revision_before,
@@ -3784,7 +4923,9 @@ func _build_receipt(
 			"starter_privilege_consumed", false
 		)),
 	}
+	dbg_stage_started_usec = Time.get_ticks_usec()
 	receipt["receipt_fingerprint"] = _fingerprint(receipt)
+	_record_resolution_operation_performance("dbg_build_receipt_envelope_seal", Time.get_ticks_usec() - dbg_stage_started_usec)
 	return receipt
 
 
@@ -3842,6 +4983,22 @@ static func _result(
 
 
 static func _state_valid(candidate: Dictionary) -> bool:
+	# The original static surface accepts no cache or trusted input flag.
+	return _state_valid_with_native_receipt_memo(candidate)
+
+
+static func _state_valid_with_native_receipt_memo(
+	candidate: Dictionary,
+	native_context: RefCounted = null
+) -> bool:
+	var owned_receipt_validator := Callable()
+	# Only this exact native instance's current state can use its closed memo.
+	# No caller-supplied Dictionary/Callable is accepted by this entry point.
+	if native_context != null \
+			and Thread.is_main_thread() \
+			and native_context.get_script() == load(_NATIVE_RECEIPT_MEMO_SCRIPT_PATH) \
+			and is_same(candidate, native_context.get("_state")):
+		owned_receipt_validator = native_context.get("_native_receipt_validation_memo")
 	if not _pure_data(candidate) or not _exact_fields(candidate, STATE_FIELDS):
 		return false
 	if candidate.get("schema_version") != SCHEMA_VERSION \
@@ -3896,6 +5053,7 @@ static func _state_valid(candidate: Dictionary) -> bool:
 			or not (candidate.get("commodity_inventory") is Array) \
 			or not (candidate.get("commodity_claim_history") is Array) \
 			or not (candidate.get("commodity_merge_history") is Array) \
+			or not (candidate.get("commodity_install_history") is Array) \
 			or not (candidate.get("processed_intent_ids") is Array) \
 			or not (candidate.get("receipt_journal") is Dictionary) \
 			or not _bound_source_state_valid(candidate.get("bound_source_state")):
@@ -3937,7 +5095,12 @@ static func _state_valid(candidate: Dictionary) -> bool:
 		if not journal.has(request_variant):
 			return false
 		var receipt_variant: Variant = journal.get(request_variant)
-		if not (receipt_variant is Dictionary) or not _receipt_valid(receipt_variant as Dictionary):
+		if not (receipt_variant is Dictionary):
+			return false
+		var receipt_valid := bool(owned_receipt_validator.call(receipt_variant as Dictionary)) \
+			if owned_receipt_validator.is_valid() \
+			else _receipt_valid(receipt_variant as Dictionary)
+		if not receipt_valid:
 			return false
 		if str((receipt_variant as Dictionary).get("request_id", "")) != str(request_variant) \
 				or not bool((receipt_variant as Dictionary).get("success", false)) \
@@ -4238,6 +5401,152 @@ static func _commodity_merge_history_row_valid(row: Dictionary) -> bool:
 		and str(source_ids[0]) != str(source_ids[1])
 
 
+static func _legacy_install_history_state(candidate: Dictionary) -> Dictionary:
+	# This compatibility helper is used only AFTER old save fingerprints verify.
+	# Every other authority/checkpoint entry remains strict about the new field.
+	var legacy_fields := STATE_FIELDS.duplicate()
+	legacy_fields.erase("commodity_install_history")
+	if candidate.has("commodity_install_history") or not _exact_fields(candidate, legacy_fields):
+		return {}
+	var migrated := candidate.duplicate(true)
+	migrated["commodity_install_history"] = []
+	return migrated
+
+
+static func _commodity_install_lineage_state(
+	candidate: Dictionary, lineage: Dictionary, merge_consumed_revisions: Dictionary
+) -> Dictionary:
+	var installed: Dictionary = {}
+	var locks: Dictionary = {}
+	var held_sessions: Dictionary = {}
+	var operations: Dictionary = {}
+	var previous_revision := 0
+	var owner_id := str(candidate.get("owner_player_id", ""))
+	var journal := candidate.get("receipt_journal", {}) as Dictionary
+	for row_variant in candidate.get("commodity_install_history", []) as Array:
+		if not (row_variant is Dictionary):
+			return {"valid": false}
+		var row := row_variant as Dictionary
+		if not _commodity_install_strict_pure(row) \
+				or not _exact_fields(row, COMMODITY_INSTALL_HISTORY_FIELDS) \
+				or not (row.get("native_receipt") is Dictionary):
+			return {"valid": false}
+		var arguments := {
+			"session_id": row.get("session_id"),
+			"operation_id": row.get("operation_id"),
+			"expected_card": row.get("expected_card"),
+			"transition": row.get("transition"),
+		}
+		if not _commodity_install_arguments_valid(arguments, owner_id):
+			return {"valid": false}
+		var card := row.get("expected_card", {}) as Dictionary
+		var transition := row.get("transition", {}) as Dictionary
+		var proof := row.get("native_receipt", {}) as Dictionary
+		var instance_id := str(card.get("instance_id", ""))
+		var operation_id := str(row.get("operation_id", ""))
+		var kind := _commodity_install_transition_kind(transition)
+		if operations.has(operation_id) or installed.has(instance_id) \
+				or not lineage.has(instance_id) \
+				or not _exact_fields(proof, COMMODITY_INSTALL_RECEIPT_FIELDS):
+			return {"valid": false}
+		var expected := lineage.get(instance_id, {}) as Dictionary
+		for field in [
+			"commodity_id", "primary_color", "level", "available_from_batch_id",
+			"source_track_instance_ids", "claim_receipt_ids",
+		]:
+			if card.get(field) != expected.get(field):
+				return {"valid": false}
+		var revision_variant: Variant = proof.get("native_revision")
+		if not _positive_int(revision_variant) or int(revision_variant) > 1000000000 \
+				or int(revision_variant) <= previous_revision \
+				or int(revision_variant) > int(candidate.get("revision", 0)) \
+				or int(revision_variant) <= int(expected.get("revision", 0)) \
+				or not journal.has(operation_id):
+			return {"valid": false}
+		var revision := int(revision_variant)
+		if merge_consumed_revisions.has(instance_id) \
+				and revision >= int(merge_consumed_revisions.get(instance_id, 0)):
+			return {"valid": false}
+		var normal_receipt_variant: Variant = journal.get(operation_id)
+		if not (normal_receipt_variant is Dictionary):
+			return {"valid": false}
+		var normal_receipt := normal_receipt_variant as Dictionary
+		var expected_reason: String = "commodity_install_" + {
+			"reserve": "reserved", "release": "released", "consume": "consumed",
+		}[kind]
+		if normal_receipt.get("request_id") != operation_id \
+				or normal_receipt.get("action_kind") != ACTION_COMMODITY_INSTALL_TRANSITION \
+				or normal_receipt.get("success") != true \
+				or normal_receipt.get("reason_code") != expected_reason \
+				or normal_receipt.get("revision_before") != revision - 1 \
+				or normal_receipt.get("revision_after") != revision \
+				or normal_receipt.get("changed_instance_ids") != [instance_id] \
+				or normal_receipt.get("destination_zone") != (
+					"commodity_installed" if kind == "consume" else "commodity_inventory"
+				):
+			return {"valid": false}
+		var bound_intent := {
+			"schema_id": INTENT_SCHEMA_ID,
+			"schema_version": SCHEMA_VERSION,
+			"state_version": STATE_VERSION,
+			"ruleset_id": RULESET_ID,
+			"balance_profile_id": BALANCE_PROFILE_ID,
+			"balance_profile_fingerprint": BALANCE_PROFILE_FINGERPRINT,
+			"domain_id": DOMAIN_ID,
+			"privacy_scope": "actor_to_authority_private",
+			"request_id": operation_id,
+			"actor_player_id": owner_id,
+			"action_kind": ACTION_COMMODITY_INSTALL_TRANSITION,
+			"source_revision": revision - 1,
+			"source_core_fingerprint": normal_receipt.get("source_core_fingerprint"),
+			"decision_mode": DECISION_AUTHORITY,
+			"arguments": arguments,
+		}
+		if normal_receipt.get("intent_fingerprint") != _fingerprint(bound_intent):
+			return {"valid": false}
+		var next_card := card.duplicate(true)
+		next_card["locked"] = bool(transition.get("next_locked"))
+		if proof.get("schema") != COMMODITY_INSTALL_RECEIPT_SCHEMA_ID \
+				or proof.get("session_id") != row.get("session_id") \
+				or proof.get("operation_id") != operation_id \
+				or proof.get("owner_player_id") != owner_id \
+				or proof.get("instance_id") != instance_id \
+				or proof.get("transition") != transition \
+				or proof.get("expected_card_fingerprint") != _fingerprint(card) \
+				or proof.get("result_card_fingerprint") != (
+					"" if kind == "consume" else _fingerprint(next_card)
+				) \
+				or card.get("locked") != bool(locks.get(instance_id, false)):
+			return {"valid": false}
+		if kind == "reserve":
+			if held_sessions.has(instance_id):
+				return {"valid": false}
+			held_sessions[instance_id] = row.get("session_id")
+			locks[instance_id] = true
+		else:
+			if held_sessions.get(instance_id, "") != row.get("session_id"):
+				return {"valid": false}
+			held_sessions.erase(instance_id)
+			locks[instance_id] = false
+			if kind == "consume":
+				if merge_consumed_revisions.has(instance_id):
+					return {"valid": false}
+				installed[instance_id] = true
+		operations[operation_id] = true
+		previous_revision = revision
+	# No untracked authority transition may hide in the ordinary receipt journal.
+	for operation_id_variant in journal.keys():
+		var receipt_variant: Variant = journal.get(operation_id_variant)
+		if receipt_variant is Dictionary \
+				and (receipt_variant as Dictionary).get("action_kind") == ACTION_COMMODITY_INSTALL_TRANSITION \
+				and not operations.has(operation_id_variant):
+			return {"valid": false}
+	for instance_id_variant in merge_consumed_revisions.keys():
+		if bool(locks.get(instance_id_variant, false)):
+			return {"valid": false}
+	return {"valid": true, "installed": installed, "locks": locks}
+
+
 static func _commodity_lineage_valid(candidate: Dictionary) -> bool:
 	var owner_player_id := str(candidate.get("owner_player_id", ""))
 	var inventory := candidate.get("commodity_inventory", []) as Array
@@ -4246,6 +5555,7 @@ static func _commodity_lineage_valid(candidate: Dictionary) -> bool:
 	var generated: Dictionary = {}
 	var lineage: Dictionary = {}
 	var consumed: Dictionary = {}
+	var merge_consumed_revisions: Dictionary = {}
 	var seen_claim_receipts: Array[String] = []
 	var seen_track_intents: Array[String] = []
 	var seen_track_instances: Array[String] = []
@@ -4347,6 +5657,8 @@ static func _commodity_lineage_valid(candidate: Dictionary) -> bool:
 			return false
 		consumed[left_id] = true
 		consumed[right_id] = true
+		merge_consumed_revisions[left_id] = int(row.get("revision", 0))
+		merge_consumed_revisions[right_id] = int(row.get("revision", 0))
 		generated[result_id] = true
 		seen_merge_ids.append(merge_id)
 		seen_merge_requests.append(request_id)
@@ -4362,6 +5674,11 @@ static func _commodity_lineage_valid(candidate: Dictionary) -> bool:
 			"claim_receipt_ids": claim_receipts,
 			"revision": int(row.get("revision", 0)),
 		}
+	var installation := _commodity_install_lineage_state(candidate, lineage, merge_consumed_revisions)
+	if not bool(installation.get("valid", false)):
+		return false
+	var installed := installation.get("installed", {}) as Dictionary
+	var locks := installation.get("locks", {}) as Dictionary
 	var live_ids: Dictionary = {}
 	for commodity_variant in inventory:
 		if not (commodity_variant is Dictionary) \
@@ -4371,10 +5688,12 @@ static func _commodity_lineage_valid(candidate: Dictionary) -> bool:
 			return false
 		var commodity := commodity_variant as Dictionary
 		var instance_id := str(commodity.get("instance_id", ""))
-		if live_ids.has(instance_id) or consumed.has(instance_id) \
+		if live_ids.has(instance_id) or consumed.has(instance_id) or installed.has(instance_id) \
 				or not lineage.has(instance_id):
 			return false
 		var expected := lineage.get(instance_id, {}) as Dictionary
+		if locks.has(instance_id) and commodity.get("locked") != locks.get(instance_id):
+			return false
 		if commodity.get("commodity_id") != expected.get("commodity_id") \
 				or commodity.get("primary_color") != expected.get("primary_color") \
 				or commodity.get("level") != expected.get("level") \
@@ -4387,7 +5706,12 @@ static func _commodity_lineage_valid(candidate: Dictionary) -> bool:
 		live_ids[instance_id] = true
 	for instance_id_variant in generated.keys():
 		var generated_id := str(instance_id_variant)
-		if consumed.has(generated_id) == live_ids.has(generated_id):
+		var terminal_count := (
+			(1 if consumed.has(generated_id) else 0)
+			+ (1 if installed.has(generated_id) else 0)
+			+ (1 if live_ids.has(generated_id) else 0)
+		)
+		if terminal_count != 1:
 			return false
 	return int(candidate.get("next_commodity_instance_sequence", 0)) \
 		> maximum_sequence
@@ -4785,6 +6109,9 @@ static func _document_save_section(state: Dictionary) -> Dictionary:
 		"commodity_inventory": (
 			state.get("commodity_inventory", []) as Array
 		).duplicate(true),
+		"commodity_install_history": (
+			state.get("commodity_install_history", []) as Array
+		).duplicate(true),
 		"bound_source_state": (
 			state.get("bound_source_state", {}) as Dictionary
 		).duplicate(true),
@@ -4869,14 +6196,48 @@ static func _fingerprint_string(value: Variant) -> bool:
 	return true
 
 
+var _resolution_operation_performance: Dictionary = {
+	"dbg_capture_core_readiness": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"dbg_capture_core_state_copy": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"dbg_capture_core_state_seal": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"dbg_capture_participant_core": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"dbg_capture_participant_journal_copy": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"dbg_capture_participant_outer_seal": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"dbg_create_intent_core_fingerprint": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"dbg_create_intent_seal": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"dbg_apply_readiness": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"dbg_apply_intent_validation": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"dbg_apply_source_core_fingerprint": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"dbg_apply_rollback_state_copy": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"dbg_apply_duplicate_before_core_fingerprint": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"dbg_apply_domain_dispatch": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"dbg_build_receipt_result_core_fingerprint": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"dbg_build_receipt_envelope_seal": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"dbg_apply_complete_postcondition": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"dbg_apply_total_success": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+}
+
+func _record_resolution_operation_performance(section: String, elapsed_usec: int) -> void:
+	var row := _resolution_operation_performance[section] as Dictionary
+	row["count"] = int(row["count"]) + 1
+	row["total_usec"] = int(row["total_usec"]) + elapsed_usec
+	row["last_usec"] = elapsed_usec
+	row["max_usec"] = maxi(int(row["max_usec"]), elapsed_usec)
+
+
+func resolution_operation_performance_snapshot() -> Dictionary:
+	# Fixed primitive diagnostics only. Not part of authority, Save, checkpoint,
+	# receipt, privacy DTO, or replay state. No private values or journals.
+	return _resolution_operation_performance.duplicate(true)
+
 static func _fingerprint(value: Variant) -> String:
 	return _canonical(value).sha256_text()
 
 
 static func _core_fingerprint(state: Dictionary) -> String:
-	var core_facts := state.duplicate(true)
+	var core_facts := state.duplicate(false)
 	core_facts.erase("receipt_journal")
-	return _fingerprint(core_facts)
+	return _fingerprint(core_facts.duplicate(true))
 
 
 static func _fingerprint_without(value: Dictionary, excluded_field: String) -> String:
@@ -4885,7 +6246,43 @@ static func _fingerprint_without(value: Dictionary, excluded_field: String) -> S
 	return _fingerprint(copy)
 
 
+static func _native_canonical_eligible(value: Variant, depth: int = 0) -> bool:
+	# Inspect the entire current value on every call. This is serialization
+	# eligibility only; all original state, receipt and lineage checks remain.
+	if depth > 64:
+		return false
+	match typeof(value):
+		TYPE_NIL, TYPE_BOOL, TYPE_INT, TYPE_STRING:
+			return true
+		TYPE_ARRAY:
+			var array := value as Array
+			if array.is_typed() and array.get_typed_builtin() in [TYPE_OBJECT, TYPE_STRING_NAME]:
+				return false
+			for child: Variant in array:
+				if not _native_canonical_eligible(child, depth + 1):
+					return false
+			return true
+		TYPE_DICTIONARY:
+			var dictionary := value as Dictionary
+			if dictionary.is_typed() and (dictionary.get_typed_key_builtin() in [TYPE_OBJECT, TYPE_STRING_NAME] or dictionary.get_typed_value_builtin() in [TYPE_OBJECT, TYPE_STRING_NAME]):
+				return false
+			for key: Variant in dictionary.keys():
+				if typeof(key) != TYPE_STRING or not _native_canonical_eligible(dictionary.get(key), depth + 1):
+					return false
+			return true
+	return false
+
+
 static func _canonical(value: Variant) -> String:
+	if _native_canonical_eligible(value):
+		# Detached invocation-local data; no trusted flag or cross-call cache.
+		# JSON's native String-key order matches the original keys.sort().
+		var native_local: Variant = value.duplicate(true) if value is Dictionary or value is Array else value
+		return JSON.stringify(native_local, "", true)
+	return _canonical_original(value)
+
+
+static func _canonical_original(value: Variant) -> String:
 	if value == null:
 		return "null"
 	if value is bool:
@@ -4902,7 +6299,7 @@ static func _canonical(value: Variant) -> String:
 	if value is Array:
 		var rows: Array[String] = []
 		for item_variant in value as Array:
-			rows.append(_canonical(item_variant))
+			rows.append(_canonical_original(item_variant))
 		return "[%s]" % ",".join(rows)
 	if value is Dictionary:
 		var keys: Array[String] = []
@@ -4911,7 +6308,7 @@ static func _canonical(value: Variant) -> String:
 		keys.sort()
 		var pairs: Array[String] = []
 		for key in keys:
-			pairs.append("%s:%s" % [JSON.stringify(key), _canonical((value as Dictionary).get(key))])
+			pairs.append("%s:%s" % [JSON.stringify(key), _canonical_original((value as Dictionary).get(key))])
 		return "{%s}" % ",".join(pairs)
 	return "<invalid>"
 

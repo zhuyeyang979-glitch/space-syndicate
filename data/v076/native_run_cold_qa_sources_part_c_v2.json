@@ -1,0 +1,834 @@
+[
+  {
+    "path": "assets/third_party/commercial/materials/ambientcg/NightSkyHDRI001/night_sky_hdri_001_2k_sky.tres",
+    "sha256": "65087c192217c612db29cf2717b37a83274e098623087ccf80e15318bc5d1501"
+  },
+  {
+    "path": "data/cards/card_runtime_catalog_v06.json",
+    "sha256": "b59b73489d23578558d4a7688a03f50a3ef4d776cf528cd9eafd0e1d2a0fcb40"
+  },
+  {
+    "path": "data/showcase/hearthstone_grade_sequence.json",
+    "sha256": "76f02bd75793a1d0bc26d9ca99aaf1fe952d419f2f5b0843b0783f6fe68bacf8"
+  },
+  {
+    "path": "data/v076/native_run_candidate_sources.json",
+    "sha256": "8685ba7bad1bd5d28e7708bbcaca735da37c8b4216520538cf7e3f96b5f4c1d3"
+  },
+  {
+    "path": "docs/third_party/credits_data.json",
+    "sha256": "9db18250f5e637b0305159a8df2349b745ae862875af304ef88308dcd736d714"
+  },
+  {
+    "path": "Launch Native Save Candidate.cmd",
+    "sha256": "f76b432fa2028a7d58abe670ebba20ed0e4b16ca2ea257a63b715f3dd0285f2a"
+  },
+  {
+    "path": "resources/ai/personalities/contract_ai_policy.tres",
+    "sha256": "90e72e9c501c47141dca581a4b6df4ce3e54df7d9db296c19849456ab70e0433"
+  },
+  {
+    "path": "resources/ai/personalities/pioneer_ai_policy.tres",
+    "sha256": "0fdd227f08bd694bc6b1bafc65571d0a17b68a52aaeab15897835b8345decdb5"
+  },
+  {
+    "path": "resources/content/alpha01/alpha01_content_manifest.gd",
+    "sha256": "a49c23e9ffdee83d51d2ac1c5f2e6ceaa0e0837a43a73d0671f202d737911a1b"
+  },
+  {
+    "path": "resources/monsters/monster_family_weather_traits_v1.tres",
+    "sha256": "dbf6edca843b10f62790af2f5d5d7ccb14d3c459aa4711e0526311c958e82822"
+  },
+  {
+    "path": "resources/weather/deep_freeze.tres",
+    "sha256": "0e0f433b68b512a834ad9ed6c169c258de772ea9ddf30182aa7251bb7220c87c"
+  },
+  {
+    "path": "resources/weather/spore_season.tres",
+    "sha256": "bb5083b2add5e88e457e713c9e1c574c38290694875c730a44a317b68d945e90"
+  },
+  {
+    "path": "scenes/candidates/V076NativeEconomicSaveMain.tscn",
+    "sha256": "99815139f9b57107dc1e892952e098d13967fff98b7c93f8d4479e8598a04c46"
+  },
+  {
+    "path": "scenes/candidates/V076NativeRunSaveCandidate.tscn",
+    "sha256": "7a2714c417153308defbb1a5893a323468c810754076e921717cf49eabee9af1"
+  },
+  {
+    "path": "scenes/main.tscn",
+    "sha256": "6224984c80953c2cc01a067a35dcd4959539bd5916c022e6cec91cf99b76edcd"
+  },
+  {
+    "path": "scenes/playtest/V073PlaytestTelemetryService.tscn",
+    "sha256": "c833fa7730a4aaeab42e17f87a7af7713c660fb6dd92c79f2634d25fd0bcd602"
+  },
+  {
+    "path": "scenes/runtime/presentation/CommercialAudioPresentationHost.tscn",
+    "sha256": "be99c3b68771e6013a248e1b0185cb3fcd10c2f7a4363ccd7d6ffc33f3143dad"
+  },
+  {
+    "path": "scenes/runtime/RegionSupplyRuntimeController.tscn",
+    "sha256": "8378d4f229a9445424de9ea58de4a36c2c2ea93dff2dd3bdbfa3cebf3bfb2350"
+  },
+  {
+    "path": "scenes/runtime/V075RuntimeComposition.tscn",
+    "sha256": "d64ce37daa3634a97ce6fb3cfb5d4b40182839832d62922c7999441762f9f0b9"
+  },
+  {
+    "path": "scenes/tools/commercial_art/components/models/FacilityStarportBase.tscn",
+    "sha256": "4f3982225cfd8beefb7e57a93e3d3d0a97d68ca2e92531dbdb08156bb47962cd"
+  },
+  {
+    "path": "scenes/tools/commercial_art/components/models/MilitaryTier3.tscn",
+    "sha256": "91a5f016268ced5da20798676a551c5f5cb0ec8803489f9aca4a17ac0cffebf9"
+  },
+  {
+    "path": "scenes/tools/commercial_art/components/models/MonsterEnergy.tscn",
+    "sha256": "87eaef26894d3ee2883c715f1dfea315f13db89f5eb16bc027dbed92e6a42d20"
+  },
+  {
+    "path": "scenes/tools/commercial_art/components/models/MonsterTechnology.tscn",
+    "sha256": "3560f6266841a4587635a2fcbc6e4ae4a1f77e945b3dfc494cbb1739f8da8cb8"
+  },
+  {
+    "path": "scenes/tools/CommercialPresentationShowcase.tscn",
+    "sha256": "5dba3bb2f60cadf42dd172238caf3004803eb2d0109860824772e3c357da81b2"
+  },
+  {
+    "path": "scenes/ui/CardCodexBrowser.tscn",
+    "sha256": "0e3b7777fce4c91990a69827e65a75908864df91d891a092dd790e0d23293e6a"
+  },
+  {
+    "path": "scenes/ui/CardResolutionTrack.tscn",
+    "sha256": "bb37cdc5a3793d787628345b9a30c30e8f9229f5f394f94feffeb4ac0a1e10bd"
+  },
+  {
+    "path": "scenes/ui/codex/BestiaryMonsterKpiCard.tscn",
+    "sha256": "fd4f44671594e5c148f33701679b452c8fff147d356d75a36cdb1ae8f56cf3c4"
+  },
+  {
+    "path": "scenes/ui/codex/CodexBrowserSummaryCard.tscn",
+    "sha256": "447527cc82c6b919a9cc505a9b833143771bfab1dee7e71407a8f4ed397012b3"
+  },
+  {
+    "path": "scenes/ui/codex/ProductCodexThumbnailCard.tscn",
+    "sha256": "d69035bedfd1b31a48896d19fbfc9041a7aae2cd7ace234898a8438e3ddb0cf9"
+  },
+  {
+    "path": "scenes/ui/CompendiumHubBoard.tscn",
+    "sha256": "c68fb91ea2131c3719fde2282cc10e135042b78f6f2b8464860d352818b3c3ab"
+  },
+  {
+    "path": "scenes/ui/map/PlanetActionCallout.tscn",
+    "sha256": "f71feaa212e6f4ab24a3e24d00ff42624b22c2a41b7718b8a8d85d0a92c54cf6"
+  },
+  {
+    "path": "scenes/ui/map/PlanetFocusRangeOverlay.tscn",
+    "sha256": "ea1351e8181dc14d62f490ef72439ec0695236142a6bfa0fbaebd5608ce61115"
+  },
+  {
+    "path": "scenes/ui/map/PlanetMonsterToken.tscn",
+    "sha256": "f08318f8fcd559c9dc92e184f1588c32dcf51853293d473192ad51e39a0256d7"
+  },
+  {
+    "path": "scenes/ui/map/PlanetRouteSegment.tscn",
+    "sha256": "e7fa6e7c04033cb327e06a23e44eacc732fc41aede4a215c4de6fb9966f3fa88"
+  },
+  {
+    "path": "scenes/ui/MenuQuickNavigation.tscn",
+    "sha256": "a47028a204e9b341ac3f4b913b1ecc5ef3f31c4c28128b5023841566a83313ef"
+  },
+  {
+    "path": "scenes/ui/PlanetMapView.tscn",
+    "sha256": "ba9c576444a90a083700b3e0022e8b6b83d7e943b3cc16e70b7662d72e578b07"
+  },
+  {
+    "path": "scenes/ui/RoleCodexIdentityBoard.tscn",
+    "sha256": "c846d959ffd264c835591d5464654c77adbe862f27cd4b53874abf94a5e6984a"
+  },
+  {
+    "path": "scenes/ui/v073/V073PlaytestCoachMarks.tscn",
+    "sha256": "e398fa10919fa1197c246e6e2eed79861f85f76998cd154b4b3aa854d0c4c3c2"
+  },
+  {
+    "path": "scenes/ui/v074/V074SampleGameScreen.tscn",
+    "sha256": "4fa131a6dd0d498ee771b06aaf3e61735f379f1fc490d512cc46d9f5ec7fa8b5"
+  },
+  {
+    "path": "scenes/ui/v075/V075MonsterPrivateSkillDock.tscn",
+    "sha256": "93cf0686d4a31e199bbca135e10bf3d247a8d841b45ff8cf42aa7d5ed5f38b46"
+  },
+  {
+    "path": "scenes/ui/v076/v076_chapter_goal_readable_layout.tscn",
+    "sha256": "eccd01b111a88883f936b8cef6ba2deda814f6feb47c35584915f4cf758fcef1"
+  },
+  {
+    "path": "scenes/ui/v076/V076DeckLifecyclePresentation.tscn",
+    "sha256": "c3fbab486f0cd2828c465be8c2c71b39a7d9864bd89d9742482e6cdef30322d7"
+  },
+  {
+    "path": "scenes/ui/weather/WeatherMapOverlay.tscn",
+    "sha256": "7a3edaf25f48ccdb12dadda7a32dc34367058a180002104416976148f2b27b44"
+  },
+  {
+    "path": "scripts/audio/audio_event_registry.gd",
+    "sha256": "9b0c1e9e13b3ac7504e50e4b0db1590b1c79d5cdf7aa0da91da02f6f960701da"
+  },
+  {
+    "path": "scripts/balance/combat_balance_model.gd",
+    "sha256": "8f53b14040e0a3829e7669e25cbeb141f81381a77387d040659045c85489dfe4"
+  },
+  {
+    "path": "scripts/balance/runtime_balance_model.gd",
+    "sha256": "15b8eacb05bfb3a8113d17e08de859bb8d19d9c5c9b4f8f697c426954d32eba8"
+  },
+  {
+    "path": "scripts/cards/card_runtime_catalog_v06_resource.gd",
+    "sha256": "ef3db4858cad658268c2d63cf99a3727559f5b88b9115315ee604d57b7a68f8e"
+  },
+  {
+    "path": "scripts/cards/card_runtime_pack_resource.gd",
+    "sha256": "6aa4ce5bc43d806cd9a51f8de8d78bcc6c081203764fb9488f7ecd3bb463a906"
+  },
+  {
+    "path": "scripts/cards/semantic/card_semantic_compiler_v1.gd",
+    "sha256": "3b70ee639390d7ee64e76f18510f77bca066b3f7b64ad1a897dc08bab9be5a63"
+  },
+  {
+    "path": "scripts/cards/v06/card_flow_policy_v06.gd",
+    "sha256": "3a9913aed6ca77adc1da8fe8b2fa9117e8c05fc898d15e675c0b0be583395baa"
+  },
+  {
+    "path": "scripts/cards/v06/effects/commodity_card_effect_adapter_v06.gd",
+    "sha256": "6e90af66931007cd60a85cfcba79fb46db9e80b288dede890b56273d6cdeafb9"
+  },
+  {
+    "path": "scripts/cards/v06/organization/organization_card_effect_adapter_v06.gd",
+    "sha256": "8e51d4ee773a251a1f4939d2d356939d29b5e2604b1cf72c5c5f97f6c8ec6924"
+  },
+  {
+    "path": "scripts/cards/v06/production/core_economic_card_effect_router_v06.gd",
+    "sha256": "9da4bb99d1a4764bd3001f10ebe5f5ab2e4fb1ee3b1563eaaffc743b8aefe243"
+  },
+  {
+    "path": "scripts/cards/v06/units/monster_card_owner_port_v06.gd",
+    "sha256": "ac183c12c1cb7b88cc61943a248d87142fb635d048cad3f235cc4782f5934317"
+  },
+  {
+    "path": "scripts/content/product_industry_catalog_resource.gd",
+    "sha256": "cd73931496d672359782b7ea9d30d35cdb23fdf6a5fea987406baf145d72cdd1"
+  },
+  {
+    "path": "scripts/finance/city_gdp_derivative_terms_catalog_resource.gd",
+    "sha256": "b61bcc39042859fe345ebcf8f5e6bb6877a249f342e238fbbfeb9fa6c95324eb"
+  },
+  {
+    "path": "scripts/playtest/v073_human_baseline_profile.gd",
+    "sha256": "5b12fd880860317428a1a6379769809d741372db54514616d6090e0d51f9f326"
+  },
+  {
+    "path": "scripts/presentation/authorized_card_player_face_localization_source_v1.gd",
+    "sha256": "97e40ec3038fd43efa353a1e79bb5a0053cf7b1eb6cd0f86258f154441f65a68"
+  },
+  {
+    "path": "scripts/presentation/card_player_face_public_token_manifest_v1.gd",
+    "sha256": "fb7a900be8a60868806c92be25db60158b907ab79d7d3a8e45822937d7d55513"
+  },
+  {
+    "path": "scripts/presentation/developer_balance_presentation_snapshot.gd",
+    "sha256": "d2b29ab1ab3569995236325a4c552a533774f0da811b3c844f423449a8eda8c4"
+  },
+  {
+    "path": "scripts/presentation/local_viewer_authorization.gd",
+    "sha256": "0cdf8bc20ea903699eac233f929df929fa19ef32faec3a26ee9862accc3db288"
+  },
+  {
+    "path": "scripts/presentation/player_card_dock_projection_service.gd",
+    "sha256": "3b66c8c83cc80b41a9658669d5eea901d739f56c36ee815a91cb5200cf93ac53"
+  },
+  {
+    "path": "scripts/presentation/player_inspection_projection_v1.gd",
+    "sha256": "6aa763cbb8d6114c65ef6ac7dde4b3c5680a6bae595994569af8c8bdb11e9b9a"
+  },
+  {
+    "path": "scripts/presentation/public_log_producer_port.gd",
+    "sha256": "90666d18bf60f66e3b4500ede22cf48a73dea4c3ff87fdfe6ad3362357ce4c31"
+  },
+  {
+    "path": "scripts/presentation/region_supply_popup_projection_v1.gd",
+    "sha256": "af1096742c1ef5c8ce5d3fa7dd55cbe265a36ad84d947f0190a4a010ddb76492"
+  },
+  {
+    "path": "scripts/presentation/table_interaction_mode_v1.gd",
+    "sha256": "1d80cddadcac6c5211225d6767a02279b96779baa691e1958166e77c411bfb3d"
+  },
+  {
+    "path": "scripts/presentation/table_presentation_query_ports.gd",
+    "sha256": "aa785417e84551c52e1a8a5b48907996b2e51245c3281958647d034a17438be5"
+  },
+  {
+    "path": "scripts/presentation/table_presentation_viewer_context.gd",
+    "sha256": "d79b6d4a7dafc2dfc6bfa32b590c0f1b59b05e56fa7716588a5ce14d475a35d1"
+  },
+  {
+    "path": "scripts/presentation/table_selection_catalog_query_port.gd",
+    "sha256": "5ffb5dd2e437bead552a9b5f8902adfdee08f1e34109db0eab90d298c8730068"
+  },
+  {
+    "path": "scripts/presentation/v075_card_codex_projection.gd",
+    "sha256": "04c2978a5bfca27fe7723f73b5a0f637f800aafe14b6d7c3ec60dd94f60a1e36"
+  },
+  {
+    "path": "scripts/presentation/v076_facility_damage_plan_worker_job.gd",
+    "sha256": "84abcc5c341d79f6681e4a5efed6c90ea560f71d55774dfe6dacc7c53eb6edd2"
+  },
+  {
+    "path": "scripts/presentation/v076_map_projection_worker_job.gd",
+    "sha256": "71ee9f3f534e7d21b1def96633348ace148284320302445d7f14543886fc2836"
+  },
+  {
+    "path": "scripts/presentation/v076_player_snapshot_tail.gd",
+    "sha256": "2d4ea044ca14bc1d3de0907f309753856abccc38acbef5d3ea65ea8edc18b288"
+  },
+  {
+    "path": "scripts/presentation/victory_presentation_receipt_service.gd",
+    "sha256": "9c0f0ce67cfa9333b15475c239ebf90c8645f80269ce7bdf4a7a2ab3f3bb687d"
+  },
+  {
+    "path": "scripts/presentation/world_session_presentation_query.gd",
+    "sha256": "3ec49208cb1feade393d00cb4bd1ccdac56210ab57b901b273a334d76df16f92"
+  },
+  {
+    "path": "scripts/runtime/ai_actor_economy_facts_capability.gd",
+    "sha256": "11613caffd54382788fa9dd8830481f5fed0c7d73b0d264923b43099053ab927"
+  },
+  {
+    "path": "scripts/runtime/ai_actor_state_capability.gd",
+    "sha256": "c4278f99e99714b0d28a1db8c97162b0f91e58f94d3c14b25c30ce566fc993e7"
+  },
+  {
+    "path": "scripts/runtime/ai_business_cost_debit_receipt.gd",
+    "sha256": "434da8e17453cd5be8d1849c1a9e488c6cdc38c29836e266215a88aa84cd6cc8"
+  },
+  {
+    "path": "scripts/runtime/ai_city_inference_command_port.gd",
+    "sha256": "e3dba6f751b0d8679028af8ef92d5c52cac551314ca37e7bb93e666845f5af86"
+  },
+  {
+    "path": "scripts/runtime/ai_runtime_world_bridge.gd",
+    "sha256": "01f0705ebfca027b180526269e58b4878e775d0478debc91800ce389d7e677f1"
+  },
+  {
+    "path": "scripts/runtime/bankruptcy_neutral_estate_runtime_controller.gd",
+    "sha256": "e2ed1176158e1fb7d44760ecd422a64db57bc68402df6f97130a8018fe31fcd9"
+  },
+  {
+    "path": "scripts/runtime/card_codex_public_source_service.gd",
+    "sha256": "1beb62d48f11cc9ca3cd2597e3d2659c1b339e10d9a14994eaf5a5b58b93ca73"
+  },
+  {
+    "path": "scripts/runtime/card_economy_product_route_effect_runtime_service.gd",
+    "sha256": "5b27e44bb42cef9f23eae76150d0c8a3ae23596d0b263fafbbbde7031f21a90a"
+  },
+  {
+    "path": "scripts/runtime/card_group_action_port.gd",
+    "sha256": "d83ad68e930881d4cfeafc5e98f15279f4df4b04e1c2facb412598ef9ab800dd"
+  },
+  {
+    "path": "scripts/runtime/card_inventory_runtime_service.gd",
+    "sha256": "2d7fc6f7e3b4371d1023dcee6bf6e55b51fc99f2ded7b4c62beaaf663825f2c9"
+  },
+  {
+    "path": "scripts/runtime/card_play_eligibility_world_bridge.gd",
+    "sha256": "f27abc2587de8896a6c1818ee47f59d797a4653d1e51ff2d8c904e0e0c410714"
+  },
+  {
+    "path": "scripts/runtime/card_presentation_runtime_service.gd",
+    "sha256": "110bac03b8503e0f9862501558b00d10363a84c9cea89e8458becc367192273f"
+  },
+  {
+    "path": "scripts/runtime/card_resolution_history_runtime_service.gd",
+    "sha256": "1012c32684e96df2db01a06dd9e6534be1558c58b0e9cee1784b77509484f4f6"
+  },
+  {
+    "path": "scripts/runtime/card_resolution_stable_target_envelope.gd",
+    "sha256": "08b130c27db54456ac8d06034a01ff9a2584deea892949984243260bd1ec7ae5"
+  },
+  {
+    "path": "scripts/runtime/card_semantic_catalog_service.gd",
+    "sha256": "394df72343341739622fb2c7899d30b0c0f12cd8d2acd52b91e0fecae7d50323"
+  },
+  {
+    "path": "scripts/runtime/card_target_choice_runtime_controller.gd",
+    "sha256": "7e53b05e27c4a152e6bc613fa07da711634f63210db41be6ed0497fb1cb6d884"
+  },
+  {
+    "path": "scripts/runtime/codex_open_request.gd",
+    "sha256": "21fff28a5dfcca844b49355c178e92fc9189ce0ffc21060305b1ce302b4ef01f"
+  },
+  {
+    "path": "scripts/runtime/commodity_flow_post_commit_public_receipt.gd",
+    "sha256": "c552aae90dedddffb5afa7f886bcdaf9670a41db944e02261c0ca0d8493e553c"
+  },
+  {
+    "path": "scripts/runtime/commodity_sushi_track_claim_request.gd",
+    "sha256": "99cb6a38847be13b3909ff41da8491137641e443718f4c25cb3be0b34ebda315"
+  },
+  {
+    "path": "scripts/runtime/district_purchase_runtime_controller.gd",
+    "sha256": "7c15029db5a6691a2a8da962013ef37ceefd45fd6ea1c660484e0f8ce1bfcc7e"
+  },
+  {
+    "path": "scripts/runtime/district_supply_action_receipt.gd",
+    "sha256": "7ef2e7b05c456bce6fefd78a664c4a985c04d778cdfb2ba4b60e04b59154359e"
+  },
+  {
+    "path": "scripts/runtime/forced_decision_candidate_sources.gd",
+    "sha256": "0ec41356d8961c9bc01f2984091958ba49f66d2e4c2409ae9c098b6d605b790b"
+  },
+  {
+    "path": "scripts/runtime/forced_decision_response_request.gd",
+    "sha256": "4fd628d4ef7a8cbedb3085613430b083b69933d07fcd152ddab0dd347222780b"
+  },
+  {
+    "path": "scripts/runtime/game_session_runtime_controller.gd",
+    "sha256": "837e9253e9312693889c69bf2f9935e502798df483cb7125d54a68c844246d68"
+  },
+  {
+    "path": "scripts/runtime/gameplay_balance_diagnostics_world_bridge.gd",
+    "sha256": "26d09c586829e63baf602fa92443ccae5423ba7d8c61a80ee673f782b109c3fa"
+  },
+  {
+    "path": "scripts/runtime/intel_private_command_receipt.gd",
+    "sha256": "078910771c739dced236719c8a1feb083a713c91c0f0c0c7fb0167a1cfe68c46"
+  },
+  {
+    "path": "scripts/runtime/military_monster_damage_command_sink.gd",
+    "sha256": "8bb9f5f9c3193a0286c44fcd83dd9295501c1de124bf1d8a1f0e444828a1a354"
+  },
+  {
+    "path": "scripts/runtime/monster_battle_lifecycle_policy_v06.gd",
+    "sha256": "7b02cf67810dba1cc3220a7a10deb26e1c2332bb90d01e1eecc43cf5c3861ef0"
+  },
+  {
+    "path": "scripts/runtime/monster_codex_public_source_service.gd",
+    "sha256": "a583b3e3b7fdc8efe977c011d201486be28d578a16f1a0fc12ad6f9ebaf903bf"
+  },
+  {
+    "path": "scripts/runtime/monster_runtime_world_bridge.gd",
+    "sha256": "b945859066f7df1d23368aeb5a4778854076643e9014d55302a3c481b9cf1da7"
+  },
+  {
+    "path": "scripts/runtime/monster_wager_settlement_policy_v06.gd",
+    "sha256": "d3ac35ed116f4d5a08c731dcab0e47b2ff3bccce5092ead0ed2c4a0c8445a884"
+  },
+  {
+    "path": "scripts/runtime/player_hand_interaction_runtime_service.gd",
+    "sha256": "ee8ea460cc7a954170e552641a602029b3eeb231afc88776c95ffd02f15cec2f"
+  },
+  {
+    "path": "scripts/runtime/player_mana_runtime_controller.gd",
+    "sha256": "0bf285bd2f0e10d4f44ba6779a94fdf10367cf131396b59367b7b26e9d772ac5"
+  },
+  {
+    "path": "scripts/runtime/product_codex_public_source_service.gd",
+    "sha256": "997f8646a47dcfeee69a0e060deb74c85066bb277cecf0f0ce46f558a6a4dd8d"
+  },
+  {
+    "path": "scripts/runtime/region_codex_public_source_adapter.gd",
+    "sha256": "de756f35baf13832135de16d2f9b8fa4933b61d8dce65d2da44716ee9a723af0"
+  },
+  {
+    "path": "scripts/runtime/region_supply_runtime_controller.gd",
+    "sha256": "c0a2e2e8b82cdb50524accabcd5539adea3e2ecc15df7b85ac54979406c64446"
+  },
+  {
+    "path": "scripts/runtime/role_codex_public_source_service.gd",
+    "sha256": "14f6a091ad73bcdba3f8d6192caec4c17af3bbf4549efce545f3b9078f56179a"
+  },
+  {
+    "path": "scripts/runtime/run_rng_service.gd",
+    "sha256": "d68f7a3d184e3072fd5fb032a8bd621bbd0a22013ddee79ecd6f866c8f84c2d1"
+  },
+  {
+    "path": "scripts/runtime/runtime_command_phase_coordinator.gd",
+    "sha256": "f0815adbce4bfbdd48428974d525a75c0f388d67f5a336c2a5caea7f61b250d4"
+  },
+  {
+    "path": "scripts/runtime/runtime_lifecycle_port.gd",
+    "sha256": "ae6a6717b398766cccae19039b7f08860e6cb40799e3321e7a59ea3f49fd9645"
+  },
+  {
+    "path": "scripts/runtime/runtime_phase_frame_context.gd",
+    "sha256": "608a05ce51db78935f09565a4757234ca768b2e47fccdf45ca097c8e23d53d09"
+  },
+  {
+    "path": "scripts/runtime/runtime_simulation_phase_coordinator.gd",
+    "sha256": "bcd7ce29f804dc7826dcac9f008e647d65a5dcfb6106335ad13d370b117f9d03"
+  },
+  {
+    "path": "scripts/runtime/runtime_world_ports.gd",
+    "sha256": "86ade5cfd8fb5cd5d52a2654506ed9c1b9e7ae2b30053f19ca73b0361923cb51"
+  },
+  {
+    "path": "scripts/runtime/session_start_world_plan_builder.gd",
+    "sha256": "d250db435328b86a692ee9c4632c11fe95870f6ab99673fde1573a258d345034"
+  },
+  {
+    "path": "scripts/runtime/simulation_mutation_authority.gd",
+    "sha256": "bbd1702706ee5257b951736fd61857efad2c0069fdf88b803d6c1657c94411de"
+  },
+  {
+    "path": "scripts/runtime/solar_availability_runtime_service.gd",
+    "sha256": "dc89a373f31fa7a96f780ad09dba392fe131b62da04a1dc2a82244100cb8e599"
+  },
+  {
+    "path": "scripts/runtime/table_presentation_refresh_scheduler.gd",
+    "sha256": "7090a0da5f3d6aacc657c4b6663d85c577278d4454b63690eedc4f409179f30a"
+  },
+  {
+    "path": "scripts/runtime/table_selection_request.gd",
+    "sha256": "9ececc664d2e8f1eb87e6d58808b9f975f26033165b6eac6e5d6cc75d7c86e7a"
+  },
+  {
+    "path": "scripts/runtime/visual_cue_runtime_owner.gd",
+    "sha256": "24867c32a4c9891de12c1f528474157e8fc3256a74a84a0c8454034fdcf3ad52"
+  },
+  {
+    "path": "scripts/runtime/weather_presentation_runtime_service.gd",
+    "sha256": "eda191f7033b0e970e694cad46cb2ada9dfaa597d5deff91a066d33308a2b1a0"
+  },
+  {
+    "path": "scripts/runtime/weather_system.gd",
+    "sha256": "7ff2c7a3847512b3d0eadc11574a66ad07ec7eeb637f7d94d328067e2ff3ebd0"
+  },
+  {
+    "path": "scripts/runtime/world_session_state.gd",
+    "sha256": "76a1dd62100018c74eb243b96d6410a0e6e415a5ddb8abf6d0f2aad966a4e044"
+  },
+  {
+    "path": "scripts/semantic/game_action_card_binding_v1.gd",
+    "sha256": "3b216513c4aa5fafb3faf4f7808e6440e81ec15d99acfa5e6b5adebfa2582464"
+  },
+  {
+    "path": "scripts/semantic/semantic_wire_v1.gd",
+    "sha256": "64b9d6805efccdb3beceec7d5bcac34122bca8d3f44c6682ae902bbe67f10dca"
+  },
+  {
+    "path": "scripts/ui/bottom_countdown_bar.gd",
+    "sha256": "2939bafd762e9c1dc343ab66db2155f7d35220681f468e958b6249d083cc1ed8"
+  },
+  {
+    "path": "scripts/ui/card_illustration_layer.gd",
+    "sha256": "b7a88ee5fef3b8af9e2b6de1825c09d75dacf1de56e533a14216078753ca5d51"
+  },
+  {
+    "path": "scripts/ui/card_track_slot.gd",
+    "sha256": "c7e4e8e3c222f397b09fa3b5ab01bb2ee3cb6f29fae43284b12c782145cd4247"
+  },
+  {
+    "path": "scripts/ui/codex/bestiary_monster_kpi_card.gd",
+    "sha256": "66e0bba91028f1d8e2f96af36ca7422ebe7946db275f7d436ef9b6d843071b3b"
+  },
+  {
+    "path": "scripts/ui/codex/codex_browser_summary_card.gd",
+    "sha256": "633ef488009bd88a1344ce95d469001d04c8439fe424ca95df4f78137c2a6cb4"
+  },
+  {
+    "path": "scripts/ui/codex/product_codex_thumbnail_card.gd",
+    "sha256": "360af6a70885829ff04f98852466658d4cedc3ad5d2998451c2247542cfe1246"
+  },
+  {
+    "path": "scripts/ui/compendium_hub_board.gd",
+    "sha256": "5ef9c8d5004b601b8f16f00e386fd557606436451ec25f5d9d9bdd0b33e4c58b"
+  },
+  {
+    "path": "scripts/ui/district_supply_preview_card.gd",
+    "sha256": "5b9e46bec271cd17235698766e274a7d1ba4af011f60a0471ff67ea37e0afa11"
+  },
+  {
+    "path": "scripts/ui/map/planet_action_callout.gd",
+    "sha256": "7a9f145a71754b4852c81698c1a93c376853a1fdd8eb995a416df0a24065d29b"
+  },
+  {
+    "path": "scripts/ui/map/planet_focus_range_overlay.gd",
+    "sha256": "520fbe03181a2a900f02080ecd2de1ff5f5080f75eb4d65ff32f2c36a15963b9"
+  },
+  {
+    "path": "scripts/ui/map/planet_map_render_model.gd",
+    "sha256": "e6159da2044495e70b1754c0972dce417f8929c486d5bc3be716d346c9eb39c7"
+  },
+  {
+    "path": "scripts/ui/map/planet_orbit_guide.gd",
+    "sha256": "3e5d7c9bf408877a7697008565dc1afecc317622ff91b11f91563547715fefff"
+  },
+  {
+    "path": "scripts/ui/map/planet_solar_camera_controller.gd",
+    "sha256": "75a583d3196e24adce968536da28ce64b7ff39d255b641f6e5c20938c98cc35d"
+  },
+  {
+    "path": "scripts/ui/menu_root_lobby.gd",
+    "sha256": "279c922fc6fbbe99ebab39de61dcebc7017fe9409b472aae66068c3f009f3b95"
+  },
+  {
+    "path": "scripts/ui/player_board.gd",
+    "sha256": "3dd62686121c4f76a5bc951a6c27375f2baf9d818b8561a0043c763b774717ff"
+  },
+  {
+    "path": "scripts/ui/role_codex_identity_board.gd",
+    "sha256": "92f9fa3c6bdc5f4e2b99658afdc0035e9ea6791c92952345248c7a73c2ae4f90"
+  },
+  {
+    "path": "scripts/ui/table/compact_current_action_surface.gd",
+    "sha256": "306baa1f6bcea56bad71a2f9d3fe73f3da92eead22a81d0505d11b1e1feddaa1"
+  },
+  {
+    "path": "scripts/ui/table/player_card_dock.gd",
+    "sha256": "cdc7105dc3178a1f90883329d924ef44e390d450bc5fc96a5c567d0a30011a27"
+  },
+  {
+    "path": "scripts/ui/table/region_supply_popup.gd",
+    "sha256": "e73bfb12c2edf204b902d8c724a842c4a773c1862b275718b60aaf8abb7a73fd"
+  },
+  {
+    "path": "scripts/ui/v073/v073_playtest_marker_panel.gd",
+    "sha256": "01d5878621e6b7446f2556a5b07fc19c512ae6b885c615d118eb4c409aa1b44a"
+  },
+  {
+    "path": "scripts/ui/v073/v073_sample_game_screen.gd",
+    "sha256": "6fb50ef3c639efc1b9ee51f79b1cf5cbe914c9739c80c33a97e15a0bd3e29b56"
+  },
+  {
+    "path": "scripts/ui/v074/v074_responsive_table_layout.gd",
+    "sha256": "b1625d819a094324b4e90fd9a5def44b2eed432fef29278afaf0d5ebed525354"
+  },
+  {
+    "path": "scripts/ui/v074/v074_virtualized_target_rail.gd",
+    "sha256": "9389e36e83a00a1c5eaa9ddfd327ad9a8e3623f7e8141581448d65eb40ad5714"
+  },
+  {
+    "path": "scripts/ui/v075/v075_monster_private_skill_dock.gd",
+    "sha256": "6ca1f27139aca88a48553c8c8d0a533e4e80d31b6c660383ab203222d97a5d28"
+  },
+  {
+    "path": "scripts/ui/v075/v075_sample_game_screen.gd",
+    "sha256": "924582b87349b7a5c17691776b7454e200c98af3a1f84a7a25bba34ecfa4edce"
+  },
+  {
+    "path": "scripts/ui/v076/v076_combat_reopen_header_bridge.gd",
+    "sha256": "3922011e2e995f6d137f62e6bb56bc4dd0f34c1ff344baeeed9f97d05079707d"
+  },
+  {
+    "path": "scripts/ui/v076/v076_monster_confirm_edge_observer.gd",
+    "sha256": "4216be2d84457e4d9a48538369eb77ca1d86591d52f31d1ca71c686b9a098ceb"
+  },
+  {
+    "path": "scripts/ui/v076/v076_readable_card_detail.gd",
+    "sha256": "0c9937b4e4de5b7215fcbad5561f1610a8a61c0661df4ff1bd339d6f17fefd89"
+  },
+  {
+    "path": "scripts/ui/weather/weather_forecast_strip.gd",
+    "sha256": "9dab34516cbce05a4cc1dfcece37a63cee69ea47e902ac34ac911fe48f4ba8f7"
+  },
+  {
+    "path": "scripts/v07_adapters/v07_canonical_player_projection_adapter.gd",
+    "sha256": "84c83fc5a800a6a477095baa471363c67d691c951762173c62493cb12d790393"
+  },
+  {
+    "path": "scripts/v07_semantic/v07_track_acquisition_authority_port.gd",
+    "sha256": "bcd344bbc47235e461838f57c66b14cc8258df7f7fc3e8621a799e201e94fe86"
+  },
+  {
+    "path": "scripts/v073_runtime/v073_sample_runtime_owner.gd",
+    "sha256": "73fb4e32ce74663cf89b44731d5ee2e10295fb5c9476d22ff931283e0cbce7ab"
+  },
+  {
+    "path": "scripts/v074/facility/v074_card_definition_registry.gd",
+    "sha256": "d67e6e6c5c6a8f962075ea83ffd6a1ab0dee7f9c644c0d845d9927152f68fb7e"
+  },
+  {
+    "path": "scripts/v074/map/map_genesis_receipt_v1.gd",
+    "sha256": "2cfa5207186a150652c3068a17c6035b04eb8debf4a334fd2a729f1a964a4d8e"
+  },
+  {
+    "path": "scripts/v074/map/v074_map_genesis_rng.gd",
+    "sha256": "f9e1eb368fb74033df8966ab09d7463797c73b7e0ccf3fb2e5b3bca40a1909a5"
+  },
+  {
+    "path": "scripts/v074/track/v074_shared_sushi_track_core.gd",
+    "sha256": "9f96d2d6ccdee44508709f5117e1988220f31ee5281ab6a5414f6591be046cfb"
+  },
+  {
+    "path": "scripts/v075_runtime/v075_application_bootstrap.gd",
+    "sha256": "0cf0a6705ed2b8beab55ae8a4b12448f42ee77385fa96030926543b71f07a40a"
+  },
+  {
+    "path": "scripts/v075_runtime/v075_application_flow.gd",
+    "sha256": "8ee66dd287688d52cf2cf26151fb6f866b678ff7d683b968c676070d0e8b3ab7"
+  },
+  {
+    "path": "scripts/v075_runtime/v075_runtime_owner.gd",
+    "sha256": "ee93aee7839c4ee6ccc0ee979fabf17a5fcd10f67235b0279482b361d2bc0ddb"
+  },
+  {
+    "path": "scripts/v075/cards/v075_card_definition_registry.gd",
+    "sha256": "0a06f99a7ed010595865ed7d1c339fe15516586891e60c2c912729a745d92932"
+  },
+  {
+    "path": "scripts/v075/combat/v075_combat_checkpoint_v1.gd",
+    "sha256": "3572d6c8eabccbf38ad67338dc32df40a7bb54d94f126639fa1a9b9c9d3a4644"
+  },
+  {
+    "path": "scripts/v075/monster/v075_character_monster_capacity_port.gd",
+    "sha256": "7cf69774cdf0a17d4ec279fef4fd52d9c0c2b5e3957fb246dfd72c9dbc6b75d1"
+  },
+  {
+    "path": "scripts/v075/monster/v075_monster_trample_core.gd",
+    "sha256": "acab08648ea17de6cd15c7d7a54946288eee0759e5079f165d9fd36337e35e68"
+  },
+  {
+    "path": "scripts/v075/runtime/v075_combat_runtime_owner.gd",
+    "sha256": "b150dd4f3bbadc2395b114e78b52c24d2bae2147a8f14cb74b8d11e2dc5b56a0"
+  },
+  {
+    "path": "scripts/v075/runtime/v075_public_action_batch_core.gd",
+    "sha256": "bb75f1eec3d5f5f0af6f22e916f6ee92d0ebb2489cc7085163a2428730a5e994"
+  },
+  {
+    "path": "scripts/v076/chapter/v076_chapter_catalog.gd",
+    "sha256": "30724bd5dded81709fae8892b3f22b295736f4eda760991124e6c4243455701b"
+  },
+  {
+    "path": "scripts/v076/chapter/v076_chapter_progress.gd",
+    "sha256": "bad541ed2d9f8fa13101678fd63ad2aad6dce2fd52ca6ca0de6320353b63a655"
+  },
+  {
+    "path": "scripts/v076/chapter/v076_integrated_chapter_objective.gd",
+    "sha256": "795f8aa27d2f76e878d857e40653481b65d9f9dac91a5e6cafe2abc437082c6c"
+  },
+  {
+    "path": "scripts/v076/diagnostics/v076_ai_observation_witness_hashes.gd",
+    "sha256": "69fbbf71b8930b1a12c9e2d8eaa19e35cc6b40edca02968e92a6b417ca77e827"
+  },
+  {
+    "path": "scripts/v076/direct_action/v076_v075_production_adapter_v1.gd",
+    "sha256": "986ad371f0effd6a25ca6ea9fce5ffe1f52e3f92a856b5a7e1a3880f61950cd6"
+  },
+  {
+    "path": "scripts/v076/economy/v076_commodity_native_owner_facade.gd",
+    "sha256": "1cbd031bc69d343ed6b9589ac77f874161ac479b7985a717dff9b4e112380f37"
+  },
+  {
+    "path": "scripts/v076/economy/v076_commodity_wire.gd",
+    "sha256": "9b8f943ba6a5ae5c7080cfbb011b570769f753e13e66492e79324c18e015e588"
+  },
+  {
+    "path": "scripts/v076/economy/v076_native_acquisition_participant_save_candidate.gd",
+    "sha256": "4b51bc5b29021fcf810283fadba64bdc70f7147ebf7754b25ed315ae8915e8eb"
+  },
+  {
+    "path": "scripts/v076/economy/v076_native_commodity_save_section_candidate.gd",
+    "sha256": "b3b4638002a9de1030c7618b23ae57c9aff12473847225b8720a17d039c3a94d"
+  },
+  {
+    "path": "scripts/v076/map/v076_shared_half_edge_partition_v1.gd",
+    "sha256": "e744ebe674dec3de873c1e4907333a9dfab579cffb4cbb24bb3689aa0fe531a8"
+  },
+  {
+    "path": "scripts/v076/military/v076_military_unit_profile_catalog_v1.gd",
+    "sha256": "d84ffd882e341bec700633f063c74d697b776a6012b87ba7ad3b344af5b68bf4"
+  },
+  {
+    "path": "scripts/v076/save/v076_candidate_legacy_authority_codec.gd",
+    "sha256": "560255aa8ddec55e2d0003626fa274fa1d194365d01c9e871df95e97bf0b88fa"
+  },
+  {
+    "path": "scripts/v076/save/v076_legacy_solar_save_section_candidate.gd",
+    "sha256": "443b68cf120c454e9351aa3a6200e331dc2aba048470bbb9df5e1ba3f8a08db1"
+  },
+  {
+    "path": "scripts/v076/save/v076_native_commodity_install_save_candidate.gd",
+    "sha256": "f77b7a92f2287104bbc5f18f1ca016f768fe28ed872f6dc41169ad1d57c953b6"
+  },
+  {
+    "path": "scripts/v076/save/v076_native_economic_combat_save_candidate.gd",
+    "sha256": "183bbd5c6d3b92eb9a8391a5ee6370b1619f78a30e0a2a931e022443261a1e20"
+  },
+  {
+    "path": "scripts/v076/save/v076_native_economic_run_owner_candidate.gd",
+    "sha256": "556c6c2d0490d0794c5deafcd0fd464c1dbd59918825f9d168e678b0c20e5656"
+  },
+  {
+    "path": "scripts/v076/save/v076_native_economic_run_save_flow_candidate.gd",
+    "sha256": "a640c2798edbe98238fe74bef458ab8a6abef4aa1a098e2be104d2012f336799"
+  },
+  {
+    "path": "scripts/v076/save/v076_native_run_cold_qa_controller_v1.gd",
+    "sha256": "6874d441f72185a07f0038986a311f1364430e2e67bf506018ca36b9ec54e9fb"
+  },
+  {
+    "path": "scripts/v076/save/v076_native_run_file_store_candidate.gd",
+    "sha256": "f37f4ba130af1ab01e2ee61e46b844dd3022cd1cc071baff59a2b5e969320d79"
+  },
+  {
+    "path": "scripts/v076/save/v076_native_run_restore_menu_candidate.gd",
+    "sha256": "44e54149ae4fda43f83a2645142303b0276ba67343bf8f93551534a6e3e9a73a"
+  },
+  {
+    "path": "scripts/v076/save/v076_native_run_save_candidate_controller.gd",
+    "sha256": "88b007ac96c2b2b91f2f7e8ad77176b828040bf432c3a34523f554cbcda6ea42"
+  },
+  {
+    "path": "scripts/v076/save/v076_native_run_source_binding_guard_candidate.gd",
+    "sha256": "6454c3ce98834e384d60777cfc46a11aff1e302f060c34d2d6720cee9cc5b9da"
+  },
+  {
+    "path": "scripts/v076/simulation/v076_authority_state_codec.gd",
+    "sha256": "408f415d96e79f718ef40059c84e7bcf759b1fdafa6f8ea43ad7a3ea8b6e0d2e"
+  },
+  {
+    "path": "scripts/v076/simulation/v076_deterministic_kernel.gd",
+    "sha256": "4edf2b638198dcfb642e85f33ce0e5358bcd9a2a30b05ddbc77cacff4a92e639"
+  },
+  {
+    "path": "scripts/viewmodels/bid_board_snapshot.gd",
+    "sha256": "5ef555b5eb9eb84eca9e7d48c59f525a6e08a3ecfd4e1812b5fe7aad4c70cd61"
+  },
+  {
+    "path": "scripts/viewmodels/commodity_sushi_track_item_snapshot.gd",
+    "sha256": "26c604ebc58f4b72a2f4ce560bd6324651efcddcba1b5c029a271caed6fc1340"
+  },
+  {
+    "path": "scripts/viewmodels/planet_board_snapshot.gd",
+    "sha256": "c4bff28ffcaa0e53acf254e15c134cd3e61df1bf8149a287469f4288861cf89a"
+  },
+  {
+    "path": "scripts/viewmodels/public_region_selection_catalog_entry.gd",
+    "sha256": "290149156c7b8f3fd02ca762b63b6f826f2f3c56f540a7f27c22cb9c1bfa6874"
+  },
+  {
+    "path": "scripts/viewmodels/table_snapshot.gd",
+    "sha256": "47b042d21269a2a7cb4f07bf56af6f1eb67aacc5cc8f06b0d8dce5589afa24ef"
+  },
+  {
+    "path": "scripts/viewmodels/weather_map_overlay_view_model.gd",
+    "sha256": "b295996ce1a49024a78ebf5cebd654de065657445e6cc95d1e613188b59b1d25"
+  },
+  {
+    "path": "tests/v076_natural_combat_debt_recovery_capture.gd",
+    "sha256": "3b7fa87e7d20c036de7da3124182196d9a642ab9fad14c096e3f885bcbe868bd"
+  },
+  {
+    "path": "tests/v076_natural_pending_ack_capture.gd",
+    "sha256": "71f8249b36709d91249d7262cfa094775a43af946d67e555d763a2e16a504157"
+  },
+  {
+    "path": "themes/GameTheme.tres",
+    "sha256": "df4d3e04f69f62cb59bc1f88fb6b19f6e00db0ab204589a57c9f78f149ab0a6a"
+  },
+  {
+    "path": "tools/launch_native_save_candidate.ps1",
+    "sha256": "bc54981a9f1bf59713d74af660750e3ae695366ca261988568ba179aa55c33f9"
+  }
+]

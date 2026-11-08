@@ -109,6 +109,85 @@ func set_layout_mode(mode: String) -> void:
 	call_deferred("_fit_square_stage")
 
 
+# Default-OFF same-payload presentation experiment. This Board resolves its own
+# exact embedded target; no caller-supplied "already applied" assertion is trusted.
+# Unknown/derived targets and unauthorized snapshots retain the caller's old chain.
+func try_apply_v074_map_payload_once(payload: Dictionary) -> Dictionary:
+	var board_validation_started_usec := Time.get_ticks_usec()
+	if OS.get_environment("V076_SINGLE_EMBEDDED_PLANET_PAYLOAD") != "1" or get_script() != load("res://scripts/ui/planet_board.gd"):
+		return {"handled": false}
+	var target := get_embedded_map_view() as SpaceSyndicatePlanetMapView
+	if target == null or target.get_script() != load("res://scripts/ui/planet_map_view.gd"):
+		return {"handled": false}
+	# Read the exact target's real nesting, not a caller assertion. Reuse the
+	# V074 outer batch (depth 1); direct calls at depth 0 own their local batch.
+	# Map.apply adds its existing inner batch, keeping its solar callback at 2.
+	var batch_depth := int(target.get("_sceneized_projection_batch_depth"))
+	if batch_depth not in [0, 1] or not _v076_single_payload_solar_callback_known(target):
+		return {"handled": false}
+	var snapshot_variant: Variant = payload.get("snapshot", null)
+	if not (snapshot_variant is MapPresentationSnapshot):
+		return {"handled": false}
+	var snapshot := snapshot_variant as MapPresentationSnapshot
+	if snapshot.get_script() != load("res://scripts/presentation/map_presentation_snapshot.gd") or not snapshot.is_valid() \
+		or snapshot.viewer_index != _presentation_authorized_viewer_index \
+		or snapshot.authorization_revision != _presentation_authorization_revision:
+		return {"handled": false}
+	var board_validation_usec := Time.get_ticks_usec() - board_validation_started_usec
+	var owns_projection_batch := batch_depth == 0
+	if owns_projection_batch:
+		target.begin_sceneized_projection_batch()
+	# Preserve authoritative-surface validation and the first embedded setter
+	# order, including the preview note. One payload never spans two events.
+	var embedded_started_usec := Time.get_ticks_usec()
+	var embedded_applied := target.apply_v074_map_view_payload(payload)
+	var embedded_usec := Time.get_ticks_usec() - embedded_started_usec
+	if not embedded_applied:
+		if owns_projection_batch:
+			target.end_sceneized_projection_batch()
+		return {"handled": true, "embedded_applied": false, "embedded_usec": embedded_usec, "board_fanout_usec": board_validation_usec}
+	var board_fanout_started_usec := Time.get_ticks_usec()
+	# These are the Board-only setters omitted by apply_v074_map_view_payload.
+	# Only the verified native solar callback permits removing its second call.
+	target.set_weather_overlay_view_model(snapshot.weather_overlay)
+	target.set_weather_overlay_motion_mode(snapshot.motion_mode)
+	target.set_solar_camera_motion_mode(snapshot.motion_mode)
+	# Every other target still receives the complete original fan-out, including
+	# hidden fullscreen targets. Visibility never substitutes for payload delivery.
+	if _fullscreen_map_target != null and _fullscreen_map_target != target:
+		_apply_map_snapshot_to_target(_fullscreen_map_target, snapshot)
+	set_weather_presentation(snapshot.weather_forecast, snapshot.weather_overlay, snapshot.motion_mode)
+	_map_presentation_target_revision += 1
+	_map_presentation_target_count += 1
+	if owns_projection_batch:
+		target.end_sceneized_projection_batch()
+	return {
+		"handled": true,
+		"embedded_applied": true,
+		"embedded_usec": embedded_usec,
+		"board_fanout_usec": board_validation_usec + Time.get_ticks_usec() - board_fanout_started_usec,
+		"target_revision": _map_presentation_target_revision,
+	}
+
+
+func _v076_single_payload_solar_callback_known(target: SpaceSyndicatePlanetMapView) -> bool:
+	# Match the Map's current fresh-source solar qualification, without changing
+	# its depth guard or trusting an external identity/"safe callback" boolean.
+	var target_script := target.get_script() as Script
+	var own_source := target_script.source_code
+	var own_digest := "f75b572ca19840c4512423d63f2c914c0c5f446b8f2f39bb9a86f93b0b2781eb"
+	if own_source.count(own_digest) != 1 or own_source.replace(own_digest, "0".repeat(64)).sha256_text() != own_digest:
+		return false
+	var controller := target.get("solar_camera_controller") as Node
+	if not is_instance_valid(controller) or controller.get_script() != preload("res://scripts/ui/map/planet_solar_camera_controller.gd") or controller.get("_map_view") != target:
+		return false
+	var callback_script := controller.get_script() as Script
+	if callback_script.source_code.sha256_text() != "75a583d3196e24adce968536da28ce64b7ff39d255b641f6e5c20938c98cc35d":
+		return false
+	var camera_base := target_script.get_base_script()
+	return camera_base != null and camera_base.source_code.sha256_text() == "98419c35ec7a3f5b50ff306befc9ce6df8168ca7816443c0ce3f1950752b6969"
+
+
 func apply_map_presentation(snapshot: MapPresentationSnapshot) -> int:
 	if snapshot == null or not snapshot.is_valid() \
 		or snapshot.viewer_index != _presentation_authorized_viewer_index \
@@ -127,10 +206,17 @@ func apply_map_presentation(snapshot: MapPresentationSnapshot) -> int:
 
 
 func bind_fullscreen_map_target(target: SpaceSyndicatePlanetMapView) -> void:
+	if _fullscreen_map_target != null and is_instance_valid(_fullscreen_map_target) 			and _fullscreen_map_target != target:
+		_fullscreen_map_target.remove_meta("v076_map_presentation_role")
+		_fullscreen_map_target.remove_meta("v076_map_presentation_board_id")
 	_fullscreen_map_target = target
+	if target != null and is_instance_valid(target):
+		target.set_meta("v076_map_presentation_role", "fullscreen")
+		target.set_meta("v076_map_presentation_board_id", get_instance_id())
 
 
 func _apply_map_snapshot_to_target(target: SpaceSyndicatePlanetMapView, snapshot: MapPresentationSnapshot) -> void:
+	target.begin_sceneized_projection_batch()
 	target.set_presentation_identity(snapshot.presentation_seed, snapshot.geometry_fingerprint)
 	target.set_map(
 		snapshot.districts,
@@ -151,6 +237,7 @@ func _apply_map_snapshot_to_target(target: SpaceSyndicatePlanetMapView, snapshot
 	target.set_weather_overlay_view_model(snapshot.weather_overlay)
 	target.set_weather_overlay_motion_mode(snapshot.motion_mode)
 	target.set_solar_camera_motion_mode(snapshot.motion_mode)
+	target.end_sceneized_projection_batch()
 
 
 func bind_presentation_viewer(viewer_index: int, authorization_revision: int) -> void:
@@ -252,6 +339,9 @@ func open_fullscreen_map() -> void:
 		return
 	if not fullscreen_overlay.visible:
 		_fullscreen_open_count += 1
+	# Build the latest received public state before any fullscreen input is possible.
+	if _fullscreen_map_target != null:
+		_fullscreen_map_target.prepare_bounded_fullscreen_open()
 	fullscreen_overlay.visible = true
 	if fullscreen_map_view != null:
 		fullscreen_map_view.process_mode = Node.PROCESS_MODE_INHERIT

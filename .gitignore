@@ -8,6 +8,7 @@
 addons/godot_mcp/cache/
 /.codex-godot/
 /.codex-temp/
+/.local-development/
 
 # Tracked QA screenshots are evidence; generated import sidecars are not.
 reports/**/*.import

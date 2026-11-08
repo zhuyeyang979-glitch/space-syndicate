@@ -73,7 +73,7 @@ const MARKET_ART_PATH := (
 @onready var _new_game_button: Button = %NewGameButton
 @onready var _roster_grid: GridContainer = %RosterGrid
 @onready var _track_meta: Label = %TrackMeta
-@onready var _track_rail: HBoxContainer = %TrackRail
+@onready var _track_rail: BoxContainer = %TrackRail
 @onready var _increase_option: OptionButton = %IncreaseOption
 @onready var _decrease_option: OptionButton = %DecreaseOption
 @onready var _apply_stance_button: Button = %ApplyStanceButton
@@ -113,7 +113,10 @@ const MARKET_ART_PATH := (
 @onready var _marker_panel: Node = %V073PlaytestMarkerPanel
 @onready var _questionnaire: Node = %V073PlaytestQuestionnaire
 
-var acceptance_state: Dictionary = {}
+var acceptance_state: Dictionary = {}:
+	get:
+		_ensure_acceptance_state_current()
+		return acceptance_state
 var _flow: Node
 var _telemetry: Node
 var _snapshot: Dictionary = {}
@@ -294,9 +297,7 @@ func apply_receipt(receipt: Dictionary) -> void:
 func present_final_settlement(settlement: Dictionary) -> void:
 	_settlement_overlay.visible = true
 	_last_settlement_id = str(settlement.get("settlement_id", "settlement"))
-	_settlement_title.text = "FINAL SETTLEMENT · %s" % str(
-		settlement.get("winner_player_id", "")
-	)
+	_settlement_title.text = _final_settlement_public_title(settlement)
 	_clear_children(_settlement_standings)
 	for row_variant in settlement.get("standings", []) as Array:
 		var row := row_variant as Dictionary
@@ -312,6 +313,29 @@ func present_final_settlement(settlement: Dictionary) -> void:
 	_interaction_counts["settlement_presented"] += 1
 	_update_acceptance_state()
 	_refresh_playtest_context()
+
+
+func _final_settlement_public_title(settlement: Dictionary) -> String:
+	var winner_player_id := str(
+		settlement.get("winner_player_id", "")
+	).strip_edges()
+	if winner_player_id.is_empty():
+		return "终局结算"
+	for row_variant in settlement.get("standings", []) as Array:
+		if not (row_variant is Dictionary):
+			continue
+		var row := row_variant as Dictionary
+		if str(row.get("player_id", "")).strip_edges() != winner_player_id:
+			continue
+		var public_name := str(row.get("display_name", "")).strip_edges()
+		if (
+			public_name.is_empty()
+			or public_name == winner_player_id
+			or public_name.to_lower().begins_with("player.")
+		):
+			return "终局结算"
+		return "终局结算 · %s" % public_name
+	return "终局结算"
 
 
 func present_runtime_fault(receipt: Dictionary) -> void:
@@ -1294,10 +1318,22 @@ func _layout_collision_snapshot() -> Dictionary:
 	)
 
 
-func _update_acceptance_state() -> void:
+func _acceptance_application_debug_snapshot() -> Dictionary:
+	# Default callers retain the existing live read. A derived presentation
+	# screen may share this value only for one synchronous complete audit.
 	var debug := {}
 	if _flow != null and _flow.has_method("debug_snapshot"):
 		debug = _flow.call("debug_snapshot") as Dictionary
+	return debug
+
+
+func _ensure_acceptance_state_current() -> void:
+	# Derived screens may refresh their diagnostic state when it is read.
+	pass
+
+
+func _update_acceptance_state() -> void:
+	var debug := _acceptance_application_debug_snapshot()
 	var runtime := debug.get("runtime", {}) as Dictionary
 	var telemetry_debug := {}
 	if _telemetry != null and _telemetry.has_method("debug_snapshot"):

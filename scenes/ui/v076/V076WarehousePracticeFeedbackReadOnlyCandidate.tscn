@@ -1,0 +1,13 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/ui/v076/V076WarehousePracticeReadOnlyOverlay.tscn" id="1_overlay"]
+[ext_resource type="Script" path="res://scripts/ui/v076/v076_warehouse_practice_feedback_readonly_candidate.gd" id="2_feedback"]
+
+[node name="WarehousePracticeReadOnlyOverlay" instance=ExtResource("1_overlay")]
+script = ExtResource("2_feedback")
+
+[node name="PracticeNumbersScroll" parent="." index="2"]
+custom_minimum_size = Vector2(276, 160)
+
+[node name="PracticeHint" parent="." index="1"]
+custom_minimum_size = Vector2(276, 40)

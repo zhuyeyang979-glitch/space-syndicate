@@ -9,6 +9,9 @@ signal combat_observatory_animation_finished(
 	evidence: Dictionary
 )
 
+const AttackStageScene := preload("res://scenes/ui/v076/V076CombatAttackStage.tscn")
+const ObservatoryFocusPolicy := preload("res://scripts/ui/v076/v076_combat_window_focus_policy.gd")
+
 const CATALOG := preload(
 	"res://resources/presentation/alpha01_card_illustration_catalog.tres"
 )
@@ -39,7 +42,7 @@ const PRESENTATION_HISTORY_LIMIT := 4
 const COMBAT_OBSERVATORY_WINDOW_LIMIT := 6
 const COMBAT_OBSERVATORY_MINIMUM_CONCURRENT_VIEWS := 3
 const COMBAT_OBSERVATORY_EVIDENCE_LIMIT := 64
-const COMBAT_OBSERVATORY_WINDOW_SIZE := Vector2(238.0, 116.0)
+const COMBAT_OBSERVATORY_WINDOW_SIZE := Vector2(300.0, 248.0)
 const COMBAT_OBSERVATORY_DEFAULT_DURATION_MS := 520
 const COMBAT_OBSERVATORY_MINIMUM_DURATION_MS := 140
 const COMBAT_OBSERVATORY_MAXIMUM_DURATION_MS := 2200
@@ -91,6 +94,7 @@ var _selected_public_monster: Dictionary = {}
 var _layout_mode := "COMPACT"
 var _viewer_is_owner := false
 var _viewer_can_submit_military := false
+var _private_skill_pending := false
 var _last_cue: Dictionary = {}
 var _presentation_history: Array[String] = []
 var _presentation_cue_fingerprints: Dictionary = {}
@@ -101,11 +105,15 @@ var _presentation_cue_rejected_count := 0
 var _presentation_animation_count := 0
 var _presentation_tween: Tween
 var _combat_observatory_windows: Dictionary = {}
+# UI intent is retained in each receipt record; application modals only mask Window visibility.
+var _combat_observatory_application_modals: Array[Control] = []
+var _combat_observatory_application_modal_visible := false
 var _combat_observatory_order: Array[String] = []
 var _combat_observatory_tweens: Dictionary = {}
 var _combat_observatory_finished_ids: Dictionary = {}
 var _combat_observatory_evidence: Array[Dictionary] = []
 var _active_combat_observatory_receipt_id := ""
+var _last_closed_combat_observatory_receipt_id := ""
 var _combat_observatory_window_create_count := 0
 var _combat_observatory_window_evict_count := 0
 var _combat_observatory_expand_count := 0
@@ -113,6 +121,17 @@ var _combat_observatory_collapse_count := 0
 var _combat_observatory_pin_count := 0
 var _combat_observatory_unpin_count := 0
 var _combat_observatory_switch_count := 0
+var _combat_observatory_close_count := 0
+var _combat_observatory_reopen_count := 0
+var _combat_observatory_popout_count := 0
+var _combat_observatory_auto_popout_count := 0
+var _combat_observatory_dock_count := 0
+var _observatory_reopen_button: MenuButton
+var _observatory_shell_previous_button: Button
+var _observatory_shell_next_button: Button
+var _observatory_shell_popout_button: Button
+var _observatory_shell_reopen_button: Button
+var _observatory_shell_close_button: Button
 var _combat_observatory_duplicate_count := 0
 var _combat_observatory_collision_count := 0
 var _combat_observatory_privacy_rejection_count := 0
@@ -151,11 +170,76 @@ func _ready() -> void:
 	_observatory_next_button.pressed.connect(
 		_switch_combat_observatory_window.bind(1)
 	)
+	_bind_combat_observatory_shell_navigation()
+	_build_combat_observatory_reopen_control()
 	resized.connect(_resolve_layout)
 	_resolve_layout()
 	_refresh_combat_observatory_header()
 	if _projection.is_empty():
 		_render_empty()
+	_bind_combat_observatory_application_modals()
+
+
+func _bind_combat_observatory_shell_navigation() -> void:
+	# The combat surface scrolls inside the fixed DIRECT ACTION shell. Mirror
+	# navigation into that fixed header so retained windows remain selectable
+	# even when a tall receipt or automatic popout obscures the inner header.
+	var ancestor := get_parent()
+	while is_instance_valid(ancestor):
+		var controls := ancestor.get_node_or_null(
+			"RootMargin/Shell/TableArea/V075RightSidebar/V075CombatStackHost/V075CombatOverlay/Margin/Rows/WindowControls"
+		) as Control
+		if is_instance_valid(controls):
+			_observatory_shell_previous_button = controls.get_node_or_null("PreviousCombatWindow") as Button
+			_observatory_shell_next_button = controls.get_node_or_null("NextCombatWindow") as Button
+			_observatory_shell_popout_button = controls.get_node_or_null("PopOutCombatWindow") as Button
+			_observatory_shell_reopen_button = controls.get_node_or_null("ReopenCombatWindow") as Button
+			_observatory_shell_close_button = controls.get_node_or_null("CloseCombatWindow") as Button
+			if is_instance_valid(_observatory_shell_previous_button):
+				_observatory_shell_previous_button.pressed.connect(
+					_switch_combat_observatory_window.bind(-1)
+				)
+			if is_instance_valid(_observatory_shell_next_button):
+				_observatory_shell_next_button.pressed.connect(
+					_switch_combat_observatory_window.bind(1)
+				)
+			if is_instance_valid(_observatory_shell_popout_button):
+				_observatory_shell_popout_button.pressed.connect(
+					_toggle_active_combat_observatory_popout
+				)
+			if is_instance_valid(_observatory_shell_reopen_button):
+				_observatory_shell_reopen_button.pressed.connect(
+					_reopen_last_closed_combat_observatory_window
+				)
+			if is_instance_valid(_observatory_shell_close_button):
+				_observatory_shell_close_button.pressed.connect(
+					_close_active_combat_observatory_window
+				)
+			return
+		ancestor = ancestor.get_parent()
+
+
+func _toggle_active_combat_observatory_popout() -> void:
+	if not _active_combat_observatory_receipt_id.is_empty():
+		_toggle_combat_observatory_popout(_active_combat_observatory_receipt_id)
+
+
+func _close_active_combat_observatory_window() -> void:
+	if not _active_combat_observatory_receipt_id.is_empty():
+		close_combat_observatory_window(_active_combat_observatory_receipt_id)
+
+
+func _reopen_last_closed_combat_observatory_window() -> void:
+	var receipt_id := _last_closed_combat_observatory_receipt_id
+	if receipt_id.is_empty() or not _combat_observatory_windows.has(receipt_id):
+		for index in range(_combat_observatory_order.size() - 1, -1, -1):
+			var candidate_id := _combat_observatory_order[index]
+			var candidate := _combat_observatory_windows.get(candidate_id, {}) as Dictionary
+			if bool(candidate.get("hidden", false)):
+				receipt_id = candidate_id
+				break
+	if not receipt_id.is_empty():
+		reopen_combat_observatory_window(receipt_id)
 
 
 func set_presentation_motion_policy(
@@ -345,7 +429,13 @@ func show_presentation_cue(
 	_presentation_strip.visible = not _presentation_history.is_empty()
 	_combat_observatory.visible = true
 	_observatory_empty_label.visible = false
-	select_combat_observatory_window(cue_id)
+	var current := _combat_observatory_windows.get(_active_combat_observatory_receipt_id, {}) as Dictionary
+	# Keep the selected monster cast visible through its hit and result,
+	# including when the same rules tick publishes army or other attacks.
+	# All other stages still play independently and remain selectable.
+	var keep_monster_attack := bool(current.get("animation_pending", false)) and str(current.get("event_kind", "")) in ["monster_basic_attack", "monster_private_skill_resolved"]
+	if not keep_monster_attack and (_is_attack_observatory_event(str(cue.get("event_kind", ""))) or current.is_empty() or not (bool(current.get("animation_pending", false)) and _is_attack_observatory_event(str(current.get("event_kind", ""))))):
+		select_combat_observatory_window(cue_id, true)
 	call_deferred("_start_combat_observatory_animation", cue_id)
 	_refresh_combat_observatory_header()
 	_schedule_layout_settle()
@@ -377,6 +467,7 @@ func reset_presentation_cues() -> void:
 	_combat_observatory_finished_ids.clear()
 	_combat_observatory_evidence.clear()
 	_active_combat_observatory_receipt_id = ""
+	_last_closed_combat_observatory_receipt_id = ""
 	_combat_observatory_window_create_count = 0
 	_combat_observatory_window_evict_count = 0
 	_combat_observatory_expand_count = 0
@@ -384,6 +475,11 @@ func reset_presentation_cues() -> void:
 	_combat_observatory_pin_count = 0
 	_combat_observatory_unpin_count = 0
 	_combat_observatory_switch_count = 0
+	_combat_observatory_close_count = 0
+	_combat_observatory_reopen_count = 0
+	_combat_observatory_popout_count = 0
+	_combat_observatory_auto_popout_count = 0
+	_combat_observatory_dock_count = 0
 	_combat_observatory_duplicate_count = 0
 	_combat_observatory_collision_count = 0
 	_combat_observatory_privacy_rejection_count = 0
@@ -414,17 +510,274 @@ func set_terminal_phase(phase: String) -> bool:
 	return _combat_observatory_terminal_phase == phase
 
 
-func select_combat_observatory_window(receipt_id: String) -> bool:
+func select_combat_observatory_window(receipt_id: String, automatic_focus: bool = false) -> bool:
 	if not _combat_observatory_windows.has(receipt_id):
 		return false
+	# New receipts still animate, but background arrival never replaces a view
+	# whose existing Window owns the player's input.
+	if automatic_focus and receipt_id != _active_combat_observatory_receipt_id and _automatic_observatory_selection_blocked():
+		return false
+	# Selecting a retained receipt restores its existing view; never enqueue or replay.
+	var selected_record := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
+	if not automatic_focus:
+		selected_record["user_presentation_choice"] = true
+		_combat_observatory_windows[receipt_id] = selected_record
+	if bool(selected_record.get("hidden", false)):
+		selected_record["hidden"] = false
+		var selected_panel := selected_record.get("panel", null) as Control
+		if is_instance_valid(selected_panel):
+			selected_panel.show()
+		_combat_observatory_windows[receipt_id] = selected_record
+		_combat_observatory_reopen_count += 1
+		_schedule_layout_settle()
+	var selected_popup := selected_record.get("popup_window", null) as Window
+	if bool(selected_record.get("popped_out", false)) and is_instance_valid(selected_popup):
+		if automatic_focus:
+			_show_observatory_popup_without_focus(selected_popup)
+		else:
+			_show_observatory_popup(selected_popup)
 	if _active_combat_observatory_receipt_id != receipt_id:
 		_active_combat_observatory_receipt_id = receipt_id
 		_combat_observatory_switch_count += 1
 	for window_id in _combat_observatory_order:
 		_apply_combat_observatory_window_style(window_id)
-	call_deferred("_ensure_combat_observatory_window_visible", receipt_id)
+	call_deferred("_ensure_combat_observatory_window_visible", receipt_id, automatic_focus)
 	_refresh_combat_observatory_header()
 	return true
+
+
+# Closing is a view operation. Pending Tweens and the existing exact-once
+# completion path keep running; neither close nor reopen writes gameplay state.
+func close_combat_observatory_window(receipt_id: String) -> bool:
+	if not _combat_observatory_windows.has(receipt_id):
+		return false
+	var record := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
+	if bool(record.get("hidden", false)):
+		return true
+	var panel := record.get("panel", null) as Control
+	if not is_instance_valid(panel):
+		return false
+	record["hidden"] = true
+	_last_closed_combat_observatory_receipt_id = receipt_id
+	_combat_observatory_windows[receipt_id] = record
+	panel.hide()
+	var popup := record.get("popup_window", null) as Window
+	if is_instance_valid(popup):
+		popup.hide()
+	_combat_observatory_close_count += 1
+	if _active_combat_observatory_receipt_id == receipt_id:
+		_active_combat_observatory_receipt_id = ""
+		for index in range(_combat_observatory_order.size() - 1, -1, -1):
+			var candidate_id := _combat_observatory_order[index]
+			var candidate := _combat_observatory_windows.get(candidate_id, {}) as Dictionary
+			if not bool(candidate.get("hidden", false)):
+				select_combat_observatory_window(candidate_id, true)
+				break
+	_refresh_combat_observatory_header()
+	_schedule_layout_settle()
+	return true
+
+
+# View relocation only: move the existing panel and its live AttackStage.
+# No receipt replay, new tween, gameplay command, HP calculation, or rule write.
+func pop_out_combat_observatory_window(
+	receipt_id: String,
+	automatic_for_visibility: bool = false
+) -> bool:
+	if not _combat_observatory_windows.has(receipt_id):
+		return false
+	var record := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
+	var panel := record.get("panel", null) as PanelContainer
+	if not is_instance_valid(panel):
+		return false
+	if bool(record.get("popped_out", false)):
+		if automatic_for_visibility and _hand_gesture_owns_main_input():
+			return true # This automatic cue owns no new input on an existing view.
+		return select_combat_observatory_window(receipt_id, automatic_for_visibility)
+	var popup := record.get("popup_window", null) as Window
+	if not is_instance_valid(popup):
+		# Embedded windows share the main viewport and remain in runtime captures.
+		get_viewport().gui_embed_subwindows = true
+		popup = Window.new()
+		popup.name = "CombatPopOut_%s" % receipt_id.sha256_text().left(12)
+		popup.visible = false
+		popup.exclusive = false
+		popup.unresizable = false
+		popup.min_size = Vector2i(320, 300)
+		# The complete public stage and controls must fit, including theme minima.
+		var panel_minimum := panel.get_combined_minimum_size()
+		popup.size = Vector2i(
+			maxi(320, int(ceilf(panel_minimum.x))),
+			maxi(380, int(ceilf(panel_minimum.y)))
+		)
+		popup.title = _combat_observatory_event_title(str(record.get("event_kind", "")))
+		popup.close_requested.connect(close_combat_observatory_window.bind(receipt_id))
+		add_child(popup)
+		var viewport_size := get_viewport_rect().size
+		var cascade := posmod(_combat_observatory_order.find(receipt_id), 4) * 24
+		# Embedded Window decorations previously covered Header pacing controls.
+		# Preserve that live input strip; this only chooses initial geometry.
+		var header_bottom := 100.0
+		var ancestor := get_parent()
+		while is_instance_valid(ancestor):
+			var header := ancestor.get_node_or_null("RootMargin/Shell/Header") as Control
+			if is_instance_valid(header) and header.get_viewport() == get_viewport():
+				header_bottom = header.get_global_rect().end.y
+			var controls := ancestor.get_node_or_null(
+				"RootMargin/Shell/TableArea/V075RightSidebar/V075CombatStackHost/V075CombatOverlay/Margin/Rows/WindowControls"
+			) as Control
+			if is_instance_valid(controls) and controls.get_viewport() == get_viewport():
+				header_bottom = maxf(header_bottom, controls.get_global_rect().end.y)
+			if is_instance_valid(header) and is_instance_valid(controls):
+				break
+			ancestor = ancestor.get_parent()
+		popup.position = _combat_popout_initial_position(viewport_size, popup.size, cascade, header_bottom)
+	panel.reparent(popup, false)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	record["popup_window"] = popup
+	record["popped_out"] = true
+	var popout_button := record.get("popout_button", null) as Button
+	if is_instance_valid(popout_button):
+		popout_button.text = "收回"
+		popout_button.tooltip_text = "将同一战斗窗口收回侧栏；保留当前演出"
+	_combat_observatory_windows[receipt_id] = record
+	if not bool(record.get("expanded", true)):
+		call_deferred("_sync_combat_observatory_popup_geometry", receipt_id)
+	if automatic_for_visibility:
+		_combat_observatory_auto_popout_count += 1
+	else:
+		_combat_observatory_popout_count += 1
+	if automatic_for_visibility:
+		# Visibility never grants input focus to an automatically opened view.
+		_show_observatory_popup_without_focus(popup)
+		call_deferred("_ensure_combat_observatory_window_visible", receipt_id, true)
+	else:
+		select_combat_observatory_window(receipt_id, automatic_for_visibility)
+	_refresh_combat_observatory_header()
+	_schedule_layout_settle()
+	return true
+
+
+func dock_combat_observatory_window(receipt_id: String) -> bool:
+	if not _combat_observatory_windows.has(receipt_id) or not is_instance_valid(_observatory_window_rail):
+		return false
+	var record := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
+	if not bool(record.get("popped_out", false)):
+		return true
+	var panel := record.get("panel", null) as PanelContainer
+	var popup := record.get("popup_window", null) as Window
+	if not is_instance_valid(panel):
+		return false
+	if is_instance_valid(popup):
+		popup.hide()
+	panel.reparent(_observatory_window_rail, false)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	panel.size = panel.custom_minimum_size
+	# Restore receipt order even when several earlier windows remain popped out.
+	var insertion_index := int(is_instance_valid(_observatory_empty_label) and _observatory_empty_label.get_parent() == _observatory_window_rail)
+	for candidate_id in _combat_observatory_order:
+		if candidate_id == receipt_id:
+			break
+		var candidate := _combat_observatory_windows.get(candidate_id, {}) as Dictionary
+		var candidate_panel := candidate.get("panel", null) as Control
+		if is_instance_valid(candidate_panel) and candidate_panel.get_parent() == _observatory_window_rail:
+			insertion_index += 1
+	_observatory_window_rail.move_child(panel, clampi(insertion_index, 0, _observatory_window_rail.get_child_count() - 1))
+	record["popped_out"] = false
+	var popout_button := record.get("popout_button", null) as Button
+	if is_instance_valid(popout_button):
+		popout_button.text = "弹出"
+		popout_button.tooltip_text = "弹出可拖动、缩放的战斗窗口；保留当前演出"
+	panel.visible = not bool(record.get("hidden", false))
+	_combat_observatory_windows[receipt_id] = record
+	_combat_observatory_dock_count += 1
+	if not bool(record.get("hidden", false)):
+		select_combat_observatory_window(receipt_id)
+	_refresh_combat_observatory_header()
+	_schedule_layout_settle()
+	return true
+
+
+static func _combat_popout_initial_position(viewport_size: Vector2, popup_size: Vector2i, cascade: int, header_bottom: float) -> Vector2i:
+	# Current embedded chrome extends 32 px above its client rectangle. Keep
+	# another 8 px clear of the actual Header; no authority or receipt changes.
+	var minimum_client_top := int(ceilf(header_bottom)) + 40
+	return Vector2i(
+		maxi(12, int(viewport_size.x) - popup_size.x - 16),
+		maxi(minimum_client_top, mini(minimum_client_top + cascade, int(viewport_size.y) - popup_size.y - 12))
+	)
+
+func _toggle_combat_observatory_popout(receipt_id: String) -> void:
+	if not _combat_observatory_windows.has(receipt_id):
+		return
+	var record := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
+	if bool(record.get("popped_out", false)):
+		dock_combat_observatory_window(receipt_id)
+	else:
+		pop_out_combat_observatory_window(receipt_id)
+
+
+func _combat_observatory_popout_window_count() -> int:
+	var count := 0
+	for record_variant in _combat_observatory_windows.values():
+		count += int(bool((record_variant as Dictionary).get("popped_out", false)))
+	return count
+
+
+func reopen_combat_observatory_window(receipt_id: String) -> bool:
+	return select_combat_observatory_window(receipt_id)
+
+
+func _build_combat_observatory_reopen_control() -> void:
+	if is_instance_valid(_observatory_reopen_button):
+		return
+	var header := _observatory_next_button.get_parent() as HBoxContainer
+	if not is_instance_valid(header):
+		return
+	_observatory_reopen_button = MenuButton.new()
+	_observatory_reopen_button.name = "ReopenObservatoryWindow"
+	_observatory_reopen_button.custom_minimum_size = Vector2(82.0, 26.0)
+	_observatory_reopen_button.text = "重新打开"
+	_observatory_reopen_button.tooltip_text = "恢复已关闭的战斗窗口；不会重播或重复结算"
+	_observatory_reopen_button.get_popup().id_pressed.connect(
+		_on_combat_observatory_reopen_item
+	)
+	header.add_child(_observatory_reopen_button)
+
+
+func _refresh_combat_observatory_reopen_control() -> void:
+	if not is_instance_valid(_observatory_reopen_button):
+		return
+	var popup := _observatory_reopen_button.get_popup()
+	popup.clear()
+	for receipt_id in _combat_observatory_order:
+		var record := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
+		if not bool(record.get("hidden", false)):
+			continue
+		var summary := str(record.get("summary", "")).strip_edges()
+		var title := _combat_observatory_event_title(str(record.get("event_kind", "")))
+		var item_index := popup.item_count
+		popup.add_item("%s · %s" % [title, summary.left(42)], item_index)
+		popup.set_item_metadata(item_index, receipt_id)
+	_observatory_reopen_button.disabled = popup.item_count == 0
+	_observatory_reopen_button.visible = popup.item_count > 0
+
+
+func _on_combat_observatory_reopen_item(item_id: int) -> void:
+	if not is_instance_valid(_observatory_reopen_button):
+		return
+	var popup := _observatory_reopen_button.get_popup()
+	var item_index := popup.get_item_index(item_id)
+	if item_index < 0:
+		return
+	reopen_combat_observatory_window(str(popup.get_item_metadata(item_index)))
+
+
+func _combat_observatory_hidden_window_count() -> int:
+	var count := 0
+	for record_variant in _combat_observatory_windows.values():
+		count += int(bool((record_variant as Dictionary).get("hidden", false)))
+	return count
 
 
 func set_combat_observatory_window_expanded(
@@ -441,7 +794,12 @@ func set_combat_observatory_window_expanded(
 	var expand_button := record.get("expand_button", null) as Button
 	if panel == null or body == null or expand_button == null:
 		return false
+	var popup := record.get("popup_window", null) as Window
+	if not expanded and bool(record.get("popped_out", false)) and is_instance_valid(popup):
+		record["expanded_popup_size"] = popup.size
+		record["expanded_popup_position"] = popup.position
 	record["expanded"] = expanded
+	expand_button.set_pressed_no_signal(expanded)
 	body.visible = expanded
 	panel.custom_minimum_size = Vector2(
 		COMBAT_OBSERVATORY_WINDOW_SIZE.x,
@@ -453,9 +811,70 @@ func set_combat_observatory_window_expanded(
 	else:
 		_combat_observatory_collapse_count += 1
 	_combat_observatory_windows[receipt_id] = record
+	call_deferred("_sync_combat_observatory_popup_geometry", receipt_id)
 	_refresh_combat_observatory_header()
 	_schedule_layout_settle()
 	return true
+
+
+# Preserve the complete running stage and its terminal evidence. Only an
+# untouched, automatic military view becomes a compact retained result afterward.
+func _collapse_completed_automatic_military_window(receipt_id: String) -> void:
+	if not _combat_observatory_windows.has(receipt_id):
+		return
+	var record := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
+	if (
+		not bool(record.get("auto_popout_for_visibility", false))
+		or str(record.get("event_kind", "")) not in ["military_region_assault", "military_monster_assault"]
+		or bool(record.get("animation_pending", false))
+		or bool(record.get("hidden", false))
+		or bool(record.get("pinned", false))
+		or bool(record.get("manual_expansion_requested", false))
+		or bool(record.get("user_presentation_choice", false))
+		or not bool(record.get("expanded", true))
+		or ObservatoryFocusPolicy.focused_popup_owns_selection(record)
+	):
+		return
+	var stage_evidence := (record.get("evidence", {}) as Dictionary).get("attack_stage", {}) as Dictionary
+	var outcome := str(stage_evidence.get("outcome_label", "")).strip_edges()
+	var popup := record.get("popup_window", null) as Window
+	if is_instance_valid(popup) and not outcome.is_empty():
+		popup.title = "%s - %s" % [_combat_observatory_event_title(str(record.get("event_kind", ""))), outcome]
+	record["automatic_summary_collapsed"] = true
+	_combat_observatory_windows[receipt_id] = record
+	set_combat_observatory_window_expanded(receipt_id, false)
+
+
+# A collapsed body must shrink the real embedded Window, not just its panel.
+# Expanded geometry is retained so explicit expansion restores the player's view.
+func _sync_combat_observatory_popup_geometry(receipt_id: String) -> void:
+	var record := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
+	var popup := record.get("popup_window", null) as Window
+	var panel := record.get("panel", null) as PanelContainer
+	if not bool(record.get("popped_out", false)) or not is_instance_valid(popup) or not is_instance_valid(panel):
+		return
+	var minimum := panel.get_combined_minimum_size()
+	if bool(record.get("expanded", true)):
+		var retained_size: Vector2i = record.get("expanded_popup_size", popup.size)
+		popup.min_size = Vector2i(320, 300)
+		popup.size = Vector2i(maxi(retained_size.x, int(ceilf(minimum.x))), maxi(380, maxi(retained_size.y, int(ceilf(minimum.y)))))
+		if record.has("expanded_popup_position"):
+			popup.position = record.get("expanded_popup_position")
+		return
+	popup.min_size = Vector2i(320, maxi(48, int(ceilf(minimum.y))))
+	popup.size = Vector2i(maxi(popup.size.x, int(ceilf(minimum.x))), popup.min_size.y)
+	if not bool(record.get("automatic_summary_collapsed", false)):
+		return
+	var track_bottom := 258.0
+	var ancestor := get_parent()
+	while is_instance_valid(ancestor):
+		var track := ancestor.get_node_or_null("RootMargin/Shell/TrackPanel") as Control
+		if is_instance_valid(track) and track.get_viewport() == get_viewport():
+			track_bottom = track.get_global_rect().end.y
+			break
+		ancestor = ancestor.get_parent()
+	var cascade := posmod(_combat_observatory_order.find(receipt_id), 4) * 24
+	popup.position = _combat_popout_initial_position(get_viewport_rect().size, popup.size, cascade, track_bottom)
 
 
 func set_combat_observatory_window_pinned(
@@ -472,7 +891,10 @@ func set_combat_observatory_window_pinned(
 		return false
 	record["pinned"] = pinned
 	pin_button.set_pressed_no_signal(pinned)
-	pin_button.text = "已固定" if pinned else "固定"
+	# Keep the header width stable when toggled; otherwise the pinned caption
+	# can push Close outside the retained popup's initial client rectangle.
+	pin_button.text = "固定"
+	pin_button.tooltip_text = "取消固定此战斗窗口" if pinned else "固定此战斗窗口，优先保留观测"
 	if pinned:
 		_combat_observatory_pin_count += 1
 	else:
@@ -508,6 +930,10 @@ func _on_combat_observatory_window_expanded(
 	expanded: bool,
 	receipt_id: String
 ) -> void:
+	if expanded and _combat_observatory_windows.has(receipt_id):
+		var record := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
+		record["manual_expansion_requested"] = true
+		_combat_observatory_windows[receipt_id] = record
 	set_combat_observatory_window_expanded(receipt_id, expanded)
 
 
@@ -531,6 +957,7 @@ func _create_combat_observatory_window(
 	_evict_oldest_unpinned_combat_observatory_window()
 	var event_kind := str(cue.get("event_kind", ""))
 	var payload := cue.get("public_payload", {}) as Dictionary
+	var animation_projection := animation_cue.get("projection", {}) as Dictionary
 	var summary := str(payload.get("public_summary", "")).strip_edges()
 	if summary.is_empty():
 		summary = _cue_summary(event_kind, payload)
@@ -561,6 +988,7 @@ func _create_combat_observatory_window(
 	select_button.name = "SelectWindow"
 	select_button.custom_minimum_size = Vector2(88.0, 25.0)
 	select_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	select_button.clip_text = true
 	select_button.text = _combat_observatory_event_title(event_kind)
 	select_button.tooltip_text = "切换到此公开战斗观测窗"
 	select_button.pressed.connect(
@@ -588,6 +1016,20 @@ func _create_combat_observatory_window(
 		_on_combat_observatory_window_expanded.bind(receipt_id)
 	)
 	header.add_child(expand_button)
+	var close_button := Button.new()
+	close_button.name = "CloseWindow"
+	close_button.custom_minimum_size = Vector2(28.0, 25.0)
+	close_button.text = "×"
+	close_button.tooltip_text = "关闭窗口；可从重新打开菜单恢复，战斗照常结算"
+	close_button.pressed.connect(close_combat_observatory_window.bind(receipt_id))
+	var popout_button := Button.new()
+	popout_button.name = "PopOutWindow"
+	popout_button.custom_minimum_size = Vector2(44.0, 25.0)
+	popout_button.text = "弹出"
+	popout_button.tooltip_text = "弹出可拖动、缩放的战斗窗口；保留当前演出"
+	popout_button.pressed.connect(_toggle_combat_observatory_popout.bind(receipt_id))
+	header.add_child(popout_button)
+	header.add_child(close_button)
 	var body := VBoxContainer.new()
 	body.name = "PublicDetails"
 	body.add_theme_constant_override("separation", 3)
@@ -603,11 +1045,18 @@ func _create_combat_observatory_window(
 	body.add_child(summary_label)
 	var route_label := Label.new()
 	route_label.name = "PublicTarget"
-	route_label.text = _combat_observatory_public_target(payload)
+	route_label.text = _combat_observatory_public_target(
+		payload,
+		animation_projection
+	)
 	route_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	route_label.add_theme_color_override("font_color", Color("#7fb8ca"))
 	route_label.add_theme_font_size_override("font_size", 10)
 	body.add_child(route_label)
+	var attack_stage := AttackStageScene.instantiate()
+	attack_stage.name = "AttackStage"
+	attack_stage.configure_public_monsters(_projection.get("public_monsters", []) as Array)
+	body.add_child(attack_stage)
 	var progress := ProgressBar.new()
 	progress.name = "AnimationProgress"
 	progress.custom_minimum_size = Vector2(0.0, 6.0)
@@ -621,6 +1070,13 @@ func _create_combat_observatory_window(
 		"event_kind": event_kind,
 		"summary": summary,
 		"animation_cue": animation_cue.duplicate(true),
+		"public_payload": payload.duplicate(true),
+		"stage_payload": _combat_attack_stage_payload(
+			event_kind,
+			payload,
+			animation_projection
+		),
+		"attack_stage": attack_stage,
 		"panel": panel,
 		"body": body,
 		"select_button": select_button,
@@ -628,7 +1084,14 @@ func _create_combat_observatory_window(
 		"expand_button": expand_button,
 		"progress": progress,
 		"expanded": true,
+		"manual_expansion_requested": false,
+		"user_presentation_choice": false,
+		"automatic_summary_collapsed": false,
 		"pinned": false,
+		"hidden": false,
+		"popped_out": false,
+		"popup_window": null,
+		"popout_button": popout_button,
 		"animation_pending": true,
 		"start_attempt_count": 0,
 		"evidence": {},
@@ -646,7 +1109,7 @@ func _evict_oldest_unpinned_combat_observatory_window() -> void:
 	var candidate_id := ""
 	for receipt_id in _combat_observatory_order:
 		var record := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
-		if not bool(record.get("pinned", false)):
+		if not bool(record.get("pinned", false)) and not (bool(record.get("animation_pending", false)) and _is_attack_observatory_event(str(record.get("event_kind", "")))):
 			candidate_id = receipt_id
 			break
 	if candidate_id.is_empty():
@@ -676,6 +1139,9 @@ func _remove_combat_observatory_window(
 	var panel := record.get("panel", null) as Control
 	if panel != null and is_instance_valid(panel):
 		panel.queue_free()
+	var popup := record.get("popup_window", null) as Window
+	if is_instance_valid(popup):
+		popup.queue_free()
 	_combat_observatory_windows.erase(receipt_id)
 	_combat_observatory_order.erase(receipt_id)
 	if _active_combat_observatory_receipt_id == receipt_id:
@@ -699,7 +1165,12 @@ func _start_combat_observatory_animation(receipt_id: String) -> void:
 	var panel := record.get("panel", null) as PanelContainer
 	if panel == null or not is_instance_valid(panel):
 		return
-	var panel_rect := panel.get_global_rect()
+	# Relocate before any attempt/evidence/start count or Tween is created.
+	# Reparent the same stage, then allow its Window layout to settle once.
+	if _auto_pop_out_clipped_active_attack(receipt_id):
+		call_deferred("_start_combat_observatory_animation", receipt_id)
+		return
+	var panel_rect := _combat_observatory_control_rect(panel)
 	if not panel_rect.has_area():
 		var attempts := int(record.get("start_attempt_count", 0)) + 1
 		record["start_attempt_count"] = attempts
@@ -726,28 +1197,10 @@ func _start_combat_observatory_animation(receipt_id: String) -> void:
 		source_rect = panel_rect
 	if not target_rect.has_area():
 		target_rect = panel_rect
-	# The window itself is the only animation surface.  A separate root-level
-	# animation node would overlap the established Rows tree and is therefore forbidden
-	# by the responsive collision audit.  Keep the panel inside its HBox rail and
-	# use a bounded scale/alpha pulse so three concurrent windows remain visible
-	# without changing layout ownership or map topology.
-	var base_scale := Vector2.ONE
-	var start_scale := Vector2(0.82, 0.82)
-	var midpoint_scale := Vector2(0.94, 0.94)
-	if _presentation_reduced_motion:
-		start_scale = Vector2(0.96, 0.96)
-		midpoint_scale = Vector2(0.99, 0.99)
-	panel.pivot_offset = panel.size * 0.5
-	panel.scale = start_scale
-	panel.modulate = Color(
-		1.0,
-		1.0,
-		1.0,
-		0.78 if _presentation_reduced_motion else 0.56
-	)
-	var start_rect := _combat_observatory_control_rect(panel)
-	if not start_rect.has_area():
-		start_rect = panel_rect
+	# The receipt stage animates public actors; the container stays stable.
+	panel.scale = Vector2.ONE
+	panel.modulate = Color.WHITE
+	var start_rect := panel_rect
 	var duration_ms := clampi(
 		int(animation_cue.get(
 			"duration_ms",
@@ -775,7 +1228,10 @@ func _start_combat_observatory_animation(receipt_id: String) -> void:
 		"target_anchor_origin": str(target_info.get("origin", "missing")),
 		"window_rect": start_rect,
 		"duration_ms": duration_ms,
-		"visual_motion_mode": "panel_scale_alpha",
+		"visual_motion_mode": "actors_attack_impact_result",
+		"auto_popout_for_visibility": bool(record.get("auto_popout_for_visibility", false)),
+		"start_visible_rect": _combat_observatory_visible_control_rect(panel),
+		"start_stage_visible_rect": _combat_observatory_visible_control_rect(record.get("attack_stage", null) as Control),
 		"motion_mode": (
 			"REDUCED_MOTION"
 			if _presentation_reduced_motion
@@ -805,25 +1261,24 @@ func _start_combat_observatory_animation(receipt_id: String) -> void:
 	var progress := record.get("progress", null) as ProgressBar
 	if progress != null:
 		progress.value = 0.0
-	var duration := float(duration_ms) / 1000.0
-	var tween := create_tween()
-	tween.set_trans(Tween.TRANS_CUBIC)
-	tween.set_ease(Tween.EASE_OUT)
-	tween.tween_property(panel, "scale", midpoint_scale, duration * 0.48)
-	tween.parallel().tween_property(panel, "modulate:a", 0.84, duration * 0.48)
-	if progress != null:
-		tween.parallel().tween_property(progress, "value", 52.0, duration * 0.48)
+	var stage := record.get("attack_stage", null) as Control
+	var tween: Tween
+	if stage != null and is_instance_valid(stage):
+		tween = stage.play(
+			str(record.get("event_kind", "")),
+			record.get("stage_payload", {}) as Dictionary,
+			duration_ms,
+			_presentation_reduced_motion
+		)
+	else:
+		tween = create_tween()
+		tween.tween_interval(float(duration_ms) / 1000.0)
 	tween.tween_callback(
 		Callable(self, "_capture_combat_observatory_mid_rect").bind(receipt_id)
 	)
-	tween.tween_property(panel, "scale", base_scale, duration * 0.52)
-	tween.parallel().tween_property(panel, "modulate:a", 1.0, duration * 0.52)
-	if progress != null:
-		tween.parallel().tween_property(progress, "value", 100.0, duration * 0.52)
 	tween.tween_callback(
 		Callable(self, "_complete_combat_observatory_animation").bind(
-			receipt_id,
-			"tween_completed"
+			receipt_id, "tween_completed"
 		)
 	)
 	_combat_observatory_tweens[receipt_id] = tween
@@ -867,6 +1322,9 @@ func _complete_combat_observatory_animation(
 	var progress := record.get("progress", null) as ProgressBar
 	if progress != null and is_instance_valid(progress):
 		progress.value = 100.0
+	var stage := record.get("attack_stage", null) as Control
+	if stage != null and is_instance_valid(stage):
+		evidence["attack_stage"] = stage.presentation_snapshot()
 	evidence["completion_reason"] = completion_reason
 	evidence["completed_msec"] = Time.get_ticks_msec()
 	var start_rect := evidence.get("start_rect", Rect2()) as Rect2
@@ -907,6 +1365,8 @@ func _complete_combat_observatory_animation(
 		receipt_id,
 		evidence.duplicate(true)
 	)
+	if completion_reason == "tween_completed":
+		call_deferred("_collapse_completed_automatic_military_window", receipt_id)
 
 
 func _clear_combat_observatory_windows(
@@ -926,6 +1386,7 @@ func _clear_combat_observatory_windows(
 	_combat_observatory_windows.clear()
 	_combat_observatory_order.clear()
 	_active_combat_observatory_receipt_id = ""
+	_last_closed_combat_observatory_receipt_id = ""
 	if is_instance_valid(_observatory_window_rail):
 		for child in _observatory_window_rail.get_children().duplicate():
 			if child != _observatory_empty_label:
@@ -986,6 +1447,59 @@ func _combat_observatory_anchor_rect(value: Variant) -> Rect2:
 	return Rect2()
 
 
+# This changes only the view for the current selected attack receipt.
+# Background receipts, manually hidden/collapsed views, and existing pop-outs
+# retain their state; no receipt is replayed and no gameplay mutation occurs.
+func _auto_pop_out_clipped_active_attack(receipt_id: String) -> bool:
+	if receipt_id != _active_combat_observatory_receipt_id:
+		return false
+	var record := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
+	if (
+		not _is_attack_observatory_event(str(record.get("event_kind", "")))
+		or bool(record.get("popped_out", false))
+		or bool(record.get("hidden", false))
+		or not bool(record.get("expanded", true))
+	):
+		return false
+	var panel := record.get("panel", null) as Control
+	var stage := record.get("attack_stage", null) as Control
+	if not is_instance_valid(panel) or not is_instance_valid(stage):
+		return false
+	var panel_rect := _combat_observatory_control_rect(panel)
+	var stage_rect := _combat_observatory_control_rect(stage)
+	if not panel_rect.has_area() or not stage_rect.has_area():
+		return false
+	var panel_visible := _combat_observatory_visible_control_rect(panel)
+	var stage_visible := _combat_observatory_visible_control_rect(stage)
+	if panel_visible.grow(0.5).encloses(panel_rect) and stage_visible.grow(0.5).encloses(stage_rect):
+		return false
+	if not pop_out_combat_observatory_window(receipt_id, true):
+		return false
+	record = _combat_observatory_windows.get(receipt_id, {}) as Dictionary
+	record["auto_popout_for_visibility"] = true
+	record["docked_visible_rect_before_popout"] = panel_visible
+	_combat_observatory_windows[receipt_id] = record
+	return true
+
+
+func _combat_observatory_visible_control_rect(control: Control) -> Rect2:
+	if not is_instance_valid(control) or not control.is_visible_in_tree():
+		return Rect2()
+	var visible := _combat_observatory_control_rect(control).intersection(get_viewport_rect())
+	var ancestor := control.get_parent()
+	while ancestor != null:
+		if ancestor is Window:
+			var window := ancestor as Window
+			if window != get_viewport() and window.is_embedded():
+				visible = visible.intersection(Rect2(Vector2(window.position), Vector2(window.size)))
+			# Embedded pop-out pixels do not inherit the old sidebar's clipping.
+			break
+		if ancestor is Control and (ancestor as Control).clip_contents:
+			visible = visible.intersection(_combat_observatory_control_rect(ancestor as Control))
+		ancestor = ancestor.get_parent()
+	return visible
+
+
 func _combat_observatory_control_rect(control: Control) -> Rect2:
 	if control == null or not is_instance_valid(control):
 		return Rect2()
@@ -993,6 +1507,11 @@ func _combat_observatory_control_rect(control: Control) -> Rect2:
 	# rotation on a Control.  The evidence contract needs the actual transformed
 	# screen-space bounds for the animated panel at every phase.
 	var transform := control.get_global_transform_with_canvas()
+	# Embedded child-window coordinates need their viewport offset in root captures.
+	var viewport_offset := Vector2.ZERO
+	var owning_window := control.get_viewport() as Window
+	if is_instance_valid(owning_window) and owning_window != get_viewport() and owning_window.is_embedded():
+		viewport_offset = Vector2(owning_window.position)
 	var corners: Array[Vector2] = [
 		transform * Vector2.ZERO,
 		transform * Vector2(control.size.x, 0.0),
@@ -1010,7 +1529,7 @@ func _combat_observatory_control_rect(control: Control) -> Rect2:
 			maxf(maximum.x, corner.x),
 			maxf(maximum.y, corner.y)
 		)
-	return Rect2(minimum, maximum - minimum)
+	return Rect2(minimum + viewport_offset, maximum - minimum)
 
 
 func _combat_observatory_event_title(event_kind: String) -> String:
@@ -1035,18 +1554,45 @@ func _combat_observatory_event_title(event_kind: String) -> String:
 	}.get(event_kind, "公开战斗") as String
 
 
-func _combat_observatory_public_target(payload: Dictionary) -> String:
+func _combat_observatory_public_target(
+	payload: Dictionary,
+	animation_projection: Dictionary = {}
+) -> String:
+	var display_label := _combat_observatory_clean_public_label(
+		animation_projection.get("target_region_label", "")
+	)
+	if not display_label.is_empty():
+		return "公开目标 · %s" % display_label
 	for field_name in [
 		"target_region_id",
 		"destination_region_id",
 		"region_id",
-		"target_monster_source_instance_id",
-		"target_facility_id",
 	]:
-		var value := str(payload.get(field_name, "")).strip_edges()
-		if not value.is_empty():
-			return "公开目标 · %s" % value
-	return "公开目标 · 战斗区"
+		var fallback := _combat_observatory_region_fallback(
+			str(payload.get(field_name, ""))
+		)
+		if not fallback.is_empty():
+			return "公开目标 · %s" % fallback
+	return "公开目标"
+
+
+func _combat_observatory_region_fallback(region_id: String) -> String:
+	var clean_id := region_id.strip_edges()
+	if not clean_id.begins_with("region."):
+		return ""
+	var suffix := clean_id.trim_prefix("region.")
+	if suffix.is_empty() or not suffix.is_valid_int() or int(suffix) < 0:
+		return ""
+	return "区域 %s" % suffix
+
+
+func _combat_observatory_clean_public_label(value: Variant) -> String:
+	var clean := ""
+	for character in str(value).strip_edges():
+		var code := character.unicode_at(0)
+		if code >= 32 and code != 127:
+			clean += character
+	return clean.left(120)
 
 
 func _apply_combat_observatory_window_style(receipt_id: String) -> void:
@@ -1071,16 +1617,153 @@ func _apply_combat_observatory_window_style(receipt_id: String) -> void:
 	panel.add_theme_stylebox_override("panel", style)
 
 
-func _ensure_combat_observatory_window_visible(receipt_id: String) -> void:
+func _automatic_observatory_selection_blocked() -> bool:
+	if not _combat_observatory_windows.has(_active_combat_observatory_receipt_id):
+		return false
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or _hand_gesture_owns_main_input():
+		return true
+	return ObservatoryFocusPolicy.focused_popup_owns_selection(
+		_combat_observatory_windows.get(_active_combat_observatory_receipt_id, {}) as Dictionary
+	)
+
+func _hand_gesture_owns_main_input() -> bool:
+	# Read the existing GameScreen gesture bridge; do not bind or replay input.
+	var ancestor := get_parent()
+	while is_instance_valid(ancestor):
+		if ancestor.has_method("_hand_payload_at_position") and ancestor.has_method("_reset_manual_drag"):
+			var payload: Variant = ancestor.get("_manual_drag_payload")
+			return payload is Dictionary and not (payload as Dictionary).is_empty() and (
+				bool(ancestor.get("_manual_drag_active"))
+				or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+			)
+		ancestor = ancestor.get_parent()
+	return false
+
+
+func register_application_modal(modal: Control) -> bool:
+	# Reuse the application-modal visibility mask; no receipt or window intent changes.
+	if not is_instance_valid(modal):
+		return false
+	if _combat_observatory_application_modals.has(modal):
+		return true
+	_combat_observatory_application_modals.append(modal)
+	modal.visibility_changed.connect(_sync_combat_observatory_application_modal_visibility)
+	modal.tree_exiting.connect(_unregister_application_modal.bind(modal), CONNECT_ONE_SHOT)
+	_sync_combat_observatory_application_modal_visibility()
+	return true
+
+
+func _unregister_application_modal(modal: Control) -> void:
+	# A new game/Coordinator teardown must leave no freed modal in the mask.
+	_combat_observatory_application_modals.erase(modal)
+	if is_instance_valid(modal) and modal.visibility_changed.is_connected(_sync_combat_observatory_application_modal_visibility):
+		modal.visibility_changed.disconnect(_sync_combat_observatory_application_modal_visibility)
+	if is_inside_tree() and not is_queued_for_deletion():
+		_sync_combat_observatory_application_modal_visibility()
+
+
+func _bind_combat_observatory_application_modals() -> void:
+	# Bind existing application UI, without calling any menu/gameplay callback.
+	# Standalone observatory component scenes have no such modals.
+	var ancestor := get_parent()
+	while is_instance_valid(ancestor):
+		var menu := ancestor.get_node_or_null(
+			"OverlayLayer/CommercialShellSurfaceLayer/MenuModalOverlay"
+		) as Control
+		if is_instance_valid(menu):
+			for modal_path in [
+				"OverlayLayer/CommercialShellSurfaceLayer/MenuModalOverlay",
+				"OverlayLayer/StartOverlay",
+				"OverlayLayer/RegionPopup",
+				"OverlayLayer/SettlementOverlay",
+				"V073PlaytestQuestionnaire/QuestionnaireRoot",
+			]:
+				register_application_modal(
+					ancestor.get_node_or_null(modal_path) as Control
+				)
+			return
+		ancestor = ancestor.get_parent()
+
+
+func _sync_combat_observatory_application_modal_visibility() -> void:
+	var modal_visible := false
+	for modal in _combat_observatory_application_modals:
+		if is_instance_valid(modal) and modal.is_inside_tree() and modal.is_visible_in_tree():
+			modal_visible = true
+			break
+	if modal_visible == _combat_observatory_application_modal_visible:
+		return
+	_combat_observatory_application_modal_visible = modal_visible
+	for record_variant in _combat_observatory_windows.values():
+		var record := record_variant as Dictionary
+		var popup := record.get("popup_window", null) as Window
+		if not is_instance_valid(popup):
+			continue
+		if modal_visible:
+			# Embedded Windows route input before root Control CanvasLayers. Mask
+			# their visibility, preserving the panel, live Tween and all user intent.
+			popup.hide()
+		elif bool(record.get("popped_out", false)) and not bool(record.get("hidden", false)):
+			_show_observatory_popup_without_focus(popup)
+
+
+func _show_observatory_popup(popup: Window) -> void:
+	if _combat_observatory_application_modal_visible:
+		popup.hide()
+		return
+	popup.show()
+
+
+func _show_observatory_popup_without_focus(popup: Window) -> void:
+	# Window.show can focus an embedded Window. Restore normal flags immediately;
+	# a later explicit player choice still uses the original focus path.
+	if _combat_observatory_application_modal_visible:
+		popup.hide()
+		return
+	var was_unfocusable := popup.unfocusable
+	popup.unfocusable = true
+	_show_observatory_popup(popup)
+	popup.unfocusable = was_unfocusable
+
+
+func _focus_observatory_popup(popup: Window) -> void:
+	if _combat_observatory_application_modal_visible:
+		return
+	# Late receipt visibility must not cover or steal input from an active result
+	# or confirmation Window. Retain every combat view and its running Tween.
+	for sibling in get_viewport().get_embedded_subwindows():
+		if sibling != popup and sibling.visible and sibling.exclusive:
+			sibling.grab_focus()
+			return
+	popup.grab_focus()
+
+
+func _ensure_combat_observatory_window_visible(receipt_id: String, automatic_focus: bool = false) -> void:
 	if (
 		not is_instance_valid(_observatory_scroll)
 		or not _combat_observatory_windows.has(receipt_id)
+		or receipt_id != _active_combat_observatory_receipt_id
 	):
 		return
 	var record := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
+	var popup := record.get("popup_window", null) as Window
+	if bool(record.get("popped_out", false)) and is_instance_valid(popup):
+		if not bool(record.get("hidden", false)):
+			if automatic_focus:
+				_show_observatory_popup_without_focus(popup)
+			else:
+				_show_observatory_popup(popup)
+				_focus_observatory_popup(popup)
+		return
 	var panel := record.get("panel", null) as Control
 	if panel != null and is_instance_valid(panel):
 		_observatory_scroll.ensure_control_visible(panel)
+		var ancestor := get_parent()
+		while ancestor != null:
+			if ancestor is ScrollContainer:
+				(ancestor as ScrollContainer).ensure_control_visible(panel)
+				break
+			ancestor = ancestor.get_parent()
 
 
 func _refresh_combat_observatory_header() -> void:
@@ -1108,8 +1791,29 @@ func _refresh_combat_observatory_header() -> void:
 		]
 	_observatory_previous_button.disabled = window_count < 2
 	_observatory_next_button.disabled = window_count < 2
+	if is_instance_valid(_observatory_shell_previous_button):
+		_observatory_shell_previous_button.disabled = window_count < 2
+	if is_instance_valid(_observatory_shell_next_button):
+		_observatory_shell_next_button.disabled = window_count < 2
+	var active_record := _combat_observatory_windows.get(
+		_active_combat_observatory_receipt_id,
+		{}
+	) as Dictionary
+	if is_instance_valid(_observatory_shell_popout_button):
+		_observatory_shell_popout_button.disabled = active_record.is_empty()
+		_observatory_shell_popout_button.text = "↙" if bool(active_record.get("popped_out", false)) else "↗"
+		_observatory_shell_popout_button.tooltip_text = (
+			"收回当前战斗观测窗"
+			if bool(active_record.get("popped_out", false))
+			else "弹出当前战斗观测窗"
+		)
+	if is_instance_valid(_observatory_shell_close_button):
+		_observatory_shell_close_button.disabled = active_record.is_empty()
+	if is_instance_valid(_observatory_shell_reopen_button):
+		_observatory_shell_reopen_button.disabled = _combat_observatory_hidden_window_count() == 0
 	_observatory_empty_label.visible = window_count == 0
 	_combat_observatory.visible = window_count > 0
+	_refresh_combat_observatory_reopen_control()
 
 
 func _combat_observatory_debug_windows() -> Array[Dictionary]:
@@ -1123,10 +1827,12 @@ func _combat_observatory_debug_windows() -> Array[Dictionary]:
 			"event_kind": str(record.get("event_kind", "")),
 			"expanded": bool(record.get("expanded", true)),
 			"pinned": bool(record.get("pinned", false)),
+			"hidden": bool(record.get("hidden", false)),
+			"popped_out": bool(record.get("popped_out", false)),
 			"active": receipt_id == _active_combat_observatory_receipt_id,
 			"animation_pending": bool(record.get("animation_pending", false)),
 			"window_rect": (
-				panel.get_global_rect()
+				_combat_observatory_control_rect(panel)
 				if panel != null and is_instance_valid(panel)
 				else Rect2()
 			),
@@ -1177,6 +1883,9 @@ func debug_snapshot() -> Dictionary:
 		),
 		"viewer_is_owner": _viewer_is_owner,
 		"viewer_can_submit_military": _viewer_can_submit_military,
+		"private_skill_submission_pending": (
+			_private_skill_pending
+		),
 		"selected_source_instance_id": str(
 			_selected_public_monster.get("source_instance_id", "")
 		),
@@ -1228,6 +1937,8 @@ func debug_snapshot() -> Dictionary:
 		"presentation_history_count": _presentation_history.size(),
 		"presentation_history": _presentation_history.duplicate(),
 		"combat_window_count": combat_window_count,
+		"combat_application_modal_visible": _combat_observatory_application_modal_visible,
+		"combat_application_modal_control_count": _combat_observatory_application_modals.size(),
 		"concurrent_combat_view_count": combat_window_count,
 		"minimum_concurrent_combat_view_capacity": (
 			COMBAT_OBSERVATORY_MINIMUM_CONCURRENT_VIEWS
@@ -1251,6 +1962,13 @@ func debug_snapshot() -> Dictionary:
 		"combat_window_pin_action_count": _combat_observatory_pin_count,
 		"combat_window_unpin_action_count": _combat_observatory_unpin_count,
 		"combat_window_switch_count": _combat_observatory_switch_count,
+		"combat_window_close_action_count": _combat_observatory_close_count,
+		"combat_window_reopen_action_count": _combat_observatory_reopen_count,
+		"combat_window_hidden_count": _combat_observatory_hidden_window_count(),
+		"combat_window_popout_action_count": _combat_observatory_popout_count,
+		"combat_window_auto_popout_count": _combat_observatory_auto_popout_count,
+		"combat_window_dock_action_count": _combat_observatory_dock_count,
+		"combat_window_popped_out_count": _combat_observatory_popout_window_count(),
 		"active_combat_window_receipt_id": (
 			_active_combat_observatory_receipt_id
 		),
@@ -1444,6 +2162,12 @@ func _render_public_monster() -> void:
 	)
 
 
+func set_private_skill_submission_pending(pending: bool) -> void:
+	_private_skill_pending = pending
+	if is_instance_valid(_skill_dock):
+		_skill_dock.set_submission_pending(pending)
+
+
 func _render_private_surfaces() -> void:
 	var viewer_id := str(_projection.get("viewer_player_id", ""))
 	var source_id := str(
@@ -1491,6 +2215,7 @@ func _render_private_surfaces() -> void:
 					source_variant as Dictionary
 				).duplicate(true)
 				break
+	_skill_dock.set_submission_pending(_private_skill_pending)
 	_skill_dock.configure(
 		skill_source,
 		_viewer_is_owner and not skill_source.is_empty(),
@@ -2055,3 +2780,40 @@ func _same_flat_dictionary(left: Dictionary, right: Dictionary) -> bool:
 		):
 			return false
 	return true
+
+
+# Freeze only already-public visual facts at cue creation, without changing the
+# canonical receipt fingerprint or disclosing player/skill/card identities.
+func _combat_attack_stage_payload(
+	event_kind: String,
+	payload: Dictionary,
+	animation_projection: Dictionary = {}
+) -> Dictionary:
+	var result := payload.duplicate(true)
+	var target_display_label := _combat_observatory_clean_public_label(
+		animation_projection.get("target_region_label", "")
+	)
+	if not target_display_label.is_empty():
+		result["target_display_label"] = target_display_label
+	var source_id := str(payload.get("source_instance_id", ""))
+	var target_id := str(payload.get("target_monster_source_instance_id", ""))
+	for variant in _projection.get("public_monsters", []) as Array:
+		var row := variant as Dictionary
+		var visual := {}
+		for key in ["source_instance_id", "monster_family_id", "display_name", "rank", "hp", "max_hp", "armor", "status", "region_id", "preferred_industry_color"]:
+			if row.has(key):
+				visual[key] = row.get(key)
+		var row_id := str(row.get("source_instance_id", ""))
+		if not source_id.is_empty() and row_id == source_id:
+			result["source_monster"] = visual.duplicate(true)
+			if event_kind in ["monster_damaged", "monster_downed", "monster_destroyed", "armor_absorbed"]:
+				result["target_monster"] = visual.duplicate(true)
+				if not result.has("max_hp"):
+					result["max_hp"] = int(visual.get("max_hp", 0))
+		if not target_id.is_empty() and row_id == target_id:
+			result["target_monster"] = visual.duplicate(true)
+	return result
+
+
+func _is_attack_observatory_event(event_kind: String) -> bool:
+	return event_kind in ["monster_basic_attack", "monster_private_skill_resolved", "monster_trample_resolved", "military_region_assault", "military_monster_assault"]

@@ -27,19 +27,118 @@ $localRoot = Join-Path $root ".codex-godot"
 $connectionPath = Join-Path $localRoot "connection.json"
 $tokenPath = Join-Path $localRoot "auth.token"
 
-function Test-CommandLineWorktreeBinding {
-    param(
-        [Parameter(Mandatory = $true)][string]$CommandLine,
-        [Parameter(Mandatory = $true)][string]$ExpectedRoot
-    )
-    if ([string]::IsNullOrWhiteSpace($CommandLine)) { return $false }
-    foreach ($rootForm in @($ExpectedRoot, $ExpectedRoot.Replace("\", "/"))) {
-        $escapedRoot = [Regex]::Escape($rootForm.TrimEnd("\", "/"))
-        $pattern = '(?i)(?:^|\s)--path(?:\s+|=)(?:"' +
-            $escapedRoot + '"|' + $escapedRoot + ')(?=\s|$)'
-        if ([Regex]::IsMatch($CommandLine, $pattern)) { return $true }
+function Assert-RolePublicProjectIdentity {
+    param([Parameter(Mandatory = $true)]$Response)
+    if (
+        $null -ne $Response.error -or $null -eq $Response.result -or
+        $Response.result.isError -isnot [bool] -or $Response.result.isError
+    ) {
+        throw "Role-local MCP public project identity request failed."
     }
-    return $false
+    $content = @($Response.result.content)
+    if ($content.Count -ne 1 -or $content[0].type -cne "text") {
+        throw "Role-local MCP public project identity content is invalid."
+    }
+    try {
+        $publicInfo = [string]$content[0].text | ConvertFrom-Json -AsHashtable
+    } catch {
+        throw "Role-local MCP public project identity is not JSON."
+    }
+    if (
+        $publicInfo -isnot [System.Collections.IDictionary] -or
+        $publicInfo.project_root -isnot [string] -or
+        -not [IO.Path]::IsPathFullyQualified($publicInfo.project_root) -or
+        -not $publicInfo.project_root.Replace("/", "\").TrimEnd("\").Equals(
+            $root, [StringComparison]::OrdinalIgnoreCase
+        )
+    ) {
+        throw "Role-local MCP public project root does not match this worktree."
+    }
+}
+
+function Assert-RoleRetainedNativeGeneration {
+    $roleProcess.Refresh()
+    if (
+        $roleProcess.HasExited -or $roleProcess.Id -ne $rolePid -or
+        $roleProcess.Handle.ToInt64() -ne $roleHandle -or
+        $roleProcess.StartTime.ToUniversalTime().Ticks -ne $roleStartTicks -or
+        -not ([string]$roleProcess.Path).Equals(
+            $expectedGodotPath, [StringComparison]::OrdinalIgnoreCase
+        )
+    ) {
+        throw "Role-local Godot retained process generation changed."
+    }
+}
+
+function Assert-RoleProcessAndEndpointIdentity {
+    Assert-RoleRetainedNativeGeneration
+    $currentRows = @(
+        Get-CimInstance Win32_Process -Filter "ProcessId = $rolePid" -Property ProcessId,ParentProcessId,ExecutablePath,CreationDate -ErrorAction Stop |
+            Select-Object ProcessId,ParentProcessId,ExecutablePath,CreationDate
+    )
+    if (
+        $currentRows.Count -ne 1 -or
+        [int]$currentRows[0].ProcessId -ne $rolePid -or
+        $null -eq $currentRows[0].ParentProcessId -or
+        [int]$currentRows[0].ParentProcessId -ne $roleCimParentPid -or
+        $currentRows[0].CreationDate -isnot [datetime] -or
+        $currentRows[0].CreationDate.ToUniversalTime().Ticks -ne $roleCimCreationTicks -or
+        -not ([string]$currentRows[0].ExecutablePath).Equals(
+            $expectedGodotPath, [StringComparison]::OrdinalIgnoreCase
+        )
+    ) {
+        throw "Role-local Godot projected process generation changed."
+    }
+    $currentListeners = @(
+        Get-NetTCPConnection -State Listen -ErrorAction Stop |
+            Where-Object { [int]$_.LocalPort -eq $port }
+    )
+    if (
+        $currentListeners.Count -ne 1 -or
+        [int]$currentListeners[0].OwningProcess -ne $rolePid -or
+        [int]$connection.endpoint_owner_pid -ne $rolePid
+    ) {
+        throw "Role-local MCP endpoint process ownership changed."
+    }
+    Assert-RoleRetainedNativeGeneration
+}
+
+function Assert-RoleMcpWireEvidenceDestination {
+    param([string]$Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) { return }
+    $rawPath = [IO.Path]::GetFullPath($Path)
+    Assert-RolePathChainHasNoReparsePoint `
+        -Path $rawPath `
+        -Label "Raw MCP wire evidence"
+    $rootPrefix = $root.TrimEnd("\", "/") + [IO.Path]::DirectorySeparatorChar
+    if ($rawPath.Equals($root, [StringComparison]::OrdinalIgnoreCase) `
+        -or $rawPath.StartsWith($rootPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Raw MCP wire evidence must stay outside the role worktree."
+    }
+    if (Test-Path -LiteralPath $rawPath) {
+        throw "Refusing to overwrite raw MCP wire evidence: $rawPath"
+    }
+}
+
+function Write-RoleMcpWireEvidence {
+    param([string]$Path, [byte[]]$Bytes)
+    if (-not [string]::IsNullOrWhiteSpace($Path)) {
+        Assert-RoleMcpWireEvidenceDestination -Path $Path
+        $rawPath = [IO.Path]::GetFullPath($Path)
+        [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($rawPath)) | Out-Null
+        Assert-RolePathChainHasNoReparsePoint `
+            -Path ([IO.Path]::GetDirectoryName($rawPath)) `
+            -Label "Raw MCP wire evidence parent"
+        $temporaryRawPath = "$rawPath.$([guid]::NewGuid().ToString('N')).tmp"
+        try {
+            [IO.File]::WriteAllBytes($temporaryRawPath, $Bytes)
+            [IO.File]::Move($temporaryRawPath, $rawPath, $false)
+        } finally {
+            if (Test-Path -LiteralPath $temporaryRawPath) {
+                Remove-Item -LiteralPath $temporaryRawPath -Force
+            }
+        }
+    }
 }
 
 function Assert-RolePathChainHasNoReparsePoint {
@@ -97,6 +196,8 @@ $roleProcess = Get-Process -Id $rolePid -ErrorAction SilentlyContinue
 if ($null -eq $roleProcess -or $roleProcess.HasExited) {
     throw "Role-local Godot process is not running: PID $($connection.pid)"
 }
+$roleHandle = $roleProcess.Handle.ToInt64()
+$roleStartTicks = $roleProcess.StartTime.ToUniversalTime().Ticks
 try {
     $startIdentityMatches = Test-RoleGodotProcessStartIdentity `
         -ExpectedToken $connection.process_start_time_utc `
@@ -114,17 +215,23 @@ if (-not ([string]$roleProcess.Path).Equals(
 )) {
     throw "Role-local Godot executable identity does not match the stored role."
 }
-$processRow = Get-CimInstance `
-    Win32_Process `
-    -Filter "ProcessId = $rolePid" `
-    -ErrorAction Stop
-if ($null -eq $processRow) {
-    throw "Role-local Godot process identity could not be enumerated."
+$processRows = @(
+    Get-CimInstance Win32_Process -Filter "ProcessId = $rolePid" -Property ProcessId,ParentProcessId,ExecutablePath,CreationDate -ErrorAction Stop |
+        Select-Object ProcessId,ParentProcessId,ExecutablePath,CreationDate
+)
+if (
+    $roleHandle -eq 0 -or $processRows.Count -ne 1 -or
+    [int]$processRows[0].ProcessId -ne $rolePid -or
+    $null -eq $processRows[0].ParentProcessId -or
+    $processRows[0].CreationDate -isnot [datetime] -or
+    -not ([string]$processRows[0].ExecutablePath).Equals(
+        $expectedGodotPath, [StringComparison]::OrdinalIgnoreCase
+    )
+) {
+    throw "Role-local Godot projected process identity could not be verified."
 }
-$commandLine = [string]$processRow.CommandLine
-if (-not (Test-CommandLineWorktreeBinding -CommandLine $commandLine -ExpectedRoot $root)) {
-    throw "Role-local Godot command line is not bound to this worktree."
-}
+$roleCimParentPid = [int]$processRows[0].ParentProcessId
+$roleCimCreationTicks = $processRows[0].CreationDate.ToUniversalTime().Ticks
 $port = [int]$connection.port
 $endpointUri = [Uri]([string]$connection.endpoint)
 if (
@@ -151,6 +258,38 @@ $headers = @{
     "X-Funplay-MCP-Token" = $token
     "MCP-Protocol-Version" = "2025-11-25"
 }
+Assert-RoleMcpWireEvidenceDestination -Path $RawResponsePath
+if ($ToolName -cne "get_project_info" -and -not [string]::IsNullOrWhiteSpace($RawResponsePath)) {
+    Assert-RoleMcpWireEvidenceDestination -Path "$RawResponsePath.identity.json"
+}
+Assert-RoleProcessAndEndpointIdentity
+if ($ToolName -cne "get_project_info") {
+    $identityBody = @{
+        jsonrpc = "2.0"
+        id = 0
+        method = "tools/call"
+        params = @{ name = "get_project_info"; arguments = @{} }
+    } | ConvertTo-Json -Depth 10 -Compress
+    $identityHttp = Invoke-WebRequest -Uri ([string]$connection.endpoint) -Method Post -Headers $headers -ContentType "application/json" -Body $identityBody -TimeoutSec $TimeoutSeconds -SkipHttpErrorCheck
+    $identityBytes = if ($null -ne $identityHttp.RawContentStream) {
+        $identityHttp.RawContentStream.ToArray()
+    } else {
+        [Text.UTF8Encoding]::new($false).GetBytes([string]$identityHttp.Content)
+    }
+    if (-not [string]::IsNullOrWhiteSpace($RawResponsePath)) {
+        Write-RoleMcpWireEvidence -Path "$RawResponsePath.identity.json" -Bytes $identityBytes
+    }
+    if ([int]$identityHttp.StatusCode -lt 200 -or [int]$identityHttp.StatusCode -ge 300) {
+        throw "Role-local MCP public project identity returned HTTP $([int]$identityHttp.StatusCode)."
+    }
+    try {
+        $identityResponse = [Text.UTF8Encoding]::new($false, $true).GetString($identityBytes) | ConvertFrom-Json
+    } catch {
+        throw "Role-local MCP public project identity returned invalid UTF-8 JSON."
+    }
+    Assert-RolePublicProjectIdentity -Response $identityResponse
+    Assert-RoleProcessAndEndpointIdentity
+}
 $body = @{
     jsonrpc = "2.0"
     id = 1
@@ -159,7 +298,7 @@ $body = @{
         name = $ToolName
         arguments = $arguments
     }
-} | ConvertTo-Json -Depth 30 -Compress
+} | ConvertTo-Json -Depth 30 -Compress -EscapeHandling EscapeNonAscii
 
 $httpResponse = Invoke-WebRequest `
     -Uri ([string]$connection.endpoint) `
@@ -175,33 +314,7 @@ $rawResponseBytes = if ($null -ne $httpResponse.RawContentStream) {
 } else {
     [Text.UTF8Encoding]::new($false).GetBytes([string]$httpResponse.Content)
 }
-if (-not [string]::IsNullOrWhiteSpace($RawResponsePath)) {
-    $rawPath = [IO.Path]::GetFullPath($RawResponsePath)
-    Assert-RolePathChainHasNoReparsePoint `
-        -Path $rawPath `
-        -Label "Raw MCP wire evidence"
-    $rootPrefix = $root.TrimEnd("\", "/") + [IO.Path]::DirectorySeparatorChar
-    if ($rawPath.Equals($root, [StringComparison]::OrdinalIgnoreCase) `
-        -or $rawPath.StartsWith($rootPrefix, [StringComparison]::OrdinalIgnoreCase)) {
-        throw "Raw MCP wire evidence must stay outside the role worktree."
-    }
-    if (Test-Path -LiteralPath $rawPath) {
-        throw "Refusing to overwrite raw MCP wire evidence: $rawPath"
-    }
-    [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($rawPath)) | Out-Null
-    Assert-RolePathChainHasNoReparsePoint `
-        -Path ([IO.Path]::GetDirectoryName($rawPath)) `
-        -Label "Raw MCP wire evidence parent"
-    $temporaryRawPath = "$rawPath.$([guid]::NewGuid().ToString('N')).tmp"
-    try {
-        [IO.File]::WriteAllBytes($temporaryRawPath, $rawResponseBytes)
-        [IO.File]::Move($temporaryRawPath, $rawPath, $false)
-    } finally {
-        if (Test-Path -LiteralPath $temporaryRawPath) {
-            Remove-Item -LiteralPath $temporaryRawPath -Force
-        }
-    }
-}
+Write-RoleMcpWireEvidence -Path $RawResponsePath -Bytes $rawResponseBytes
 $rawResponseText = [Text.UTF8Encoding]::new($false, $true).GetString(
     $rawResponseBytes
 )
@@ -237,6 +350,11 @@ if ($null -ne $toolFailure) {
     }
     throw $toolFailure
 }
+
+if ($ToolName -ceq "get_project_info") {
+    Assert-RolePublicProjectIdentity -Response $response
+}
+Assert-RoleProcessAndEndpointIdentity
 
 if ($OutputImage -ne "") {
     $imageContent = $response.result.content | Where-Object { $_.type -eq "image" } | Select-Object -First 1

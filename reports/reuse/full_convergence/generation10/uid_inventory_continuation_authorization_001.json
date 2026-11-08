@@ -1,0 +1,50 @@
+{
+  "schema": "space_syndicate.v076.uid_inventory_successor_authorization.v1",
+  "kind": "PROSPECTIVE_FINITE_UID_CONTENT_AUTHORIZATION",
+  "project_identity": "17151af3e3831ae9",
+  "historical_full_code_mcp_status": "FAIL_UNPROVEN",
+  "flags": {
+    "required_gate_complete": false,
+    "asset_release_complete": false,
+    "production_green": false,
+    "human_green": false,
+    "qualification_changed": false,
+    "uid_files_modified": false,
+    "workspace_delta_approved": false
+  },
+  "authority": {
+    "kind": "EXPLICIT_USER_PROSPECTIVE_APPROVAL",
+    "source_thread_id": "01a12fe2-0bae-7417-a701-c2ac6bba30c8",
+    "approval_text": "第二个问题允许的，允许的。",
+    "evidence": {
+      "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/main13-uid995-successor-20261017T040818Z/040-RETAINED-PROSPECTIVE-USER-AUTHORITY.json",
+      "sha256": "1d2460128a811bfe6b32510bc67f657208d72ec87d6906ab34436a9a0cdd50dd"
+    }
+  },
+  "approved_utc": "2026-10-17T04:23:02.1909336Z",
+  "record_paths": {
+    "main_authorization": "reports/reuse/full_convergence/generation10/main_composition_13_role_authorization_001.json",
+    "boundary_successor": "reports/reuse/full_convergence/generation10/continuity_source_boundary_successor_002.json",
+    "source_successor": "reports/reuse/full_convergence/generation10/continuity_source_successor_revalidation_022.json",
+    "uid_authorization": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_authorization_001.json",
+    "uid_snapshot": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_snapshot_001.json",
+    "uid_successor": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_successor_001.json"
+  },
+  "original_uid_inventory_sha256": "d3cc942e74a3a7988aa51e43e8b409438a962d3e4c02723663554bf4bc80ea60",
+  "target_uid_inventory_sha256": "b8c0c5ac508191f15754620082c947851e55c9516e4033841cab9c4c318c5fed",
+  "uid_count": 995,
+  "historical_original_map_status": "UNPROVEN",
+  "historical_reconstructed_count": 296,
+  "historical_reconstructed_sha256": "1e40e11c2d9badf6b5374b635d17dee0b333e601816bc379a6f25eac02e75f97",
+  "historical_evidence": [
+    {
+      "path": "E:/SpaceSyndicateData/evidence/storage-policy-20260908-001/product-inputs-after-storage-source-001.json",
+      "sha256": "d3806ac2379de4d3b6cf844f3e87c79210a4d35d178dfaf5c49aa568e31d04b8"
+    },
+    {
+      "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/native20-deck-affordability-20260930-004/inputs-before.json",
+      "sha256": "b1e127c488b62a170fd6b4638e225a4d4ef2e00333be00bcf408d2d7635308a9"
+    }
+  ],
+  "scope": "UID_CONTENT_ONLY"
+}

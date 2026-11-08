@@ -1,0 +1,1 @@
+extends "res://tests/fixtures/v076_map_chain_candidate.gd"

@@ -1,0 +1,604 @@
+extends SceneTree
+# Actual Main + real root.push_input proof for buffered private-skill single-flight.
+# The typed UI projection is synthetic and authority remains untouched; RuntimeOwner
+# must fail closed after exactly one buffered submission.
+
+const MainScene := preload("res://scenes/main.tscn")
+const PRIVATE_SKILL_KIND := "combat.monster_private_skill.request"
+const SOURCE_ID := "monster.ui.pending.exact_once.01"
+const SKILL_ID := "skill.ui.pending.exact_once.l1"
+const COMBAT_SURFACE_NODE_PATH := (
+	"V075GameScreen/RootMargin/Shell/TableArea/V075RightSidebar/"
+	+ "V075CombatStackHost/"
+	+ "V075CombatOverlay/Margin/Rows/SurfaceHost/CombatSurface"
+)
+const SKILL_DOCK_NODE_PATH := COMBAT_SURFACE_NODE_PATH + "/Rows/PrivateGrid/SkillDock"
+const SKILL_CARDS_NODE_PATH := SKILL_DOCK_NODE_PATH + "/Margin/Rows/SkillScroll/SkillCards"
+
+var _checks := 0
+var _failures: Array[String] = []
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _expect(condition: bool, label: String) -> void:
+	_checks += 1
+	if not condition:
+		_failures.append(label)
+
+
+func _intent(flow: Node, kind: String, parameters: Dictionary = {}) -> Dictionary:
+	return flow.call(
+		"submit_intent",
+		flow.call("issue_intent", kind, parameters)
+	) as Dictionary
+
+
+func _run() -> void:
+	var pending_saved := OS.get_environment(
+		"SPACE_SYNDICATE_EXPERIMENTAL_AI_TICK_PENDING"
+	)
+	var worker_saved := OS.get_environment(
+		"SPACE_SYNDICATE_EXPERIMENTAL_MAP_WORKER"
+	)
+	OS.set_environment("SPACE_SYNDICATE_EXPERIMENTAL_AI_TICK_PENDING", "1")
+	OS.set_environment("SPACE_SYNDICATE_EXPERIMENTAL_MAP_WORKER", "")
+	var main := MainScene.instantiate()
+	var flow := main.get_node("V075RuntimeComposition")
+	flow.process_mode = Node.PROCESS_MODE_DISABLED
+	root.add_child(main)
+	for unused in range(4):
+		await process_frame
+	_expect(bool(_intent(flow, "new_game.start", {
+		"player_count": 8,
+		"seed": 900627041,
+		"map_seed": 900627041,
+		"region_count": 16,
+		"geography_complexity": "STANDARD",
+		"land_ocean_profile": "BALANCED",
+	}).get("accepted", false)), "official genesis")
+	for unused in range(4):
+		await process_frame
+	for skip_node in main.find_children("CoachSkipAll", "Button", true, false):
+		var skip_button := skip_node as Button
+		if skip_button.is_visible_in_tree() and not skip_button.disabled:
+			skip_button.emit_signal("pressed")
+	for unused in range(6):
+		await process_frame
+	var menu := main.get_node_or_null(
+		"CommercialMenuLifecycleApplicationFlowController"
+	)
+	_expect(menu != null and bool(menu.call("close_to_table")), "table visible")
+	_expect(bool(_intent(flow, "ui.pacing.set", {"multiplier": 1}).get(
+		"accepted",
+		false
+	)), "official 1x")
+	for unused in range(3):
+		await process_frame
+
+	var owner := flow.get_node("V075RuntimeOwner")
+	var screen := main.get_node("V075GameScreen")
+	var surface := main.get_node(COMBAT_SURFACE_NODE_PATH)
+	var dock := main.get_node(SKILL_DOCK_NODE_PATH)
+	var skill_cards := main.get_node(SKILL_CARDS_NODE_PATH)
+	var local_id := str(owner.call("local_player_id"))
+	_expect(not local_id.is_empty(), "local owner identity exists")
+	var screen_intents: Array[Dictionary] = []
+	var owner_receipts: Array[Dictionary] = []
+	screen.connect(&"application_intent_requested", func(row: Dictionary) -> void:
+		if str(row.get("intent_kind", "")) == PRIVATE_SKILL_KIND:
+			screen_intents.append(row.duplicate(true))
+	)
+	flow.connect(&"owner_private_receipt_ready", func(row: Dictionary) -> void:
+		if str(row.get("intent_kind", "")) == PRIVATE_SKILL_KIND:
+			owner_receipts.append(row.duplicate(true))
+	)
+
+	screen.call("apply_combat_projection", _projection(local_id), SOURCE_ID)
+	await process_frame
+	var first_button := _skill_button(skill_cards)
+	_expect(first_button != null and not first_button.disabled, "real skill button ready")
+	var flow_before := flow.call("debug_snapshot") as Dictionary
+	var runtime_before := owner.call("debug_snapshot") as Dictionary
+	var cash: Object = (owner.get("_cash_by_player") as Dictionary).get(local_id)
+	flow.call("_process", 0.05)
+	_expect(bool((flow.call("pending_submission_tick_snapshot") as Dictionary).get(
+		"consumer_pending",
+		false
+	)), "pending tick started")
+	var first_click := await _root_click(first_button, surface)
+	_expect(
+		int(first_click.get("down", 0)) == 1
+		and int(first_click.get("up", 0)) == 1
+		and int(first_click.get("activation", 0)) == 1,
+		"first request uses real root pointer down/up"
+	)
+	var first_id := (
+		str(screen_intents[0].get("intent_id", ""))
+		if screen_intents.size() == 1
+		else ""
+	)
+	var pending_snapshot := flow.call("pending_submission_tick_snapshot") as Dictionary
+	var pending_debug := screen.call("combat_debug_snapshot") as Dictionary
+	var dock_debug := dock.call("debug_snapshot") as Dictionary
+	_expect(
+		not first_id.is_empty()
+		and int(pending_snapshot.get("buffered_input_count", -1)) == 1
+		and bool(pending_debug.get("private_skill_submission_pending", false))
+		and not str(screen.get("_private_pending_id")).is_empty(),
+		"one private request owns one buffered correlated lease"
+	)
+	_expect(
+		bool(dock_debug.get("submission_pending", false)),
+		"dock exposes only the pending boolean"
+	)
+	var pending_button := _skill_button(skill_cards)
+	_expect(
+		pending_button != null
+		and pending_button.disabled
+		and "请求确认中" in pending_button.tooltip_text,
+		"pending card is disabled with concise player feedback"
+	)
+	var repeat_click := await _root_click(pending_button, surface)
+	_expect(
+		int(repeat_click.get("injected", 0)) == 3
+		and int(repeat_click.get("activation", 0)) == 0,
+		"disabled card receives no second pointer activation"
+	)
+	pending_button.pressed.emit()
+	await process_frame
+	_expect(
+		screen_intents.size() == 1
+		and int((flow.call("pending_submission_tick_snapshot") as Dictionary).get(
+			"buffered_input_count",
+			-1
+		)) == 1,
+		"defensive pressed guard also preserves exact-once buffering"
+	)
+	screen.call("apply_combat_projection", _projection(local_id), SOURCE_ID)
+	await process_frame
+	var refreshed_button := _skill_button(skill_cards)
+	_expect(
+		refreshed_button != null
+		and refreshed_button.disabled
+		and bool((dock.call("debug_snapshot") as Dictionary).get(
+			"submission_pending",
+			false
+		)),
+		"projection refresh cannot unlock an in-flight private request"
+	)
+	screen.call("apply_owner_private_receipt", {
+		"schema": "V075OwnerPrivateApplicationReceiptV1",
+		"receipt_scope": "owner_private",
+		"owner_player_id": local_id,
+		"intent_id": first_id + ".wrong",
+		"intent_kind": PRIVATE_SKILL_KIND,
+		"accepted": false,
+		"reason_code": "private_skill_actor_or_runtime_invalid",
+	})
+	_expect(bool((screen.call("combat_debug_snapshot") as Dictionary).get(
+		"private_skill_submission_pending",
+		false
+	)) and bool(screen.get("_action_submission_pending")),
+		"wrong final intent id cannot unlock either submission guard"
+	)
+	# The already-running world tick may update assets independently. Drain only
+	# that consumer, then bind the no-fee assertion immediately around the one
+	# buffered private request.
+	await _drain_consumer_tick(flow)
+	var cash_before_submit := JSON.stringify(
+		cash.call("capture_checkpoint_v1"), "", true
+	)
+	var assets_before_submit := JSON.stringify(owner.get("_asset_state"), "", true)
+	await _drain_until_owner_receipt(flow, owner_receipts, first_id)
+	var final_receipt := _receipt_for_id(owner_receipts, first_id)
+	var flow_after := flow.call("debug_snapshot") as Dictionary
+	var runtime_after := owner.call("debug_snapshot") as Dictionary
+	_expect(
+		str(final_receipt.get("intent_id", "")) == first_id
+		and not bool(final_receipt.get("accepted", true))
+		and str(final_receipt.get("reason_code", ""))
+			== "private_skill_source_not_owned",
+		"one real final receipt retains the exact id and fails closed"
+	)
+	_expect(
+		_counter_delta(flow_before, flow_after, "private_skill_issue_count") == 1
+		and _counter_delta(flow_before, flow_after, "private_skill_submit_count") == 1
+		and _counter_delta(
+			flow_before,
+			flow_after,
+			"private_skill_owner_receipt_count"
+		) == 1
+		and _counter_delta(
+			runtime_before,
+			runtime_after,
+			"private_skill_submission_entry_count"
+		) == 1,
+		"flow and runtime each see exactly one request"
+	)
+	var final_debug := screen.call("combat_debug_snapshot") as Dictionary
+	_expect(
+		not bool(final_debug.get("private_skill_submission_pending", true))
+		and str(screen.get("_private_pending_id")).is_empty()
+		and (screen.get("_v076_buffered_action_context_by_intent") as Dictionary).is_empty()
+		and not bool(screen.get("_action_submission_pending")),
+		"matching final receipt clears only the correlated UI lease"
+	)
+	_expect(
+		JSON.stringify(cash.call("capture_checkpoint_v1"), "", true) == cash_before_submit,
+		"rejected exact-once request changes no fee or authority cash"
+	)
+	_expect(
+		JSON.stringify(owner.get("_asset_state"), "", true) == assets_before_submit,
+		"rejected exact-once request changes no six-color asset authority"
+	)
+	screen.call("apply_combat_projection", _projection(local_id), SOURCE_ID)
+	await process_frame
+	_expect(
+		_skill_button(skill_cards) != null
+		and not _skill_button(skill_cards).disabled,
+		"fresh projection is requestable after final correlation"
+	)
+
+	# A second real request proves exact transport cancellation. Wrong ids do not
+	# unlock it; the matching official cancel never enters RuntimeOwner.
+	await _wait_for_consumer_pending(flow)
+	# The real Flow publishes its own projection while establishing the pending
+	# tick. Reapply this test's viewer-private skill projection before exercising
+	# the second real pointer input; authority state remains untouched.
+	screen.call("apply_combat_projection", _projection(local_id), SOURCE_ID)
+	await process_frame
+	var cancel_button := _skill_button(skill_cards)
+	_expect(
+		cancel_button != null and not cancel_button.disabled,
+		"cancel probe skill is visible and enabled after pending-tick projection"
+	)
+	var runtime_before_cancel := owner.call("debug_snapshot") as Dictionary
+	var intents_before_cancel := screen_intents.size()
+	var cancel_click := await _root_click(cancel_button, surface)
+	_expect(int(cancel_click.get("activation", 0)) == 1, "cancel probe uses real skill input")
+	var cancel_id := (
+		str(screen_intents[screen_intents.size() - 1].get("intent_id", ""))
+		if screen_intents.size() == intents_before_cancel + 1
+		else ""
+	)
+	_expect(
+		not cancel_id.is_empty()
+		and int((flow.call("pending_submission_tick_snapshot") as Dictionary).get(
+			"buffered_input_count",
+			-1
+		)) == 1,
+		"second real request is buffered before cancellation probes"
+	)
+	screen.call("apply_receipt", {
+		"schema": "V076BufferedInputCancellationV1",
+		"cancelled": true,
+		"authority_committed": false,
+		"intent_id": cancel_id,
+		"intent_kind": "card.queue",
+		"reason_code": "mode_cancel",
+	})
+	_expect(
+		bool((screen.call("combat_debug_snapshot") as Dictionary).get(
+			"private_skill_submission_pending",
+			false
+		))
+		and (screen.get(
+			"_v076_buffered_action_context_by_intent"
+		) as Dictionary).has(cancel_id),
+		"same id with the wrong cancellation kind cannot alter lease or context"
+	)
+	var wrong_cancel := _intent(flow, "ui.pending_input.cancel", {
+		"intent_id": cancel_id + ".wrong",
+	})
+	_expect(
+		not bool(wrong_cancel.get("cancelled", true))
+		and bool((screen.call("combat_debug_snapshot") as Dictionary).get(
+			"private_skill_submission_pending",
+			false
+		)),
+		"wrong cancellation id cannot release the lease"
+	)
+	# Remove only the local UI correlation row to prove that the subsequent
+	# exact official cancellation can still release its matching lease. This is
+	# presentation state, not RuntimeOwner or gameplay authority mutation.
+	(screen.get(
+		"_v076_buffered_action_context_by_intent"
+	) as Dictionary).erase(cancel_id)
+	var exact_cancel := _intent(flow, "ui.pending_input.cancel", {
+		"intent_id": cancel_id,
+	})
+	await process_frame
+	_expect(
+		bool(exact_cancel.get("cancelled", false))
+		and int((flow.call("pending_submission_tick_snapshot") as Dictionary).get(
+			"buffered_input_count",
+			-1
+		)) == 0
+		and not bool((screen.call("combat_debug_snapshot") as Dictionary).get(
+			"private_skill_submission_pending",
+			true
+		))
+		and not bool((dock.call("debug_snapshot") as Dictionary).get(
+			"submission_pending",
+			true
+		)),
+		"matching transport cancellation clears Screen and Dock"
+	)
+	var runtime_after_cancel := owner.call("debug_snapshot") as Dictionary
+	_expect(
+		_counter_delta(
+			runtime_before_cancel,
+			runtime_after_cancel,
+			"private_skill_submission_entry_count"
+		) == 0,
+		"cancelled buffered request never reaches RuntimeOwner"
+	)
+	await _drain_pending_tick(flow)
+
+	# Reset contracts are presentation-only checks; no authority state is forged.
+	screen.call("_set_private_pending", true, "ui.reset.probe")
+	var local_contexts := (
+		screen.get("_v076_buffered_action_context_by_intent") as Dictionary
+	)
+	local_contexts["ui.reset.probe"] = {"mode": "private_skill"}
+	local_contexts["ui.other.buffered"] = {"mode": "other"}
+	screen.set("_action_submission_pending", true)
+	_expect(bool((dock.call("debug_snapshot") as Dictionary).get(
+		"submission_pending",
+		false
+	)), "new-game reset probe begins pending")
+	screen.call("_prepare_card_table_surfaces_for_new_game")
+	_expect(
+		not bool((screen.call("combat_debug_snapshot") as Dictionary).get(
+			"private_skill_submission_pending",
+			true
+		))
+		and not local_contexts.has("ui.reset.probe")
+		and local_contexts.has("ui.other.buffered")
+		and bool(screen.get("_action_submission_pending")),
+		"new-game preparation removes only its private context and preserves another buffered lease"
+	)
+	local_contexts.erase("ui.other.buffered")
+	screen.set("_action_submission_pending", false)
+	screen.call("_set_private_pending", true, "ui.combat.reset.probe")
+	local_contexts["ui.combat.reset.probe"] = {"mode": "private_skill"}
+	screen.set("_action_submission_pending", true)
+	screen.call("_reset_combat_state")
+	_expect(
+		not bool((screen.call("combat_debug_snapshot") as Dictionary).get(
+			"private_skill_submission_pending",
+			true
+		))
+		and local_contexts.is_empty()
+		and not bool(screen.get("_action_submission_pending"))
+		and not bool((dock.call("debug_snapshot") as Dictionary).get(
+			"submission_pending",
+			true
+		)),
+		"combat reset clears private pending without authority writes"
+	)
+
+	main.queue_free()
+	for unused in range(4):
+		await process_frame
+	OS.set_environment(
+		"SPACE_SYNDICATE_EXPERIMENTAL_AI_TICK_PENDING",
+		pending_saved
+	)
+	OS.set_environment("SPACE_SYNDICATE_EXPERIMENTAL_MAP_WORKER", worker_saved)
+	print(
+		"V076_PENDING_PRIVATE_SKILL_EXACT_ONCE_ACTUAL|status=%s|checks=%d|failures=%s"
+		% [
+			"PASS" if _failures.is_empty() else "FAIL",
+			_checks,
+			JSON.stringify(_failures),
+		]
+	)
+	quit(0 if _failures.is_empty() else 1)
+
+
+func _projection(local_id: String) -> Dictionary:
+	return {
+		"schema": "V075CombatPlayerProjectionV1",
+		"ruleset_id": "v0.7.5",
+		"viewer_player_id": local_id,
+		"phase": "batch_active",
+		"combat_requests_allowed": true,
+		"terminal_combat_quiescent": false,
+		"public_monsters": [{
+			"source_instance_id": SOURCE_ID,
+			"source_generation": 1,
+			"monster_family_id": "monster.technology.pending_exact_once",
+			"owner_player_id": local_id,
+			"display_name": "缓冲单次提交校验怪兽",
+			"rank": 1,
+			"hp": 10,
+			"max_hp": 10,
+			"armor": 0,
+			"preferred_industry_color": "technology",
+			"region_id": "region.pending.exact_once",
+			"unlocked_skill_count": 1,
+			"batch_active_skill_used": false,
+			"status": "active",
+		}],
+		"own_monster_skill_sources": [{
+			"source_instance_id": SOURCE_ID,
+			"source_generation": 1,
+			"owner_player_id": local_id,
+			"monster_display_name": "缓冲单次提交校验怪兽",
+			"rank": 1,
+			"status": "active",
+			"batch_active_skill_used": false,
+			"skills": [{
+				"skill_definition_id": SKILL_ID,
+				"display_name": "缓冲单次提交校验技能",
+				"state": "READY",
+				"can_request": true,
+				"asset_cost_by_color": {},
+				"target_contract": {"target_kind": "self_source"},
+				"target_binding": {
+					"target_kind": "monster",
+					"target_id": SOURCE_ID,
+					"target_monster_source_instance_id": SOURCE_ID,
+					"target_source_generation": 1,
+				},
+				"cooldown_remaining_batches": 0,
+				"ultimate": false,
+				"required_rank": 1,
+				"public_effect_id": "effect.pending.exact_once",
+			}],
+		}],
+		"military_task_options": [],
+		"public_monster_count": 1,
+		"own_private_skill_source_count": 1,
+	}
+
+
+func _skill_button(skill_cards: Node) -> Button:
+	if not is_instance_valid(skill_cards):
+		return null
+	for child in skill_cards.get_children():
+		if child is Button and str(child.name).begins_with("Skill_"):
+			return child as Button
+	return null
+
+
+func _root_click(control: Control, surface: Control) -> Dictionary:
+	var result := {"down": 0, "up": 0, "activation": 0, "injected": 0}
+	if (
+		not is_instance_valid(control)
+		or control.get_viewport() != root
+		or control.get_window() != root
+		or not control.is_visible_in_tree()
+	):
+		return result
+	var rect := control.get_global_rect()
+	if is_instance_valid(surface) and surface.has_method(
+		"_combat_observatory_visible_control_rect"
+	):
+		rect = surface.call(
+			"_combat_observatory_visible_control_rect",
+			control
+		) as Rect2
+	if not rect.has_area() or not root.get_visible_rect().has_point(rect.get_center()):
+		return result
+	var observer := func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				result["down"] = int(result.get("down", 0)) + 1
+			else:
+				result["up"] = int(result.get("up", 0)) + 1
+	var activated := func() -> void:
+		result["activation"] = int(result.get("activation", 0)) + 1
+	control.gui_input.connect(observer)
+	control.pressed.connect(activated)
+	var center := rect.get_center()
+	var motion := InputEventMouseMotion.new()
+	motion.window_id = root.get_window_id()
+	motion.position = center
+	motion.global_position = center
+	root.push_input(motion, true)
+	await process_frame
+	var down := InputEventMouseButton.new()
+	down.window_id = root.get_window_id()
+	down.position = center
+	down.global_position = center
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.button_mask = MOUSE_BUTTON_MASK_LEFT
+	down.pressed = true
+	root.push_input(down, true)
+	await process_frame
+	var up := InputEventMouseButton.new()
+	up.window_id = root.get_window_id()
+	up.position = center
+	up.global_position = center
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.pressed = false
+	root.push_input(up, true)
+	result["injected"] = 3
+	await process_frame
+	if is_instance_valid(control):
+		if control.gui_input.is_connected(observer):
+			control.gui_input.disconnect(observer)
+		if control.pressed.is_connected(activated):
+			control.pressed.disconnect(activated)
+	return result
+
+
+func _wait_for_consumer_pending(flow: Node) -> void:
+	var steps := 0
+	while not bool((flow.call("pending_submission_tick_snapshot") as Dictionary).get(
+		"consumer_pending",
+		false
+	)) and steps < 2000:
+		flow.call("_process", 0.05)
+		await process_frame
+		steps += 1
+	_expect(
+		steps < 2000
+		and bool((flow.call("pending_submission_tick_snapshot") as Dictionary).get(
+			"consumer_pending",
+			false
+		)),
+		"consumer pending tick starts before buffered input"
+	)
+
+
+func _drain_consumer_tick(flow: Node) -> void:
+	var steps := 0
+	while bool((flow.call("pending_submission_tick_snapshot") as Dictionary).get(
+		"consumer_pending",
+		false
+	)) and steps < 2000:
+		flow.call("_process", 0.0)
+		await process_frame
+		steps += 1
+	_expect(steps < 2000, "pending tick drains before buffered dispatch")
+
+
+func _drain_until_owner_receipt(
+	flow: Node,
+	receipts: Array[Dictionary],
+	intent_id: String
+) -> void:
+	var steps := 0
+	while _receipt_for_id(receipts, intent_id).is_empty() and steps < 2000:
+		flow.call("_process", 0.0)
+		await process_frame
+		steps += 1
+	_expect(
+		steps < 2000 and not _receipt_for_id(receipts, intent_id).is_empty(),
+		"buffered private request reaches one owner-private receipt"
+	)
+
+
+func _drain_pending_tick(flow: Node) -> void:
+	await _drain_consumer_tick(flow)
+	var publication_steps := 0
+	while bool((flow.call("projection_publication_snapshot") as Dictionary).get(
+		"pending",
+		false
+	)) and publication_steps < 2000:
+		flow.call("_process", 0.0)
+		await process_frame
+		publication_steps += 1
+	_expect(publication_steps < 2000, "projection publication drains")
+	for unused in range(3):
+		flow.call("_process", 0.0)
+		await process_frame
+
+
+func _receipt_for_id(rows: Array[Dictionary], intent_id: String) -> Dictionary:
+	for row in rows:
+		if str(row.get("intent_id", "")) == intent_id:
+			return row.duplicate(true)
+	return {}
+
+
+func _counter_delta(before: Dictionary, after: Dictionary, key: String) -> int:
+	if not before.has(key) or not after.has(key):
+		return -1
+	return int(after.get(key, 0)) - int(before.get(key, 0))

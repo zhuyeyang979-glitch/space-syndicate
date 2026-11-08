@@ -1,0 +1,160 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/presentation/v076_parallel_public_resolution_lanes.gd" id="1_script"]
+
+[node name="V076ParallelPublicResolutionLanes" type="VBoxContainer"]
+custom_minimum_size = Vector2(306, 312)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("1_script")
+
+[node name="Grid" type="GridContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 6
+theme_override_constants/v_separation = 6
+columns = 3
+
+[node name="Lane1" type="VBoxContainer" parent="Grid"]
+custom_minimum_size = Vector2(98, 150)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Stage" type="Label" parent="Grid/Lane1"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "—"
+horizontal_alignment = 1
+
+[node name="FaceDock" type="Control" parent="Grid/Lane1"]
+custom_minimum_size = Vector2(98, 120)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Details" type="Button" parent="Grid/Lane1"]
+custom_minimum_size = Vector2(0, 18)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "详情"
+disabled = true
+
+[node name="Lane2" type="VBoxContainer" parent="Grid"]
+custom_minimum_size = Vector2(98, 150)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Stage" type="Label" parent="Grid/Lane2"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "—"
+horizontal_alignment = 1
+
+[node name="FaceDock" type="Control" parent="Grid/Lane2"]
+custom_minimum_size = Vector2(98, 120)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Details" type="Button" parent="Grid/Lane2"]
+custom_minimum_size = Vector2(0, 18)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "详情"
+disabled = true
+
+[node name="Lane3" type="VBoxContainer" parent="Grid"]
+custom_minimum_size = Vector2(98, 150)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Stage" type="Label" parent="Grid/Lane3"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "—"
+horizontal_alignment = 1
+
+[node name="FaceDock" type="Control" parent="Grid/Lane3"]
+custom_minimum_size = Vector2(98, 120)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Details" type="Button" parent="Grid/Lane3"]
+custom_minimum_size = Vector2(0, 18)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "详情"
+disabled = true
+
+[node name="Lane4" type="VBoxContainer" parent="Grid"]
+custom_minimum_size = Vector2(98, 150)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Stage" type="Label" parent="Grid/Lane4"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "—"
+horizontal_alignment = 1
+
+[node name="FaceDock" type="Control" parent="Grid/Lane4"]
+custom_minimum_size = Vector2(98, 120)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Details" type="Button" parent="Grid/Lane4"]
+custom_minimum_size = Vector2(0, 18)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "详情"
+disabled = true
+
+[node name="Lane5" type="VBoxContainer" parent="Grid"]
+custom_minimum_size = Vector2(98, 150)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Stage" type="Label" parent="Grid/Lane5"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "—"
+horizontal_alignment = 1
+
+[node name="FaceDock" type="Control" parent="Grid/Lane5"]
+custom_minimum_size = Vector2(98, 120)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Details" type="Button" parent="Grid/Lane5"]
+custom_minimum_size = Vector2(0, 18)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "详情"
+disabled = true
+
+[node name="Lane6" type="VBoxContainer" parent="Grid"]
+custom_minimum_size = Vector2(98, 150)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Stage" type="Label" parent="Grid/Lane6"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "—"
+horizontal_alignment = 1
+
+[node name="FaceDock" type="Control" parent="Grid/Lane6"]
+custom_minimum_size = Vector2(98, 120)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Details" type="Button" parent="Grid/Lane6"]
+custom_minimum_size = Vector2(0, 18)
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
+text = "详情"
+disabled = true

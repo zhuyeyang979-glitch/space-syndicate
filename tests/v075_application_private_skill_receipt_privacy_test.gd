@@ -127,6 +127,36 @@ func _run() -> void:
 		and generic_receipts.is_empty(),
 		"a private preflight rejection remains on the owner-only signal"
 	)
+	var malformed_parameters_rejection := flow.submit_intent({
+		"schema": "V075ApplicationIntentV1",
+		"intent_id": "intent.private.application.malformed",
+		"intent_kind": "combat.monster_private_skill.request",
+		"ruleset_id": "v0.7.5",
+		"parameters": "not-a-dictionary",
+	})
+	_expect(
+		not bool(malformed_parameters_rejection.get("accepted", true))
+		and str(malformed_parameters_rejection.get("reason_code", ""))
+			== "typed_intent_identity_invalid"
+		and owner_receipts.size() == 3
+		and generic_receipts.is_empty(),
+		"malformed private parameters fail closed on the owner-only signal"
+	)
+	var generic_preflight_rejection := flow.submit_intent({
+		"schema": "V075ApplicationIntentV1",
+		"intent_id": "",
+		"intent_kind": "track.acquire",
+		"ruleset_id": "v0.7.5",
+		"parameters": {},
+	})
+	_expect(
+		not bool(generic_preflight_rejection.get("accepted", true))
+		and str(generic_preflight_rejection.get("reason_code", ""))
+			== "typed_intent_identity_invalid"
+		and owner_receipts.size() == 3
+		and generic_receipts.size() == 1,
+		"generic preflight rejection remains on the generic signal"
+	)
 	flow.free()
 	runtime.free()
 	_finish()

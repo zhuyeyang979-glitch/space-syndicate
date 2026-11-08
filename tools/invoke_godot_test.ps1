@@ -79,6 +79,9 @@ param(
 
     [string]$TestArgumentJson = "",
 
+    [ValidateSet("Headless","Hidden")]
+    [string]$TestWindowMode = "Headless",
+
     [switch]$HeadedClientProbe,
 
     [ValidatePattern('^[1-9][0-9]{2,4}x[1-9][0-9]{2,4}$')]
@@ -93,7 +96,10 @@ param(
 
     [string]$IsolatedUserDataRoot = "",
 
-    [string]$LiveTelemetryPath = ""
+    [string]$LiveTelemetryPath = "",
+
+    # Cooperative native exit only: no automatic deadline or forced cleanup.
+    [switch]$NoForce
 )
 
 $ErrorActionPreference = "Stop"
@@ -118,6 +124,7 @@ if (-not [string]::IsNullOrWhiteSpace($TestArgumentJson)) {
     $TestArgument = @($normalizedTestArguments)
 }
 
+if ($HeadedClientProbe -and $TestWindowMode -eq "Hidden") { throw "Hidden tests cannot use foreground headed capture." }
 if ($HeadedClientProbe) {
     if ($PSCmdlet.ParameterSetName -ne "Script") {
         throw "-HeadedClientProbe is supported only for a script driver."
@@ -130,6 +137,9 @@ if ($HeadedClientProbe) {
 }
 
 foreach ($argument in @($TestArgument)) {
+    if ($TestWindowMode -eq "Hidden" -and ($argument -match "^--(headless|fullscreen|maximized|always-on-top|position|screen|display-driver|single-window|wid|windowed|editor|project-manager)(=|$)" -or $argument -in @("-f","-m","-w","-t","-e","-p"))) {
+        throw "Hidden window launch options are owned by the runner."
+    }
     if (
         $argument.StartsWith("--window-probe-ready=", [StringComparison]::Ordinal) -or
         $argument.StartsWith("--window-probe-ack=", [StringComparison]::Ordinal)
@@ -138,108 +148,273 @@ foreach ($argument in @($TestArgument)) {
     }
 }
 
-function Test-CommandLineContains {
+function New-RootProcessLaunchIdentity {
     param(
-        [AllowNull()]
-        [string]$CommandLine,
-        [Parameter(Mandatory = $true)]
-        [string]$Value
+        [Parameter(Mandatory = $true)][Diagnostics.Process]$Process,
+        [Parameter(Mandatory = $true)][string]$ResolvedProjectPath,
+        [Parameter(Mandatory = $true)][string]$ResolvedGodotPath
     )
-
-    if ([string]::IsNullOrEmpty($CommandLine)) {
-        return $false
+    $configuredExecutable = [IO.Path]::GetFullPath($Process.StartInfo.FileName)
+    $configuredArguments = @($Process.StartInfo.ArgumentList | ForEach-Object { [string]$_ })
+    $pathIndices = @(for ($index = 0; $index -lt $configuredArguments.Count; $index++) {
+        if ($configuredArguments[$index] -ceq "--path") { $index }
+    })
+    $projectBound = $pathIndices.Count -eq 1 -and
+        $pathIndices[0] + 1 -lt $configuredArguments.Count -and
+        [string]::Equals(
+            $configuredArguments[$pathIndices[0] + 1].Replace('/', '\'),
+            $ResolvedProjectPath.Replace('/', '\'),
+            [StringComparison]::OrdinalIgnoreCase)
+    if (-not [string]::Equals($configuredExecutable, $ResolvedGodotPath,
+            [StringComparison]::OrdinalIgnoreCase) -or -not $projectBound) {
+        throw "Native launch executable/project binding is not established."
     }
-    return $CommandLine.IndexOf($Value, [StringComparison]::OrdinalIgnoreCase) -ge 0
+    return [ordered]@{
+        process_id = 0
+        parent_process_id = $PID
+        native_handle = [long]0
+        native_start_utc = ""
+        executable_path = $configuredExecutable
+        project_path = $ResolvedProjectPath
+    }
 }
 
 function Get-ProjectRuntimeProcess {
     param(
-        [Parameter(Mandatory = $true)]
-        [string]$ResolvedProjectPath,
-        [Parameter(Mandatory = $true)]
-        [string]$ResolvedGodotPath
+        [Parameter(Mandatory = $true)][string]$ResolvedProjectPath,
+        [Parameter(Mandatory = $true)][string]$ResolvedGodotPath
     )
-
-    $forwardProjectPath = $ResolvedProjectPath.Replace('\', '/')
+    # Safe metadata cannot establish another candidate's project or editor mode.
+    # Every existing Godot candidate is therefore an unresolved launch conflict.
     return @(
-        Get-CimInstance Win32_Process |
+        Get-CimInstance Win32_Process -Property Name,ProcessId,ParentProcessId,ExecutablePath,CreationDate -ErrorAction Stop |
+            Select-Object Name,ProcessId,ParentProcessId,ExecutablePath,CreationDate |
             Where-Object {
-                if ($_.Name -notlike "Godot*.exe") {
-                    return $false
-                }
-
-                $sameExecutable = -not [string]::IsNullOrEmpty($_.ExecutablePath) -and
-                    [string]::Equals(
-                        [IO.Path]::GetFullPath($_.ExecutablePath),
-                        $ResolvedGodotPath,
-                        [StringComparison]::OrdinalIgnoreCase
-                    )
-                if (-not $sameExecutable) {
-                    return $false
-                }
-
-                $hasProjectPath = (Test-CommandLineContains -CommandLine $_.CommandLine -Value $ResolvedProjectPath) -or
-                    (Test-CommandLineContains -CommandLine $_.CommandLine -Value $forwardProjectPath)
-                if (-not $hasProjectPath) {
-                    return $false
-                }
-
-                $isHeadless = Test-CommandLineContains -CommandLine $_.CommandLine -Value "--headless"
-                $isEditor = Test-CommandLineContains -CommandLine $_.CommandLine -Value "--editor"
-                return $isHeadless -or -not $isEditor
+                [string]$_.Name -like "Godot*.exe" -or
+                (-not [string]::IsNullOrWhiteSpace([string]$_.ExecutablePath) -and
+                    [string]::Equals([IO.Path]::GetFullPath([string]$_.ExecutablePath),
+                        $ResolvedGodotPath, [StringComparison]::OrdinalIgnoreCase))
             }
     )
 }
 
-function Get-OwnedProjectRuntimeProcess {
+function Get-RuntimeScopeConflict {
     param(
-        [Parameter(Mandatory = $true)]
-        [int]$RootProcessId,
-        [Parameter(Mandatory = $true)]
-        [string]$ResolvedProjectPath,
-        [Parameter(Mandatory = $true)]
-        [string]$ResolvedGodotPath
+        [Parameter(Mandatory = $true)][int]$RootProcessId,
+        [Parameter(Mandatory = $true)][string]$ResolvedProjectPath,
+        [Parameter(Mandatory = $true)][string]$ResolvedGodotPath
     )
-
-    $processes = @(Get-CimInstance Win32_Process)
+    $processes = @(
+        Get-CimInstance Win32_Process -Property Name,ProcessId,ParentProcessId,ExecutablePath,CreationDate -ErrorAction Stop |
+            Select-Object Name,ProcessId,ParentProcessId,ExecutablePath,CreationDate
+    )
     $descendantIds = [Collections.Generic.HashSet[int]]::new()
-    $descendantIds.Add($RootProcessId) | Out-Null
+    [void]$descendantIds.Add($RootProcessId)
     $changed = $true
     while ($changed) {
         $changed = $false
         foreach ($candidate in $processes) {
-            $candidateId = [int]$candidate.ProcessId
-            $parentId = [int]$candidate.ParentProcessId
-            if (-not $descendantIds.Contains($candidateId) -and $descendantIds.Contains($parentId)) {
-                $descendantIds.Add($candidateId) | Out-Null
-                $changed = $true
+            if ($descendantIds.Contains([int]$candidate.ParentProcessId) -and
+                $descendantIds.Add([int]$candidate.ProcessId)) { $changed = $true }
+        }
+    }
+    # These are conflicts, never authorization to stop a PID or adopt ownership.
+    return @($processes | Where-Object {
+        $descendantIds.Contains([int]$_.ProcessId) -or
+        [string]$_.Name -like "Godot*.exe" -or
+        (-not [string]::IsNullOrWhiteSpace([string]$_.ExecutablePath) -and
+            [string]::Equals([IO.Path]::GetFullPath([string]$_.ExecutablePath),
+                $ResolvedGodotPath, [StringComparison]::OrdinalIgnoreCase))
+    })
+}
+
+$script:V076IdentityDiagnosticAttempted = $false
+$script:V076IdentityRejectSnapshot = '{"schema":"V076TrackedIdentityRejectSnapshotV1","status":"UNCAPTURED"}'
+
+function New-V076IdentityRejectSnapshot {
+    param($Row, $Old, $RootIdentity, [int]$RootProcessId, [int]$TrackedId)
+    $rowValues = [ordered]@{}
+    foreach ($name in @('Name','ProcessId','ParentProcessId','ExecutablePath','CreationDate')) {
+        $property = $Row.PSObject.Properties[$name]
+        if ($null -eq $property -or $property.MemberType -ne [Management.Automation.PSMemberTypes]::NoteProperty) {
+            throw 'V076_IDENTITY_DIAGNOSTIC_UNSUPPORTED_SNAPSHOT_PROPERTY'
+        }
+        $value = $property.Value
+        if ($null -eq $value) {
+            $rowValues[$name] = [ordered]@{type=$null;value=$null}
+        } elseif ($value -is [DateTime]) {
+            $rowValues[$name] = [ordered]@{
+                type='System.DateTime'
+                ticks_decimal=$value.Ticks.ToString([Globalization.CultureInfo]::InvariantCulture)
+                kind=$value.Kind.ToString()
+                binary_decimal=$value.ToBinary().ToString([Globalization.CultureInfo]::InvariantCulture)
+            }
+        } elseif ($value -is [string] -or $value -is [int] -or $value -is [uint32] -or $value -is [long]) {
+            $rowValues[$name] = [ordered]@{type=$value.GetType().FullName;value=$value}
+        } else {
+            throw 'V076_IDENTITY_DIAGNOSTIC_UNSUPPORTED_SCALAR'
+        }
+    }
+    $payload = [ordered]@{
+        schema='V076TrackedIdentityRejectSnapshotV1'
+        status='CAPTURED_REJECTED_INPUT_SNAPSHOT'
+        rejection_code='TRACKED_NATIVE_IDENTITY_OR_REJECT'
+        predicate='UNKNOWN_PENDING_OFFLINE_REPLAY'
+        evaluated_predicate_trace='NOT_RECORDED'
+        query='ORIGINAL_SELECT_OBJECT_SNAPSHOT_NO_NEW_QUERY'
+        tracked_id=$TrackedId
+        root_process_id_argument=$RootProcessId
+        row=$rowValues
+        previous=[ordered]@{
+            creation_token=$Old.creation_token;executable_path=$Old.executable_path
+            parent_process_id=$Old.parent_process_id;root_process_id=$Old.root_process_id
+            root_native_start_utc=$Old.root_native_start_utc
+        }
+        frozen_native=[ordered]@{native_start_utc=$RootIdentity.native_start_utc}
+    }
+    foreach ($value in @($payload.previous.Values)+@($payload.frozen_native.Values)) {
+        if ($null -ne $value -and $value -isnot [string] -and $value -isnot [int] -and $value -isnot [uint32] -and $value -isnot [long]) {
+            throw 'V076_IDENTITY_DIAGNOSTIC_UNSUPPORTED_TRACKER_SCALAR'
+        }
+    }
+    $json = ConvertTo-Json -InputObject $payload -Depth 8 -Compress
+    $length = [Text.UTF8Encoding]::new($false,$true).GetByteCount($json)
+    if ($length -gt 16384) { return '{"schema":"V076TrackedIdentityRejectSnapshotV1","status":"UNCAPTURED_UTF8_BUDGET_EXCEEDED"}' }
+    return $json
+}
+
+function Get-NoForceRuntimeObservation {
+    param(
+        [Parameter(Mandatory = $true)][int]$RootProcessId,
+        [Parameter(Mandatory = $true)][string]$ResolvedProjectPath,
+        [Parameter(Mandatory = $true)][string]$ResolvedGodotPath,
+        [Parameter(Mandatory = $true)][Collections.IDictionary]$TrackedProcesses,
+        [Parameter(Mandatory = $true)][Diagnostics.Process]$RootProcess,
+        [Parameter(Mandatory = $true)][Collections.IDictionary]$RootIdentity
+    )
+    if ($RootProcess.Id -ne $RootProcessId -or
+        $RootIdentity.process_id -ne $RootProcessId -or
+        $RootIdentity.native_handle -eq 0 -or
+        $RootProcess.Handle.ToInt64() -ne $RootIdentity.native_handle -or
+        $RootProcess.StartTime.ToUniversalTime().ToString("o") -cne $RootIdentity.native_start_utc -or
+        $RootIdentity.project_path -cne $ResolvedProjectPath -or
+        -not [string]::Equals($RootIdentity.executable_path, $ResolvedGodotPath,
+            [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Retained native root identity is not established."
+    }
+    $rows = @(
+        Get-CimInstance Win32_Process -Property Name,ProcessId,ParentProcessId,ExecutablePath,CreationDate -ErrorAction Stop |
+            Select-Object Name,ProcessId,ParentProcessId,ExecutablePath,CreationDate
+    )
+    $byId = @{}
+    foreach ($row in $rows) {
+        $rowId = [int]$row.ProcessId
+        if ($byId.ContainsKey($rowId)) { throw "Duplicate native PID in successful process query: $rowId" }
+        $byId[$rowId] = $row
+    }
+    if ($byId.ContainsKey($RootProcessId)) {
+        if (($RootProcess.HasExited -and -not $TrackedProcesses.Contains($RootProcessId)) -or
+            [int]$byId[$RootProcessId].ParentProcessId -ne [int]$RootIdentity.parent_process_id) {
+            throw "Native root PID no longer denotes the retained launch."
+        }
+    } elseif (-not $RootProcess.HasExited) {
+        throw "Live retained native root is absent from the process query."
+    }
+    $lineage = [Collections.Generic.HashSet[int]]::new()
+    [void]$lineage.Add($RootProcessId)
+    foreach ($trackedId in @($TrackedProcesses.Keys)) {
+        if (-not $byId.ContainsKey([int]$trackedId)) { continue }
+        $row = $byId[[int]$trackedId]
+        $old = $TrackedProcesses[$trackedId]
+        if ($null -eq $row.CreationDate -or
+            [string]::IsNullOrWhiteSpace([string]$row.ExecutablePath) -or
+            ([DateTime]$row.CreationDate).ToUniversalTime().ToString("o") -cne [string]$old.creation_token -or
+            [string]$row.ExecutablePath -cne [string]$old.executable_path -or
+            [int]$row.ParentProcessId -ne [int]$old.parent_process_id -or
+            [int]$old.root_process_id -ne $RootProcessId -or
+            [string]$old.root_native_start_utc -cne [string]$RootIdentity.native_start_utc) {
+            try {
+                if (-not $script:V076IdentityDiagnosticAttempted) {
+                    $script:V076IdentityDiagnosticAttempted = $true
+                    $script:V076IdentityRejectSnapshot = New-V076IdentityRejectSnapshot `
+                        -Row $row -Old $old -RootIdentity $RootIdentity `
+                        -RootProcessId $RootProcessId -TrackedId $trackedId
+                }
+            } catch { }
+            throw "Tracked native PID $trackedId changed or lost identity; ownership remains unresolved."
+        }
+        [void]$lineage.Add([int]$trackedId)
+    }
+    $changed = $true
+    while ($changed) {
+        $changed = $false
+        foreach ($row in $rows) {
+            $rowId = [int]$row.ProcessId
+            $parentId = [int]$row.ParentProcessId
+            if ($lineage.Contains($rowId) -or -not $lineage.Contains($parentId)) { continue }
+            if (-not $byId.ContainsKey($parentId) -or
+                $null -eq $byId[$parentId].CreationDate -or $null -eq $row.CreationDate -or
+                ([DateTime]$row.CreationDate).ToUniversalTime() -lt
+                    ([DateTime]$byId[$parentId].CreationDate).ToUniversalTime()) {
+                throw "Untracked descendant PID $rowId has no current generation-bound parent."
+            }
+            [void]$lineage.Add($rowId)
+            $changed = $true
+        }
+    }
+    $unreadableLineageIds = [Collections.Generic.List[int]]::new()
+    foreach ($row in $rows) {
+        $rowId = [int]$row.ProcessId
+        if (-not $lineage.Contains($rowId)) { continue }
+        $knownExecutable = -not [string]::IsNullOrWhiteSpace([string]$row.ExecutablePath)
+        if (-not $knownExecutable -or $null -eq $row.CreationDate -or
+            ($rowId -eq $RootProcessId -and -not [string]::Equals(
+                [IO.Path]::GetFullPath([string]$row.ExecutablePath),
+                $ResolvedGodotPath, [StringComparison]::OrdinalIgnoreCase))) {
+            $unreadableLineageIds.Add($rowId)
+            continue
+        }
+        # Retain every generation-bound descendant, regardless of executable.
+        # A descendant never inherits the root's launch-argument proof or stop permission.
+        if (-not $TrackedProcesses.Contains($rowId)) {
+            $TrackedProcesses[$rowId] = [ordered]@{
+                process_id = $rowId
+                parent_process_id = [int]$row.ParentProcessId
+                creation_token = ([DateTime]$row.CreationDate).ToUniversalTime().ToString("o")
+                executable_path = [string]$row.ExecutablePath
+                root_process_id = $RootProcessId
+                root_native_start_utc = $RootIdentity.native_start_utc
+                root_launch_arguments_verified = ($rowId -eq $RootProcessId)
+                first_observed_utc = [DateTime]::UtcNow.ToString("o")
+                discovered_by = if ($rowId -eq $RootProcessId) { "retained_native_root" } else { "validated_parent_generation" }
             }
         }
     }
-
-    $forwardProjectPath = $ResolvedProjectPath.Replace('\', '/')
-    return @(
-        $processes |
-            Where-Object {
-                if ([int]$_.ProcessId -eq $RootProcessId -or -not $descendantIds.Contains([int]$_.ProcessId)) {
-                    return $false
-                }
-                if ($_.Name -notlike "Godot*.exe") {
-                    return $false
-                }
-                $sameExecutable = -not [string]::IsNullOrEmpty($_.ExecutablePath) -and
-                    [string]::Equals(
-                        [IO.Path]::GetFullPath($_.ExecutablePath),
-                        $ResolvedGodotPath,
-                        [StringComparison]::OrdinalIgnoreCase
-                    )
-                if (-not $sameExecutable) {
-                    return $false
-                }
-                return (Test-CommandLineContains -CommandLine $_.CommandLine -Value $ResolvedProjectPath) -or
-                    (Test-CommandLineContains -CommandLine $_.CommandLine -Value $forwardProjectPath)
-            }
-    )
+    if ($unreadableLineageIds.Count -gt 0) {
+        throw "Unreadable lineage identity; native scope remains unresolved."
+    }
+    foreach ($row in $rows) {
+        $rowId = [int]$row.ProcessId
+        if ($lineage.Contains($rowId)) { continue }
+        $namedGodot = [string]$row.Name -like "Godot*.exe"
+        $sameExecutable = -not [string]::IsNullOrWhiteSpace([string]$row.ExecutablePath) -and
+            [string]::Equals([IO.Path]::GetFullPath([string]$row.ExecutablePath),
+                $ResolvedGodotPath, [StringComparison]::OrdinalIgnoreCase)
+        if ($namedGodot -or $sameExecutable) {
+            throw "Unowned candidate native PID $rowId; scope remains unresolved."
+        }
+    }
+    $remaining = [Collections.Generic.List[object]]::new()
+    foreach ($trackedId in @($TrackedProcesses.Keys)) {
+        if ([int]$trackedId -ne $RootProcessId -and $byId.ContainsKey([int]$trackedId)) {
+            $remaining.Add($byId[[int]$trackedId])
+        }
+    }
+    return [pscustomobject][ordered]@{
+        query_confirmed = $true
+        processes = $remaining.ToArray()
+        tracked_process_identities = @($TrackedProcesses.Values)
+    }
 }
 
 function Stop-ScopedProcessTree {
@@ -249,7 +424,8 @@ function Stop-ScopedProcessTree {
         [Parameter(Mandatory = $true)]
         [string]$ResolvedProjectPath,
         [Parameter(Mandatory = $true)]
-        [string]$ResolvedGodotPath
+        [string]$ResolvedGodotPath,
+        [switch]$NoForce
     )
 
     $configuredExecutable = [IO.Path]::GetFullPath($Process.StartInfo.FileName)
@@ -274,6 +450,9 @@ function Stop-ScopedProcessTree {
         throw "Refusing to stop an unverified process tree. executable='$configuredExecutable' project='$ResolvedProjectPath'"
     }
 
+    # Identity validation above is mandatory even when forced termination is prohibited.
+    if ($NoForce) { return $false }
+
     try {
         $Process.Kill($true)
     } catch {
@@ -292,42 +471,7 @@ function Stop-ScopedProcessTree {
     return $Process.HasExited
 }
 
-function Stop-VerifiedOwnedRuntimeProcess {
-    param(
-        [Parameter(Mandatory = $true)]
-        [object]$ProcessRecord,
-        [Parameter(Mandatory = $true)]
-        [string]$ResolvedProjectPath,
-        [Parameter(Mandatory = $true)]
-        [string]$ResolvedGodotPath
-    )
 
-    $forwardProjectPath = $ResolvedProjectPath.Replace('\', '/')
-    $sameExecutable = -not [string]::IsNullOrEmpty($ProcessRecord.ExecutablePath) -and
-        [string]::Equals(
-            [IO.Path]::GetFullPath($ProcessRecord.ExecutablePath),
-            $ResolvedGodotPath,
-            [StringComparison]::OrdinalIgnoreCase
-        )
-    $hasExpectedProject = (Test-CommandLineContains -CommandLine $ProcessRecord.CommandLine -Value $ResolvedProjectPath) -or
-        (Test-CommandLineContains -CommandLine $ProcessRecord.CommandLine -Value $forwardProjectPath)
-    if (-not $sameExecutable -or -not $hasExpectedProject) {
-        return $false
-    }
-
-    try {
-        $target = [Diagnostics.Process]::GetProcessById([int]$ProcessRecord.ProcessId)
-        try {
-            $target.Kill($true)
-            $target.WaitForExit(10000) | Out-Null
-        } finally {
-            $target.Dispose()
-        }
-        return $true
-    } catch {
-        return $false
-    }
-}
 
 function New-GodotProcessStartInfo {
     param(
@@ -346,6 +490,9 @@ function New-GodotProcessStartInfo {
     $startInfo.WorkingDirectory = $WorkingDirectory
     $startInfo.UseShellExecute = $false
     $startInfo.CreateNoWindow = $true
+    if ($TestWindowMode -eq "Hidden") {
+        $startInfo.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
+    }
     $startInfo.RedirectStandardOutput = $true
     $startInfo.RedirectStandardError = $true
     foreach ($argument in $ArgumentList) {
@@ -1530,7 +1677,8 @@ function Invoke-GodotBlockingProcess {
         [AllowEmptyString()]
         [string]$TelemetryPhase = "process",
         [AllowEmptyString()]
-        [string]$TelemetryTargetPath = ""
+        [string]$TelemetryTargetPath = "",
+        [switch]$NoForce
     )
 
     $startedAt = [DateTime]::UtcNow
@@ -1545,11 +1693,20 @@ function Invoke-GodotBlockingProcess {
         -WorkingDirectory $ResolvedProjectPath `
         -ArgumentList $ArgumentList `
         -EnvironmentVariables $environmentVariables
+    $rootIdentity = New-RootProcessLaunchIdentity -Process $process `
+        -ResolvedProjectPath $ResolvedProjectPath -ResolvedGodotPath $ResolvedGodotPath
     $timedOut = $false
     $processExited = $false
     $processId = $null
     $processExitCode = $null
     $cleanupProcessIds = @()
+    $processStarted = $false
+    $noForceHostFailure = $false
+    $noForceFailureEvents = [Collections.Generic.List[string]]::new()
+    $noForceObservedRuntimeIds = [Collections.Generic.HashSet[int]]::new()
+    $noForceScopeQueryConfirmed = $false
+    $noForceTrackedProcesses = @{}
+    $noForceInitialIdentityBound = $false
     $stdoutRawPath = [IO.Path]::ChangeExtension($StdoutPath, "raw.bin")
     $stderrRawPath = [IO.Path]::ChangeExtension($StderrPath, "raw.bin")
     $stdoutRawStream = $null
@@ -1588,7 +1745,9 @@ function Invoke-GodotBlockingProcess {
         if (-not $process.Start()) {
             throw "Godot process did not start."
         }
+        $processStarted = $true
         $processId = $process.Id
+        $rootIdentity.process_id = $processId
         $stdoutRawStream = [IO.File]::Open(
             $stdoutRawPath,
             [IO.FileMode]::Create,
@@ -1603,6 +1762,8 @@ function Invoke-GodotBlockingProcess {
         )
         $stdoutTask = $process.StandardOutput.BaseStream.CopyToAsync($stdoutRawStream)
         $stderrTask = $process.StandardError.BaseStream.CopyToAsync($stderrRawStream)
+        $rootIdentity.native_handle = $process.Handle.ToInt64()
+        $rootIdentity.native_start_utc = $process.StartTime.ToUniversalTime().ToString("o")
 
         if ([bool]$processTelemetry["requested"]) {
             try {
@@ -1675,11 +1836,14 @@ function Invoke-GodotBlockingProcess {
             }
             if ($windowProbe.status -ne "passed") {
                 $processExited = $process.WaitForExit(5000)
-                if (-not $processExited) {
-                    [void](Stop-ScopedProcessTree `
+                if (-not $processExited -and -not $NoForce) {
+                    $headedProbeStopSucceeded = Stop-ScopedProcessTree `
                         -Process $process `
                         -ResolvedProjectPath $ResolvedProjectPath `
-                        -ResolvedGodotPath $ResolvedGodotPath)
+                        -ResolvedGodotPath $ResolvedGodotPath -NoForce:$NoForce
+                    if ($headedProbeStopSucceeded -and $cleanupProcessIds -notcontains $processId) {
+                        $cleanupProcessIds += [int]$processId
+                    }
                     try {
                         $processExited = $process.WaitForExit(10000)
                     } catch {
@@ -1689,18 +1853,47 @@ function Invoke-GodotBlockingProcess {
             }
         }
 
-        $processDeadline = $startedAt.AddSeconds($ProcessTimeoutSeconds)
+        $processDeadline = if ($NoForce) { $null } else { $startedAt.AddSeconds($ProcessTimeoutSeconds) }
         while (
-            -not $telemetryFailure -and
+            ($NoForce -or -not $telemetryFailure) -and
             -not $processExited -and
-            [DateTime]::UtcNow -lt $processDeadline
+            ($NoForce -or [DateTime]::UtcNow -lt $processDeadline)
         ) {
+            if ($NoForce) {
+                try {
+                    if ($noForceInitialIdentityBound -and -not $noForceHostFailure -and
+                        $process.WaitForExit(0)) {
+                        $processExited = $true
+                        continue
+                    }
+                    [void](Get-NoForceRuntimeObservation `
+                        -RootProcessId $processId `
+                        -ResolvedProjectPath $ResolvedProjectPath `
+                        -ResolvedGodotPath $ResolvedGodotPath `
+                        -TrackedProcesses $noForceTrackedProcesses `
+                        -RootProcess $process -RootIdentity $rootIdentity)
+                    if ($noForceTrackedProcesses.Contains($processId)) {
+                        $noForceInitialIdentityBound = $true
+                    }
+                } catch {
+                    $noForceHostFailure = $true
+                    $message = "Owned runtime observation failed: $($_.Exception.Message)"
+                    if (-not $noForceFailureEvents.Contains($message)) { $noForceFailureEvents.Add($message) }
+                }
+            }
             try {
                 $processExited = $process.WaitForExit(250)
             } catch {
-                $processExited = $true
+                if (-not $NoForce) {
+                    $processExited = $true
+                } else {
+                    $noForceHostFailure = $true
+                    $message = "Native exit observation failed: $($_.Exception.Message)"
+                    if (-not $noForceFailureEvents.Contains($message)) { $noForceFailureEvents.Add($message) }
+                    Start-Sleep -Milliseconds 250
+                }
             }
-            if (-not $processExited -and [bool]$processTelemetry["requested"]) {
+            if (-not $processExited -and -not $telemetryFailure -and [bool]$processTelemetry["requested"]) {
                 try {
                     $telemetrySample = Get-ProcessResourceTelemetrySample `
                         -ProcessId $processId `
@@ -1738,11 +1931,14 @@ function Invoke-GodotBlockingProcess {
                 }
             }
         }
-        if ($telemetryFailure -and -not $processExited) {
+        if ($telemetryFailure -and -not $processExited -and -not $NoForce) {
             $telemetryStopSucceeded = Stop-ScopedProcessTree `
                 -Process $process `
                 -ResolvedProjectPath $ResolvedProjectPath `
-                -ResolvedGodotPath $ResolvedGodotPath
+                -ResolvedGodotPath $ResolvedGodotPath -NoForce:$NoForce
+            if ($telemetryStopSucceeded -and $cleanupProcessIds -notcontains $processId) {
+                $cleanupProcessIds += [int]$processId
+            }
             try {
                 $processExited = $process.WaitForExit(10000)
             } catch {
@@ -1762,13 +1958,16 @@ function Invoke-GodotBlockingProcess {
                 }
             }
         }
-        if (-not $telemetryFailure -and -not $processExited) {
+        if (-not $telemetryFailure -and -not $processExited -and -not $NoForce) {
             $timedOut = $true
             $stopRequested = Stop-ScopedProcessTree `
                 -Process $process `
                 -ResolvedProjectPath $ResolvedProjectPath `
-                -ResolvedGodotPath $ResolvedGodotPath
+                -ResolvedGodotPath $ResolvedGodotPath -NoForce:$NoForce
             if ($stopRequested) {
+                if ($cleanupProcessIds -notcontains $processId) {
+                    $cleanupProcessIds += [int]$processId
+                }
                 try {
                     $processExited = $process.WaitForExit(10000)
                 } catch {
@@ -1827,18 +2026,16 @@ function Invoke-GodotBlockingProcess {
         }
 
         $postExitRuntime = @(
-            Get-OwnedProjectRuntimeProcess `
+            Get-RuntimeScopeConflict `
                 -RootProcessId $processId `
                 -ResolvedProjectPath $ResolvedProjectPath `
                 -ResolvedGodotPath $ResolvedGodotPath
         )
         foreach ($leftover in $postExitRuntime) {
-            if (Stop-VerifiedOwnedRuntimeProcess `
-                -ProcessRecord $leftover `
-                -ResolvedProjectPath $ResolvedProjectPath `
-                -ResolvedGodotPath $ResolvedGodotPath) {
-                $cleanupProcessIds += [int]$leftover.ProcessId
+            if ($NoForce) {
+                [void]$noForceObservedRuntimeIds.Add([int]$leftover.ProcessId)
             }
+            # Unbound leftovers are reported as conflicts; they never authorize a PID-based stop.
         }
 
         $stdoutCaptureComplete = $stdoutTask.Wait(5000)
@@ -1849,7 +2046,81 @@ function Invoke-GodotBlockingProcess {
         if ($stderrCaptureComplete) {
             $stderrTask.GetAwaiter().GetResult() | Out-Null
         }
+    } catch {
+        if (-not $NoForce) { throw }
+        $noForceHostFailure = $true
+        $message = "Cooperative host failure: $($_.Exception.Message)"
+        if (-not $noForceFailureEvents.Contains($message)) { $noForceFailureEvents.Add($message) }
     } finally {
+        if ($NoForce -and $processStarted) {
+            # Do not close redirected streams, dispose the Process, or release ownership
+            # while native exit or the owned descendant query remains unconfirmed.
+            while (-not $processExited) {
+                try {
+                    $processExited = $process.WaitForExit(250)
+                } catch {
+                    $noForceHostFailure = $true
+                    $message = "Native exit observation failed: $($_.Exception.Message)"
+                    if (-not $noForceFailureEvents.Contains($message)) { $noForceFailureEvents.Add($message) }
+                    Start-Sleep -Milliseconds 250
+                }
+            }
+            try {
+                $process.Refresh()
+                $processExitCode = $process.ExitCode
+            } catch {
+                $noForceHostFailure = $true
+                $message = "Native exit code unavailable: $($_.Exception.Message)"
+                if (-not $noForceFailureEvents.Contains($message)) { $noForceFailureEvents.Add($message) }
+            }
+            # A successful process start with unavailable PID is an unresolved
+            # ownership observation, never a query for PID zero or an empty scope.
+            while ($null -eq $processId) {
+                try {
+                    $processId = $process.Id
+                } catch {
+                    $noForceHostFailure = $true
+                    $message = "Started native PID unavailable: $($_.Exception.Message)"
+                    if (-not $noForceFailureEvents.Contains($message)) { $noForceFailureEvents.Add($message) }
+                    Start-Sleep -Milliseconds 250
+                }
+            }
+            while (-not $noForceScopeQueryConfirmed) {
+                try {
+                    $observation = Get-NoForceRuntimeObservation `
+                        -RootProcessId $processId `
+                        -ResolvedProjectPath $ResolvedProjectPath `
+                        -ResolvedGodotPath $ResolvedGodotPath `
+                        -TrackedProcesses $noForceTrackedProcesses `
+                        -RootProcess $process -RootIdentity $rootIdentity
+                    foreach ($observedProcess in @($observation.processes)) {
+                        [void]$noForceObservedRuntimeIds.Add([int]$observedProcess.ProcessId)
+                    }
+                    $noForceScopeQueryConfirmed = $observation.query_confirmed -and @($observation.processes).Count -eq 0
+                } catch {
+                    $noForceHostFailure = $true
+                    $message = "Owned runtime query failed: $($_.Exception.Message)"
+                    if (-not $noForceFailureEvents.Contains($message)) { $noForceFailureEvents.Add($message) }
+                }
+                if (-not $noForceScopeQueryConfirmed) { Start-Sleep -Milliseconds 250 }
+            }
+            # Descendants can inherit the redirected pipe handles. Keep both raw
+            # captures alive until all known owned native processes have exited.
+            foreach ($captureTask in @($stdoutTask, $stderrTask)) {
+                if ($null -ne $captureTask) {
+                    try {
+                        while (-not $captureTask.IsCompleted) { [void]$captureTask.Wait(250) }
+                        $captureTask.GetAwaiter().GetResult() | Out-Null
+                    } catch {
+                        $noForceHostFailure = $true
+                        $message = "Cooperative raw capture failed: $($_.Exception.Message)"
+                        if (-not $noForceFailureEvents.Contains($message)) { $noForceFailureEvents.Add($message) }
+                    }
+                }
+            }
+            $stdoutCaptureComplete = $null -ne $stdoutTask -and $stdoutTask.IsCompletedSuccessfully
+            $stderrCaptureComplete = $null -ne $stderrTask -and $stderrTask.IsCompletedSuccessfully
+        }
         $stopwatch.Stop()
         if ($null -ne $stdoutRawStream) {
             $stdoutRawStream.Dispose()
@@ -1884,7 +2155,7 @@ function Invoke-GodotBlockingProcess {
     }
 
     $remainingRuntime = @(
-        Get-OwnedProjectRuntimeProcess `
+        Get-RuntimeScopeConflict `
             -RootProcessId $processId `
             -ResolvedProjectPath $ResolvedProjectPath `
             -ResolvedGodotPath $ResolvedGodotPath
@@ -1903,9 +2174,11 @@ function Invoke-GodotBlockingProcess {
         -ExpectedMarker $ExpectedMarker
     $runnerExitCode = if ($telemetryFailure) {
         132
+    } elseif ($noForceHostFailure) {
+        126
     } elseif ($timedOut) {
         124
-    } elseif ($cleanupProcessIds.Count -gt 0 -or $remainingRuntime.Count -gt 0) {
+    } elseif ($cleanupProcessIds.Count -gt 0 -or $remainingRuntime.Count -gt 0 -or $noForceObservedRuntimeIds.Count -gt 0) {
         125
     } elseif ($null -eq $processExitCode) {
         126
@@ -1928,9 +2201,11 @@ function Invoke-GodotBlockingProcess {
     }
     $status = if ($telemetryFailure) {
         "telemetry_failed"
+    } elseif ($noForceHostFailure) {
+        "cooperative_host_error"
     } elseif ($timedOut) {
         "timed_out"
-    } elseif ($remainingRuntime.Count -gt 0) {
+    } elseif ($remainingRuntime.Count -gt 0 -or $noForceObservedRuntimeIds.Count -gt 0) {
         "orphaned"
     } elseif ($cleanupProcessIds.Count -gt 0) {
         "orphan_cleaned"
@@ -1994,6 +2269,14 @@ function Invoke-GodotBlockingProcess {
         process_id = $processId
         godot_pid = $processId
         timeout_seconds = $ProcessTimeoutSeconds
+        no_force = [bool]$NoForce
+        automatic_timeout_enforced = -not [bool]$NoForce
+        cooperative_native_exit_confirmed = [bool]($NoForce -and $processStarted -and $processExited)
+        cooperative_scope_query_confirmed_empty = [bool]($NoForce -and $noForceScopeQueryConfirmed)
+        cooperative_host_failure = $noForceHostFailure
+        cooperative_failure_events = @($noForceFailureEvents)
+        observed_project_runtime_process_ids = @($noForceObservedRuntimeIds)
+        tracked_native_process_identities = @($noForceTrackedProcesses.Values)
         timed_out = $timedOut
         process_exit_code = $processExitCode
         runner_exit_code = $runnerExitCode
@@ -2070,7 +2353,7 @@ if (-not (Test-Path -LiteralPath $absoluteTargetPath -PathType Leaf)) {
 $preexistingRuntime = @(Get-ProjectRuntimeProcess -ResolvedProjectPath $ProjectPath -ResolvedGodotPath $GodotPath)
 if ($preexistingRuntime.Count -gt 0) {
     $ids = ($preexistingRuntime | ForEach-Object { $_.ProcessId }) -join ", "
-    throw "Refusing to overlap an existing Godot headless/game process for this project. PIDs: $ids"
+    throw "Refusing to overlap an unresolved existing Godot process scope. PIDs: $ids"
 }
 
 $testName = [IO.Path]::GetFileNameWithoutExtension($absoluteTargetPath)
@@ -2086,8 +2369,18 @@ $isolatedProfileRoot = if ([string]::IsNullOrWhiteSpace($IsolatedUserDataRoot)) 
 }
 $isolatedAppDataPath = Join-Path $isolatedProfileRoot "appdata-roaming"
 $isolatedLocalAppDataPath = Join-Path $isolatedProfileRoot "appdata-local"
-[IO.Directory]::CreateDirectory($isolatedAppDataPath) | Out-Null
-[IO.Directory]::CreateDirectory($isolatedLocalAppDataPath) | Out-Null
+foreach ($requiredProfileDirectory in @(
+    $isolatedAppDataPath,
+    $isolatedLocalAppDataPath,
+    (Join-Path $isolatedAppDataPath "Godot"),
+    (Join-Path $isolatedAppDataPath "Godot\feature_profiles"),
+    (Join-Path $isolatedLocalAppDataPath "Godot")
+)) {
+    [IO.Directory]::CreateDirectory($requiredProfileDirectory) | Out-Null
+    if (-not (Test-Path -LiteralPath $requiredProfileDirectory -PathType Container)) {
+        throw "Failed to precreate isolated Godot profile directory: $requiredProfileDirectory"
+    }
+}
 
 $stdoutPath = Join-Path $runDirectory "stdout.log"
 $stderrPath = Join-Path $runDirectory "stderr.log"
@@ -2101,6 +2394,8 @@ $windowAckPath = Join-Path $runDirectory "window-ack.json"
 $arguments = @()
 if ($HeadedClientProbe) {
     $arguments += @("--windowed", "--resolution", $ExpectedClientSize)
+} elseif ($TestWindowMode -eq "Hidden") {
+    $arguments += @("--windowed", "--position", "-32000,-32000", "--single-window")
 } else {
     $arguments += "--headless"
 }
@@ -2225,6 +2520,7 @@ if ($importMode -eq "ensure" -and $cacheBefore.valid) {
         -ResolvedGodotPath $GodotPath `
         -ArgumentList $importArguments `
         -ProcessTimeoutSeconds $ImportTimeoutSeconds `
+        -NoForce:$NoForce `
         -StdoutPath $importStdoutPath `
         -StderrPath $importStderrPath `
         -GodotLogPath $importGodotLogPath `
@@ -2281,6 +2577,7 @@ if ($importReady) {
         -ResolvedGodotPath $GodotPath `
         -ArgumentList $arguments `
         -ProcessTimeoutSeconds $TimeoutSeconds `
+        -NoForce:$NoForce `
         -StdoutPath $stdoutPath `
         -StderrPath $stderrPath `
         -GodotLogPath $godotLogPath `
@@ -2344,6 +2641,7 @@ $result = [ordered]@{
     scene = if ($targetType -eq "scene") { $Scene } else { $null }
     test_arguments = @($TestArgument)
     headed_client_probe = [bool]$HeadedClientProbe
+    test_window_mode = $TestWindowMode
     expected_client_size = if ($HeadedClientProbe) { $ExpectedClientSize } else { $null }
     window_probe_timeout_seconds = $WindowProbeTimeoutSeconds
     project_path = $ProjectPath
@@ -2359,6 +2657,14 @@ $result = [ordered]@{
     process_id = if ($testStarted) { $testProcess.process_id } else { $null }
     godot_pid = if ($testStarted) { $testProcess.godot_pid } elseif ($importRecord.attempted) { $importRecord.godot_pid } else { $null }
     timeout_seconds = $TimeoutSeconds
+    no_force = [bool]$NoForce
+    automatic_timeout_enforced = -not [bool]$NoForce
+    cooperative_native_exit_confirmed = if ($testStarted) { $testProcess.cooperative_native_exit_confirmed } elseif ($importRecord.attempted) { $importRecord.cooperative_native_exit_confirmed } else { $false }
+    cooperative_scope_query_confirmed_empty = if ($testStarted) { $testProcess.cooperative_scope_query_confirmed_empty } elseif ($importRecord.attempted) { $importRecord.cooperative_scope_query_confirmed_empty } else { $false }
+    cooperative_host_failure = if ($testStarted) { $testProcess.cooperative_host_failure } elseif ($importRecord.attempted) { $importRecord.cooperative_host_failure } else { $false }
+    cooperative_failure_events = if ($testStarted) { $testProcess.cooperative_failure_events } elseif ($importRecord.attempted) { $importRecord.cooperative_failure_events } else { @() }
+    observed_project_runtime_process_ids = if ($testStarted) { $testProcess.observed_project_runtime_process_ids } elseif ($importRecord.attempted) { $importRecord.observed_project_runtime_process_ids } else { @() }
+    tracked_native_process_identities = if ($testStarted) { $testProcess.tracked_native_process_identities } elseif ($importRecord.attempted) { $importRecord.tracked_native_process_identities } else { @() }
     timed_out = if ($testStarted) { $testProcess.timed_out } else { $importRecord.timed_out }
     process_exit_code = if ($testStarted) { $testProcess.process_exit_code } else { $null }
     runner_exit_code = $runnerExitCode
@@ -2398,6 +2704,11 @@ $result = [ordered]@{
     marker_found = if ($testStarted) { $testProcess.marker_found } else { $null }
     cleanup_process_ids = $reportedCleanupProcessIds
     remaining_project_runtime_process_ids = @($remainingRuntimeIds)
+}
+if ($script:V076IdentityDiagnosticAttempted) {
+    try {
+        $result['cooperative_identity_rejection_diagnostic_json'] = $script:V076IdentityRejectSnapshot
+    } catch { }
 }
 $result | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $resultPath -Encoding utf8
 $result["result_json"] = $resultPath

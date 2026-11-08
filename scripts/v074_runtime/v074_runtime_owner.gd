@@ -37,6 +37,11 @@ const CUTOVER_DOMAIN_COUNT := 15
 const SUN_ROTATION_RADIANS_PER_BATCH := PI / 5.0
 const AUTO_ACTION_LIMIT := 3
 const V074_UNIFIED_TRACK_LOCAL_VISIBLE_CAPACITY := 10
+const PLAYER_MAP_PROJECTION_GENESIS_FIELDS := [
+	"ruleset_id", "map_id", "map_seed", "map_profile_id", "map_fingerprint",
+	"region_count", "region_ids", "terrain_by_region", "adjacency_graph",
+	"display_name_by_region",
+]
 
 var _map_genesis_receipt: Dictionary = {}
 var _current_sun_direction := Vector3.ZERO
@@ -87,9 +92,11 @@ func acquire_track_item(
 	var warehouse_definition_id := ""
 	var warehouse_catalog_entry: Dictionary = {}
 	if _track_core != null:
+		var v076_leaf_started_ai_acquire_v074_track_read := Time.get_ticks_usec()
 		var projection := (
 			_track_core.call("player_projection_v1", actor_id) as Dictionary
 		)
+		_record_v076_acquisition_leaf_performance("ai_acquire_v074_track_read", Time.get_ticks_usec() - v076_leaf_started_ai_acquire_v074_track_read)
 		var private_facts := (
 			projection.get("viewer_private_facts", {}) as Dictionary
 		)
@@ -216,7 +223,7 @@ func planet_map_view_payload(
 	selected_card_instance_id: String = "",
 	selected_region_id: String = ""
 ) -> Dictionary:
-	var public_projection := player_snapshot(viewer_id)
+	var public_projection := player_snapshot(viewer_id).duplicate(true)
 	if public_projection.is_empty():
 		return {}
 	public_projection["sun_direction"] = _current_sun_direction
@@ -230,6 +237,17 @@ func planet_map_view_payload(
 		selected_card_instance_id,
 		selected_region_id
 	) as Dictionary
+
+
+func read_player_map_target_rail_model(identity: Dictionary, selected_card_instance_id: String) -> Dictionary:
+	if _local_player_id.is_empty() or str(identity.get("viewer_id", "")) != _local_player_id:
+		return {}
+	# Read only the currently registered producer. Do not create an adapter,
+	# refresh gameplay, or accept a caller-supplied projection/source Object.
+	var adapter: RefCounted = _player_map_adapters.get(_local_player_id) as RefCounted
+	if adapter == null or adapter.get_script() != PlayerMapAdapter or str(identity.get("adapter_instance_id", "")) != str(adapter.get_instance_id()):
+		return {}
+	return adapter.call("read_target_rail_model", identity, selected_card_instance_id) as Dictionary
 
 
 func region_popup(region_id: String) -> Dictionary:
@@ -291,23 +309,37 @@ func ai_observation(actor_id: String) -> Dictionary:
 
 
 func player_snapshot(viewer_id: String) -> Dictionary:
-	var snapshot := super.player_snapshot(viewer_id)
+	var snapshot := _player_snapshot_before_map(viewer_id)
 	if snapshot.is_empty():
 		return {}
 	var adapter := _player_map_adapter(viewer_id)
 	if adapter == null:
 		_adapter_failure_count += 1
 		return {}
+	var inputs := _captured_player_map_inputs(snapshot, viewer_id)
 	var projection := adapter.call(
-		"adapt",
-		viewer_id,
-		_player_map_receipt(),
-		_public_facility_slots(),
-		legal_card_actions(viewer_id)
+		"adapt", viewer_id, inputs["map_receipt"],
+		inputs["public_facilities"], inputs["legal_actions"]
 	) as Dictionary
 	if projection.is_empty():
 		_adapter_failure_count += 1
 		return {}
+	# Only this actual producer supplies the separate, unsealed read identity.
+	snapshot["map_player_read_model_identity"] = adapter.call("read_model_identity") as Dictionary
+	snapshot["map_player_projection"] = projection
+	return snapshot
+
+
+# Internal synchronous factor. It does not emit, register a producer, or expose
+# a partial player snapshot. V075 uses it only inside its issued capture scope.
+func _player_snapshot_before_map(viewer_id: String) -> Dictionary:
+	var snapshot := super.player_snapshot(viewer_id)
+	if snapshot.is_empty():
+		return {}
+	# Preserve the original synchronous DTO key order. These two placeholders
+	# remain PRIVATE during capture and are replaced by the actual producer
+	# before any publication. No incomplete snapshot is cached or emitted.
+	snapshot["map_player_read_model_identity"] = {}
 	snapshot["ruleset_id"] = V074_RULESET_ID
 	snapshot["sample_mode_id"] = V074_SAMPLE_MODE_ID
 	snapshot["save_notice"] = "V0.7.4样品暂不支持中途保存"
@@ -322,9 +354,17 @@ func player_snapshot(viewer_id: String) -> Dictionary:
 	snapshot["region_ids"] = (
 		_map_genesis_receipt.get("region_ids", []) as Array
 	).duplicate()
-	snapshot["map_player_projection"] = projection
+	snapshot["map_player_projection"] = {}
 	snapshot["map_genesis_summary"] = _map_genesis_summary()
 	return snapshot
+
+
+func _captured_player_map_inputs(snapshot: Dictionary, viewer_id: String) -> Dictionary:
+	return {
+		"map_receipt": _player_map_receipt(true),
+		"public_facilities": _public_facility_slots(),
+		"legal_actions": _player_map_legal_actions(snapshot, viewer_id).duplicate(true),
+	}
 
 
 func debug_snapshot() -> Dictionary:
@@ -1092,12 +1132,21 @@ func _apply_geometric_solar(
 	sun_direction: Vector3,
 	refresh_facilities: bool
 ) -> void:
+	var solar_profile_enabled: bool = refresh_facilities and _v076_boundary_profile_enabled()
+	var solar_body_started_usec: int = Time.get_ticks_usec() if solar_profile_enabled else -1
+	var solar_section_started_usec: int = solar_body_started_usec
 	var previous_warehouse_solar := _occupied_warehouse_solar_states()
+	_record_v076_boundary_profile("solar_apply_previous_warehouse_read", solar_section_started_usec)
+	solar_section_started_usec = Time.get_ticks_usec() if solar_profile_enabled else -1
 	var solar_rows := MapGenesis.geometric_solar_by_region(
 		_map_genesis_receipt,
 		sun_direction
 	)
+	_record_v076_boundary_profile("solar_apply_geometric_rows", solar_section_started_usec)
+	solar_section_started_usec = Time.get_ticks_usec() if solar_profile_enabled else -1
 	if solar_rows.size() != _runtime_region_ids().size():
+		_record_v076_boundary_profile("solar_apply_region_mapping", solar_section_started_usec)
+		_record_v076_boundary_profile("solar_apply_body_total", solar_body_started_usec)
 		_fail("geometric_solar_projection_failed", {})
 		return
 	_current_sun_direction = sun_direction
@@ -1109,16 +1158,23 @@ func _apply_geometric_solar(
 		var sunlit := solar_state == "sunlit"
 		_region_sunlit[region_id] = sunlit
 		solar_states[region_id] = solar_state
+	_record_v076_boundary_profile("solar_apply_region_mapping", solar_section_started_usec)
 	if refresh_facilities and not _facility_state.is_empty():
+		solar_section_started_usec = Time.get_ticks_usec() if solar_profile_enabled else -1
 		var refreshed := FacilityCore.refresh_warehouse_solar_states(
 			_facility_state,
 			solar_states
 		)
+		_record_v076_boundary_profile("solar_apply_facility_refresh", solar_section_started_usec)
 		if refreshed.is_empty():
+			_record_v076_boundary_profile("solar_apply_body_total", solar_body_started_usec)
 			_fail("warehouse_solar_refresh_failed", {})
 			return
+		solar_section_started_usec = Time.get_ticks_usec() if solar_profile_enabled else -1
 		_facility_state = refreshed
 		_sync_facility_slots()
+		_record_v076_boundary_profile("solar_apply_slot_sync", solar_section_started_usec)
+		solar_section_started_usec = Time.get_ticks_usec() if solar_profile_enabled else -1
 		var current_warehouse_solar := _occupied_warehouse_solar_states()
 		for facility_id_variant in previous_warehouse_solar.keys():
 			var facility_id := str(facility_id_variant)
@@ -1129,6 +1185,8 @@ func _apply_geometric_solar(
 				)
 			):
 				_warehouse_solar_state_change_count += 1
+		_record_v076_boundary_profile("solar_apply_warehouse_compare", solar_section_started_usec)
+	solar_section_started_usec = Time.get_ticks_usec() if solar_profile_enabled else -1
 	var global_sunlit := _current_sun_direction.dot(Vector3.FORWARD) > 0.0
 	var intent := {
 		"schema_version": SOLAR_VICTORY_CORE.SCHEMA_VERSION,
@@ -1146,6 +1204,8 @@ func _apply_geometric_solar(
 		_solar_state = (
 			outcome.get("state", {}) as Dictionary
 		).duplicate(true)
+	_record_v076_boundary_profile("solar_apply_authority_intent", solar_section_started_usec)
+	_record_v076_boundary_profile("solar_apply_body_total", solar_body_started_usec)
 
 
 func _region_solar_projection() -> Array:
@@ -1242,37 +1302,52 @@ func _canonical_player_projection(viewer_id: String) -> Dictionary:
 
 
 func _canonical_ai_observation(actor_id: String) -> Dictionary:
+	var observation_source_started_usec := Time.get_ticks_usec()
 	var adapter := _ai_map_adapter(actor_id)
+	_record_ai_observation_source_performance("ai_canonical_adapter_lookup", Time.get_ticks_usec() - observation_source_started_usec)
 	if adapter == null:
 		_adapter_failure_count += 1
 		return {}
+	observation_source_started_usec = Time.get_ticks_usec()
+	var map_receipt := _ai_map_receipt()
+	_record_ai_observation_source_performance("ai_canonical_map_receipt", Time.get_ticks_usec() - observation_source_started_usec)
+	var public_facility_source := {
+		"schema_version": 1,
+		"source_revision": maxi(1, _batch_number),
+	}
+	observation_source_started_usec = Time.get_ticks_usec()
+	public_facility_source["public_facility_slots"] = _ai_public_facility_slots()
+	_record_ai_observation_source_performance("ai_canonical_public_facilities", Time.get_ticks_usec() - observation_source_started_usec)
+	var legal_action_source := {
+		"schema_version": 1,
+		"source_revision": maxi(1, _batch_number),
+	}
+	observation_source_started_usec = Time.get_ticks_usec()
+	legal_action_source["authorized_legal_actions"] = _ai_legal_actions(actor_id)
+	_record_ai_observation_source_performance("ai_canonical_legal_actions", Time.get_ticks_usec() - observation_source_started_usec)
+	var own_card_source := {
+		"schema_version": 1,
+		"source_revision": maxi(1, _batch_number),
+		"viewer_id": actor_id,
+	}
+	observation_source_started_usec = Time.get_ticks_usec()
+	own_card_source["own_cards"] = _ai_own_cards(actor_id)
+	_record_ai_observation_source_performance("ai_canonical_own_cards", Time.get_ticks_usec() - observation_source_started_usec)
+	observation_source_started_usec = Time.get_ticks_usec()
 	var observation := adapter.call(
 		"adapt",
 		actor_id,
-		_ai_map_receipt(),
-		{
-			"schema_version": 1,
-			"source_revision": maxi(1, _batch_number),
-			"public_facility_slots": _ai_public_facility_slots(),
-		},
-		{
-			"schema_version": 1,
-			"source_revision": maxi(1, _batch_number),
-			"authorized_legal_actions": _ai_legal_actions(actor_id),
-		},
-		{
-			"schema_version": 1,
-			"source_revision": maxi(1, _batch_number),
-			"viewer_id": actor_id,
-			"own_cards": _ai_own_cards(actor_id),
-		}
+		map_receipt,
+		public_facility_source,
+		legal_action_source,
+		own_card_source
 	) as Dictionary
+	_record_ai_observation_source_performance("ai_canonical_adapt", Time.get_ticks_usec() - observation_source_started_usec)
 	if observation.is_empty():
 		_adapter_failure_count += 1
 		return {}
 	_canonical_ai_observation_count += 1
 	return observation
-
 
 func _public_facility_slots() -> Array:
 	if _facility_state.is_empty():
@@ -1283,7 +1358,33 @@ func _public_facility_slots() -> Array:
 	).duplicate(true)
 
 
-func _player_map_receipt() -> Dictionary:
+func _player_map_legal_actions(snapshot: Dictionary, viewer_id: String) -> Array:
+	var same_call_actions: Variant = snapshot.get("legal_actions")
+	if same_call_actions is Array:
+		return same_call_actions as Array
+	return legal_card_actions(viewer_id)
+
+
+func _player_map_receipt(projection_input_only: bool = false) -> Dictionary:
+	if projection_input_only:
+		# Genesis already validates the full native receipt before owner binding.
+		# Keep that authority lineage and copy only the adapter's read set here.
+		var source_validation: Variant = _map_genesis_receipt.get("validation_summary", {})
+		if (
+			not bool(_map_genesis_receipt.get("accepted", false))
+			or str(_map_genesis_receipt.get("authority_id", "")) != MapGenesis.CORE_AUTHORITY_ID
+			or not (source_validation is Dictionary)
+			or not bool((source_validation as Dictionary).get("valid", false))
+		):
+			return {}
+		var projection_input := {}
+		for field in PLAYER_MAP_PROJECTION_GENESIS_FIELDS:
+			if not _map_genesis_receipt.has(field):
+				continue
+			var value: Variant = _map_genesis_receipt.get(field)
+			projection_input[field] = value.duplicate(true) if value is Array or value is Dictionary else value
+		projection_input["solar_state_by_region"] = _solar_projection_by_region()
+		return projection_input
 	var result := _map_genesis_receipt.duplicate(true)
 	result["solar_state_by_region"] = _solar_projection_by_region()
 	result["current_sun_direction"] = _current_sun_direction

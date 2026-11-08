@@ -9,6 +9,17 @@ const CODEC := preload(
 	"res://scripts/v07_adapters/v07_canonical_data_codec.gd"
 )
 
+const _NATIVE_JOINT_ADAPTER_PATH := "res://scripts/v074/ai/v074_dynamic_map_ai_observation_adapter.gd"
+const _NATIVE_JOINT_CODEC_PATH := "res://scripts/v07_adapters/v07_canonical_data_codec.gd"
+const _NATIVE_JOINT_SOURCE_DIGEST := "52793C8037498B4A1CD8E5AE9547DA8BB37586642DA171313780BF1B85B76D11"
+const _NATIVE_JOINT_CODEC_BASE_DIGEST := "CCD122201B6EA00402C2C77B3B51B3F92ABC6045FBDDFCD4E52093BCF9EAEE7C"
+const _NATIVE_JOINT_CODEC_FINGERPRINT_DIGEST := "F193745779D7FEDCCBB18BB880545EFF48985C7CCA8A360D686CD51CE58CBDD9"
+static var _native_joint_source_guard: Callable = Callable():
+	set(_untrusted_value):
+		_native_joint_source_guard = _make_native_joint_source_guard()
+static var _native_joint_fusion_count: int = 0
+static var _native_joint_fallback_count: int = 0
+
 const SCHEMA_VERSION := 1
 const RULESET_ID := "v0.7.4"
 const ADAPTER_ID := "v074.ai.dynamic_map_observation_adapter.v1"
@@ -169,6 +180,52 @@ const FORBIDDEN_INFORMATION_KEYS := [
 ]
 
 
+const ADAPT_OPERATION_PERFORMANCE_KEYS := [
+	"ai_adapter_integration_validation",
+	"ai_adapter_public_projection",
+	"ai_adapter_actor_projection",
+	"ai_adapter_projections_total",
+	"ai_adapter_copy_last",
+	"ai_adapter_copy_return",
+	"ai_adapter_source_copy",
+	"ai_adapter_public_validation",
+	"ai_adapter_public_index",
+	"ai_adapter_actor_validation",
+	"ai_adapter_legal_index",
+	"ai_adapter_sort_total",
+	"ai_adapter_sort_slots_by_facility_type_and_industry",
+	"ai_adapter_sort_regions_by_terrain",
+	"ai_adapter_sort_neighbors_by_region",
+	"ai_adapter_sort_legal_targets_by_card_definition",
+	"ai_adapter_sort_warehouse_slots_by_industry",
+	"ai_adapter_observation_seal",
+	"ai_adapter_final_validation",
+	"ai_adapter_copy_result",
+]
+
+var _adapt_operation_performance: Dictionary = {
+	"ai_adapter_integration_validation": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_adapter_public_projection": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_adapter_actor_projection": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_adapter_projections_total": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_adapter_copy_last": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_adapter_copy_return": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_adapter_source_copy": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_adapter_public_validation": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_adapter_public_index": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_adapter_actor_validation": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_adapter_legal_index": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_adapter_sort_total": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_adapter_sort_slots_by_facility_type_and_industry": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_adapter_sort_regions_by_terrain": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_adapter_sort_neighbors_by_region": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_adapter_sort_legal_targets_by_card_definition": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_adapter_sort_warehouse_slots_by_industry": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_adapter_observation_seal": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_adapter_final_validation": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"ai_adapter_copy_result": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+}
+
 var _last_observation: Dictionary = {}
 var _adapt_attempt_count := 0
 var _adapt_success_count := 0
@@ -188,27 +245,38 @@ func adapt(
 ) -> Dictionary:
 	_adapt_attempt_count += 1
 	_validation_count += 1
-	var integration_reason := _integration_source_reason(
-		actor_id,
-		map_receipt,
-		public_facilities,
-		legal_targets,
-		own_private_facts
-	)
+	var adapter_stage_started_usec := Time.get_ticks_usec()
+	var native_joint_active: bool = _native_joint_validation_allowed(self)
+	var integration_reason: String
+	if native_joint_active:
+		integration_reason = _integration_source_reason(actor_id, map_receipt, public_facilities, legal_targets, own_private_facts, self)
+	else:
+		integration_reason = _integration_source_reason(actor_id, map_receipt, public_facilities, legal_targets, own_private_facts)
+	_record_adapt_operation_performance(_adapt_operation_performance, "ai_adapter_integration_validation", Time.get_ticks_usec() - adapter_stage_started_usec)
 	if not integration_reason.is_empty():
 		_validation_failure_count += 1
 		return _reject_integration(integration_reason)
+	adapter_stage_started_usec = Time.get_ticks_usec()
 	var public_projection := _public_projection_from_sources(
 		map_receipt,
 		public_facilities
 	)
+	_record_adapt_operation_performance(_adapt_operation_performance, "ai_adapter_public_projection", Time.get_ticks_usec() - adapter_stage_started_usec)
+	adapter_stage_started_usec = Time.get_ticks_usec()
 	var actor_projection := _actor_projection_from_sources(
 		actor_id,
 		map_receipt,
 		legal_targets,
 		own_private_facts
 	)
-	var result := _adapt_projections(public_projection, actor_projection)
+	_record_adapt_operation_performance(_adapt_operation_performance, "ai_adapter_actor_projection", Time.get_ticks_usec() - adapter_stage_started_usec)
+	adapter_stage_started_usec = Time.get_ticks_usec()
+	var result: Dictionary
+	if native_joint_active:
+		result = _adapt_projections(public_projection, actor_projection, _adapt_operation_performance, self)
+	else:
+		result = _adapt_projections(public_projection, actor_projection, _adapt_operation_performance)
+	_record_adapt_operation_performance(_adapt_operation_performance, "ai_adapter_projections_total", Time.get_ticks_usec() - adapter_stage_started_usec)
 	if not bool(result.get("accepted", false)):
 		_validation_failure_count += 1
 		return _reject_integration(str(result.get(
@@ -219,12 +287,17 @@ func adapt(
 	if not (observation_variant is Dictionary):
 		_validation_failure_count += 1
 		return _reject_integration("adaptation_observation_missing")
+	adapter_stage_started_usec = Time.get_ticks_usec()
 	_last_observation = (
 		observation_variant as Dictionary
 	).duplicate(true)
+	_record_adapt_operation_performance(_adapt_operation_performance, "ai_adapter_copy_last", Time.get_ticks_usec() - adapter_stage_started_usec)
 	_adapt_success_count += 1
 	_last_reason_code = "dynamic_map_observation_adapted"
-	return _last_observation.duplicate(true)
+	adapter_stage_started_usec = Time.get_ticks_usec()
+	var returned_observation := _last_observation.duplicate(true)
+	_record_adapt_operation_performance(_adapt_operation_performance, "ai_adapter_copy_return", Time.get_ticks_usec() - adapter_stage_started_usec)
+	return returned_observation
 
 
 func indexed_legal_targets_for_card(
@@ -294,6 +367,26 @@ func validation_counters() -> Dictionary:
 	}
 
 
+func adapt_operation_performance_snapshot() -> Dictionary:
+	# Fixed primitive counters only; no observation, native authority or RNG read.
+	return _adapt_operation_performance.duplicate(true)
+
+
+static func _record_adapt_operation_performance(
+	counters: Dictionary,
+	section: String,
+	elapsed_usec: int
+) -> void:
+	# Standalone static callers retain their original API and use an empty default.
+	if not counters.has(section):
+		return
+	var row := counters[section] as Dictionary
+	row["count"] = int(row["count"]) + 1
+	row["total_usec"] = int(row["total_usec"]) + elapsed_usec
+	row["last_usec"] = elapsed_usec
+	row["max_usec"] = maxi(int(row["max_usec"]), elapsed_usec)
+
+
 func detached_observation() -> Dictionary:
 	return _last_observation.duplicate(true)
 
@@ -310,7 +403,8 @@ static func _integration_source_reason(
 	map_receipt: Dictionary,
 	public_facilities: Dictionary,
 	legal_targets: Dictionary,
-	own_private_facts: Dictionary
+	own_private_facts: Dictionary,
+	native_validation_owner: Object = null
 ) -> String:
 	if not _is_stable_id(actor_id):
 		return "actor_id_invalid"
@@ -320,10 +414,9 @@ static func _integration_source_reason(
 		legal_targets,
 		own_private_facts,
 	]:
-		if not CODEC.is_pure_data(source):
-			return "integration_source_not_pure_data"
-		if _contains_forbidden_key(source):
-			return "integration_source_privacy_rejected"
+		var pure_privacy_reason: String = _pure_privacy_reason(source, "integration_source_not_pure_data", "integration_source_privacy_rejected", native_validation_owner)
+		if not pure_privacy_reason.is_empty():
+			return pure_privacy_reason
 	if str(own_private_facts.get("viewer_id", actor_id)) != actor_id:
 		return "own_private_facts_viewer_mismatch"
 	if not _is_stable_id(map_receipt.get("map_id")) 			or not CODEC.is_fingerprint(map_receipt.get(
@@ -519,26 +612,41 @@ static func _source_revision(
 
 static func _adapt_projections(
 	public_projection: Dictionary,
-	actor_projection: Dictionary
+	actor_projection: Dictionary,
+	performance_counters: Dictionary = {},
+	native_validation_owner: Object = null
 ) -> Dictionary:
+	var adapter_stage_started_usec := Time.get_ticks_usec()
 	var public_source := public_projection.duplicate(true)
 	var actor_source := actor_projection.duplicate(true)
-	var public_reason := _public_projection_reason(public_source)
+	_record_adapt_operation_performance(performance_counters, "ai_adapter_source_copy", Time.get_ticks_usec() - adapter_stage_started_usec)
+	adapter_stage_started_usec = Time.get_ticks_usec()
+	var public_reason: String = _public_projection_reason(public_source, native_validation_owner) if native_validation_owner != null else _public_projection_reason(public_source)
+	_record_adapt_operation_performance(performance_counters, "ai_adapter_public_validation", Time.get_ticks_usec() - adapter_stage_started_usec)
 	if not public_reason.is_empty():
 		return _rejected(public_reason)
+	adapter_stage_started_usec = Time.get_ticks_usec()
 	var public_indexes := _build_public_indexes(public_source)
-	var actor_reason := _actor_projection_reason(
-		actor_source,
-		public_source,
-		public_indexes.get("_slot_lookup", {}) as Dictionary
-	)
+	_record_adapt_operation_performance(performance_counters, "ai_adapter_public_index", Time.get_ticks_usec() - adapter_stage_started_usec)
+	adapter_stage_started_usec = Time.get_ticks_usec()
+	var actor_reason: String
+	if native_validation_owner != null:
+		actor_reason = _actor_projection_reason(actor_source, public_source, public_indexes.get("_slot_lookup", {}) as Dictionary, native_validation_owner)
+	else:
+		actor_reason = _actor_projection_reason(actor_source, public_source, public_indexes.get("_slot_lookup", {}) as Dictionary)
+	_record_adapt_operation_performance(performance_counters, "ai_adapter_actor_validation", Time.get_ticks_usec() - adapter_stage_started_usec)
 	if not actor_reason.is_empty():
 		return _rejected(actor_reason)
+	adapter_stage_started_usec = Time.get_ticks_usec()
 	var legal_targets := _build_legal_target_index(actor_source)
+	_record_adapt_operation_performance(performance_counters, "ai_adapter_legal_index", Time.get_ticks_usec() - adapter_stage_started_usec)
 	public_indexes.erase("_slot_lookup")
 	public_indexes["legal_targets_by_card_definition"] = legal_targets
-	_sort_index_arrays(public_indexes)
+	adapter_stage_started_usec = Time.get_ticks_usec()
+	_sort_index_arrays(public_indexes, performance_counters)
+	_record_adapt_operation_performance(performance_counters, "ai_adapter_sort_total", Time.get_ticks_usec() - adapter_stage_started_usec)
 
+	adapter_stage_started_usec = Time.get_ticks_usec()
 	var observation := CODEC.seal({
 		"schema_version": SCHEMA_VERSION,
 		"observation_id": OBSERVATION_ID,
@@ -591,25 +699,32 @@ static func _adapt_projections(
 			)),
 		},
 	}, "observation_fingerprint")
-	var report := validation_report(observation)
+	_record_adapt_operation_performance(performance_counters, "ai_adapter_observation_seal", Time.get_ticks_usec() - adapter_stage_started_usec)
+	adapter_stage_started_usec = Time.get_ticks_usec()
+	var report: Dictionary = validation_report(observation, native_validation_owner) if native_validation_owner != null else validation_report(observation)
+	_record_adapt_operation_performance(performance_counters, "ai_adapter_final_validation", Time.get_ticks_usec() - adapter_stage_started_usec)
 	if not bool(report.get("valid", false)):
 		return _rejected(str(report.get(
 			"reason_code",
 			"observation_invalid"
 		)))
+	adapter_stage_started_usec = Time.get_ticks_usec()
+	var returned_observation := observation.duplicate(true)
+	_record_adapt_operation_performance(performance_counters, "ai_adapter_copy_result", Time.get_ticks_usec() - adapter_stage_started_usec)
 	return {
 		"accepted": true,
 		"reason_code": "dynamic_map_observation_adapted",
-		"observation": observation.duplicate(true),
+		"observation": returned_observation,
 	}
 
 
-static func validation_report(value: Variant) -> Dictionary:
-	if not (value is Dictionary) or not CODEC.is_pure_data(value):
+static func validation_report(value: Variant, native_validation_owner: Object = null) -> Dictionary:
+	if not (value is Dictionary):
 		return _invalid("observation_not_pure_data")
 	var observation := value as Dictionary
-	if _contains_forbidden_key(observation):
-		return _invalid("forbidden_information_disclosed")
+	var pure_privacy_reason: String = _pure_privacy_reason(observation, "observation_not_pure_data", "forbidden_information_disclosed", native_validation_owner)
+	if not pure_privacy_reason.is_empty():
+		return _invalid(pure_privacy_reason)
 	if not CODEC.has_exact_fields(observation, OBSERVATION_FIELDS):
 		return _invalid("observation_fields_invalid")
 	if observation.get("schema_version") != SCHEMA_VERSION 			or observation.get("ruleset_id") != RULESET_ID 			or observation.get("adapter_id") != ADAPTER_ID 			or observation.get("observation_id") != OBSERVATION_ID 			or observation.get("visibility_scope_id") 				!= OBSERVATION_VISIBILITY_SCOPE_ID:
@@ -706,11 +821,10 @@ static func warehouse_slots_for_industry(
 	)
 
 
-static func _public_projection_reason(source: Dictionary) -> String:
-	if not CODEC.is_pure_data(source):
-		return "public_projection_not_pure_data"
-	if _contains_forbidden_key(source):
-		return "forbidden_information_in_public_projection"
+static func _public_projection_reason(source: Dictionary, native_validation_owner: Object = null) -> String:
+	var pure_privacy_reason: String = _pure_privacy_reason(source, "public_projection_not_pure_data", "forbidden_information_in_public_projection", native_validation_owner)
+	if not pure_privacy_reason.is_empty():
+		return pure_privacy_reason
 	if not CODEC.has_exact_fields(source, PUBLIC_PROJECTION_FIELDS):
 		return "public_projection_fields_invalid"
 	if source.get("schema_version") != SCHEMA_VERSION 			or source.get("ruleset_id") != RULESET_ID 			or source.get("visibility_scope_id") 				!= PUBLIC_VISIBILITY_SCOPE_ID:
@@ -763,12 +877,12 @@ static func _public_projection_reason(source: Dictionary) -> String:
 static func _actor_projection_reason(
 	source: Dictionary,
 	public_source: Dictionary,
-	slot_lookup: Dictionary
+	slot_lookup: Dictionary,
+	native_validation_owner: Object = null
 ) -> String:
-	if not CODEC.is_pure_data(source):
-		return "actor_projection_not_pure_data"
-	if _contains_forbidden_key(source):
-		return "forbidden_information_in_actor_projection"
+	var pure_privacy_reason: String = _pure_privacy_reason(source, "actor_projection_not_pure_data", "forbidden_information_in_actor_projection", native_validation_owner)
+	if not pure_privacy_reason.is_empty():
+		return pure_privacy_reason
 	if not CODEC.has_exact_fields(source, ACTOR_PROJECTION_FIELDS):
 		return "actor_projection_fields_invalid"
 	if source.get("schema_version") != SCHEMA_VERSION 			or source.get("ruleset_id") != RULESET_ID 			or source.get("visibility_scope_id") 				!= ACTOR_VISIBILITY_SCOPE_ID:
@@ -1071,8 +1185,12 @@ static func _build_legal_target_index(actor_source: Dictionary) -> Dictionary:
 	return index
 
 
-static func _sort_index_arrays(indexes: Dictionary) -> void:
+static func _sort_index_arrays(
+	indexes: Dictionary,
+	performance_counters: Dictionary = {}
+) -> void:
 	for index_name in INDEX_FIELDS:
+		var sort_stage_started_usec := Time.get_ticks_usec()
 		var index_variant: Variant = indexes.get(index_name)
 		if not (index_variant is Dictionary):
 			continue
@@ -1081,10 +1199,27 @@ static func _sort_index_arrays(indexes: Dictionary) -> void:
 				index_variant as Dictionary
 			).get(key_variant)
 			if values_variant is Array:
-				(values_variant as Array).sort_custom(
+				var values := values_variant as Array
+				if values.is_read_only():
+					# Preserve the original private-helper failure for read-only arrays.
+					values.sort_custom(
+						func(left: Variant, right: Variant) -> bool:
+							return CODEC.canonical_json(left) < CODEC.canonical_json(right)
+					)
+					continue
+				# Fresh keys exist only for this invocation. The payload remains the
+				# original Variant; no authority data or cross-call result is cached.
+				var decorated: Array = []
+				for value in values:
+					decorated.append([value, CODEC.canonical_json(value)])
+				decorated.sort_custom(
 					func(left: Variant, right: Variant) -> bool:
-						return CODEC.canonical_json(left) 							< CODEC.canonical_json(right)
+						return str((left as Array)[1]) < str((right as Array)[1])
 				)
+				# Write back into the same Array, retaining typed metadata and aliases.
+				for value_index in range(values.size()):
+					values[value_index] = (decorated[value_index] as Array)[0]
+		_record_adapt_operation_performance(performance_counters, "ai_adapter_sort_" + str(index_name), Time.get_ticks_usec() - sort_stage_started_usec)
 
 
 static func _index_array(
@@ -1180,3 +1315,98 @@ static func _rejected(reason_code: String) -> Dictionary:
 		"reason_code": reason_code,
 		"observation": {},
 	}
+
+static func native_joint_validation_counters() -> Dictionary:
+	return {"fusion_count": _native_joint_fusion_count, "fallback_count": _native_joint_fallback_count}
+
+
+static func _pure_privacy_reason(value: Variant, pure_error: String, privacy_error: String, native_validation_owner: Object = null) -> String:
+	if not _native_joint_validation_allowed(native_validation_owner):
+		_native_joint_fallback_count += 1
+		if not CODEC.is_pure_data(value):
+			return pure_error
+		return privacy_error if _contains_forbidden_key(value) else ""
+	_native_joint_fusion_count += 1
+	# Full current tree on every call. A pure failure always outranks privacy.
+	var result: int = _joint_pure_privacy_scan(value)
+	if (result & 1) == 0:
+		return pure_error
+	return privacy_error if (result & 2) != 0 else ""
+
+
+static func _native_joint_validation_allowed(owner: Object) -> bool:
+	if not Thread.is_main_thread() or not is_instance_valid(owner):
+		return false
+	var native: Script = load(_NATIVE_JOINT_ADAPTER_PATH) as Script
+	var codec: Script = load(_NATIVE_JOINT_CODEC_PATH) as Script
+	if native == null or codec == null or owner.get_script() != native or CODEC != codec \
+			or native.resource_path != _NATIVE_JOINT_ADAPTER_PATH or native.get_base_script() != null \
+			or codec.resource_path != _NATIVE_JOINT_CODEC_PATH or codec.get_base_script() != null:
+		return false
+	# The actual current mutable privacy policy stays live; unknown entries
+	# retain the original validation order and behavior instead of being cast.
+	for key: Variant in FORBIDDEN_INFORMATION_KEYS:
+		if not (key is String):
+			return false
+	if not _native_joint_source_guard.is_valid():
+		_native_joint_source_guard = Callable()
+	return bool(_native_joint_source_guard.call())
+
+
+static func _make_native_joint_source_guard() -> Callable:
+	# Only immutable complete source Strings are retained; no input, verdict,
+	# policy table, data reference or caller-authored validation token escapes.
+	var verified_sources: Array[Array] = [[]]
+	return func() -> bool:
+		if not Thread.is_main_thread():
+			return false
+		var native: Script = load(_NATIVE_JOINT_ADAPTER_PATH) as Script
+		var codec: Script = load(_NATIVE_JOINT_CODEC_PATH) as Script
+		if native == null or codec == null or CODEC != codec \
+				or native.resource_path != _NATIVE_JOINT_ADAPTER_PATH or native.get_base_script() != null \
+				or codec.resource_path != _NATIVE_JOINT_CODEC_PATH or codec.get_base_script() != null:
+			return false
+		var sources: Array[String] = [native.source_code, codec.source_code]
+		if not (verified_sources[0] as Array).is_empty() and sources == verified_sources[0]:
+			return true
+		var adapter_source: String = sources[0].replace(
+			'const _NATIVE_JOINT_SOURCE_DIGEST := "%s"' % _NATIVE_JOINT_SOURCE_DIGEST,
+			'const _NATIVE_JOINT_SOURCE_DIGEST := ""'
+		)
+		var codec_digest: String = sources[1].sha256_text().to_upper()
+		if adapter_source.sha256_text().to_upper() != _NATIVE_JOINT_SOURCE_DIGEST \
+				or (codec_digest != _NATIVE_JOINT_CODEC_BASE_DIGEST and codec_digest != _NATIVE_JOINT_CODEC_FINGERPRINT_DIGEST):
+			return false
+		verified_sources[0] = sources.duplicate()
+		return true
+
+
+static func _joint_pure_privacy_scan(value: Variant, depth: int = 0) -> int:
+	if depth > CODEC.MAX_DEPTH:
+		return 0
+	var forbidden: bool = depth > 96
+	match typeof(value):
+		TYPE_NIL, TYPE_BOOL, TYPE_INT, TYPE_STRING:
+			return 3 if forbidden else 1
+		TYPE_FLOAT:
+			return (3 if forbidden else 1) if is_finite(float(value)) else 0
+		TYPE_ARRAY:
+			for child: Variant in value as Array:
+				var report: int = _joint_pure_privacy_scan(child, depth + 1)
+				if (report & 1) == 0:
+					return 0
+				forbidden = forbidden or (report & 2) != 0
+		TYPE_DICTIONARY:
+			var source := value as Dictionary
+			for key: Variant in source.keys():
+				# Preserve the original pure-data key gate before any conversion.
+				if not (key is String):
+					return 0
+				forbidden = forbidden or FORBIDDEN_INFORMATION_KEYS.has((key as String).to_lower())
+				var report: int = _joint_pure_privacy_scan(source.get(key), depth + 1)
+				if (report & 1) == 0:
+					return 0
+				forbidden = forbidden or (report & 2) != 0
+		_:
+			return 0
+	return 3 if forbidden else 1

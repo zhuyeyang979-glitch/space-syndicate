@@ -26,7 +26,9 @@ func set_state(data: Dictionary) -> void:
 	var ratio := clampf(float(data.get("ratio", remaining / total)), 0.0, 1.0)
 	visible = true
 	timer_label.text = str(data.get("label", "牌桌计时"))
-	timer_label.add_theme_color_override("font_color", accent.lightened(0.16))
+	var font_color := accent.lightened(0.16)
+	if not timer_label.has_theme_color_override("font_color") or timer_label.get_theme_color("font_color") != font_color:
+		timer_label.add_theme_color_override("font_color", font_color)
 	timer_label.tooltip_text = str(data.get("label_tooltip", "Current timed table window."))
 	timer_bar.value = ratio * 100.0
 	timer_bar.tooltip_text = str(data.get("bar_tooltip", "Shorter bar means this table window is closer to ending."))

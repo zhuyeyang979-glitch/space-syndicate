@@ -1,0 +1,64 @@
+{
+  "schema": "space_syndicate.v076.main13_boundary_successor.v1",
+  "kind": "FINITE_MAIN13_CONTRACT_SUCCESSOR_NOT_TASK_RECOMPLETION",
+  "project_identity": "17151af3e3831ae9",
+  "historical_full_code_mcp_status": "FAIL_UNPROVEN",
+  "flags": {
+    "required_gate_complete": false,
+    "asset_release_complete": false,
+    "production_green": false,
+    "human_green": false,
+    "qualification_changed": false,
+    "uid_files_modified": false,
+    "workspace_delta_approved": false
+  },
+  "authorization": {
+    "path": "reports/reuse/full_convergence/generation10/main_composition_13_role_authorization_001.json",
+    "sha256": "ada9543d4ec805f7f148e9e7c90d373b0b0e80d534205db91c2d3e0e67e52b74"
+  },
+  "historical_predecessor": {
+    "path": "reports/reuse/full_convergence/generation10/continuity_source_boundary_successor_001.json",
+    "sha256": "7a9942e75c4c3cc9c7b1b6a0b997477a670c4509f6680474a6f6c9bf92a733be"
+  },
+  "main_scene": {
+    "path": "scenes/main.tscn",
+    "sha256": "6224984c80953c2cc01a067a35dcd4959539bd5916c022e6cec91cf99b76edcd"
+  },
+  "main_resource_roles": {
+    "bootstrap": "res://scripts/v075_runtime/v075_application_bootstrap.gd",
+    "runtime_composition": "res://scenes/runtime/V075RuntimeComposition.tscn",
+    "game_screen": "res://scenes/ui/v075/V075SampleGameScreen.tscn",
+    "loading_overlay": "res://scenes/ui/v075/V075NewGameLoadingOverlay.tscn",
+    "menu_lifecycle": "res://scenes/runtime/MenuLifecycleApplicationFlowController.tscn",
+    "compendium_flow": "res://scripts/runtime/compendium_application_flow_controller.gd",
+    "navigation_port": "res://scripts/runtime/compendium_navigation_port.gd",
+    "navigation_owner": "res://scripts/runtime/codex_navigation_runtime_controller.gd",
+    "readonly_query": "res://scripts/presentation/compendium_readonly_query_port.gd",
+    "public_source": "res://scripts/runtime/card_codex_public_source_service.gd",
+    "public_snapshot": "res://scripts/runtime/card_codex_public_snapshot_service.gd",
+    "chapter_coordinator": "res://scripts/v076/chapter/v076_chapter_coordinator.gd",
+    "combat_reopen_header_bridge": "res://scripts/ui/v076/v076_combat_reopen_header_bridge.gd"
+  },
+  "current_sources": {
+    "tools/product_continuity/product_surface_reachability_audit.py": "3994ba7ef00d485280eee0640788c79b276b78e9ce4c21e50ac6262846b44573",
+    "tools/product_continuity/version_continuity_selftest.py": "610794c873adcaf0dc6c1e94f88b04487d7311e5ee6f92d10fc58e16c3f344ac"
+  },
+  "authorization_source_document": {
+    "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/main13-uid995-successor-20261017T040818Z/045-main-AUTHORIZATION-MCP-SOURCE-DOCUMENT.json",
+    "sha256": "50769f3517579ac54d99dde55b7e64059c4e199ede4d747dfd9e0a0fe6cf6861"
+  },
+  "source_documents": [
+    {
+      "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/main13-uid995-successor-20261017T040818Z/073-SEVEN-CHANGED-SOURCE-MCP-DOCUMENT.json",
+      "sha256": "e06748adb71d6b8a91067c48bfa0c67353d0baa716c22af26b39a0e2a46e91de"
+    }
+  ],
+  "independent_direct_review": {
+    "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/main13-uid995-successor-20261017T040818Z/079-INDEPENDENT-TEN-SOURCE-REVIEW.json",
+    "sha256": "4c5948d6733cddc7710c636ae3fbc59a991dc52febe3dda4fce3abbfd551c68d"
+  },
+  "focused_check": {
+    "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/main13-uid995-successor-20261017T040818Z/075-FINAL-MAIN13-ACTUAL-CHECK.json",
+    "sha256": "5a2f93d18f8d9cd8c9b2d7f501b2e6199e0c785301438d08c61260aab096b5d5"
+  }
+}

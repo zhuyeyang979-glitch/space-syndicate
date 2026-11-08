@@ -53,6 +53,7 @@ const TARGET_LABELS := {
 var _source: Dictionary = {}
 var _owner_visible := false
 var _requests_allowed := false
+var _submission_pending := false
 var _rendered_cost_pip_count := 0
 var _state_counts: Dictionary = {}
 var _invalid_target_binding_count := 0
@@ -85,6 +86,13 @@ func configure(
 	_render()
 
 
+func set_submission_pending(pending: bool) -> void:
+	if _submission_pending == pending:
+		return
+	_submission_pending = pending
+	_render()
+
+
 func clear_private_data() -> void:
 	_source.clear()
 	_owner_visible = false
@@ -114,6 +122,7 @@ func debug_snapshot() -> Dictionary:
 		"normal_hand_member": false,
 		"private_target_signal_contract": true,
 		"private_target_binding_dictionary": true,
+		"submission_pending": _submission_pending,
 		"invalid_target_binding_count": _invalid_target_binding_count,
 		"gameplay_mutation_count": 0,
 		"rng_draw_count": 0,
@@ -153,7 +162,8 @@ func _build_skill_card(skill: Dictionary) -> Button:
 	var state := str(skill.get("state", "DISABLED"))
 	_state_counts[state] = int(_state_counts.get(state, 0)) + 1
 	var can_request := (
-		_requests_allowed
+		not _submission_pending
+		and _requests_allowed
 		and bool(skill.get("can_request", false))
 		and state == "READY"
 	)
@@ -316,6 +326,8 @@ func _populate_cost_pips(
 
 
 func _state_text(skill: Dictionary) -> String:
+	if _submission_pending:
+		return "请求确认中"
 	var state := str(skill.get("state", "DISABLED"))
 	if state == "COOLDOWN":
 		return "%s · %d批" % [
@@ -415,7 +427,7 @@ func _ultimate_card_count() -> int:
 
 
 func _on_skill_pressed(request: Dictionary) -> void:
-	if not _owner_visible or not _requests_allowed:
+	if _submission_pending or not _owner_visible or not _requests_allowed:
 		return
 	var source_instance_id := str(request.get("source_instance_id", ""))
 	var skill_definition_id := str(request.get("skill_definition_id", ""))

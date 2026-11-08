@@ -1,0 +1,69 @@
+{
+  "schema": "space_syndicate.v076.uid1000_content_successor.v1",
+  "kind": "FINITE_UID1000_CONTENT_AND_TOOL_SOURCE_SUCCESSOR_NOT_WORKTREE_ADMISSION",
+  "project_identity": "17151af3e3831ae9",
+  "historical_full_code_mcp_status": "FAIL_UNPROVEN",
+  "flags": {
+    "asset_release_complete": false,
+    "human_green": false,
+    "production_green": false,
+    "qualification_changed": false,
+    "required_gate_complete": false,
+    "uid_files_modified": false,
+    "workspace_delta_approved": false
+  },
+  "authorization": {
+    "path": "reports/reuse/full_convergence/generation10/uid_inventory_content_authorization_1000_001.json",
+    "sha256": "00c564afbc2b3d72b9be0f4656d8789872200e1705a4c69be62bd4d7adc1d060"
+  },
+  "snapshot": {
+    "path": "reports/reuse/full_convergence/generation10/uid_inventory_content_snapshot_1000_001.json",
+    "sha256": "395bb3ac9696178666aef499c46501cc66bbf83276a1b46342b25f2402e5ad94"
+  },
+  "predecessor": {
+    "path": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_successor_002.json",
+    "sha256": "748157997c5b2819611df7295ea0d0fd14792ae317a463b5e981659008e5d4a5"
+  },
+  "source_predecessor": {
+    "path": "reports/reuse/full_convergence/generation10/continuity_source_successor_revalidation_023.json",
+    "sha256": "2c2aa36a5c2abe97dbe96eb0ae3541defd44ed8524c484204ab37c382af4da10"
+  },
+  "uid_count": 1000,
+  "uid_inventory_sha256": "feee25115a28e814b679ce1354323b3a0e5b251789a96dfdfe4971018671bfe7",
+  "historical_original_map_status": "UNPROVEN",
+  "scope": "UID_CONTENT_ONLY",
+  "current_sources": {
+    "tools/invoke_local_development.ps1": "bb92351a1f0ab24aa3de1761ff925a6ed504544f17b401beaa66c6548180edad",
+    "tools/product_continuity/current_work_baseline_successor.py": "8e1128257a0c6b32ab8255f2d476cc5075464f53ec37de4dcae6fe55ee97e1b4",
+    "tools/product_continuity/current_work_baseline_successor_selftest.py": "0f676be5105634780ddde8520328b6d10920711a4e48a99cf2744f05f23b21f0",
+    "tools/product_continuity/current_work_continuation.py": "92f160a9f0e5e17395c387ce9cc69f3ace3d2a005312ae17060857f708094ba0",
+    "tools/product_continuity/current_work_continuation_selftest.py": "0f98a8a0b4bafbaa77c03fc5d40776869359db6eca738a7d9d7380fd2a5b9b0a",
+    "tools/product_continuity/current_work_development_lane_selftest.py": "e81fe0c6dc090ec2d693b866b22d9a3d1ee4df2af379412fcea969af5bad7b41",
+    "tools/product_continuity/product_surface_reachability_audit.py": "3994ba7ef00d485280eee0640788c79b276b78e9ce4c21e50ac6262846b44573",
+    "tools/product_continuity/version_continuity_selftest.py": "610794c873adcaf0dc6c1e94f88b04487d7311e5ee6f92d10fc58e16c3f344ac",
+    "tools/v076/v076_full_code_mcp_provenance.py": "c57948d3f3f4397ded97f7ec260d3e813f59085f6100166ef156124405f5205c",
+    "tools/v076/v076_full_code_mcp_provenance_selftest.py": "531711158af85490390b519135c59dba432bd426ca5121a276183950527d1ad8"
+  },
+  "source_documents": [
+    {
+      "path": "E:\\SpaceSyndicateData\\evidence\\ae850e00e6a28132\\formal-entry-successor-execution-20261018-001\\segment-a-001\\two-tool-successor.document.json",
+      "sha256": "e84d84fa3a995522fd694f3c81469e6aafe8c6505077e33daa84e6764577acfa"
+    }
+  ],
+  "authorization_source_document": {
+    "sha256": "858237b4c0b51fa448733d25f5d07d4bab6ab0676c1ac7e46886db54860951aa",
+    "path": "E:\\SpaceSyndicateData\\evidence\\ae850e00e6a28132\\formal-entry-successor-execution-20261018-001\\segment-a-001\\authorization-creation.document.json"
+  },
+  "snapshot_source_document": {
+    "path": "E:\\SpaceSyndicateData\\evidence\\ae850e00e6a28132\\formal-entry-successor-execution-20261018-001\\segment-a-001\\snapshot-creation.document.json",
+    "sha256": "065d70e1cee9d2ba4730413147cc152b3ce72eaa8558be5daf37edca9a34bfb3"
+  },
+  "independent_direct_review": {
+    "path": "E:\\SpaceSyndicateData\\evidence\\ae850e00e6a28132\\formal-entry-successor-execution-20261018-001\\segment-a-001\\019-INDEPENDENT-ACTUAL-SOURCE-REVIEW.json",
+    "sha256": "ed85f442f653eeafdb376e27cd7d7ffc39e53fcf6dce95adb08f8e37060b2304"
+  },
+  "focused_check": {
+    "path": "E:\\SpaceSyndicateData\\evidence\\ae850e00e6a28132\\formal-entry-successor-execution-20261018-001\\segment-a-001\\012-FOCUSED-RECEIPT.json",
+    "sha256": "e0cfad6e5a0874eed6cac0d36801d5d0573d2fb31404edf8b2fdfb2a6a61bbe7"
+  }
+}

@@ -35,6 +35,9 @@ func configure(data: Dictionary) -> void:
 	var is_selected := bool(data.get("selected", false))
 	var is_legal_target := bool(data.get("legal_target", true))
 	var is_sunlit := bool(data.get("sunlit", false))
+	var integrity_status := str(data.get("region_integrity_status", "legacy"))
+	var terrain := _terrain_label(str(data.get("terrain", "地表区")))
+	var product_text := _joined_strings(data.get("products", []))
 	_compact_mode = bool(data.get("compact", false)) and not is_selected
 	modulate = Color.WHITE if is_legal_target else Color(0.62, 0.67, 0.74, 0.58)
 	var target_size := Vector2(92, 28) if _compact_mode else Vector2(128, 58)
@@ -43,36 +46,122 @@ func configure(data: Dictionary) -> void:
 	if name_label != null:
 		name_label.text = str(data.get("name", "未命名区域"))
 		name_label.add_theme_font_size_override("font_size", 11 if _compact_mode else 12)
+	if integrity_status == "legacy":
+		_configure_legacy_text(data, is_selected, is_sunlit, terrain, product_text)
+	else:
+		_configure_region_integrity_text(
+			data,
+			integrity_status,
+			is_selected,
+			terrain,
+			product_text
+		)
 	if meta_label != null:
-		var terrain := _terrain_label(str(data.get("terrain", "地表区")))
-		var hp := int(data.get("hp", 0))
-		var panic := int(data.get("panic", 0))
-		meta_label.text = "%s｜共享生命 %d｜警戒 %d%%" % [terrain, hp, panic]
 		meta_label.visible = not _compact_mode
 	if product_label != null:
-		product_label.text = _joined_strings(data.get("products", []))
+		product_label.text = product_text
 		product_label.visible = not _compact_mode
 	if state_label != null:
-		state_label.text = (
-			"当前选区" if is_selected
-			else ("日照 ×2.0" if is_sunlit else "暗面 ×1.0")
-		)
 		state_label.visible = not _compact_mode
-	tooltip_text = "%s｜%s｜共享生命 %d｜警戒 %d%%｜产出 %s" % [
-		str(data.get("name", "未命名区域")),
-		_terrain_label(str(data.get("terrain", "地表区"))),
-		int(data.get("hp", 0)),
-		int(data.get("panic", 0)),
-		_joined_strings(data.get("products", [])),
-	]
 	_refresh_style(Color(str(data.get("accent", "#38bdf8"))), is_selected, _compact_mode)
 	# Hidden rows stop contributing to the container minimum only after their
 	# visibility changes, so apply the compact rect after updating all children.
 	update_minimum_size()
 	reset_size()
 	size = target_size
-	position = _as_vector2(data.get("screen_position", Vector2.ZERO)) - target_size * 0.5
+	position = _as_vector2(data.get("screen_position", Vector2.ZERO)) - size * 0.5
 
+
+func _configure_legacy_text(
+	data: Dictionary,
+	is_selected: bool,
+	is_sunlit: bool,
+	terrain: String,
+	product_text: String
+) -> void:
+	var hp := int(data.get("hp", 0))
+	var panic := int(data.get("panic", 0))
+	if meta_label != null:
+		meta_label.text = "%s｜共享生命 %d｜警戒 %d%%" % [terrain, hp, panic]
+	if state_label != null:
+		state_label.text = (
+			"当前选区" if is_selected
+			else ("日照 ×2.0" if is_sunlit else "暗面 ×1.0")
+		)
+	tooltip_text = "%s｜%s｜共享生命 %d｜警戒 %d%%｜产出 %s" % [
+		str(data.get("name", "未命名区域")),
+		terrain,
+		hp,
+		panic,
+		product_text,
+	]
+
+
+func _configure_region_integrity_text(
+	data: Dictionary,
+	integrity_status: String,
+	is_selected: bool,
+	terrain: String,
+	product_text: String
+) -> void:
+	var prefix := "当前选区｜" if is_selected else ""
+	var district_name := str(data.get("name", "未命名区域"))
+	if integrity_status == "known":
+		var current_hp := int(data.get("hp", 0))
+		var max_hp := int(data.get("max_hp", 0))
+		var integrity_bp := clampi(
+			int(data.get("region_integrity_basis_points", 0)),
+			0,
+			10000
+		)
+		var integrity_percent := int(round(float(integrity_bp) / 100.0))
+		var efficiency := float(data.get("facility_efficiency_multiplier", 0.0))
+		if meta_label != null:
+			meta_label.text = "%s｜区域生命 %d/%d" % [terrain, current_hp, max_hp]
+		if state_label != null:
+			state_label.text = "%s%s %d%%" % [
+				prefix,
+				_integrity_bar(integrity_bp),
+				integrity_percent,
+			]
+		tooltip_text = "%s｜%s｜区域生命 %d/%d｜%s %d%%｜实际效率 ×%.2f｜产出 %s" % [
+			district_name,
+			terrain,
+			current_hp,
+			max_hp,
+			_integrity_bar(integrity_bp),
+			integrity_percent,
+			efficiency,
+			product_text,
+		]
+		return
+	if meta_label != null:
+		meta_label.text = terrain
+	if integrity_status == "empty":
+		if state_label != null:
+			state_label.text = prefix + "尚无设施"
+		tooltip_text = "%s｜%s｜尚无设施｜产出 %s" % [
+			district_name,
+			terrain,
+			product_text,
+		]
+		return
+	if state_label != null:
+		state_label.text = prefix + "区域生命待同步"
+	tooltip_text = "%s｜%s｜区域生命待同步｜产出 %s" % [
+		district_name,
+		terrain,
+		product_text,
+	]
+
+
+func _integrity_bar(integrity_bp: int) -> String:
+	var filled := clampi(
+		int(round(float(integrity_bp) * 5.0 / 10000.0)),
+		0,
+		5
+	)
+	return "■".repeat(filled) + "□".repeat(5 - filled)
 
 func update_projection(
 	screen_position: Variant,

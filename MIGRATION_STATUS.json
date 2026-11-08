@@ -1,0 +1,57 @@
+{
+  "checkpoint": "2026-10-24",
+  "kind": "SOURCE_WORKTREE_MIGRATION_CHECKPOINT_NOT_RELEASE",
+  "source_root": "D:/ss-v076-generation9-platform-qualification-7a2e10c7-001",
+  "dirty_work_preserved": true,
+  "engine_included": false,
+  "credentials_included": false,
+  "default_launcher_or_pck_cutover": false,
+  "continuity_hold": true,
+  "initial_checkpoint_game_runtime_executed": false,
+  "game_runtime_executed_this_round": true,
+  "continuity_hold_scope": "FORMAL_PROVENANCE_HISTORICAL_EVIDENCE_RELEASE_AND_CUTOVER; NOT_A_LOCAL_PLAYER_LAUNCH_BLOCK",
+  "current_player_entry": {
+    "command": "Launch Space Syndicate.cmd",
+    "main_scene": "res://scenes/main.tscn",
+    "requires_c_ssdev": false,
+    "storage_note": "The normal player launcher now uses process-local C:/SSDev/player/{r,l,t}; existing standard Godot user data is left untouched. Explicit storage overrides remain guarded."
+  },
+  "current_runtime_acceptance": {
+    "status": "PASS_AUTOMATED_NORMAL_UI_NOT_HUMAN_GREEN",
+    "godot": "4.7.stable.official",
+    "run_id": "20261024-162534-020-v076_natural_loop_playability_capture-2cc1a670",
+    "evidence_root": "C:/SSDev/evidence/8ca1e57da1f4998b/natural-multi-combat/20261024-162533-649-a3c8908f",
+    "players": 8,
+    "completed_batches": 8,
+    "maintenance_cycles": 8,
+    "purchases": 7,
+    "targeted_plays": 40,
+    "natural_final_settlement": true,
+    "second_main_started": true,
+    "multi_combat_lifecycle": true,
+    "runner_exit": 0,
+    "diagnostic_count": 0,
+    "godot_process_count_after": 0
+  },
+  "cpu_source_check": {
+    "new_routing_cases_passed": 30,
+    "actual_lane_error": "CONTINUATION_EVIDENCE_DRIFT:scenes/main.tscn",
+    "native_exit": 1,
+    "case_count": 288,
+    "suite": "Development173",
+    "failure_count": 3
+  },
+  "mcp_installed_source_after_sha256": {
+    "tools/product_continuity/current_work_development_lane_selftest.py": "c0d07769c6aa4e45d23deaf5004b02cdb65a2aa518052268298b1647f5deb2ce",
+    "tools/product_continuity/current_work_continuation_selftest.py": "50c5b3a064ecef7286754173a92860fd09badf227ea571bd9d6a47cfec71bb6d",
+    "tools/product_continuity/current_work_continuation.py": "19f07c14fad6036bc8293a0c1a664b7f62137f978e0921d144cdecc78f4af82d"
+  },
+  "old_selected_preflight": "commercial_slice_development_preflight_021.json",
+  "old_source_binding_count": 78,
+  "changed_old_source_binding_count": 19,
+  "old_input_row_count": 4744,
+  "historical_full_code_mcp_status": "FAIL_UNPROVEN",
+  "all_historical_failures_retained": true,
+  "external_evidence_and_git_history_included": false,
+  "source_only_checks_are_not_playability_proof": true
+}

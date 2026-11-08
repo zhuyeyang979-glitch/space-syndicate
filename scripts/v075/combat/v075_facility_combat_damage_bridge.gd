@@ -88,9 +88,9 @@ const FORBIDDEN_PRIVATE_FIELDS := [
 ]
 
 
-static func create_state(facility_state: Dictionary) -> Dictionary:
+static func create_state(facility_state: Dictionary, read_context: Variant = null) -> Dictionary:
 	if not bool(
-		FacilityCore.validation_report(facility_state).get("valid", false)
+		_facility_state_report(facility_state, read_context).get("valid", false)
 	):
 		return {}
 	if str(facility_state.get("status", "")) != "resolved":
@@ -116,17 +116,18 @@ static func create_state(facility_state: Dictionary) -> Dictionary:
 		state,
 		"state_fingerprint"
 	)
-	return state if bool(validation_report(state).get("valid", false)) else {}
+	return state if bool(validation_report(state, read_context).get("valid", false)) else {}
 
 
 static func rebase_state(
 	state: Dictionary,
-	facility_state: Dictionary
+	facility_state: Dictionary,
+	read_context: Variant = null
 ) -> Dictionary:
-	if not bool(validation_report(state).get("valid", false)):
+	if not bool(validation_report(state, read_context).get("valid", false)):
 		return {}
 	if not bool(
-		FacilityCore.validation_report(facility_state).get("valid", false)
+		_facility_state_report(facility_state, read_context).get("valid", false)
 	):
 		return {}
 	if str(facility_state.get("status", "")) != "resolved":
@@ -147,14 +148,15 @@ static func rebase_state(
 		next,
 		"state_fingerprint"
 	)
-	return next if bool(validation_report(next).get("valid", false)) else {}
+	return next if bool(validation_report(next, read_context).get("valid", false)) else {}
 
 
 static func apply_intent(
 	state: Dictionary,
-	intent: Dictionary
+	intent: Dictionary,
+	read_context: Variant = null
 ) -> Dictionary:
-	var state_error := _state_error(state)
+	var state_error := _state_error(state, read_context)
 	if not state_error.is_empty():
 		return _failure_result(
 			state,
@@ -247,7 +249,7 @@ static func apply_intent(
 			slot
 		)
 
-	var transition := _build_v074_transition(state, intent, slot)
+	var transition := _build_v074_transition(state, intent, slot, read_context)
 	if transition.is_empty():
 		return _failure_result(
 			state,
@@ -302,7 +304,7 @@ static func apply_intent(
 		next,
 		"state_fingerprint"
 	)
-	if not bool(validation_report(next).get("valid", false)):
+	if not bool(validation_report(next, read_context).get("valid", false)):
 		return _failure_result(
 			state,
 			intent,
@@ -318,8 +320,8 @@ static func apply_intent(
 	)
 
 
-static func validation_report(value: Variant) -> Dictionary:
-	var reason_code := _state_error(value)
+static func validation_report(value: Variant, read_context: Variant = null) -> Dictionary:
+	var reason_code := _state_error(value, read_context)
 	return {
 		"valid": reason_code.is_empty(),
 		"error_count": 0 if reason_code.is_empty() else 1,
@@ -376,7 +378,8 @@ static func contract_report() -> Dictionary:
 static func _build_v074_transition(
 	state: Dictionary,
 	intent: Dictionary,
-	slot: Dictionary
+	slot: Dictionary,
+	read_context: Variant = null
 ) -> Dictionary:
 	var solar_state := str(slot.get("solar_efficiency_state", "dark"))
 	if solar_state not in ["dark", "sunlit"]:
@@ -396,7 +399,8 @@ static func _build_v074_transition(
 			int(slot.get("region_revision", 0)) + 1,
 			str(slot.get("facility_type", "")),
 			str(slot.get("industry_id", "")),
-			int(slot.get("slot_generation", 0)) + 1
+			int(slot.get("slot_generation", 0)) + 1,
+			read_context
 		)
 		if destroyed
 		else FacilityCore.build_occupied_slot(
@@ -411,13 +415,14 @@ static func _build_v074_transition(
 			rank,
 			int(slot.get("damage_revision", 0)) + 1,
 			damage_after,
-			solar_state
+			solar_state,
+			read_context
 		)
 	)
 	if updated_slot.is_empty():
 		return {}
 	if not bool(
-		FacilityCore.slot_validation_report(updated_slot).get(
+		_facility_slot_report(updated_slot, read_context).get(
 			"valid",
 			false
 		)
@@ -469,10 +474,11 @@ static func _build_v074_transition(
 		bool(current_facility_state.get(
 			"production_runtime_connected",
 			false
-		))
+		)),
+		read_context
 	)
 	if not bool(
-		FacilityCore.validation_report(next_facility_state).get(
+		_facility_state_report(next_facility_state, read_context).get(
 			"valid",
 			false
 		)
@@ -703,7 +709,9 @@ static func _result(
 	}
 
 
-static func _state_error(value: Variant) -> String:
+static func _state_error(value: Variant, read_context: Variant = null) -> String:
+	if read_context != null and not bool(FacilityCore.read_context_validation_report(read_context).get("valid", false)):
+		return "facility_combat_bridge_read_context_invalid"
 	if not (value is Dictionary) or not _closed_data(value):
 		return "facility_combat_bridge_state_not_closed_data"
 	var state := value as Dictionary
@@ -730,7 +738,7 @@ static func _state_error(value: Variant) -> String:
 		return "facility_combat_bridge_facility_state_invalid"
 	var facility_state := facility_state_variant as Dictionary
 	if not bool(
-		FacilityCore.validation_report(facility_state).get("valid", false)
+		_facility_state_report(facility_state, read_context).get("valid", false)
 	):
 		return "facility_combat_bridge_facility_state_invalid"
 	if str(facility_state.get("status", "")) != "resolved":
@@ -1059,7 +1067,37 @@ static func _fingerprint_without(
 
 
 static func _fingerprint(value: Variant) -> String:
+	# Full call-local domain check, then a detached local snapshot. Integer,
+	# String-only dictionaries serialize identically to the original canonical
+	# encoder. Every state/receipt/privacy validation still runs unchanged.
+	# Floats, StringName, unsupported keys/data, excessive depth and large ints
+	# retain the exact original standalone encoder and its fallback behavior.
+	if _v076_integer_json_domain(value):
+		var local_value: Variant = value
+		if value is Dictionary or value is Array:
+			local_value = value.duplicate(true)
+		return JSON.stringify(local_value, "", true).sha256_text()
 	return _canonical(value).sha256_text()
+
+
+static func _v076_integer_json_domain(value: Variant, depth: int = 0) -> bool:
+	if depth > 48:
+		return false
+	if value == null or value is bool or value is String:
+		return true
+	if value is int:
+		return value >= -MAX_SAFE_INTEGER and value <= MAX_SAFE_INTEGER
+	if value is Array:
+		for item: Variant in value as Array:
+			if not _v076_integer_json_domain(item, depth + 1):
+				return false
+		return true
+	if value is Dictionary:
+		for key: Variant in (value as Dictionary).keys():
+			if not (key is String) or not _v076_integer_json_domain((value as Dictionary).get(key), depth + 1):
+				return false
+		return true
+	return false
 
 
 static func _canonical(value: Variant) -> String:
@@ -1177,3 +1215,21 @@ static func _nonnegative_integer(value: Variant) -> bool:
 		and int(value) >= 0
 		and int(value) <= MAX_SAFE_INTEGER
 	)
+
+
+# Captured native context keeps the worker away from the live warehouse catalog.
+# The null path is byte-for-byte the previous synchronous semantic path.
+static func _facility_state_report(value: Variant, read_context: Variant) -> Dictionary:
+	if read_context == null:
+		return FacilityCore.validation_report(value)
+	if not (read_context is Dictionary):
+		return {"valid": false, "reason_code": "facility_read_context_invalid"}
+	return FacilityCore.validation_report_with_context(value, read_context as Dictionary)
+
+
+static func _facility_slot_report(value: Variant, read_context: Variant) -> Dictionary:
+	if read_context == null:
+		return FacilityCore.slot_validation_report(value)
+	if not (read_context is Dictionary):
+		return {"valid": false, "reason_code": "facility_read_context_invalid"}
+	return FacilityCore.slot_validation_report_with_context(value, read_context as Dictionary)

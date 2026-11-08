@@ -310,8 +310,41 @@ func _on_receipt_ready(receipt: Dictionary) -> void:
 				_record_rejection(reason)
 
 
+# Private observer storage contains only the fields this observer reads. Never
+# retain the signed map/combat DTOs, private hands, target bindings, or authority
+# history merely to derive counters on a later session-start receipt.
+func _telemetry_observation_snapshot(snapshot: Dictionary) -> Dictionary:
+	if snapshot.is_empty():
+		return {}
+	var view: Dictionary = {}
+	for field in ["phase", "batch_number", "public_progress_points", "public_progress_target"]:
+		if snapshot.has(field):
+			var value: Variant = snapshot.get(field)
+			view[field] = value.duplicate(true) if value is Array or value is Dictionary else value
+	var facts := (
+		(snapshot.get("personal_dbg", {}) as Dictionary).get("facts", {})
+		as Dictionary
+	)
+	view["personal_dbg"] = {"facts": {
+		"hand_count": int(facts.get("hand_count", 0)),
+		"draw_pile_count": int(facts.get("draw_pile_count", 0)),
+		"discard_count": int(facts.get("discard_count", 0)),
+	}}
+	var queued_observations: Array = []
+	queued_observations.resize((snapshot.get("queued_actions", []) as Array).size())
+	view["queued_actions"] = queued_observations
+	var solar_observations: Array = []
+	for row_variant in snapshot.get("region_solar", []) as Array:
+		var row := row_variant as Dictionary
+		solar_observations.append({
+			"region_id": str(row.get("region_id", "")),
+			"sunlit": bool(row.get("sunlit", false)),
+		})
+	view["region_solar"] = solar_observations
+	return view
+
 func _on_projection_changed(snapshot: Dictionary) -> void:
-	_latest_snapshot = snapshot.duplicate(true)
+	_latest_snapshot = _telemetry_observation_snapshot(snapshot)
 	if _session_id.is_empty():
 		return
 	var phase := str(snapshot.get("phase", "idle"))

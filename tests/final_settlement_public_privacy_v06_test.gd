@@ -75,7 +75,7 @@ func _run() -> void:
 		_expect(_variant_text(money_sources[0]).contains(AUDIT_PUBLIC_CASH_TEXT) and _variant_text(money_sources[1]).contains(CASH_PRIVACY_COPY), "money-source exposes only the authoritative audit-revealed seat")
 		_expect(_variant_text(ranks[0]).contains(AUDIT_PUBLIC_CASH_TEXT) and _variant_text(ranks[1]).contains(CASH_PRIVACY_COPY), "rank surface exposes only the authoritative audit-revealed seat")
 	var comparison_text := "%s\n%s" % [summary, str(board.get("rank_title", ""))]
-	_expect(_text_appears_in_order(comparison_text, ["Top-K个人归属GDP", "控制区域总数", "准确现金（仅权威审计名单公开）"]), "summary and rank title preserve the public comparison order")
+	_expect(_text_appears_in_order(comparison_text, ["前K区商品产值", "控制区域总数", "准确现金（仅权威审计名单公开）"]), "summary and rank title preserve the public comparison order")
 	_assert_private_cash_absent(summary, "summary")
 	_assert_private_cash_absent(kpis, "KPI surface")
 	_assert_private_cash_absent(money_sources, "money-source surface")
@@ -83,7 +83,7 @@ func _run() -> void:
 
 	var board_text := _variant_text(board)
 	_expect(board_text.contains("胜者:测试玩家") and board_text.contains("#1 测试玩家｜胜者"), "winner remains public")
-	_expect(board_text.contains("Top-K归属GDP 145/min") and board_text.contains("控制区域4"), "Top-K GDP and controlled regions remain public")
+	_expect(board_text.contains("前K区商品产值 145/min") and board_text.contains("控制区域4"), "Top-K GDP and controlled regions remain public")
 	if money_sources.size() >= 2 and ranks.size() >= 2:
 		_expect(str((money_sources[0] as Dictionary).get("title", "")).contains("测试玩家") and str((money_sources[1] as Dictionary).get("title", "")).contains("对手"), "money-source order follows the supplied public ranking")
 		_expect(str((ranks[0] as Dictionary).get("title", "")).contains("测试玩家") and str((ranks[1] as Dictionary).get("title", "")).contains("对手"), "rank order follows the supplied public ranking")
@@ -114,7 +114,7 @@ func _run() -> void:
 		"rank_entries": [{"player_index": 0, "cash_ledger_cents": AUDIT_PUBLIC_CASH_CENTS}],
 	}
 	var malformed_snapshot: Dictionary = service.call("compose", malformed_source)
-	_expect(str(malformed_snapshot.get("summary_text", "")).contains("缺少版本化胜利结果"), "malformed receipt produces a stable public error")
+	_expect(str(malformed_snapshot.get("summary_text", "")).contains("缺少已确认的胜利结果"), "malformed receipt produces a stable public error")
 	_assert_audit_public_cash_absent(malformed_snapshot, "malformed receipt")
 	_assert_private_cash_absent(malformed_snapshot, "malformed-input snapshot")
 

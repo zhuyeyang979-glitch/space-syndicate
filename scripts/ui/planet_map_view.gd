@@ -1,6 +1,8 @@
 extends "res://scripts/map_view.gd"
 class_name SpaceSyndicatePlanetMapView
 
+const _V076_SAME_CHAIN_OWN_MAP_SOURCE_DIGEST := "f75b572ca19840c4512423d63f2c914c0c5f446b8f2f39bb9a86f93b0b2781eb"
+
 signal facility_presentation_finished(
 	receipt_id: String,
 	evidence: Dictionary
@@ -78,7 +80,17 @@ var _sceneized_map_event_effect_nodes: Array[Node] = []
 var _sceneized_action_callout_nodes: Array[Node] = []
 var _sceneized_sync_queued := false
 var _sceneized_dynamic_sync_queued := false
+var _v076_hidden_sceneized_dirty := false
+var _v076_hidden_sceneized_deferral_count := 0
+var _v076_fullscreen_hydration_count := 0
+var _v076_fullscreen_hydrating := false
 var _sceneized_projection_signature := ""
+var _sceneized_projection_batch_depth := 0
+var _v076_same_chain_solar_flush_deferral_count := 0
+var _v076_static_district_reuse_full_hit_count := 0
+var _v076_static_district_reused_node_count := 0
+var _v076_static_district_reuse_fallback_count := 0
+var _sceneized_projection_update_pending := false
 var _render_model: RefCounted = PlanetMapRenderModelScript.new()
 var _optional_route_public_snapshot: Dictionary = {
 	"available": false,
@@ -128,6 +140,24 @@ var _facility_presentation_cue_counts := {
 	"FACILITY_UPGRADE": 0,
 	"FACILITY_REPAIR": 0,
 }
+# Opt-in public presentation diagnosis, never gameplay or completion authority.
+const FACILITY_LIFECYCLE_TRACE_EDGE_LIMIT: int = 4096
+const FACILITY_LIFECYCLE_TRACE_PER_RECEIPT_LIMIT: int = 48
+const FACILITY_LIFECYCLE_TRACE_RECEIPT_LIMIT: int = 512
+const FACILITY_LIFECYCLE_TRACE_MARKER_LIMIT: int = 512
+const FACILITY_LIFECYCLE_TRACE_QUEUE_PREFIX: int = 16
+var _facility_lifecycle_trace_enabled: bool = false
+var _facility_lifecycle_trace_receipts: Dictionary = {}
+var _facility_lifecycle_trace_receipt_order: Array[String] = []
+var _facility_lifecycle_trace_markers: Dictionary = {}
+var _facility_lifecycle_trace_count: int = 0
+var _facility_lifecycle_trace_sequence: int = 0
+var _facility_lifecycle_trace_generation: int = 0
+var _facility_lifecycle_trace_dropped_edges: int = 0
+var _facility_lifecycle_trace_evicted_receipts: int = 0
+var _facility_lifecycle_trace_dropped_markers: int = 0
+var _facility_lifecycle_trace_empty_id_edges: int = 0
+
 var _presentation_reduced_motion := false
 var _presentation_screen_shake_enabled := true
 var _presentation_instant_test_mode := false
@@ -135,6 +165,7 @@ var _presentation_policy_apply_count := 0
 
 
 func _ready() -> void:
+	_facility_lifecycle_trace_enabled = OS.get_environment("V076_FACILITY_LIFECYCLE_TRACE") == "1"
 	super._ready()
 	add_to_group("optional_route_presentation_views")
 	_configure_editable_layers()
@@ -220,6 +251,12 @@ func request_facility_commit_presentation(
 		or (not legacy_build_compatibility and normalized_receipt_id.is_empty())
 	):
 		_facility_presentation_rejection_count += 1
+		if _facility_lifecycle_trace_enabled:
+			_facility_lifecycle_trace_map_edge(normalized_receipt_id, "map_request_rejected", {
+				"facility_id": normalized_facility_id, "slot_id": normalized_slot_id,
+				"facility_type": normalized_type, "facility_action_mode": normalized_mode,
+				"target_region_id": normalized_region_id,
+			}, null, {"reason_code": "facility_presentation_contract_invalid"})
 		return {
 			"accepted": false,
 			"reason_code": "facility_presentation_contract_invalid",
@@ -246,6 +283,9 @@ func request_facility_commit_presentation(
 			""
 		)) == fingerprint:
 			_facility_presentation_duplicate_count += 1
+			if _facility_lifecycle_trace_enabled:
+				_facility_lifecycle_trace_map_edge(normalized_receipt_id, "map_request_rejected", {}, null,
+					{"reason_code": "facility_presentation_duplicate"})
 			return {
 				"accepted": false,
 				"reason_code": "facility_presentation_duplicate",
@@ -257,6 +297,9 @@ func request_facility_commit_presentation(
 				),
 			}
 		_facility_presentation_collision_count += 1
+		if _facility_lifecycle_trace_enabled:
+			_facility_lifecycle_trace_map_edge(normalized_receipt_id, "map_request_rejected", {}, null,
+				{"reason_code": "facility_presentation_identity_collision"})
 		return {
 			"accepted": false,
 			"reason_code": "facility_presentation_identity_collision",
@@ -280,6 +323,8 @@ func request_facility_commit_presentation(
 	_facility_presentation_fingerprints[normalized_receipt_id] = fingerprint
 	_pending_facility_commit_animations[normalized_receipt_id] = request
 	_facility_presentation_accepted_count += 1
+	if _facility_lifecycle_trace_enabled:
+		_facility_lifecycle_trace_map_edge(normalized_receipt_id, "map_queued_accepted", request)
 	_queue_sceneized_dynamic_sync()
 	return {
 		"accepted": true,
@@ -316,6 +361,14 @@ func _globe_radius() -> float:
 
 
 func _draw() -> void:
+	if not _v076_motion_cpu_profile_enabled:
+		_v076_cpu_body_draw()
+		return
+	var started_usec := Time.get_ticks_usec()
+	_v076_cpu_body_draw()
+	_v076_record_motion_cpu("planet_draw_cpu", Time.get_ticks_usec() - started_usec)
+
+func _v076_cpu_body_draw() -> void:
 	legacy_draw_fallback_used = false
 	if districts.is_empty():
 		_draw_sceneized_placeholder()
@@ -327,6 +380,24 @@ func _draw() -> void:
 
 
 func _process(delta: float) -> void:
+	if not _v076_motion_cpu_profile_enabled:
+		_v076_cpu_original_process(delta)
+		return
+	var started_usec := Time.get_ticks_usec()
+	var section_started_usec := started_usec
+	super._process(delta)
+	_v076_record_motion_cpu("planet_base_process", Time.get_ticks_usec() - section_started_usec)
+	_record_frame_timing()
+	section_started_usec = Time.get_ticks_usec()
+	var next_projection_signature := _current_sceneized_projection_signature()
+	_v076_record_motion_cpu("planet_projection_signature", Time.get_ticks_usec() - section_started_usec)
+	if next_projection_signature != _sceneized_projection_signature:
+		_sceneized_projection_signature = next_projection_signature
+		_update_sceneized_projection_nodes()
+	_v076_record_motion_cpu("planet_process_total", Time.get_ticks_usec() - started_usec)
+
+
+func _v076_cpu_original_process(delta: float) -> void:
 	super._process(delta)
 	_record_frame_timing()
 	var next_projection_signature := _current_sceneized_projection_signature()
@@ -381,6 +452,8 @@ func editable_layer_names() -> Array[String]:
 
 
 func set_preview_note(note: String) -> void:
+	if preview_note == note:
+		return
 	preview_note = note
 	queue_redraw()
 	_queue_sceneized_sync()
@@ -460,6 +533,7 @@ func apply_v074_map_view_payload(payload: Dictionary) -> bool:
 	var snapshot_palette: Variant = snapshot.get("palette")
 	if not (snapshot_districts is Array) or not (snapshot_palette is Array):
 		return false
+	begin_sceneized_projection_batch()
 	set_map(
 		snapshot_districts as Array,
 		float(snapshot.get("width_m")),
@@ -483,6 +557,7 @@ func apply_v074_map_view_payload(payload: Dictionary) -> bool:
 	if solar_variant is Dictionary:
 		set_solar_presentation_snapshot(solar_variant as Dictionary)
 	set_preview_note("V0.7.4 authoritative planet")
+	end_sceneized_projection_batch()
 	return true
 
 
@@ -922,6 +997,8 @@ func region_global_screen_anchor(region_id: String) -> Dictionary:
 		var district := districts[index] as Dictionary
 		if str(district.get("region_id", district.get("id", ""))) != region_id:
 			continue
+		if _sceneized_projection_batch_depth > 0:
+			_sync_projection_metrics_for_query()
 		var projection := _sceneized_world_projection(
 			district.get("center", Vector2.ZERO)
 		)
@@ -947,6 +1024,13 @@ func set_solar_presentation_snapshot(snapshot: Dictionary) -> bool:
 	_update_sceneized_projection_nodes()
 	if solar_camera_controller == null or not solar_camera_controller.has_method("apply_public_solar_snapshot"):
 		return false
+	# Outside the explicit same-payload outer chain, preserve the original
+	# geometry-before-callback edge. Only the exact verified public callback
+	# below can observe immediate fields while node construction waits for end.
+	if _v076_can_defer_same_chain_solar_flush():
+		_v076_same_chain_solar_flush_deferral_count += 1
+	else:
+		_flush_sceneized_projection_batch_pending()
 	return bool(solar_camera_controller.call("apply_public_solar_snapshot", snapshot))
 
 
@@ -1126,9 +1210,76 @@ func get_sceneized_child_snapshot() -> Dictionary:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
 		_queue_sceneized_sync()
+	elif what == NOTIFICATION_VISIBILITY_CHANGED and is_visible_in_tree():
+		prepare_bounded_fullscreen_open()
 
+
+# Only the Board's exact native fullscreen target may defer hidden scene nodes.
+# All source snapshots, setters, authorization, solar and targeting fields remain
+# synchronous. Embedded/derived/unbound maps and active receipt consumers retain
+# the original chain. A hidden view has no visual event to display.
+func _v076_native_fullscreen_board() -> Node:
+	if get_script() != load("res://scripts/ui/planet_map_view.gd") 			or str(get_meta("v076_map_presentation_role", "")) != "fullscreen":
+		return null
+	var board_id := int(get_meta("v076_map_presentation_board_id", 0))
+	var board := instance_from_id(board_id) as Node
+	if not is_instance_valid(board) 			or board.get_script() != load("res://scripts/ui/planet_board.gd") 			or board.get("_fullscreen_map_target") != self 			or board.get("fullscreen_map_view") != self:
+		return null
+	return board
+
+
+func _v076_defer_hidden_sceneized_work() -> bool:
+	if _v076_fullscreen_hydrating or not is_inside_tree() 			or is_visible_in_tree():
+		return false
+	var board := _v076_native_fullscreen_board()
+	if board == null:
+		return false
+	var overlay := board.get("fullscreen_overlay") as Control
+	if not is_instance_valid(overlay) or overlay.is_visible_in_tree():
+		return false
+	# Do not delay any accepted facility cue's real completion consumer.
+	if not _pending_facility_commit_animations.is_empty() 			or not _facility_presentation_active.is_empty():
+		return false
+	_v076_hidden_sceneized_dirty = true
+	_v076_hidden_sceneized_deferral_count += 1
+	return true
+
+
+# The normal Board button invokes this synchronously before showing the overlay.
+# Thus no stale/part-built region can receive input. The visibility notification
+# also protects an existing programmatic show; no authority or payload is fetched.
+func prepare_bounded_fullscreen_open() -> void:
+	if _v076_fullscreen_hydrating or _v076_native_fullscreen_board() == null:
+		return
+	if not _v076_hidden_sceneized_dirty 			and not _sceneized_sync_queued and not _sceneized_dynamic_sync_queued:
+		return
+	_v076_fullscreen_hydrating = true
+	_sync_sceneized_map_children()
+	_v076_hidden_sceneized_dirty = false
+	_v076_fullscreen_hydration_count += 1
+	_v076_fullscreen_hydrating = false
+
+
+# Primitive diagnostics are read only at explicit acceptance boundaries.
+func bounded_ui_refresh_debug_snapshot() -> Dictionary:
+	return {
+		"enabled": true,
+		"fullscreen_role": _v076_native_fullscreen_board() != null,
+		"visible": is_visible_in_tree(),
+		"dirty": _v076_hidden_sceneized_dirty,
+		"hidden_deferral_count": _v076_hidden_sceneized_deferral_count,
+		"fullscreen_hydration_count": _v076_fullscreen_hydration_count,
+		"full_sync_queued": _sceneized_sync_queued,
+		"dynamic_sync_queued": _sceneized_dynamic_sync_queued,
+		"district_node_count": _live_node_count(_sceneized_district_nodes),
+		"district_polygon_count": _live_node_count(_sceneized_district_polygon_nodes),
+		"authority_reads": 0,
+		"authority_writes": 0,
+	}
 
 func _queue_sceneized_sync() -> void:
+	if _v076_defer_hidden_sceneized_work():
+		return
 	if _sceneized_sync_queued:
 		return
 	_sceneized_sync_queued = true
@@ -1136,13 +1287,56 @@ func _queue_sceneized_sync() -> void:
 
 
 func _queue_sceneized_dynamic_sync() -> void:
+	if _v076_defer_hidden_sceneized_work():
+		return
 	if _sceneized_sync_queued or _sceneized_dynamic_sync_queued:
 		return
 	_sceneized_dynamic_sync_queued = true
 	call_deferred("_sync_sceneized_dynamic_children")
 
 
+# Scope only one synchronous payload/setter chain; state setters stay immediate.
+func begin_sceneized_projection_batch() -> void:
+	_sceneized_projection_batch_depth += 1
+
+
+func end_sceneized_projection_batch() -> void:
+	if _sceneized_projection_batch_depth <= 0:
+		return
+	_sceneized_projection_batch_depth -= 1
+	if _sceneized_projection_batch_depth > 0:
+		return
+	_flush_sceneized_projection_batch_pending()
+
+
+func _flush_sceneized_projection_batch_pending() -> void:
+	if not _sceneized_projection_update_pending:
+		return
+	# Clear before calling: a reentrant request cannot be lost behind this flush.
+	_sceneized_projection_update_pending = false
+	_update_sceneized_projection_nodes_immediate()
+
+
 func _update_sceneized_projection_nodes() -> void:
+	if not is_inside_tree() or districts.is_empty():
+		return
+	if _sceneized_projection_batch_depth > 0:
+		_sceneized_projection_update_pending = true
+		return
+	_update_sceneized_projection_nodes_immediate()
+
+
+func _update_sceneized_projection_nodes_immediate() -> void:
+	if not _v076_motion_cpu_profile_enabled:
+		_v076_cpu_body_update_sceneized_projection_nodes_immediate()
+		return
+	var started_usec := Time.get_ticks_usec()
+	_v076_cpu_body_update_sceneized_projection_nodes_immediate()
+	_v076_record_motion_cpu("planet_projection_nodes_immediate", Time.get_ticks_usec() - started_usec)
+
+func _v076_cpu_body_update_sceneized_projection_nodes_immediate() -> void:
+	if _v076_defer_hidden_sceneized_work():
+		return
 	if not is_inside_tree() or districts.is_empty():
 		return
 	if _sceneized_district_polygon_nodes.size() != districts.size() \
@@ -1274,20 +1468,49 @@ func _update_sceneized_projection_nodes() -> void:
 
 
 func _sync_sceneized_map_children() -> void:
+	if not _v076_motion_cpu_profile_enabled:
+		_v076_cpu_body_sync_sceneized_map_children()
+		return
+	var started_usec := Time.get_ticks_usec()
+	_v076_cpu_body_sync_sceneized_map_children()
+	_v076_record_motion_cpu("planet_sceneized_full_sync", Time.get_ticks_usec() - started_usec)
+
+
+func _v076_cpu_body_sync_sceneized_map_children() -> void:
 	_sceneized_sync_queued = false
 	_sceneized_dynamic_sync_queued = false
+	if _v076_defer_hidden_sceneized_work():
+		return
 	if not is_inside_tree():
 		return
 	_configure_editable_layers()
 	_sync_projection_metrics_for_query()
 	_sync_underlay_components()
-	_clear_sceneized_map_children()
-	_sync_district_polygons()
+	var reuse_static_districts := _v076_can_reuse_static_district_nodes()
+	var polygon_pool: Array[Node] = []
+	var district_pool: Array[Node] = []
+	if reuse_static_districts:
+		polygon_pool = _sceneized_district_polygon_nodes.duplicate()
+		district_pool = _sceneized_district_nodes.duplicate()
+		var retained: Array[Node] = []
+		retained.append_array(polygon_pool)
+		retained.append_array(district_pool)
+		_clear_sceneized_map_children(retained)
+		_sync_district_polygons(polygon_pool)
+		_v076_static_district_reuse_full_hit_count += 1
+	else:
+		if OS.get_environment("V076_STATIC_DISTRICT_NODE_REUSE") == "1":
+			_v076_static_district_reuse_fallback_count += 1
+		_clear_sceneized_map_children()
+		_sync_district_polygons()
 	_sync_weather_overlay_layout()
 	_sync_route_segments()
 	_sync_movement_trails()
 	_sync_route_markers()
-	_sync_district_nodes()
+	if reuse_static_districts:
+		_sync_district_nodes(district_pool)
+	else:
+		_sync_district_nodes()
 	_sync_city_markers()
 	_sync_monster_tokens()
 	_sync_selection_marker()
@@ -1297,9 +1520,20 @@ func _sync_sceneized_map_children() -> void:
 
 
 func _sync_sceneized_dynamic_children() -> void:
+	if not _v076_motion_cpu_profile_enabled:
+		_v076_cpu_body_sync_sceneized_dynamic_children()
+		return
+	var started_usec := Time.get_ticks_usec()
+	_v076_cpu_body_sync_sceneized_dynamic_children()
+	_v076_record_motion_cpu("planet_sceneized_dynamic_sync", Time.get_ticks_usec() - started_usec)
+
+
+func _v076_cpu_body_sync_sceneized_dynamic_children() -> void:
 	if not _sceneized_dynamic_sync_queued:
 		return
 	_sceneized_dynamic_sync_queued = false
+	if _v076_defer_hidden_sceneized_work():
+		return
 	if not is_inside_tree():
 		return
 	_sync_projection_metrics_for_query()
@@ -1321,7 +1555,7 @@ func render_model_debug_payload() -> Dictionary:
 	return _build_render_model_payload()
 
 
-func _sync_district_polygons() -> void:
+func _sync_district_polygons(reused_nodes: Array[Node] = []) -> void:
 	_sceneized_district_polygon_nodes.clear()
 	if district_layer == null:
 		return
@@ -1329,12 +1563,18 @@ func _sync_district_polygons() -> void:
 		var entry: Dictionary = districts[index]
 		var points := _district_sceneized_polygon_points(entry)
 		var center_projection := _sceneized_world_projection(entry.get("center", Vector2.ZERO))
-		var node := PlanetDistrictPolygonScene.instantiate() as Control
-		if node == null:
-			continue
-		node.set_meta("sceneized_planet_map_child", true)
-		node.set_meta("sceneized_planet_map_kind", "district_polygon")
-		district_layer.add_child(node)
+		var node: Control
+		if not reused_nodes.is_empty():
+			node = reused_nodes[index] as Control
+			district_layer.move_child(node, -1)
+			_v076_static_district_reused_node_count += 1
+		else:
+			node = PlanetDistrictPolygonScene.instantiate() as Control
+			if node == null:
+				continue
+			node.set_meta("sceneized_planet_map_child", true)
+			node.set_meta("sceneized_planet_map_kind", "district_polygon")
+			district_layer.add_child(node)
 		node.call("configure", {
 			"index": index,
 			"name": str(entry.get("name", "District")),
@@ -1349,7 +1589,7 @@ func _sync_district_polygons() -> void:
 		_sceneized_district_polygon_nodes.append(node)
 
 
-func _sync_district_nodes() -> void:
+func _sync_district_nodes(reused_nodes: Array[Node] = []) -> void:
 	_sceneized_district_nodes.clear()
 	if district_layer == null:
 		return
@@ -1360,18 +1600,30 @@ func _sync_district_nodes() -> void:
 	for index in range(districts.size()):
 		var entry: Dictionary = districts[index]
 		var center_projection := _sceneized_world_projection(entry.get("center", Vector2.ZERO))
-		var node := PlanetDistrictNodeScene.instantiate() as Control
-		if node == null:
-			continue
-		node.set_meta("sceneized_planet_map_child", true)
-		node.set_meta("sceneized_planet_map_kind", "district")
-		district_layer.add_child(node)
+		var node: Control
+		if not reused_nodes.is_empty():
+			node = reused_nodes[index] as Control
+			district_layer.move_child(node, -1)
+			_v076_static_district_reused_node_count += 1
+		else:
+			node = PlanetDistrictNodeScene.instantiate() as Control
+			if node == null:
+				continue
+			node.set_meta("sceneized_planet_map_child", true)
+			node.set_meta("sceneized_planet_map_kind", "district")
+			district_layer.add_child(node)
 		node.call("configure", {
 			"index": index,
 			"name": str(entry.get("name", "District")),
 			"terrain": str(entry.get("terrain", "surface")),
 			"hp": int(entry.get("hp", 0)),
+			"max_hp": int(entry.get("max_hp", 0)),
 			"panic": int(entry.get("panic", 0)),
+			"region_integrity_status": str(entry.get("region_integrity_status", "legacy")),
+			"region_integrity_basis_points": entry.get("region_integrity_basis_points"),
+			"retained_destroyed_slot_count": int(entry.get("retained_destroyed_slot_count", 0)),
+			"facility_efficiency_multiplier": float(entry.get("facility_efficiency_multiplier", 1.0)),
+			"solar_efficiency_multiplier_bps": int(entry.get("solar_efficiency_multiplier_bps", 10000)),
 			"products": entry.get("products", []),
 			"screen_position": label_positions.get(index, center_projection.get("position", Vector2.ZERO)),
 			"selected": index == selected_district,
@@ -1382,10 +1634,127 @@ func _sync_district_nodes() -> void:
 		})
 		node.visible = bool(center_projection.get("visible", true))
 		if node.has_signal("district_pressed"):
-			node.connect("district_pressed", Callable(self, "_on_sceneized_district_pressed"))
+			var pressed := Callable(self, "_on_sceneized_district_pressed")
+			if reused_nodes.is_empty() or not node.is_connected("district_pressed", pressed):
+				node.connect("district_pressed", pressed)
 		if node.has_signal("district_double_pressed"):
-			node.connect("district_double_pressed", Callable(self, "_on_sceneized_district_double_pressed"))
+			var double_pressed := Callable(self, "_on_sceneized_district_double_pressed")
+			if reused_nodes.is_empty() or not node.is_connected("district_double_pressed", double_pressed):
+				node.connect("district_double_pressed", double_pressed)
 		_sceneized_district_nodes.append(node)
+
+
+# Default-OFF allocation reuse only. Every row still computes its projection
+# and receives the complete original configure payload and visibility update.
+func _v076_can_reuse_static_district_nodes() -> bool:
+	if OS.get_environment("V076_STATIC_DISTRICT_NODE_REUSE") != "1":
+		return false
+	if not Thread.is_main_thread() or get_script() != load("res://scripts/ui/planet_map_view.gd"):
+		return false
+	var own_script := get_script() as Script
+	var own_source: String = own_script.source_code
+	if own_source.count(_V076_SAME_CHAIN_OWN_MAP_SOURCE_DIGEST) != 1 or own_source.replace(_V076_SAME_CHAIN_OWN_MAP_SOURCE_DIGEST, "0".repeat(64)).sha256_text() != _V076_SAME_CHAIN_OWN_MAP_SOURCE_DIGEST:
+		return false
+	var base := own_script.get_base_script()
+	if base == null or base.source_code.sha256_text() != "98419c35ec7a3f5b50ff306befc9ce6df8168ca7816443c0ce3f1950752b6969":
+		return false
+	var polygon_script: Script = load("res://scripts/ui/map/planet_district_polygon.gd") as Script
+	var district_script: Script = load("res://scripts/ui/map/planet_district_node.gd") as Script
+	if polygon_script == null or polygon_script.source_code.sha256_text() != "44aca41beffb7701c3bff7912949d810492eee9816dee13ff73030e9d4d19455":
+		return false
+	if district_script == null or district_script.source_code.sha256_text() != "df907533864d385c0e69c1709924a3f3fa3ea69850edc2215d8080926bc0c06c":
+		return false
+	if FileAccess.get_file_as_string("res://scenes/ui/map/PlanetDistrictPolygon.tscn").sha256_text() != "009f41e23851392084c472ae630aaf3dae5a2fa6d4a3698a34c5b686e790aeca":
+		return false
+	if FileAccess.get_file_as_string("res://scenes/ui/map/PlanetDistrictNode.tscn").sha256_text() != "58dd92d0a3f94f648fc9eb750fc49736d6c955f50e8249008b73604023446349":
+		return false
+	if district_layer == null or not is_inside_tree() or districts.is_empty():
+		return false
+	if _sceneized_district_polygon_nodes.size() != districts.size() or _sceneized_district_nodes.size() != districts.size():
+		return false
+	var identities: Dictionary = {}
+	for index: int in range(districts.size()):
+		if not (districts[index] is Dictionary):
+			return false
+		var polygon := _sceneized_district_polygon_nodes[index] as Control
+		var district := _sceneized_district_nodes[index] as Control
+		if not _v076_static_district_node_ready(polygon, index, "district_polygon", polygon_script):
+			return false
+		if not _v076_static_district_node_ready(district, index, "district", district_script):
+			return false
+		for node: Control in [polygon, district]:
+			if identities.has(node.get_instance_id()):
+				return false
+			identities[node.get_instance_id()] = true
+	for child: Node in district_layer.get_children():
+		if child.get_meta("sceneized_planet_map_kind", "") in ["district_polygon", "district"]:
+			if not identities.has(child.get_instance_id()):
+				return false
+	return true
+
+
+func _v076_static_district_node_ready(node: Control, index: int, kind: String, native: Script) -> bool:
+	if node == null or not is_instance_valid(node) or node.is_queued_for_deletion() or node.get_parent() != district_layer:
+		return false
+	if not node.is_inside_tree() or node.get_script() != native or int(node.get("_region_index")) != index:
+		return false
+	if not bool(node.get_meta("sceneized_planet_map_child", false)) or str(node.get_meta("sceneized_planet_map_kind", "")) != kind:
+		return false
+	if not _v076_static_district_canvas_ready(node):
+		return false
+	var expected_connections: Dictionary = {}
+	if kind == "district":
+		if node.get_class() != "PanelContainer" or node.modulate not in [Color.WHITE, Color(0.62, 0.67, 0.74, 0.58)]:
+			return false
+		expected_connections = {
+			"gui_input": Callable(node, "_on_gui_input"),
+			"district_pressed": Callable(self, "_on_sceneized_district_pressed"),
+			"district_double_pressed": Callable(self, "_on_sceneized_district_double_pressed"),
+		}
+		if node.get_child_count() != 1:
+			return false
+		var rows := node.get_child(0) as VBoxContainer
+		if rows == null or str(rows.name) != "DistrictNodeRows" or rows.get_script() != null or rows.get_child_count() != 4:
+			return false
+		if not _v076_static_district_canvas_ready(rows) or rows.modulate != Color.WHITE or rows.get_theme_constant("separation") != 2:
+			return false
+		var label_names := ["DistrictNameLabel", "DistrictMetaLabel", "DistrictProductLabel", "DistrictStateLabel"]
+		for label_index: int in range(4):
+			var label := rows.get_child(label_index) as Label
+			if label == null or str(label.name) != label_names[label_index] or label.get_script() != null or label.get_child_count() != 0:
+				return false
+			if not _v076_static_district_canvas_ready(label) or label.modulate != Color.WHITE:
+				return false
+			if node.get(["name_label", "meta_label", "product_label", "state_label"][label_index]) != label:
+				return false
+	else:
+		if node.get_class() != "Control" or node.get_child_count() != 0 or node.modulate != Color.WHITE:
+			return false
+		if node.anchor_left != 0.0 or node.anchor_top != 0.0 or node.anchor_right != 1.0 or node.anchor_bottom != 1.0:
+			return false
+		if node.offset_left != 0.0 or node.offset_top != 0.0 or node.offset_right != 0.0 or node.offset_bottom != 0.0:
+			return false
+	for signal_row: Dictionary in node.get_signal_list():
+		var signal_name: StringName = signal_row.get("name", &"")
+		var connections := node.get_signal_connection_list(signal_name)
+		if expected_connections.has(str(signal_name)):
+			if connections.size() != 1 or connections[0].get("callable") != expected_connections[str(signal_name)] or int(connections[0].get("flags", 0)) != 0:
+				return false
+		elif not connections.is_empty():
+			return false
+	return true
+
+
+func _v076_static_district_canvas_ready(node: Control) -> bool:
+	if node.rotation != 0.0 or node.scale != Vector2.ONE or node.pivot_offset != Vector2.ZERO or node.self_modulate != Color.WHITE:
+		return false
+	if node.material != null or node.use_parent_material or node.top_level or node.z_index != 0 or not node.z_as_relative or node.show_behind_parent:
+		return false
+	if node.clip_contents or node.clip_children != 0 or node.mouse_filter != Control.MOUSE_FILTER_IGNORE or node.focus_mode != Control.FOCUS_NONE:
+		return false
+	if node.theme != null or not str(node.theme_type_variation).is_empty() or node.light_mask != 1 or node.visibility_layer != 1:
+		return false
+	return node.texture_filter == 0 and node.texture_repeat == 0
 
 
 func _sceneized_nonselected_labels_compact() -> bool:
@@ -1562,6 +1931,8 @@ func _sync_city_markers() -> void:
 			district_layer.add_child(node)
 		node.set_meta("facility_marker_id", marker_id)
 		_connect_facility_marker_presentation_signal(node)
+		if _facility_lifecycle_trace_enabled:
+			_facility_lifecycle_trace_bind_marker(node)
 		_apply_motion_policy_to_sceneized_node(node)
 		node.call("configure", {
 			"screen_position": city_positions.get(index, projection.get("position", Vector2.ZERO)),
@@ -1595,21 +1966,60 @@ func _sync_city_markers() -> void:
 			continue
 		var old_node := _sceneized_city_marker_nodes_by_id.get(old_id, null) as Control
 		if old_node != null and is_instance_valid(old_node):
-			var fade := old_node.create_tween()
-			var fade_duration := (
-				0.0
-				if _presentation_instant_test_mode
-				else (0.08 if _presentation_reduced_motion else 0.18)
-			)
-			fade.tween_property(
-				old_node,
-				"modulate",
-				Color(1, 1, 1, 0),
-				fade_duration
-			)
-			fade.tween_callback(old_node.queue_free)
+			_retire_city_marker_after_presentations(old_node)
 	_sceneized_city_marker_nodes = next_nodes
 	_sceneized_city_marker_nodes_by_id = next_by_id
+
+
+func _retire_city_marker_after_presentations(node: Control) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	if bool(node.get_meta("facility_retirement_fade_started", false)):
+		return
+	if _facility_lifecycle_trace_enabled:
+		_facility_lifecycle_trace_retirement_edge(node, "retire_requested")
+	if not node.is_inside_tree():
+		node.queue_free()
+		return
+	var callback: Callable = Callable(
+		self, "_on_retiring_city_marker_presentation_finished"
+	).bind(node)
+	if (
+		node.has_method("has_pending_facility_presentation")
+		and bool(node.call("has_pending_facility_presentation"))
+	):
+		# Keep the live old marker and its real Tween visible until every
+		# accepted cue finishes. It is already outside the current marker index.
+		if (
+			node.has_signal("facility_presentation_finished")
+			and not node.is_connected("facility_presentation_finished", callback)
+		):
+			node.connect("facility_presentation_finished", callback)
+		return
+	if (
+		node.has_signal("facility_presentation_finished")
+		and node.is_connected("facility_presentation_finished", callback)
+	):
+		node.disconnect("facility_presentation_finished", callback)
+	node.set_meta("facility_retirement_fade_started", true)
+	if _facility_lifecycle_trace_enabled:
+		_facility_lifecycle_trace_retirement_edge(node, "retire_fade_started")
+	var fade: Tween = node.create_tween()
+	var fade_duration: float = (
+		0.0
+		if _presentation_instant_test_mode
+		else (0.08 if _presentation_reduced_motion else 0.18)
+	)
+	fade.tween_property(node, "modulate", Color(1, 1, 1, 0), fade_duration)
+	fade.tween_callback(node.queue_free)
+
+
+func _on_retiring_city_marker_presentation_finished(
+	_receipt_id: String,
+	_evidence: Dictionary,
+	node: Control
+) -> void:
+	call_deferred("_retire_city_marker_after_presentations", node)
 
 
 func _city_marker_identity(marker: Dictionary, index: int) -> String:
@@ -1668,6 +2078,8 @@ func _dispatch_pending_facility_presentations_to_marker(
 				parity
 			)
 			continue
+		if _facility_lifecycle_trace_enabled:
+			_facility_lifecycle_trace_map_edge(receipt_id, "map_matched", request, node, parity)
 		var marker_result_variant: Variant = node.call(
 			"play_facility_presentation",
 			str(request.get("cue_id", "")),
@@ -1698,6 +2110,11 @@ func _dispatch_pending_facility_presentations_to_marker(
 		_facility_presentation_active[receipt_id] = active
 		_pending_facility_commit_animations.erase(receipt_id)
 		_facility_presentation_started_count += 1
+		if _facility_lifecycle_trace_enabled:
+			_facility_lifecycle_trace_map_edge(receipt_id, "map_dispatched_accepted", request, node, {
+				"map_dispatched_msec": int(active.get("started_msec", -1)),
+				"marker_request_queued": bool(marker_result.get("queued", false)),
+			})
 
 
 func _facility_presentation_request_matches_marker(
@@ -1774,6 +2191,14 @@ func _reject_pending_facility_presentation(
 	_facility_presentation_rejection_count += 1
 	if reason_code == "facility_presentation_destination_mismatch":
 		_facility_presentation_destination_parity_failure_count += 1
+	if _facility_lifecycle_trace_enabled:
+		_facility_lifecycle_trace_map_edge(receipt_id, "map_late_rejected", request, null, {
+			"reason_code": reason_code, "rejected_msec": int(rejection.get("rejected_msec", -1)),
+			"expected_slot_id": str(detail.get("expected_slot_id", "")),
+			"actual_slot_id": str(detail.get("actual_slot_id", "")),
+			"expected_region_id": str(detail.get("expected_region_id", "")),
+			"actual_region_id": str(detail.get("actual_region_id", "")),
+		})
 
 
 func _on_facility_marker_presentation_finished(
@@ -1782,10 +2207,14 @@ func _on_facility_marker_presentation_finished(
 ) -> void:
 	if _facility_presentation_finished.has(receipt_id):
 		_facility_presentation_duplicate_count += 1
+		if _facility_lifecycle_trace_enabled:
+			_facility_lifecycle_trace_map_edge(receipt_id, "map_finish_ignored_duplicate")
 		return
 	var active := _facility_presentation_active.get(receipt_id, {}) as Dictionary
 	if active.is_empty():
 		_facility_presentation_rejection_count += 1
+		if _facility_lifecycle_trace_enabled:
+			_facility_lifecycle_trace_map_edge(receipt_id, "map_finish_rejected_no_active")
 		return
 	var parity := active.get("destination_parity", {}) as Dictionary
 	var evidence := marker_evidence.duplicate(true)
@@ -1824,6 +2253,13 @@ func _on_facility_marker_presentation_finished(
 	_facility_presentation_evidence.append(evidence.duplicate(true))
 	while _facility_presentation_evidence.size() > 32:
 		_facility_presentation_evidence.pop_front()
+	if _facility_lifecycle_trace_enabled:
+		_facility_lifecycle_trace_map_edge(receipt_id, "map_real_finished", active, null, {
+			"marker_started_msec": int(evidence.get("started_msec", -1)),
+			"marker_completed_msec": int(evidence.get("completed_msec", -1)),
+			"map_completed_msec": int(evidence.get("map_completed_msec", -1)),
+			"marker_instance_id": int(active.get("marker_instance_id", 0)),
+		})
 	facility_presentation_finished.emit(
 		receipt_id,
 		evidence.duplicate(true)
@@ -1840,6 +2276,278 @@ func _facility_presentation_state_for_receipt(receipt_id: String) -> String:
 	if _facility_presentation_rejected.has(receipt_id):
 		return "rejected"
 	return "unknown"
+
+
+func set_facility_lifecycle_trace_enabled(enabled: bool) -> void:
+	_facility_lifecycle_trace_enabled = enabled
+	for node_variant: Variant in _sceneized_city_marker_nodes:
+		var node: Control = node_variant as Control
+		if enabled:
+			_facility_lifecycle_trace_bind_marker(node)
+		elif is_instance_valid(node) and node.has_method("set_facility_lifecycle_trace_enabled"):
+			node.call("set_facility_lifecycle_trace_enabled", false)
+	for entry_variant: Variant in _facility_lifecycle_trace_markers.values():
+		var entry: Dictionary = entry_variant as Dictionary
+		var node_weak: WeakRef = entry.get("node_weak") as WeakRef
+		var node: Control = node_weak.get_ref() as Control if node_weak != null else null
+		if is_instance_valid(node) and node.has_method("set_facility_lifecycle_trace_enabled"):
+			node.call("set_facility_lifecycle_trace_enabled", enabled)
+
+
+func facility_lifecycle_trace_snapshot(max_rows: int = 2048) -> Dictionary:
+	var rows: Array[Dictionary] = []
+	var receipts: Array[Dictionary] = []
+	var markers: Array[Dictionary] = []
+	var export_limit: int = clampi(max_rows, 0, FACILITY_LIFECYCLE_TRACE_EDGE_LIMIT)
+	for receipt_id: String in _facility_lifecycle_trace_receipt_order:
+		var ledger: Dictionary = _facility_lifecycle_trace_receipts.get(receipt_id, {}) as Dictionary
+		var edges: Array = ledger.get("edges", []) as Array
+		for edge_variant: Variant in edges:
+			rows.append((edge_variant as Dictionary).duplicate(true))
+		var state: String = _facility_presentation_state_for_receipt(receipt_id)
+		var live: Dictionary = {}
+		match state:
+			"pending": live = _pending_facility_commit_animations.get(receipt_id, {}) as Dictionary
+			"active": live = _facility_presentation_active.get(receipt_id, {}) as Dictionary
+			"rejected": live = _facility_presentation_rejected.get(receipt_id, {}) as Dictionary
+			"finished": live = _facility_presentation_finished.get(receipt_id, {}) as Dictionary
+		receipts.append({
+			"receipt_id": receipt_id, "map_state": state,
+			"request": (ledger.get("request", {}) as Dictionary).duplicate(true),
+			"marker_instance_id": int(live.get("marker_instance_id", 0)),
+			"map_dispatched_msec": int(live.get("started_msec", -1)) if state == "active" else -1,
+			"rejected_msec": int(live.get("rejected_msec", -1)),
+			"reason_code": str(live.get("reason_code", "")),
+			"map_completed_msec": int(live.get("map_completed_msec", -1)),
+			"retained_edge_count": edges.size(),
+			"dropped_edge_count": int(ledger.get("dropped_edge_count", 0)),
+		})
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.get("edge_sequence", 0)) < int(b.get("edge_sequence", 0))
+	)
+	var omitted: int = maxi(0, rows.size() - export_limit)
+	if rows.size() > export_limit:
+		rows.resize(export_limit)
+	for instance_variant: Variant in _facility_lifecycle_trace_markers:
+		markers.append(_facility_lifecycle_trace_marker_state(int(instance_variant)))
+	return {
+		"schema": "V076FacilityLifecycleBoundedTraceV1", "enabled": _facility_lifecycle_trace_enabled,
+		"map_instance_id": get_instance_id(), "observed_msec": Time.get_ticks_msec(),
+		"marker_generation_kind": "DIAGNOSTIC_INSTANCE_SEQUENCE_NOT_AUTHORITY",
+		"edge_capacity": FACILITY_LIFECYCLE_TRACE_EDGE_LIMIT,
+		"per_receipt_edge_capacity": FACILITY_LIFECYCLE_TRACE_PER_RECEIPT_LIMIT,
+		"receipt_capacity": FACILITY_LIFECYCLE_TRACE_RECEIPT_LIMIT,
+		"marker_capacity": FACILITY_LIFECYCLE_TRACE_MARKER_LIMIT,
+		"queue_prefix_capacity": FACILITY_LIFECYCLE_TRACE_QUEUE_PREFIX,
+		"retained_edge_count": _facility_lifecycle_trace_count,
+		"dropped_edge_count": _facility_lifecycle_trace_dropped_edges,
+		"evicted_receipt_count": _facility_lifecycle_trace_evicted_receipts,
+		"dropped_marker_count": _facility_lifecycle_trace_dropped_markers,
+		"empty_receipt_id_edge_count": _facility_lifecycle_trace_empty_id_edges,
+		"export_omitted_edge_count": omitted, "rows": rows,
+		"receipt_live_states": receipts, "marker_live_states": markers,
+		"diagnostic_only": true, "authority_writes": false,
+	}
+
+
+func _facility_lifecycle_trace_bind_marker(node: Control) -> int:
+	if not _facility_lifecycle_trace_enabled or not is_instance_valid(node):
+		return 0
+	var instance_id: int = node.get_instance_id()
+	if not _facility_lifecycle_trace_markers.has(instance_id):
+		if _facility_lifecycle_trace_markers.size() >= FACILITY_LIFECYCLE_TRACE_MARKER_LIMIT:
+			_facility_lifecycle_trace_dropped_markers += 1
+			return instance_id
+		_facility_lifecycle_trace_generation += 1
+		_facility_lifecycle_trace_markers[instance_id] = {
+			"node_weak": weakref(node), "marker_generation": _facility_lifecycle_trace_generation,
+			"marker_id": str(node.get_meta("facility_marker_id", "")),
+			"receipt_ids": [], "retire_requested_msec": -1,
+			"fade_started_msec": -1, "node_exit_msec": -1,
+		}
+		var exit_callback: Callable = Callable(self, "_on_facility_lifecycle_trace_marker_exit").bind(instance_id)
+		if not node.tree_exiting.is_connected(exit_callback):
+			node.tree_exiting.connect(exit_callback)
+	if node.has_method("set_facility_lifecycle_trace_enabled"):
+		node.call("set_facility_lifecycle_trace_enabled", true)
+	if node.has_signal("facility_lifecycle_trace_edge"):
+		var callback: Callable = Callable(self, "_on_facility_lifecycle_trace_marker_edge").bind(instance_id)
+		if not node.is_connected("facility_lifecycle_trace_edge", callback):
+			node.connect("facility_lifecycle_trace_edge", callback)
+	return instance_id
+
+
+func _facility_lifecycle_trace_marker_state(instance_id: int) -> Dictionary:
+	var entry: Dictionary = _facility_lifecycle_trace_markers.get(instance_id, {}) as Dictionary
+	var node_weak: WeakRef = entry.get("node_weak") as WeakRef
+	var node: Control = node_weak.get_ref() as Control if node_weak != null else null
+	var exists: bool = is_instance_valid(node)
+	var marker_id: String = str(node.get_meta("facility_marker_id", "")) if exists else str(entry.get("marker_id", ""))
+	var active_id: String = ""
+	var queue_ids: Array[String] = []
+	var queue_count: int = 0
+	if exists:
+		var active_variant: Variant = node.get("_facility_presentation_active")
+		if active_variant is Dictionary:
+			active_id = str((active_variant as Dictionary).get("receipt_id", ""))
+		var queue_variant: Variant = node.get("_facility_presentation_queue")
+		if queue_variant is Array:
+			var queue: Array = queue_variant as Array
+			queue_count = queue.size()
+			for index: int in range(mini(queue_count, FACILITY_LIFECYCLE_TRACE_QUEUE_PREFIX)):
+				if queue[index] is Dictionary:
+					queue_ids.append(str((queue[index] as Dictionary).get("receipt_id", "")))
+	return {
+		"marker_instance_id": instance_id, "marker_generation": int(entry.get("marker_generation", 0)),
+		"marker_id": marker_id, "marker_exists": exists,
+		"marker_inside_tree": exists and node.is_inside_tree(),
+		"current_marker_index_member": exists and _sceneized_city_marker_nodes_by_id.get(marker_id) == node,
+		"retire_requested_msec": int(entry.get("retire_requested_msec", -1)),
+		"fade_started_msec": int(entry.get("fade_started_msec", -1)),
+		"node_exit_msec": int(entry.get("node_exit_msec", -1)),
+		"retirement_state": ("EXITED_TREE" if int(entry.get("node_exit_msec", -1)) >= 0 else
+			("FADING" if int(entry.get("fade_started_msec", -1)) >= 0 else
+			("WAITING_FOR_PRESENTATIONS" if int(entry.get("retire_requested_msec", -1)) >= 0 else "NOT_REQUESTED"))),
+		"active_receipt_id": active_id, "queue_receipt_ids": queue_ids,
+		"queue_count": queue_count, "queue_omitted_count": maxi(0, queue_count - queue_ids.size()),
+	}
+
+
+func _facility_lifecycle_trace_map_edge(
+	receipt_id: String, edge_name: String, request: Dictionary = {},
+	node: Control = null, detail: Dictionary = {}
+) -> void:
+	if not _facility_lifecycle_trace_enabled:
+		return
+	var row: Dictionary = {"edge_name": edge_name, "edge_source": "Map"}
+	var fields: Dictionary = {}
+	for key: String in ["facility_id", "slot_id", "facility_type", "facility_action_mode", "cue_id", "target_region_id", "queued_msec"]:
+		if request.has(key):
+			fields[key] = request.get(key)
+	row["request"] = fields
+	var filtered_detail: Dictionary = {}
+	for key: String in ["reason_code", "rejected_msec", "map_dispatched_msec", "marker_request_queued",
+		"marker_started_msec", "marker_completed_msec", "map_completed_msec", "marker_instance_id",
+		"expected_slot_id", "actual_slot_id", "expected_region_id", "actual_region_id",
+		"expected_facility_type", "actual_facility_type", "actual_facility_id", "destination_authority_parity"]:
+		var value: Variant = detail.get(key)
+		if value is String or value is int or value is float or value is bool:
+			filtered_detail[key] = value
+	row["detail"] = filtered_detail
+	if is_instance_valid(node):
+		var instance_id: int = _facility_lifecycle_trace_bind_marker(node)
+		var entry: Dictionary = _facility_lifecycle_trace_markers.get(instance_id, {}) as Dictionary
+		var marker_receipts: Array = entry.get("receipt_ids", []) as Array
+		if not marker_receipts.has(receipt_id) and marker_receipts.size() < FACILITY_LIFECYCLE_TRACE_RECEIPT_LIMIT:
+			marker_receipts.append(receipt_id)
+		row.merge(_facility_lifecycle_trace_marker_state(instance_id), true)
+	_facility_lifecycle_trace_record(receipt_id, row)
+
+
+func _on_facility_lifecycle_trace_marker_edge(receipt_id: String, edge: Dictionary, instance_id: int) -> void:
+	if not _facility_lifecycle_trace_enabled:
+		return
+	var row: Dictionary = {"edge_source": "Marker"}
+	for key: String in ["edge_name", "observed_msec", "marker_instance_id", "marker_id", "facility_id",
+		"slot_id", "region_id", "active_receipt_id", "queue_count", "queue_omitted_count", "queue_position",
+		"blocking_receipt_id", "marker_started_msec", "marker_completed_msec", "playback_marker_id",
+		"playback_facility_id", "playback_slot_id", "playback_region_id"]:
+		var value: Variant = edge.get(key)
+		if value is String or value is int or value is float or value is bool:
+			row[key] = value
+	var prefix: Array[String] = []
+	var queue_variant: Variant = edge.get("queue_receipt_ids", [])
+	if queue_variant is Array:
+		var queue: Array = queue_variant as Array
+		for index: int in range(mini(queue.size(), FACILITY_LIFECYCLE_TRACE_QUEUE_PREFIX)):
+			if queue[index] is String:
+				prefix.append(queue[index])
+	row["queue_receipt_ids"] = prefix
+	var entry: Dictionary = _facility_lifecycle_trace_markers.get(instance_id, {}) as Dictionary
+	row["marker_generation"] = int(entry.get("marker_generation", 0))
+	_facility_lifecycle_trace_record(receipt_id, row)
+
+
+func _facility_lifecycle_trace_retirement_edge(node: Control, edge_name: String) -> void:
+	var instance_id: int = _facility_lifecycle_trace_bind_marker(node)
+	var entry: Dictionary = _facility_lifecycle_trace_markers.get(instance_id, {}) as Dictionary
+	if entry.is_empty():
+		return
+	var time_key: String = "retire_requested_msec" if edge_name == "retire_requested" else "fade_started_msec"
+	if int(entry.get(time_key, -1)) >= 0:
+		return
+	entry[time_key] = Time.get_ticks_msec()
+	for receipt_variant: Variant in entry.get("receipt_ids", []) as Array:
+		var row: Dictionary = _facility_lifecycle_trace_marker_state(instance_id)
+		row["edge_name"] = edge_name
+		row["edge_source"] = "Map"
+		_facility_lifecycle_trace_record(str(receipt_variant), row)
+
+
+func _on_facility_lifecycle_trace_marker_exit(instance_id: int) -> void:
+	if not _facility_lifecycle_trace_enabled:
+		return
+	var entry: Dictionary = _facility_lifecycle_trace_markers.get(instance_id, {}) as Dictionary
+	entry["node_exit_msec"] = Time.get_ticks_msec()
+	for receipt_variant: Variant in entry.get("receipt_ids", []) as Array:
+		var row: Dictionary = _facility_lifecycle_trace_marker_state(instance_id)
+		row["edge_name"] = "marker_node_exit"
+		row["edge_source"] = "Map"
+		_facility_lifecycle_trace_record(str(receipt_variant), row)
+
+
+func _facility_lifecycle_trace_record(receipt_id: String, row: Dictionary) -> void:
+	if not _facility_lifecycle_trace_enabled:
+		return
+	if receipt_id.is_empty():
+		_facility_lifecycle_trace_empty_id_edges += 1
+		return
+	if not _facility_lifecycle_trace_receipts.has(receipt_id):
+		if _facility_lifecycle_trace_receipt_order.size() >= FACILITY_LIFECYCLE_TRACE_RECEIPT_LIMIT:
+			var evicted: String = _facility_lifecycle_trace_receipt_order.pop_front()
+			var evicted_ledger: Dictionary = _facility_lifecycle_trace_receipts.get(evicted, {}) as Dictionary
+			var evicted_edges: Array = evicted_ledger.get("edges", []) as Array
+			_facility_lifecycle_trace_count -= evicted_edges.size()
+			_facility_lifecycle_trace_dropped_edges += evicted_edges.size()
+			_facility_lifecycle_trace_receipts.erase(evicted)
+			_facility_lifecycle_trace_evicted_receipts += 1
+		_facility_lifecycle_trace_receipt_order.append(receipt_id)
+		_facility_lifecycle_trace_receipts[receipt_id] = {"edges": [], "request": {}, "dropped_edge_count": 0}
+	var ledger: Dictionary = _facility_lifecycle_trace_receipts.get(receipt_id, {}) as Dictionary
+	var edges: Array = ledger.get("edges", []) as Array
+	if edges.size() >= FACILITY_LIFECYCLE_TRACE_PER_RECEIPT_LIMIT:
+		edges.pop_front()
+		ledger["dropped_edge_count"] = int(ledger.get("dropped_edge_count", 0)) + 1
+		_facility_lifecycle_trace_dropped_edges += 1
+		_facility_lifecycle_trace_count -= 1
+	if _facility_lifecycle_trace_count >= FACILITY_LIFECYCLE_TRACE_EDGE_LIMIT:
+		var oldest_id: String = ""
+		var oldest_sequence: int = _facility_lifecycle_trace_sequence + 1
+		for candidate_id: String in _facility_lifecycle_trace_receipt_order:
+			var candidate: Dictionary = _facility_lifecycle_trace_receipts.get(candidate_id, {}) as Dictionary
+			var candidate_edges: Array = candidate.get("edges", []) as Array
+			if not candidate_edges.is_empty() and int((candidate_edges[0] as Dictionary).get("edge_sequence", 0)) < oldest_sequence:
+				oldest_id = candidate_id
+				oldest_sequence = int((candidate_edges[0] as Dictionary).get("edge_sequence", 0))
+		if not oldest_id.is_empty():
+			var oldest: Dictionary = _facility_lifecycle_trace_receipts.get(oldest_id, {}) as Dictionary
+			var oldest_edges: Array = oldest.get("edges", []) as Array
+			oldest_edges.pop_front()
+			oldest["dropped_edge_count"] = int(oldest.get("dropped_edge_count", 0)) + 1
+			_facility_lifecycle_trace_dropped_edges += 1
+			_facility_lifecycle_trace_count -= 1
+	_facility_lifecycle_trace_sequence += 1
+	row["receipt_id"] = receipt_id
+	row["map_instance_id"] = get_instance_id()
+	row["edge_sequence"] = _facility_lifecycle_trace_sequence
+	if not row.has("observed_msec"):
+		row["observed_msec"] = Time.get_ticks_msec()
+	row["map_state_at_edge"] = _facility_presentation_state_for_receipt(receipt_id)
+	var request_variant: Variant = row.get("request", {})
+	if request_variant is Dictionary and not (request_variant as Dictionary).is_empty():
+		ledger["request"] = (request_variant as Dictionary).duplicate(true)
+	edges.append(row)
+	_facility_lifecycle_trace_count += 1
 
 
 func _sync_monster_tokens() -> void:
@@ -2131,12 +2839,14 @@ func _sync_action_callouts() -> void:
 		row += 1
 
 
-func _clear_sceneized_map_children() -> void:
+func _clear_sceneized_map_children(retained_nodes: Array[Node] = []) -> void:
 	for layer in [district_layer, route_layer, monster_layer, selection_layer, effect_layer, callout_layer, debug_overlay_layer]:
 		if layer == null:
 			continue
 		for child in layer.get_children():
 			if child.get_meta("sceneized_planet_map_child", false) and child.get_meta("sceneized_planet_map_kind", "") != "city":
+				if child in retained_nodes:
+					continue
 				layer.remove_child(child)
 				child.queue_free()
 	_sceneized_district_polygon_nodes.clear()
@@ -2186,6 +2896,8 @@ func _configure_editable_layers() -> void:
 
 
 func _sync_weather_overlay_layout() -> void:
+	if _v076_defer_hidden_sceneized_work():
+		return
 	if weather_layer == null or not weather_layer.has_method("set_region_layout") or size.x <= 1.0 or size.y <= 1.0:
 		return
 	var overview_compact := _sceneized_overview_compact()
@@ -2570,3 +3282,64 @@ func _draw_sceneized_placeholder() -> void:
 		12,
 		Color("#cbd5e1")
 	)
+
+
+func _v076_can_defer_same_chain_solar_flush() -> bool:
+	if _sceneized_projection_batch_depth != 2:
+		return false
+	if get_script() != load("res://scripts/ui/planet_map_view.gd"):
+		return false
+	var own_source := (get_script() as Script).source_code
+	if own_source.count(_V076_SAME_CHAIN_OWN_MAP_SOURCE_DIGEST) != 1:
+		return false
+	if own_source.replace(_V076_SAME_CHAIN_OWN_MAP_SOURCE_DIGEST, "0".repeat(64)).sha256_text() != _V076_SAME_CHAIN_OWN_MAP_SOURCE_DIGEST:
+		return false
+	if solar_camera_controller == null or not is_instance_valid(solar_camera_controller):
+		return false
+	var callback_script := solar_camera_controller.get_script() as Script
+	if callback_script != preload("res://scripts/ui/map/planet_solar_camera_controller.gd"):
+		return false
+	if solar_camera_controller.get("_map_view") != self:
+		return false
+	# Fresh source reads, never cached authorization. The official callback
+	# only writes solar/camera/button fields, and never queries projection nodes.
+	if callback_script.source_code.sha256_text() != "75a583d3196e24adce968536da28ce64b7ff39d255b641f6e5c20938c98cc35d":
+		return false
+	var camera_base := (get_script() as Script).get_base_script()
+	if camera_base == null or camera_base.source_code.sha256_text() != "98419c35ec7a3f5b50ff306befc9ce6df8168ca7816443c0ce3f1950752b6969":
+		return false
+	return true
+
+# Development-only bounded CPU counters. No scene, authority, RNG, receipt,
+# resource, pixel or private gameplay data is read by this instrumentation.
+# Counts persist per Node; callers compare primitive snapshots at cue boundaries.
+var _v076_motion_cpu_profile_enabled := OS.get_environment("V076_MAP_MOTION_CPU_PROFILE") == "1"
+var _v076_motion_cpu_profile: Dictionary = {
+	"planet_process_total": {"count": 0, "total_usec": 0, "max_usec": 0},
+	"planet_base_process": {"count": 0, "total_usec": 0, "max_usec": 0},
+	"planet_projection_signature": {"count": 0, "total_usec": 0, "max_usec": 0},
+	"planet_projection_nodes_immediate": {"count": 0, "total_usec": 0, "max_usec": 0},
+	"planet_draw_cpu": {"count": 0, "total_usec": 0, "max_usec": 0},
+	"planet_sceneized_full_sync": {"count": 0, "total_usec": 0, "max_usec": 0},
+	"planet_sceneized_dynamic_sync": {"count": 0, "total_usec": 0, "max_usec": 0},
+}
+
+
+func _v076_record_motion_cpu(section: String, elapsed_usec: int) -> void:
+	var counter: Dictionary = _v076_motion_cpu_profile[section]
+	counter["count"] = int(counter["count"]) + 1
+	counter["total_usec"] = int(counter["total_usec"]) + elapsed_usec
+	counter["max_usec"] = maxi(int(counter["max_usec"]), elapsed_usec)
+
+
+func presentation_cpu_profile_snapshot() -> Dictionary:
+	return {
+		"schema": "V076PresentationMotionCpuPrimitiveProfileV1",
+		"enabled": _v076_motion_cpu_profile_enabled,
+		"diagnostic_only": true,
+		"authority_reads": 0,
+		"authority_writes": 0,
+		"gpu_timing": false,
+		"timings_may_nest_do_not_sum": true,
+		"counters": _v076_motion_cpu_profile.duplicate(true),
+	}

@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/v076/v076_chapter_goal_readable_layout.gd" id="1_layout"]
+
+[node name="ChapterGoalReadableLayout" type="Control"]
+visible = false
+mouse_filter = 2
+script = ExtResource("1_layout")

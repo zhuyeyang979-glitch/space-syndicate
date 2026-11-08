@@ -1,0 +1,27 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/main.tscn" id="1_main"]
+[ext_resource type="Script" path="res://scripts/v076/save/v076_native_economic_run_save_flow_candidate.gd" id="2_flow"]
+[ext_resource type="Script" path="res://scripts/v076/save/v076_native_economic_run_owner_candidate.gd" id="3_owner"]
+[ext_resource type="PackedScene" path="res://scenes/candidates/V076NativeRunSaveCandidate.tscn" id="4_save"]
+[ext_resource type="Script" path="res://scripts/v076/save/v076_native_economic_combat_save_candidate.gd" id="5_combat"]
+
+[ext_resource type="Script" path="res://scripts/v076/save/v076_native_run_restore_menu_candidate.gd" id="6_menu"]
+
+[node name="Main" instance=ExtResource("1_main")]
+
+[node name="V075RuntimeComposition" parent="." index="0"]
+script = ExtResource("2_flow")
+
+[node name="V075RuntimeOwner" parent="V075RuntimeComposition" index="1"]
+script = ExtResource("3_owner")
+
+[node name="V075CombatRuntimeOwner" parent="V075RuntimeComposition" index="2"]
+script = ExtResource("5_combat")
+
+[node name="CommercialMenuLifecycleApplicationFlowController" parent="." index="3"]
+script = ExtResource("6_menu")
+
+[node name="NativeRunSaveCandidate" parent="." instance=ExtResource("4_save")]
+
+[editable path="V075RuntimeComposition"]

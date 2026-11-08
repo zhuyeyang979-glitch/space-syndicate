@@ -1,10 +1,36 @@
 extends "res://scripts/ui/v074/v074_sample_game_screen.gd"
 class_name V075SampleGameScreen
 
+const _V076_PARALLEL_REGION_OWN_SOURCE_DIGEST := "2ca834b4211f18da31e1bcc3ff63244fce1303b2538bbe79cdcf2fa03f3cd422"
+
+var _planet_first_layout: Node
+var _vertical_supply_layout: Node
+var _planet_focus_zoom: Node
+
 signal combat_projection_applied(projection: Dictionary)
 signal combat_receipt_processed(receipt_id: String, result: Dictionary)
 
 const V075_RULESET_ID := "v0.7.5"
+const RegionIntegrityPlanetAdapter := preload(
+	"res://scripts/v075/region/v075_region_integrity_planet_presentation_adapter_v1.gd"
+)
+const ReadableCardDetail := preload("res://scripts/ui/v076/v076_readable_card_detail.gd")
+const CurrentCardPlayerText := preload("res://scripts/ui/v076/v076_current_card_player_text.gd")
+const PlayerActionFeedback := preload("res://scripts/ui/v076/v076_player_action_feedback.gd")
+const CandidateCommodityPlayerText := preload("res://scripts/ui/v076/v076_candidate_commodity_player_text.gd")
+const StandardCommodityProfile := preload("res://scripts/v076/economy/v076_commodity_chain_candidate_profile.gd")
+const STANDARD_ECONOMIC_LEGACY := "legacy"
+const STANDARD_ECONOMIC_SETUP_META := &"space_syndicate_pending_standard_economic_mode"
+const STANDARD_ECONOMIC_PLAYER_REASONS := {
+	"standard_commodity_mode_invalid": "候选模式无效，请重新选择经济模式。",
+	"standard_commodity_candidate_cannot_mix_chapter": "候选标准局不能与教学设置混用，请返回菜单重新选择。",
+	"standard_commodity_candidate_setup_invalid": "候选配置无效，请重新开始新局配置。",
+}
+var _standard_economic_setup_mode := STANDARD_ECONOMIC_LEGACY
+@onready var _standard_economic_mode_option: OptionButton = %StandardEconomicModeOption
+@onready var _standard_economic_mode_hint: Label = %StandardEconomicModeHint
+const MonsterTargetCommitment := preload("res://scripts/ui/v076/v076_monster_target_commitment.gd")
+const MonsterConfirmEdge := preload("res://scripts/ui/v076/v076_monster_confirm_edge_observer.gd")
 const BASE_V074_RULESET_ID := "v0.7.4"
 const DEFAULT_VIEWER_ID := "player.local"
 const DEFAULT_PRIVATE_SKILL_INTENT_KIND := (
@@ -41,6 +67,9 @@ const V075CardDefinitionRegistry := preload(
 )
 const V075InteractiveCardFaceScene := preload(
 	"res://scenes/ui/v075/V075InteractiveCardFace.tscn"
+)
+const CENTRAL_PUBLIC_ACTION_SCENE := preload(
+	"res://scenes/ui/v075/V075PublicActionArrangement.tscn"
 )
 const PresentationReceiptIdentity := preload(
 	"res://scripts/v075/presentation/v075_presentation_receipt_identity_v2.gd"
@@ -286,9 +315,9 @@ const COMBAT_MAP_DEFAULT_COLOR := Color("#74d9c6")
 @onready var _public_action_feed_panel: PanelContainer = %PublicActionFeedPanel
 @onready var _current_action_banner: Label = %CurrentActionBanner
 @onready var _public_action_feed: RichTextLabel = %PublicActionFeed
-@onready var _central_public_action_arrangement: Control = (
-	%CentralPublicActionArrangement
-)
+@onready var _central_public_action_arrangement: Control = get_node_or_null(
+	"RootMargin/Shell/TableArea/PlanetBoard/PlanetRows/PlanetStageViewport/CentralPublicActionArrangement"
+) as Control
 @onready var _current_action_panel: PanelContainer = %CurrentActionPanel
 @onready var _current_action_title: Label = %CurrentActionTitle
 @onready var _current_action_details: Label = %CurrentActionDetails
@@ -321,6 +350,26 @@ const COMBAT_MAP_DEFAULT_COLOR := Color("#74d9c6")
 )
 
 var _v075_flow: Node
+# Independent default-OFF render continuation; actual Flow owns its sequence.
+var _v076_screen_steps_input: Dictionary = {}
+var _v076_screen_steps_cursor: int = -1
+var _v076_screen_steps_frame: int = -1
+var _v076_screen_steps_input_hold: bool = false
+var _v076_screen_steps_cpu_usec: int = 0
+var _v076_screen_steps_parent_usec: int = 0
+var _v076_screen_steps_count: int = 0
+var _v076_screen_steps_total_usec: int = 0
+var _v076_screen_steps_max_usec: int = 0
+var _v076_screen_steps_completed: int = 0
+var _v076_screen_steps_fallback: int = 0
+var _v076_screen_steps_planet_substeps: bool = false
+var _v076_screen_steps_planet_prepare_usec: int = 0
+var _v076_screen_steps_planet_apply_usec: int = 0
+var _v076_screen_steps_planet_fallback: int = 0
+
+var _v076_bounded_projection_sequence: int = 0
+var _v076_bounded_projection_completed: int = 0
+var _v076_bounded_projection_fault: String = ""
 var _v075_capabilities: Dictionary = {}
 var _v075_identity: Dictionary = {}
 var _v075_snapshot: Dictionary = {}
@@ -328,6 +377,11 @@ var _combat_projection: Dictionary = {}
 var _projection_adapter: RefCounted = ProjectionAdapter.new()
 var _presentation_consumer: Node
 var _presentation_consumer_owner: Node
+# Runtime cues use the bound Flow's ordered publication route. Keep the actual
+# previous source separately because bind_application_flow replaces _v075_flow
+# before releasing presentation bindings from the preceding Flow instance.
+var _presentation_cue_source: Node
+var _presentation_cue_signal_name: String = ""
 var _presentation_source_mode := PRESENTATION_SOURCE_UNBOUND
 var _presentation_signal_connected := false
 var _presentation_source_bind_count := 0
@@ -438,10 +492,12 @@ var _combat_map_callout_count := 0
 var _combat_map_last_sync_signature := ""
 var _selected_track_item: Dictionary = {}
 var _selected_commodity_item: Dictionary = {}
+var _hand_layout_refresh_pending := false
 var _pending_confirm_binding: Dictionary = {}
 var _military_target_choice_bindings: Array[Dictionary] = []
 var _current_action_mode := "idle"
 var _current_action_source_surface := ""
+var _track_purchase_hover_source_id := ""
 var _current_action_started_msec := 0
 var _local_public_feedback: Array[Dictionary] = []
 var _action_feedback_samples_msec: Array[int] = []
@@ -471,10 +527,28 @@ var _pacing_state: Dictionary = {}
 var _fast_forward_button: Button = null
 var _fast_forward_request_pending := false
 var _single_viewport_layout_snapshot: Dictionary = {}
+var _v076_dock_minimum_settle_scheduled := false
+var _v076_dock_minimum_settle_in_progress := false
+var _v076_dock_minimum_settle_reschedule_required := false
+var _v076_dock_minimum_settle_completed_count := 0
+var _v076_dock_minimum_settle_last_signature := ""
 var _action_submission_pending := false
+var _private_pending := false
+var _private_pending_id := ""
+var _military_pending_id := ""
+# Local UI leases; authority still owns acceptance and cancellation.
+var _v076_buffered_action_context_by_intent: Dictionary = {}
+# Unconfirmed facility choice; never an authority command.
+var _v076_facility_target_context: Dictionary = {}
+var _v076_facility_target_generation := 0
+var _v076_facility_target_resume_scheduled := false
+# Presentation-only controls; release recomputes current rules.
+var _v076_publication_controls_pending := false
+var _v076_publication_control_tooltips: Dictionary = {}
 var _active_hand_category := "general"
 var _pending_public_card_instance_ids: Dictionary = {}
 var _commodity_hand_visible_count := 0
+var _commodity_hand_preview_content_revision := 0
 var _commodity_hand_projection_latency_msec := 0
 var _card_zone_multi_projection_count := 0
 var _accepted_card_hand_residual_count := 0
@@ -502,6 +576,14 @@ var _coach_close_fence_release_scheduled := false
 var _coach_close_fence_skipped_refresh_count := 0
 var _v076_handoff_fast_path_reentry := false
 var _v076_acceptance_refresh_suppressed := false
+var _v076_acceptance_state_dirty := false
+var _v076_acceptance_refresh_active := false
+var _combat_ui_acceptance_call_count := 0
+var _combat_ui_acceptance_total_usec := 0
+var _combat_ui_acceptance_last_usec := 0
+var _combat_ui_acceptance_max_usec := 0
+var _v076_acceptance_debug_scope_active := false
+var _v076_acceptance_debug_scope_snapshot: Dictionary = {}
 var _v076_deferred_full_snapshot: Dictionary = {}
 var _v076_full_snapshot_scheduled := false
 var _presentation_settings_snapshot: Dictionary = (
@@ -544,6 +626,7 @@ var _final_settlement_projection_fingerprints: Dictionary = {}
 var _pending_final_settlement_generation := 0
 var _pending_final_settlement_check_scheduled := false
 var _pending_final_settlement_deadline_msec := 0
+var _pending_final_settlement_progress_signature := ""
 var _pending_final_settlement_present_count := 0
 var _pending_final_settlement_cancel_count := 0
 var _pending_final_settlement_timeout_count := 0
@@ -551,11 +634,40 @@ var _pending_final_settlement_last_theater_debug: Dictionary = {}
 
 
 func _exit_tree() -> void:
+	_v076_screen_steps_cancel()
+	_v076_bounded_projection_sequence = 0
 	_cancel_pending_final_settlement("TREE_EXIT")
 
 
+func _ensure_central_public_action_arrangement() -> void:
+	if is_instance_valid(_central_public_action_arrangement):
+		return
+	var stage := get_node_or_null(
+		"RootMargin/Shell/TableArea/PlanetBoard/PlanetRows/PlanetStageViewport"
+	) as Control
+	if stage == null:
+		push_error("V075 central public action stage is missing.")
+		return
+	var arrangement := CENTRAL_PUBLIC_ACTION_SCENE.instantiate() as Control
+	if arrangement == null:
+		push_error("V075 central public action scene could not be instantiated.")
+		return
+	arrangement.name = "CentralPublicActionArrangement"
+	stage.add_child(arrangement)
+	arrangement.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	arrangement.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	arrangement.z_index = 35
+	_central_public_action_arrangement = arrangement
+
+
 func _ready() -> void:
+	_preview_planet_adapter = RegionIntegrityPlanetAdapter.new()
 	set_process_input(true)
+	_ensure_central_public_action_arrangement()
+	if is_instance_valid(_central_public_action_arrangement) and _central_public_action_arrangement.has_method("configure_parallel_public_resource_guard"):
+		_central_public_action_arrangement.call("configure_parallel_public_resource_guard", Callable(self, "_parallel_public_resolution_resources_clear"))
+	if OS.get_environment("V076_PARALLEL_PUBLIC_LANES_EXPERIMENT") == "1" and is_instance_valid(_central_public_action_arrangement) and _central_public_action_arrangement.has_method("configure_parallel_public_scoped_resource_guard"):
+		_central_public_action_arrangement.call("configure_parallel_public_scoped_resource_guard", Callable(self, "_parallel_public_resolution_scoped_resources_clear"), _parallel_public_region_scope_program)
 	_configure_commodity_preview_dock()
 	if is_instance_valid(_combat_surface):
 		_combat_surface.connect(
@@ -652,6 +764,16 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_on_combat_viewport_size_changed)
 	get_viewport().size_changed.connect(_layout_bottom_countdown)
 	super._ready()
+	# Region details are a local inspector. Its full-screen layout/dimmer must
+	# not intercept hand tabs or other controls outside the actual panel.
+	# Keep Center/Panel and its target/close controls on their original filters.
+	_region_popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	(_region_popup.get_node("Dim") as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	(_region_popup.get_node("Center") as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# The commercial menu is the single New Game entry after the first run.
+	# The inherited header control would reopen setup on an active table.
+	_new_game_button.disabled = true
+	_new_game_button.visible = false
 	var track_finished := Callable(self, "_on_track_handoff_animation_finished")
 	if not track_handoff_animation_finished.is_connected(track_finished):
 		track_handoff_animation_finished.connect(track_finished)
@@ -661,7 +783,8 @@ func _ready() -> void:
 	)
 	_dock_target_rail_in_production_flow()
 	_set_v075_chrome()
-	_combat_title.text = "DIRECT ACTION"
+	_configure_standard_economic_mode_setup()
+	_combat_title.text = "战斗行动"
 	_combat_status.text = "等待战斗投影"
 	_set_combat_surface_visibility()
 	_update_current_action_panel()
@@ -683,6 +806,7 @@ func _ready() -> void:
 				"coach_activity_changed",
 				Callable(self, "_on_coach_activity_changed")
 			)
+	call_deferred("_initialize_planet_first_layout")
 	call_deferred("_resolve_combat_layout")
 	call_deferred("_ensure_resolution_screen_effect_layer")
 	call_deferred("_bind_facility_presentation_finished_source")
@@ -691,6 +815,78 @@ func _ready() -> void:
 		"apply_presentation_settings",
 		_presentation_settings_snapshot.duplicate(true)
 	)
+
+
+func _initialize_planet_first_layout() -> void:
+	_planet_first_layout = get_node_or_null("PlanetFirstLayout")
+	_vertical_supply_layout = get_node_or_null("VerticalSupplyLayout")
+	_planet_focus_zoom = get_node_or_null("PlanetFocusZoom")
+	if not is_instance_valid(_planet_first_layout) or not is_instance_valid(_vertical_supply_layout) or not is_instance_valid(_planet_focus_zoom):
+		return
+	_vertical_supply_layout.call("bind_screen", self)
+	_planet_focus_zoom.call("bind_screen", self)
+	_planet_focus_zoom.call("bind_layout", _planet_first_layout)
+	if not _planet_first_layout.is_connected("candidate_changed", _on_planet_first_candidate_changed):
+		_planet_first_layout.connect("candidate_changed", _on_planet_first_candidate_changed)
+	if not _planet_first_layout.is_connected("layout_applied", _on_planet_first_layout_applied):
+		_planet_first_layout.connect("layout_applied", _on_planet_first_layout_applied)
+	_planet_first_layout.call("bind_screen", self)
+	var toggle := get_node_or_null("%PlanetFirstLayoutButton") as Button
+	if toggle != null and not toggle.pressed.is_connected(_toggle_planet_first_layout):
+		toggle.pressed.connect(_toggle_planet_first_layout)
+	_on_planet_first_candidate_changed(bool(_planet_first_layout.call("candidate_enabled")))
+
+
+func _planet_first_candidate_enabled() -> bool:
+	return is_instance_valid(_planet_first_layout) and bool(_planet_first_layout.call("candidate_enabled"))
+
+
+func _toggle_planet_first_layout() -> void:
+	if is_instance_valid(_planet_first_layout):
+		_planet_first_layout.call("set_candidate_enabled", not _planet_first_candidate_enabled())
+
+
+func _on_planet_first_candidate_changed(enabled: bool) -> void:
+	ReadableCardDetail.close_for(self)
+	_apply_planet_first_card_readability(enabled)
+	if not enabled and is_instance_valid(_planet_focus_zoom):
+		_planet_focus_zoom.call("set_candidate_enabled", false)
+	if is_instance_valid(_vertical_supply_layout):
+		if enabled:
+			_vertical_supply_layout.call("activate", _planet_first_layout.call("supply_host"))
+		else:
+			_vertical_supply_layout.call("deactivate")
+	if enabled and is_instance_valid(_planet_focus_zoom):
+		_planet_focus_zoom.call("set_candidate_enabled", true)
+	var toggle := get_node_or_null("%PlanetFirstLayoutButton") as Button
+	if toggle != null:
+		toggle.text = "原布局" if enabled else "星球优先"
+	if enabled:
+		_apply_single_viewport_layout()
+		_resolve_combat_layout()
+	else:
+		# Label wrapping and container minimums settle after the rail is
+		# horizontal again. Do not lock their former narrow height into the
+		# legacy panel minimum in the same pointer callback.
+		_apply_commodity_preview_geometry(get_viewport_rect().size)
+		call_deferred("_settle_planet_first_original_layout")
+
+
+func _settle_planet_first_original_layout() -> void:
+	await get_tree().process_frame
+	if not is_inside_tree():
+		return
+	await get_tree().process_frame
+	if not is_inside_tree() or _planet_first_candidate_enabled():
+		return
+	_apply_single_viewport_layout()
+	_resolve_combat_layout()
+
+
+func _on_planet_first_layout_applied(snapshot: Dictionary) -> void:
+	if _planet_first_candidate_enabled():
+		_single_viewport_layout_snapshot = snapshot.duplicate(true)
+		call_deferred("_fit_hand_cards_to_single_row")
 
 
 func apply_presentation_settings(snapshot: Dictionary) -> Dictionary:
@@ -1407,6 +1603,9 @@ func card_table_presentation_debug_snapshot() -> Dictionary:
 		"pending_final_settlement_timeout_count": (
 			_pending_final_settlement_timeout_count
 		),
+		"pending_final_settlement_progress_signature": (
+			_pending_final_settlement_progress_signature
+		),
 		"pending_final_settlement_theater": (
 			_pending_final_settlement_last_theater_debug.duplicate(true)
 		),
@@ -1587,6 +1786,7 @@ func _reset_card_table_presentation_bridge() -> void:
 	_final_settlement_projection_fingerprints = {}
 	_pending_final_settlement_check_scheduled = false
 	_pending_final_settlement_deadline_msec = 0
+	_pending_final_settlement_progress_signature = ""
 	_pending_final_settlement_present_count = 0
 	_pending_final_settlement_cancel_count = 0
 	_pending_final_settlement_timeout_count = 0
@@ -1594,6 +1794,9 @@ func _reset_card_table_presentation_bridge() -> void:
 
 
 func _prepare_card_table_surfaces_for_new_game() -> void:
+	_reset_private_pending()
+	_reset_military_pending()
+	_clear_v076_facility_target_context()
 	_cancel_pending_final_settlement("NEW_GAME")
 	if (
 		is_instance_valid(_central_public_action_arrangement)
@@ -1713,6 +1916,70 @@ func show_new_game_setup() -> void:
 	call_deferred("_focus_seed_input_for_new_game_setup")
 
 
+func _configure_standard_economic_mode_setup() -> void:
+	# Selection is presentation-only until the original New Game confirmation.
+	# A finished match's existing fresh-Main route carries only this UI enum.
+	_standard_economic_mode_option.clear()
+	_standard_economic_mode_option.add_item("标准局 · 基础经济")
+	_standard_economic_mode_option.set_item_metadata(0, STANDARD_ECONOMIC_LEGACY)
+	_standard_economic_mode_option.add_item("标准局 · 真实商品经济（候选）")
+	_standard_economic_mode_option.set_item_metadata(1, StandardCommodityProfile.PROFILE_ID)
+	var selected := STANDARD_ECONOMIC_LEGACY
+	var root_window := get_tree().root
+	if root_window.has_meta(STANDARD_ECONOMIC_SETUP_META):
+		var pending: Variant = root_window.get_meta(STANDARD_ECONOMIC_SETUP_META)
+		root_window.remove_meta(STANDARD_ECONOMIC_SETUP_META)
+		if pending is String and pending in [STANDARD_ECONOMIC_LEGACY, StandardCommodityProfile.PROFILE_ID]:
+			selected = pending
+	_standard_economic_mode_option.item_selected.connect(_on_standard_economic_mode_selected)
+	set_standard_economic_mode(selected)
+
+
+func set_standard_economic_mode(mode: String) -> bool:
+	if mode not in [STANDARD_ECONOMIC_LEGACY, StandardCommodityProfile.PROFILE_ID]:
+		_show_toast("standard_commodity_mode_invalid", false)
+		return false
+	_standard_economic_setup_mode = mode
+	if not is_instance_valid(_standard_economic_mode_option):
+		return true
+	var candidate := mode == StandardCommodityProfile.PROFILE_ID
+	_standard_economic_mode_option.select(1 if candidate else 0)
+	_standard_economic_mode_hint.text = (
+		"仅支持新局｜全场设施行动达到本局目标后结算；按设施→资产→座位判胜。"
+		if candidate else "基础经济：设施收益受昼夜与区域完整度影响。"
+	)
+	_standard_economic_mode_hint.tooltip_text = (
+		"真实商品经济（候选）使用实际生产、需求、仓储和物流。全场设施行动达到本局目标后结算；胜者按设施数、资产总量、座位顺序比较，GDP不直接判胜。当前仅支持新局，不支持中途保存/读取。"
+		if candidate else "使用当前标准经济与终局规则；教学章节进度单独保存。"
+	)
+	%PersistenceNotice.text = (
+		"候选仅支持新局；暂不支持中途保存/读取。"
+		if candidate else "本局仅支持新游戏；暂不支持中途保存"
+	)
+	return true
+
+
+func _on_standard_economic_mode_selected(index: int) -> void:
+	var mode: Variant = _standard_economic_mode_option.get_item_metadata(index)
+	if not mode is String:
+		set_standard_economic_mode(_standard_economic_setup_mode)
+		_show_toast("standard_commodity_mode_invalid", false)
+		return
+	if not set_standard_economic_mode(mode):
+		set_standard_economic_mode(_standard_economic_setup_mode)
+
+
+func _request_new_game(player_count: int) -> void:
+	# Preserve the active V074 map/seat draft and original click-through guard.
+	# Map preview never receives this field, and legacy remains field-absent.
+	_last_planet_payload_signature = ""
+	var parameters := _map_parameters(player_count)
+	if _standard_economic_setup_mode == StandardCommodityProfile.PROFILE_ID:
+		parameters["standard_economic_mode"] = StandardCommodityProfile.PROFILE_ID
+	_emit_intent("new_game.start", parameters)
+	_map_input_guard_until_msec = Time.get_ticks_msec() + NEW_GAME_MAP_INPUT_GUARD_MSEC
+
+
 func _focus_seed_input_for_new_game_setup() -> void:
 	## The commercial menu button owns GUI focus until its overlay closes.  Move
 	## that presentation-only focus to the existing Seed owner on the next idle
@@ -1754,8 +2021,26 @@ func _configure_commodity_preview_dock() -> void:
 	_commodity_hand_preview_panel.mouse_filter = Control.MOUSE_FILTER_PASS
 
 
+var _v076_ui_process_cpu_profile_enabled: bool = OS.get_environment("V076_MAP_MOTION_CPU_PROFILE") == "1"
+
 func _process(delta: float) -> void:
+	var process_started_usec := Time.get_ticks_usec() if _v076_ui_process_cpu_profile_enabled else 0
+	var process_section_started_usec := process_started_usec
 	_runtime_frame_count += 1
+	if _v076_screen_steps_input_hold and _v076_screen_steps_input.is_empty() and not _v076_facility_publication_busy():
+		_v076_screen_steps_input_hold = false
+		# Recompute from the final current DTO, never restore entry-time bits.
+		_refresh_phase()
+		_refresh_hand()
+		_refresh_queue()
+		_update_current_action_panel()
+	# This getter reads only the Flow publication counters; no player snapshot.
+	if _v076_facility_publication_busy() != _v076_publication_controls_pending:
+		_refresh_phase()
+	_poll_v076_facility_target_context()
+	if _v076_ui_process_cpu_profile_enabled:
+		_record_v076_projection_section("frame_screen_publication_target_gate", Time.get_ticks_usec() - process_section_started_usec)
+		process_section_started_usec = Time.get_ticks_usec()
 	if str(_snapshot.get("phase", "")) == "submission":
 		# This is presentation interpolation only. The Runtime Owner remains the
 		# sole clock authority; the Screen mirrors its effective pace and is
@@ -1774,14 +2059,64 @@ func _process(delta: float) -> void:
 		_timer_label.text = "%02d s" % int(ceil(_submission_remaining))
 		_timer_progress.value = _submission_remaining
 	_sync_bottom_countdown()
+	if _v076_ui_process_cpu_profile_enabled:
+		_record_v076_projection_section("frame_screen_countdown", Time.get_ticks_usec() - process_section_started_usec)
+		process_section_started_usec = Time.get_ticks_usec()
 	_update_resolution_screen_links()
+	if _v076_ui_process_cpu_profile_enabled:
+		_record_v076_projection_section("frame_screen_resolution_links", Time.get_ticks_usec() - process_section_started_usec)
+		process_section_started_usec = Time.get_ticks_usec()
 	_acceptance_refresh_elapsed += delta
 	_advance_track_presentation(delta)
+	if _v076_ui_process_cpu_profile_enabled:
+		_record_v076_projection_section("frame_screen_track_interpolation", Time.get_ticks_usec() - process_section_started_usec)
+		process_section_started_usec = Time.get_ticks_usec()
 	if _acceptance_refresh_elapsed >= ACCEPTANCE_REFRESH_SECONDS:
 		_acceptance_refresh_elapsed = 0.0
-		# The authority edge is already committed. The deferred full projection
-		# below will refresh diagnostics after the handoff; do not walk the full
-		# audit on this critical edge.
+		_refresh_live_commodity_economy_projection()
+	if _v076_ui_process_cpu_profile_enabled:
+		_record_v076_projection_section("frame_screen_commodity_interval", Time.get_ticks_usec() - process_section_started_usec)
+		_record_v076_projection_section("frame_screen_process_total", Time.get_ticks_usec() - process_started_usec)
+
+
+func presentation_cpu_profile_snapshot() -> Dictionary:
+	# Fixed primitive diagnostic rows only. No snapshot, authority or private read.
+	var counters: Dictionary = {}
+	for section: String in ["frame_screen_publication_target_gate", "frame_screen_countdown", "frame_screen_resolution_links", "frame_screen_track_interpolation", "frame_screen_commodity_interval", "frame_screen_process_total"]:
+		counters[section] = (_v076_projection_section_timings.get(section, {"count": 0, "total_usec": 0, "max_usec": 0, "last_usec": 0}) as Dictionary).duplicate(true)
+	return {"schema": "V076ScreenProcessCpuProfileV1", "enabled": _v076_ui_process_cpu_profile_enabled, "diagnostic_only": true, "authority_reads": 0, "authority_writes": 0, "gpu_timing": false, "timings_may_nest_do_not_sum": true, "scope": "synchronous_process_body_elapsed_wall; total includes timer accounting; does not include RenderingServer.draw", "counters": counters}
+
+func _refresh_live_commodity_economy_projection() -> void:
+	# Existing one-second edge: read only commodity data, preserving action state.
+	if not _commodity_candidate_enabled() or str(_v075_snapshot.get("phase", "")) != "submission" \
+			or not is_instance_valid(_v075_flow) or not _v075_flow.has_method("local_commodity_display_snapshot"):
+		return
+	var started_usec := Time.get_ticks_usec()
+	var current := _v075_flow.call("local_commodity_display_snapshot") as Dictionary
+	var economy := current.get("commodity_economy", {}) as Dictionary
+	var viewer := str(_v075_snapshot.get("viewer_id", ""))
+	var previous_economy := _v075_snapshot.get("commodity_economy", {}) as Dictionary
+	if current.get("accepted") == true and current.get("viewer_id") == viewer \
+			and economy.get("accepted") == true and economy.get("owner_id") == viewer \
+			and not str(current.get("session_id", "")).is_empty() \
+			and current.get("session_id") == economy.get("session_id") \
+			and current.get("session_id") == previous_economy.get("session_id") \
+			and current.get("match_id") == _v075_snapshot.get("match_id") \
+			and current.get("phase") == _v075_snapshot.get("phase") \
+			and current.get("batch_id") == _v075_snapshot.get("batch_id") \
+			and economy.get("economic_policy") == "commodity_chain_candidate_v1" \
+			and economy.get("profile_id") == "commodity_chain_candidate_v1":
+		var color := str(_selected_commodity_item.get("primary_color", _selected_card_color))
+		var previous_status := _commodity_warehouse_status_text(color)
+		_v075_snapshot["commodity_economy"] = economy.duplicate(true)
+		_refresh_commodity_warehouse_preview_text()
+		var status := _commodity_warehouse_status_text(color)
+		if not previous_status.is_empty() and status != previous_status:
+			if is_instance_valid(_region_popup_body) and _current_action_mode == "commodity_info" and _region_popup.visible:
+				_region_popup_body.text = _region_popup_body.text.replace(previous_status, status)
+			if is_instance_valid(_current_action_details):
+				_current_action_details.tooltip_text = _current_action_details.tooltip_text.replace(previous_status, status)
+	_record_v076_projection_section("v075_commodity_economy_refresh", Time.get_ticks_usec() - started_usec)
 
 
 func _layout_bottom_countdown() -> void:
@@ -1858,13 +2193,17 @@ func bind_application_flow(
 	_bind_pacing_source(flow)
 	_bind_track_presentation_source(flow)
 	super.bind_application_flow(flow, identity, capabilities)
+	if is_instance_valid(flow) and flow.has_method("bind_bounded_ui_render_port"):
+		flow.call("bind_bounded_ui_render_port", self)
 	call_deferred("_reconcile_coach_pacing_gate")
 	_set_v075_chrome()
-	_combat_status.text = "等待战斗投影 · %s" % _viewer_player_id
+	_combat_status.text = "等待战斗投影"
 	_update_acceptance_state()
 
 
 func apply_snapshot(snapshot: Dictionary) -> void:
+	var v075_apply_started_usec := Time.get_ticks_usec()
+	var v075_section_started_usec := v075_apply_started_usec
 	var incoming := snapshot
 	var incoming_ruleset := str(incoming.get("ruleset_id", ""))
 	if (
@@ -1873,11 +2212,15 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	):
 		super.apply_snapshot(snapshot)
 		return
+	if _v076_screen_steps_begin(incoming, _v075_flow):
+		_record_v076_projection_section("v075_apply_snapshot_dispatch", Time.get_ticks_usec() - v075_apply_started_usec)
+		return
 	if is_instance_valid(_deck_lifecycle_presentation):
 		_deck_lifecycle_presentation.call(
 			"apply_private_projection",
-			incoming.duplicate(true)
+			incoming
 		)
+	_record_v076_projection_section("v075_deck_projection", Time.get_ticks_usec() - v075_section_started_usec)
 	var previous_phase := str(_v075_snapshot.get("phase", ""))
 	var incoming_phase := str(incoming.get("phase", ""))
 	var previous_sequence := int((
@@ -1929,8 +2272,12 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 			get_tree().create_timer(0.35).timeout.connect(
 				_flush_v076_handoff_snapshot
 			)
+		_record_v076_projection_section("v075_apply_snapshot_total", Time.get_ticks_usec() - v075_apply_started_usec)
 		return
+	# A newer complete projection supersedes the pending fast-handoff copy.
+	_v076_deferred_full_snapshot = {}
 	_v075_snapshot = incoming
+	v075_section_started_usec = Time.get_ticks_usec()
 	var pending_ids := incoming.get("pending_public_card_instance_ids", []) as Array
 	_pending_public_card_instance_ids = {}
 	for pending_variant in pending_ids:
@@ -1939,10 +2286,24 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 			_pending_public_card_instance_ids[pending_id] = true
 	_refresh_central_public_action_arrangement()
 	_update_combat_session(incoming)
+	_record_v076_projection_section("v075_central_session", Time.get_ticks_usec() - v075_section_started_usec)
+	v075_section_started_usec = Time.get_ticks_usec()
 	var parent_snapshot := _parent_compatibility_snapshot(incoming)
-	_v076_acceptance_refresh_suppressed = _v076_handoff_fast_path_reentry
+	_record_v076_projection_section("v075_parent_compatibility", Time.get_ticks_usec() - v075_section_started_usec)
+	v075_section_started_usec = Time.get_ticks_usec()
+	# Parent apply_snapshot refreshes the same diagnostic through virtual
+	# dispatch before this class applies its combat projection. Keep one full
+	# audit at the existing final edge and preserve any caller's suppression.
+	var previous_acceptance_suppression := _v076_acceptance_refresh_suppressed
+	_v076_acceptance_refresh_suppressed = true
 	super.apply_snapshot(parent_snapshot)
-	_v076_acceptance_refresh_suppressed = false
+	_v076_acceptance_refresh_suppressed = previous_acceptance_suppression
+	_record_v076_projection_section("v075_parent_apply", Time.get_ticks_usec() - v075_section_started_usec)
+	_v076_apply_snapshot_tail(incoming, v075_apply_started_usec)
+
+
+func _v076_apply_snapshot_tail(incoming: Dictionary, v075_apply_started_usec: int) -> void:
+	var v075_section_started_usec: int = Time.get_ticks_usec()
 	call_deferred("_sync_public_arrangement_source_anchors")
 	_sync_terminal_phase(str(incoming.get("phase", "")))
 	var projection := _extract_combat_projection(incoming)
@@ -1951,6 +2312,8 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 			projection,
 			str(incoming.get("phase", ""))
 		)
+	_record_v076_projection_section("v075_combat_extract", Time.get_ticks_usec() - v075_section_started_usec)
+	v075_section_started_usec = Time.get_ticks_usec()
 	if projection.is_empty():
 		_clear_combat_projection()
 	else:
@@ -1958,13 +2321,16 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 			projection,
 			str(incoming.get("preferred_source_instance_id", ""))
 		)
+	_record_v076_projection_section("v075_combat_apply", Time.get_ticks_usec() - v075_section_started_usec)
+	v075_section_started_usec = Time.get_ticks_usec()
 	_revalidate_current_action()
 	if _v076_handoff_fast_path_reentry:
 		call_deferred("_update_acceptance_state")
 	else:
 		_update_acceptance_state()
 	_sync_bottom_countdown()
-
+	_record_v076_projection_section("v075_action_bottom", Time.get_ticks_usec() - v075_section_started_usec)
+	_record_v076_projection_section("v075_apply_snapshot_total", Time.get_ticks_usec() - v075_apply_started_usec)
 
 func _flush_v076_handoff_snapshot() -> void:
 	_v076_full_snapshot_scheduled = false
@@ -1977,21 +2343,128 @@ func _flush_v076_handoff_snapshot() -> void:
 	_v076_handoff_fast_path_reentry = false
 
 
+func _set_private_pending(pending: bool, intent_id := "") -> void:
+	_private_pending = pending
+	_private_pending_id = intent_id.strip_edges() if pending else ""
+	if (
+		is_instance_valid(_combat_surface)
+		and _combat_surface.has_method("set_private_skill_submission_pending")
+	):
+		_combat_surface.call("set_private_skill_submission_pending", pending)
+
+
+func _refresh_action_submission_pending() -> void:
+	_action_submission_pending = (
+		_private_pending
+		or not _military_pending_id.is_empty()
+		or not _v076_buffered_action_context_by_intent.is_empty()
+	)
+
+
+func _reset_private_pending() -> void:
+	var pending_id := _private_pending_id
+	if not pending_id.is_empty(): _v076_buffered_action_context_by_intent.erase(pending_id)
+	_set_private_pending(false)
+	_refresh_action_submission_pending()
+
+
+func _reset_military_pending() -> void:
+	var pending_id := _military_pending_id
+	if not pending_id.is_empty(): _v076_buffered_action_context_by_intent.erase(pending_id)
+	_military_pending_id = ""
+	_refresh_action_submission_pending()
+
+
+func _consume_v076_pending_transport_receipt(receipt: Dictionary) -> bool:
+	var schema := str(receipt.get("schema", ""))
+	if schema not in ["V076BufferedApplicationInputV1", "V076BufferedInputCancellationV1"]:
+		return false
+	# Transport acknowledgements never imply authority acceptance or cost.
+	if receipt.get("authority_committed") != false or receipt.has("accepted"):
+		return true
+	var intent_id := str(receipt.get("intent_id", ""))
+	if intent_id.is_empty():
+		return true
+	if schema == "V076BufferedInputCancellationV1":
+		var cancelled := bool(receipt.get("cancelled", false))
+		var had_context := _v076_buffered_action_context_by_intent.has(intent_id)
+		var cancel_kind := str(receipt.get("intent_kind", ""))
+		var targets_private := (
+			_private_pending and not _private_pending_id.is_empty()
+			and intent_id == _private_pending_id
+		)
+		var targets_military := (
+			not _military_pending_id.is_empty()
+			and intent_id == _military_pending_id
+		)
+		var private_cancelled := (
+			cancelled and targets_private
+			and cancel_kind == _private_skill_intent_kind()
+		)
+		var military_cancelled := (
+			cancelled and targets_military
+			and cancel_kind == _military_intent_kind()
+		)
+		var remove_ctx := (
+			cancelled and had_context
+			and (
+				not (targets_private or targets_military)
+				or private_cancelled or military_cancelled
+			)
+		)
+		if remove_ctx:
+			_v076_buffered_action_context_by_intent.erase(intent_id)
+		if private_cancelled:
+			_set_private_pending(false)
+		if military_cancelled:
+			_military_pending_id = ""
+		if remove_ctx or private_cancelled or military_cancelled:
+			_refresh_action_submission_pending()
+			if str(receipt.get("reason_code", "")) == "mode_cancel" \
+					and not _action_submission_pending:
+				_cancel_current_action() # Only the requested local mode is closed.
+			else:
+				_update_current_action_panel()
+		return true
+	var kind := str(receipt.get("intent_kind", ""))
+	var known_kind := kind in [
+		"track.acquire", "card.queue", "commodity.queue", "merge.normal",
+		"merge.commodity"
+	] or kind in [_military_intent_kind(), _private_skill_intent_kind()]
+	if not known_kind:
+		return true
+	if not _v076_buffered_action_context_by_intent.has(intent_id):
+		_v076_buffered_action_context_by_intent[intent_id] = _current_action_receipt_context().duplicate(true)
+	_action_submission_pending = true
+	_update_current_action_panel() # Disable resubmit; do not clear selection/target/cost.
+	return true
+
+
 func apply_receipt(receipt: Dictionary) -> void:
+	if _consume_v076_pending_transport_receipt(receipt):
+		return
+	var buffered_id := str(receipt.get("intent_id", ""))
+	var buffered_context := (_v076_buffered_action_context_by_intent.get(buffered_id, {}) as Dictionary).duplicate(true)
+	_v076_buffered_action_context_by_intent.erase(buffered_id)
 	var receipt_intent := str(receipt.get("intent_kind", ""))
 	if receipt_intent == "new_game.start" and bool(receipt.get("accepted", false)):
 		_prepare_card_table_surfaces_for_new_game()
 	var defer_acceptance_refresh := receipt_intent in ["new_game.start", "submission.lock"]
 	if defer_acceptance_refresh:
-		# The lock edge is already committed by RuntimeOwner.  The inherited
-		# acceptance walk is diagnostic-only and traverses the full map/layout
-		# surface; running it synchronously here can freeze the player's click
-		# for several seconds and delay the visible resolution theater.  Suppress
-		# that walk while the base receipt path runs, then schedule one idle-edge
-		# refresh below.  No authority or receipt timing is changed.
+		# RuntimeOwner already committed this lock; defer only the diagnostic
+		# acceptance walk so the click and resolution theater stay responsive.
 		_v076_acceptance_refresh_suppressed = true
-	var action_before := _current_action_receipt_context()
+	var action_before := buffered_context if not buffered_context.is_empty() else _current_action_receipt_context()
 	super.apply_receipt(receipt)
+	# Preserve the exact original receipt; replace only inherited machine-code UI.
+	_action_status.text = PlayerActionFeedback.text_for_reason(
+		str(receipt.get("reason_code", "")),
+		bool(receipt.get("accepted", false)),
+		receipt_intent
+	)
+	var standard_reason := str(receipt.get("reason_code", ""))
+	if STANDARD_ECONOMIC_PLAYER_REASONS.has(standard_reason):
+		_action_status.text = str(STANDARD_ECONOMIC_PLAYER_REASONS[standard_reason])
 	if defer_acceptance_refresh:
 		_v076_acceptance_refresh_suppressed = false
 	if (
@@ -2280,6 +2753,10 @@ func _on_resolution_presentation_finished(
 		CARD_TABLE_PUBLIC_PROJECTION_CONSUMER
 	):
 		_card_table_presentation_surface_receipt_by_token.erase(token_key)
+		if bool(evidence.get("parallel_public_lanes", false)) and is_instance_valid(_central_public_action_arrangement):
+			if typeof(evidence.get("parallel_session")) == TYPE_INT and typeof(evidence.get("parallel_lease")) == TYPE_INT:
+				_central_public_action_arrangement.call("acknowledge_parallel_public_resolution",
+					source_receipt_id, int(evidence["parallel_session"]), int(evidence["parallel_lease"]))
 
 
 func _public_resolution_presentation_identity(receipt: Dictionary) -> String:
@@ -2375,7 +2852,10 @@ func _apply_resolution_presentation(
 		return
 	_resolution_visual_receipt_ids[receipt_id] = true
 	_resolution_visual_sequence += 1
-	if map_view.has_method("focus_district"):
+	var keep_user_view := false
+	if is_instance_valid(_central_public_action_arrangement) and _central_public_action_arrangement.has_method("parallel_public_resolution_is_compact"):
+		keep_user_view = bool(_central_public_action_arrangement.call("parallel_public_resolution_is_compact", receipt_id))
+	if not keep_user_view and map_view.has_method("focus_district"):
 		map_view.call("focus_district", region_index, true)
 	var fizzle := str(receipt.get("reason_code", "")).to_lower().contains("fizzle") \
 		or str(receipt.get("outcome_id", "")).to_lower().contains("fizzle")
@@ -2455,6 +2935,8 @@ func _apply_resolution_presentation(
 		"facility_director_receipt_id": "",
 		"facility_expiry_fallback_allowed": false,
 	}
+	if is_instance_valid(_central_public_action_arrangement) and _central_public_action_arrangement.has_method("parallel_public_resolution_enabled") and bool(_central_public_action_arrangement.call("parallel_public_resolution_enabled")):
+		_resolution_screen_links[effect_id]["camera_scope"] = "region" if keep_user_view else "global"
 	_resolution_link_started_count += 1
 	_update_resolution_screen_links()
 	get_tree().create_timer(2.55).timeout.connect(
@@ -2543,18 +3025,31 @@ func _update_resolution_screen_links() -> void:
 			continue
 		var focus_rect := link.get("focus_global_rect", Rect2()) as Rect2
 		var receipt_id := str(link.get("receipt_id", ""))
-		if is_instance_valid(_central_public_action_arrangement) and _central_public_action_arrangement.has_method(
-			"resolution_focus_global_rect"
-		):
-			var arrangement_debug := _central_public_action_arrangement.call(
-				"arrangement_debug_snapshot"
-			) as Dictionary
-			if str(arrangement_debug.get("resolution_current_receipt_id", "")) == receipt_id:
-				var live_focus := _central_public_action_arrangement.call(
-					"resolution_focus_global_rect"
-				) as Rect2
-				if live_focus.has_area():
-					focus_rect = live_focus
+		if is_instance_valid(_central_public_action_arrangement) and _central_public_action_arrangement.has_method("parallel_public_resolution_enabled") and bool(_central_public_action_arrangement.call("parallel_public_resolution_enabled")):
+			var parallel_focus := _central_public_action_arrangement.call("resolution_focus_global_rect_for_receipt", receipt_id) as Rect2
+			if parallel_focus.has_area():
+				focus_rect = parallel_focus
+		else:
+			if is_instance_valid(_central_public_action_arrangement) and _central_public_action_arrangement.has_method(
+				"resolution_focus_global_rect"
+			):
+				# This link needs one live receipt identity, not a recursive diagnostic
+				# snapshot or hidden legacy card slots on every animation frame.
+				var arrangement_state: Dictionary = {}
+				if _central_public_action_arrangement.has_method("presentation_drain_snapshot"):
+					arrangement_state = _central_public_action_arrangement.call(
+						"presentation_drain_snapshot"
+					) as Dictionary
+				else:
+					arrangement_state = _central_public_action_arrangement.call(
+						"arrangement_debug_snapshot"
+					) as Dictionary
+				if str(arrangement_state.get("resolution_current_receipt_id", "")) == receipt_id:
+					var live_focus := _central_public_action_arrangement.call(
+						"resolution_focus_global_rect"
+					) as Rect2
+					if live_focus.has_area():
+						focus_rect = live_focus
 		var anchor := (
 			map_view.call(
 				"region_global_screen_anchor",
@@ -2654,6 +3149,8 @@ func _update_resolution_screen_links() -> void:
 					if _facility_animation_active_receipts.has(
 						facility_receipt_id
 					):
+						if link.has("camera_scope"):
+							_facility_animation_active_receipts[facility_receipt_id]["camera_scope"] = link["camera_scope"]
 						link["facility_director_receipt_id"] = (
 							facility_receipt_id
 						)
@@ -2931,18 +3428,56 @@ func _method_argument_count(target: Object, method_name: String) -> int:
 
 
 func apply_owner_private_receipt(receipt: Dictionary) -> void:
+	if _consume_v076_pending_transport_receipt(receipt):
+		return
 	if str(receipt.get("receipt_scope", "")) != "owner_private":
 		return
+	var buffered_id := str(receipt.get("intent_id", ""))
+	var receipt_schema := str(receipt.get("schema", ""))
+	var receipt_owner := str(receipt.get("owner_player_id", ""))
+	var exact_military_dto := (
+		receipt_schema == "V076OwnerPrivateMilitaryApplicationReceiptV1"
+		and receipt_owner == _viewer_player_id
+	)
+	# Military private DTOs retain the initial request id as receipt_id.
+	if buffered_id.is_empty() and exact_military_dto:
+		buffered_id = str(receipt.get("receipt_id", ""))
+	var receipt_kind := str(receipt.get("intent_kind", ""))
+	var private_completed := _private_pending \
+		and not buffered_id.is_empty() \
+		and receipt_kind == _private_skill_intent_kind() \
+		and buffered_id == _private_pending_id
+	var military_completed := (
+		not _military_pending_id.is_empty() and not buffered_id.is_empty()
+		and exact_military_dto and buffered_id == _military_pending_id
+		and (receipt_kind.is_empty() or receipt_kind == _military_intent_kind())
+	)
+	var protected_lease := (
+		buffered_id == _private_pending_id or buffered_id == _military_pending_id
+	)
+	if not protected_lease or private_completed or military_completed:
+		_v076_buffered_action_context_by_intent.erase(buffered_id)
 	super.apply_receipt(receipt)
+	_action_status.text = PlayerActionFeedback.text_for_reason(
+		str(receipt.get("reason_code", "")),
+		bool(receipt.get("accepted", false)),
+		receipt_kind
+	)
 	_append_owner_private_feedback(receipt)
-	if _current_action_mode == "military":
-		_record_action_feedback_latency(_current_action_receipt_context())
-		_action_submission_pending = false
-		_pending_confirm_binding = {}
-		_current_action_mode = "idle"
-		_current_action_source_surface = ""
-		if not _selected_card_id.is_empty():
-			_clear_selected_card()
+	if private_completed:
+		_set_private_pending(false)
+		_refresh_action_submission_pending()
+		_update_current_action_panel()
+	if military_completed:
+		_military_pending_id = ""
+		_refresh_action_submission_pending()
+		if _current_action_mode == "military":
+			_record_action_feedback_latency(_current_action_receipt_context())
+			_pending_confirm_binding = {}
+			_current_action_mode = "idle"
+			_current_action_source_surface = ""
+			if not _selected_card_id.is_empty():
+				_clear_selected_card()
 		_update_current_action_panel()
 	_update_acceptance_state()
 
@@ -3054,6 +3589,13 @@ func _consume_pending_deck_acquisition(source_track_id: String) -> void:
 	if private_receipt.is_empty():
 		return
 	var card_projection := private_receipt.get("card_projection", {}) as Dictionary
+	# Receipt identity/provenance stays untouched; only the flying face gets
+	# candidate display text from this already-authorized local projection.
+	var acquisition_display := card_projection.duplicate(true)
+	var commodity_player_text := CandidateCommodityPlayerText.for_authorized_card(card_projection, _commodity_candidate_enabled())
+	if not commodity_player_text.is_empty():
+		acquisition_display["short_effect"] = commodity_player_text["short_effect"]
+		acquisition_display["effect"] = commodity_player_text["full_effect"]
 	var source_rect := context.get("source_global_rect", Rect2()) as Rect2
 	var target_rect := context.get("external_target_global_rect", Rect2()) as Rect2
 	if (
@@ -3072,7 +3614,7 @@ func _consume_pending_deck_acquisition(source_track_id: String) -> void:
 	var result := _deck_lifecycle_presentation.call(
 		"consume_acquisition_receipt",
 		private_receipt,
-		card_projection,
+		acquisition_display,
 		source_rect,
 		target_rect
 	) as Dictionary
@@ -3699,6 +4241,7 @@ func _current_action_receipt_context() -> Dictionary:
 	return {
 		"mode": _current_action_mode,
 		"track_item": _selected_track_item.duplicate(true),
+		"commodity_item": _selected_commodity_item.duplicate(true),
 		"card_definition_id": _selected_card_definition_id,
 		"card_instance_id": _selected_card_id,
 		"card_color": _selected_card_color,
@@ -3721,8 +4264,6 @@ func _apply_human_flow_receipt(
 		var item := action_before.get("track_item", {}) as Dictionary
 		var kind := str(item.get("card_kind", receipt.get("card_kind", "")))
 		var destination := str(receipt.get("destination_zone", ""))
-		var color_id := str(item.get("primary_color", ""))
-		var cost := int(item.get("primary_asset_cost", 0))
 		if accepted:
 			var destination_text := (
 				"HAND"
@@ -3733,10 +4274,8 @@ func _apply_human_flow_receipt(
 				if kind == "commodity_card"
 				else destination.to_upper()
 			)
-			var payment := "免费取得" if cost <= 0 else "支付 %s资产 %d" % [
-				_combat_color_label(color_id),
-				cost,
-			]
+			# A play-asset cost is not an acquisition cash receipt.
+			var payment := "免费取得" if kind == "commodity_card" else "已购入"
 			_append_local_public_feedback({
 				"actor_label": "你",
 				"action_label": "取得" if kind == "commodity_card" else "购买",
@@ -3774,6 +4313,10 @@ func _apply_human_flow_receipt(
 			# side effect of acquisition: that made the player's ordinary cards appear
 			# to vanish immediately after a successful claim.
 		else:
+			var rejected_source_id := str(item.get("instance_id", ""))
+			if _pending_deck_acquisition_contexts.has(rejected_source_id):
+				_pending_deck_acquisition_contexts.erase(rejected_source_id)
+				_deck_acquisition_pending_cancel_count += 1
 			_current_action_reason.text = _purchase_rejection_text(
 				str(receipt.get("reason_code", "购买条件已变化"))
 			)
@@ -3844,8 +4387,34 @@ func _apply_human_flow_receipt(
 				"result_label": "等待公共结算",
 			})
 			_restore_public_arrangement_after_target_selection()
+		else:
+			_show_toast(_submission_asset_rejection_text(str(
+				receipt.get("reason_code", "")
+			)), false)
 		_record_action_feedback_latency(action_before)
 		_update_current_action_panel()
+	elif intent_kind in ["commodity.queue", "merge.commodity"]:
+		_action_submission_pending = false
+		_record_action_feedback_latency(action_before)
+		var message := _commodity_receipt_message(receipt, intent_kind)
+		if accepted:
+			# Acceptance means queued, not installed. Only the later authoritative
+			# public result can report whether the commodity configuration committed.
+			_selected_commodity_item = {}
+			_pending_confirm_binding = {}
+			_current_action_mode = "idle"
+			_current_action_source_surface = ""
+			_region_popup.visible = false
+			_restore_public_arrangement_after_target_selection()
+			_refresh_targets()
+			_refresh_phase()
+			_refresh_hand()
+		_update_current_action_panel()
+		_action_status.text = message
+		if not accepted:
+			_current_action_reason.text = message
+			_current_action_reason.visible = true
+		_show_toast(message, accepted)
 	elif intent_kind == "queue.remove":
 		_action_submission_pending = false
 		_pending_confirm_binding = {}
@@ -3986,6 +4555,7 @@ func _queue_pending_final_settlement(settlement: Dictionary) -> void:
 	_pending_final_settlement_deadline_msec = (
 		Time.get_ticks_msec() + FINAL_SETTLEMENT_DRAIN_TIMEOUT_MSEC
 	)
+	_pending_final_settlement_progress_signature = ""
 	_pending_final_settlement_last_theater_debug = {}
 	_schedule_pending_final_settlement_check(0.0)
 
@@ -4019,6 +4589,16 @@ func _check_pending_final_settlement(generation: int) -> void:
 	if bool(theater.get("drained", false)):
 		_present_pending_final_settlement(generation)
 		return
+	# The theater may legitimately hold hundreds of normal public receipts after
+	# a large natural batch.  Time out only a queue that has made no observable
+	# progress for the full budget; do not reject an active, steadily draining
+	# backlog merely because its total duration exceeds that fixed budget.
+	var progress_signature := PresentationReceiptIdentity.canonical_sha256(theater)
+	if progress_signature != _pending_final_settlement_progress_signature:
+		_pending_final_settlement_progress_signature = progress_signature
+		_pending_final_settlement_deadline_msec = (
+			Time.get_ticks_msec() + FINAL_SETTLEMENT_DRAIN_TIMEOUT_MSEC
+		)
 	if Time.get_ticks_msec() >= _pending_final_settlement_deadline_msec:
 		_pending_final_settlement_timeout_count += 1
 		push_error("FinalSettlement presentation theater drain timed out")
@@ -4030,15 +4610,17 @@ func _check_pending_final_settlement(generation: int) -> void:
 
 func _final_settlement_theater_snapshot() -> Dictionary:
 	var arrangement_debug := {}
-	if (
-		is_instance_valid(_central_public_action_arrangement)
-		and _central_public_action_arrangement.has_method(
-			"arrangement_debug_snapshot"
-		)
-	):
-		arrangement_debug = _central_public_action_arrangement.call(
-			"arrangement_debug_snapshot"
-		) as Dictionary
+	if is_instance_valid(_central_public_action_arrangement):
+		if _central_public_action_arrangement.has_method("presentation_drain_snapshot"):
+			arrangement_debug = _central_public_action_arrangement.call(
+				"presentation_drain_snapshot"
+			) as Dictionary
+		elif _central_public_action_arrangement.has_method("arrangement_debug_snapshot"):
+			# Compatibility for older presentation consumers: preserve their exact
+			# drain contract while current production avoids diagnostic construction.
+			arrangement_debug = _central_public_action_arrangement.call(
+				"arrangement_debug_snapshot"
+			) as Dictionary
 	var director_debug := {}
 	if (
 		is_instance_valid(_presentation_animation_director)
@@ -4051,6 +4633,7 @@ func _final_settlement_theater_snapshot() -> Dictionary:
 		) as Dictionary
 	var arrangement_drained := (
 		not arrangement_debug.is_empty()
+		and int(arrangement_debug.get("pending_render_count", 0)) == 0
 		and int(arrangement_debug.get("active_transition_count", -1)) == 0
 		and int(arrangement_debug.get(
 			"pending_source_transition_count",
@@ -4105,7 +4688,8 @@ func _final_settlement_theater_snapshot() -> Dictionary:
 	return {
 		"schema": "V076FinalSettlementTheaterDrainV1",
 		"drained": (
-			arrangement_drained
+			_v076_screen_steps_input.is_empty()
+			and arrangement_drained
 			and card_table_drained
 			and component_drained
 			and director_drained
@@ -4142,6 +4726,7 @@ func _present_pending_final_settlement(generation: int) -> void:
 	_pending_final_settlement = {}
 	_pending_final_settlement_fingerprint = ""
 	_pending_final_settlement_deadline_msec = 0
+	_pending_final_settlement_progress_signature = ""
 	_pending_final_settlement_present_count += 1
 	super.present_final_settlement(settlement)
 	var queued := _enqueue_final_settlement_presentation(
@@ -4165,6 +4750,7 @@ func _cancel_pending_final_settlement(_reason: String) -> void:
 	_pending_final_settlement_fingerprint = ""
 	_pending_final_settlement_check_scheduled = false
 	_pending_final_settlement_deadline_msec = 0
+	_pending_final_settlement_progress_signature = ""
 	_pending_final_settlement_cancel_count += 1
 
 
@@ -4542,6 +5128,8 @@ func apply_combat_receipt(receipt: Dictionary) -> Dictionary:
 
 
 func combat_debug_snapshot() -> Dictionary:
+	# Full geometry diagnostics belong to this explicit read, not layout updates.
+	_refresh_combat_geometry_snapshot()
 	var presentation_debug := {}
 	if is_instance_valid(_presentation_consumer):
 		presentation_debug = _presentation_consumer.call(
@@ -4723,6 +5311,8 @@ func combat_debug_snapshot() -> Dictionary:
 			_combat_animation_last_envelope.duplicate(true)
 		),
 		"private_skill_intent_count": _combat_private_intent_count,
+		"private_skill_submission_pending": _private_pending,
+		"military_submission_pending": not _military_pending_id.is_empty(),
 		"military_intent_count": _combat_military_intent_count,
 		"last_intent_kind": _last_combat_intent_kind,
 		"terminal_phase": _combat_terminal_phase,
@@ -4971,6 +5561,7 @@ func combat_debug_snapshot() -> Dictionary:
 
 
 func debug_snapshot() -> Dictionary:
+	_ensure_acceptance_state_current()
 	return combat_debug_snapshot()
 
 
@@ -5005,19 +5596,16 @@ func _bind_presentation_source(flow: Node) -> void:
 func _release_presentation_source() -> void:
 	var previous_consumer := _presentation_consumer
 	var previous_mode := _presentation_source_mode
+	var previous_cue_source := _presentation_cue_source
+	var previous_cue_signal := _presentation_cue_signal_name
 	var cue_callback := Callable(self, "_on_presentation_cue_ready")
 	if (
-		is_instance_valid(previous_consumer)
-		and previous_consumer.has_signal("presentation_cue_ready")
-		and previous_consumer.is_connected(
-			"presentation_cue_ready",
-			cue_callback
-		)
+		is_instance_valid(previous_cue_source)
+		and not previous_cue_signal.is_empty()
+		and previous_cue_source.has_signal(previous_cue_signal)
+		and previous_cue_source.is_connected(previous_cue_signal, cue_callback)
 	):
-		previous_consumer.disconnect(
-			"presentation_cue_ready",
-			cue_callback
-		)
+		previous_cue_source.disconnect(previous_cue_signal, cue_callback)
 	if (
 		previous_mode == PRESENTATION_SOURCE_ISOLATED_PREVIEW
 		and is_instance_valid(previous_consumer)
@@ -5026,6 +5614,8 @@ func _release_presentation_source() -> void:
 		previous_consumer.queue_free()
 	_presentation_consumer = null
 	_presentation_consumer_owner = null
+	_presentation_cue_source = null
+	_presentation_cue_signal_name = ""
 	_presentation_signal_connected = false
 	_presentation_source_mode = PRESENTATION_SOURCE_UNBOUND
 
@@ -5033,26 +5623,26 @@ func _release_presentation_source() -> void:
 func _connect_presentation_signal() -> void:
 	if (
 		not is_instance_valid(_presentation_consumer)
-		or not _presentation_consumer.has_signal(
-			"presentation_cue_ready"
-		)
+		or not _presentation_consumer.has_signal("presentation_cue_ready")
 	):
 		return
+	var cue_source: Node = _presentation_consumer
+	var cue_signal: String = "presentation_cue_ready"
+	if _presentation_source_mode == PRESENTATION_SOURCE_RUNTIME_SHARED:
+		# A runtime consumer's outward cue cannot bypass the formal Flow FIFO.
+		# The Owner/consumer identity checks below remain the original checks.
+		if not is_instance_valid(_v075_flow) or not _v075_flow.has_signal("combat_presentation_cue_ready"):
+			return
+		cue_source = _v075_flow
+		cue_signal = "combat_presentation_cue_ready"
+	elif _presentation_source_mode != PRESENTATION_SOURCE_ISOLATED_PREVIEW:
+		return
+	_presentation_cue_source = cue_source
+	_presentation_cue_signal_name = cue_signal
 	var cue_callback := Callable(self, "_on_presentation_cue_ready")
-	if not _presentation_consumer.is_connected(
-		"presentation_cue_ready",
-		cue_callback
-	):
-		_presentation_consumer.connect(
-			"presentation_cue_ready",
-			cue_callback
-		)
-	_presentation_signal_connected = (
-		_presentation_consumer.is_connected(
-			"presentation_cue_ready",
-			cue_callback
-		)
-	)
+	if not cue_source.is_connected(cue_signal, cue_callback):
+		cue_source.connect(cue_signal, cue_callback)
+	_presentation_signal_connected = cue_source.is_connected(cue_signal, cue_callback)
 
 
 func _runtime_presentation_binding(flow: Node) -> Dictionary:
@@ -5107,13 +5697,22 @@ func _presentation_signal_is_connected() -> bool:
 	if (
 		not _presentation_signal_connected
 		or not is_instance_valid(_presentation_consumer)
-		or not _presentation_consumer.has_signal(
-			"presentation_cue_ready"
-		)
+		or not _presentation_consumer.has_signal("presentation_cue_ready")
+		or not is_instance_valid(_presentation_cue_source)
+		or _presentation_cue_signal_name.is_empty()
+		or not _presentation_cue_source.has_signal(_presentation_cue_signal_name)
 	):
 		return false
-	return _presentation_consumer.is_connected(
-		"presentation_cue_ready",
+	if _presentation_source_mode == PRESENTATION_SOURCE_RUNTIME_SHARED:
+		if _presentation_cue_source != _v075_flow or _presentation_cue_signal_name != "combat_presentation_cue_ready":
+			return false
+	elif _presentation_source_mode == PRESENTATION_SOURCE_ISOLATED_PREVIEW:
+		if _presentation_cue_source != _presentation_consumer or _presentation_cue_signal_name != "presentation_cue_ready":
+			return false
+	else:
+		return false
+	return _presentation_cue_source.is_connected(
+		_presentation_cue_signal_name,
 		Callable(self, "_on_presentation_cue_ready")
 	)
 
@@ -5135,12 +5734,60 @@ func _presentation_source_identity_green() -> bool:
 	)
 
 
+func _acceptance_application_debug_snapshot() -> Dictionary:
+	if _v076_acceptance_debug_scope_active:
+		return _v076_acceptance_debug_scope_snapshot
+	return super._acceptance_application_debug_snapshot()
+
+
 func _update_acceptance_state() -> void:
+	_v076_acceptance_state_dirty = true
 	if _coach_close_fence_active:
 		_coach_close_fence_skipped_refresh_count += 1
 		return
 	if _v076_acceptance_refresh_suppressed:
 		return
+
+
+func _ensure_acceptance_state_current() -> void:
+	if (
+		_v076_acceptance_refresh_active
+		or _coach_close_fence_active
+		or _v076_acceptance_refresh_suppressed
+	):
+		return
+	_refresh_acceptance_state()
+
+
+func acceptance_snapshot() -> Dictionary:
+	# Explicit reads retain the complete current audit. Existing close/suppression
+	# guards keep the previous diagnostic state visible until they are released.
+	return acceptance_state.duplicate(true)
+
+
+func _refresh_acceptance_state() -> void:
+	if _v076_acceptance_refresh_active:
+		return
+	if _coach_close_fence_active:
+		_coach_close_fence_skipped_refresh_count += 1
+		return
+	if _v076_acceptance_refresh_suppressed:
+		return
+	_v076_acceptance_refresh_active = true
+	var audit_started_usec := Time.get_ticks_usec()
+	# All inherited and terminal checks in this synchronous audit observe one
+	# composition read. Do not carry it across a snapshot, receipt, cue, or frame.
+	var previous_debug_scope_active := _v076_acceptance_debug_scope_active
+	var previous_debug_scope_snapshot := _v076_acceptance_debug_scope_snapshot
+	if not previous_debug_scope_active:
+		_v076_acceptance_debug_scope_snapshot = (
+			_flow.call("presentation_acceptance_observer_snapshot") as Dictionary
+			if is_instance_valid(_flow) and _flow.has_method(
+				"presentation_acceptance_observer_snapshot"
+			)
+			else super._acceptance_application_debug_snapshot()
+		)
+	_v076_acceptance_debug_scope_active = true
 	super._update_acceptance_state()
 	acceptance_state["schema"] = "V075SampleAcceptanceStateV1"
 	acceptance_state["ruleset_id"] = V075_RULESET_ID
@@ -5152,6 +5799,22 @@ func _update_acceptance_state() -> void:
 		if bool(acceptance_state.get("match_completed", false))
 		else {}
 	)
+	_v076_acceptance_debug_scope_active = previous_debug_scope_active
+	_v076_acceptance_debug_scope_snapshot = previous_debug_scope_snapshot
+	_combat_ui_acceptance_last_usec = Time.get_ticks_usec() - audit_started_usec
+	_combat_ui_acceptance_call_count += 1
+	_combat_ui_acceptance_total_usec += _combat_ui_acceptance_last_usec
+	_combat_ui_acceptance_max_usec = maxi(_combat_ui_acceptance_max_usec, _combat_ui_acceptance_last_usec)
+	_v076_acceptance_state_dirty = false
+	_v076_acceptance_refresh_active = false
+
+
+func combat_ui_performance_snapshot() -> Dictionary:
+	# Read-only timing for the combat frame comparison. No authority/RNG state.
+	return {"acceptance_call_count": _combat_ui_acceptance_call_count,
+		"acceptance_total_msec": float(_combat_ui_acceptance_total_usec) / 1000.0,
+		"acceptance_last_msec": float(_combat_ui_acceptance_last_usec) / 1000.0,
+		"acceptance_max_msec": float(_combat_ui_acceptance_max_usec) / 1000.0}
 
 
 func _runtime_acceptance_debug_snapshot() -> Dictionary:
@@ -5160,7 +5823,13 @@ func _runtime_acceptance_debug_snapshot() -> Dictionary:
 		or not _v075_flow.has_method("debug_snapshot")
 	):
 		return {}
-	var composition_variant: Variant = _v075_flow.call("debug_snapshot")
+	# Production binding gives both aliases the same Flow. Preserve the live
+	# source-specific behavior for any independently bound preview/debug caller.
+	var composition_variant: Variant = (
+		_acceptance_application_debug_snapshot()
+		if _v075_flow == _flow
+		else _v075_flow.call("debug_snapshot")
+	)
 	if not (composition_variant is Dictionary):
 		return {}
 	var composition_debug := composition_variant as Dictionary
@@ -5635,6 +6304,12 @@ func _combat_animation_director_request(cue: Dictionary) -> Dictionary:
 		"gameplay_mutation_count": 0,
 		"rng_draw_delta": 0,
 	}
+	if not target_region_id.is_empty():
+		var target_region_label := _combat_animation_clean_public_text(
+			_region_label(target_region_id)
+		)
+		if not target_region_label.is_empty():
+			projection["target_region_label"] = target_region_label
 	if _combat_animation_private_field_count(projection) != 0:
 		return {
 			"accepted": false,
@@ -5946,6 +6621,10 @@ func _finish_combat_animation_receipt(receipt_id: String) -> void:
 
 
 func _on_private_target_selection_requested(request: Dictionary) -> void:
+	if _v076_screen_steps_blocks_input() or _action_submission_pending \
+			or _private_pending:
+		return
+	ReadableCardDetail.close_for(self)
 	if _is_combat_terminal():
 		return
 	var canonical_request := _current_private_skill_request(request)
@@ -5953,12 +6632,19 @@ func _on_private_target_selection_requested(request: Dictionary) -> void:
 		return
 	var parameters := canonical_request.duplicate(true)
 	parameters["execution_mode"] = _private_skill_execution_mode()
+	_action_submission_pending = true
+	_set_private_pending(true)
+	_update_current_action_panel()
 	var intent := _issue_combat_intent(
 		_private_skill_intent_kind(),
 		parameters,
 		true
 	)
 	if intent.is_empty():
+		_set_private_pending(false)
+		if _v076_buffered_action_context_by_intent.is_empty():
+			_action_submission_pending = false
+		_update_current_action_panel()
 		return
 	_combat_private_intent_count += 1
 	_combat_status.text = "私密技能请求已交给安全边界"
@@ -5967,7 +6653,10 @@ func _on_private_target_selection_requested(request: Dictionary) -> void:
 
 func _on_military_mission_selected(option: Dictionary) -> void:
 	var task_kind := str(option.get("task_kind", ""))
-	if _is_combat_terminal() or not CapabilityCatalog.is_military_mission_kind(task_kind):
+	if (
+		_is_combat_terminal() or _action_submission_pending
+		or not CapabilityCatalog.is_military_mission_kind(task_kind)
+	):
 		return
 	var canonical_option := _current_military_option(option)
 	if canonical_option.is_empty():
@@ -5975,13 +6664,14 @@ func _on_military_mission_selected(option: Dictionary) -> void:
 	var parameters := canonical_option.duplicate(true)
 	parameters["execution_mode"] = _military_execution_mode()
 	_action_submission_pending = true
+	_update_current_action_panel()
 	var intent := _issue_combat_intent(
 		_military_intent_kind(),
 		parameters,
 		true
 	)
 	if intent.is_empty():
-		_action_submission_pending = false
+		_reset_military_pending()
 		_update_acceptance_state()
 		return
 	_combat_military_intent_count += 1
@@ -6316,6 +7006,16 @@ func _issue_combat_intent(
 		else "public_batch"
 	)
 	_last_combat_intent_kind = intent_kind
+	if private_intent and intent_kind in [
+		_private_skill_intent_kind(), _military_intent_kind()
+	]:
+		var correlated_id := str(intent.get("intent_id", "")).strip_edges()
+		if correlated_id.is_empty():
+			return {}
+		if intent_kind == _private_skill_intent_kind():
+			_private_pending_id = correlated_id
+		else:
+			_military_pending_id = correlated_id
 	application_intent_requested.emit(intent.duplicate(true))
 	return intent
 
@@ -6413,6 +7113,24 @@ func _parent_compatibility_snapshot(snapshot: Dictionary) -> Dictionary:
 	compatible["ruleset_id"] = BASE_V074_RULESET_ID
 	var phase := str(compatible.get("phase", "idle"))
 	compatible["phase"] = _parent_phase(phase)
+	# The inherited renderer consumes only a local, non-authoritative copy.
+	# Keep _v075_snapshot and its canonical signed projection byte-identical.
+	var track := compatible.get("unified_track", {}) as Dictionary
+	var private_facts := track.get("viewer_private_facts", {}) as Dictionary
+	var has_purchase_display_fields := false
+	for item_variant in private_facts.get("own_segment_items", []) as Array:
+		var item := item_variant as Dictionary
+		var quote := _own_track_cash_quote(item, snapshot)
+		if quote.is_empty():
+			continue
+		item["normal_card_cash_quote"] = quote
+		has_purchase_display_fields = true
+	if has_purchase_display_fields:
+		track["presentation_source_projection_fingerprint"] = str(
+			track.get("projection_fingerprint", "")
+		)
+		track.erase("projection_fingerprint")
+		track.erase("source_projection_fingerprint")
 	return compatible
 
 
@@ -6505,7 +7223,7 @@ func _projection_for_phase(
 
 
 func _set_v075_chrome() -> void:
-	_ruleset_label.text = "v0.7.5 · NEW GAME ONLY"
+	_ruleset_label.text = "标准局"
 	# The production surface has one visible countdown owner. The inherited
 	# header values remain available to the compatibility base, but are hidden
 	# so they cannot disagree with the reused BottomCountdownBar.
@@ -6523,8 +7241,8 @@ func _set_v075_chrome() -> void:
 	%DiscardLabel.visible = false
 	%CommodityLabel.visible = false
 	%SpecialLabel.visible = false
-	%Subtitle.text = "V0.7.5 · 真人战斗候选"
-	%PersistenceNotice.text = "V0.7.5样品暂不支持中途保存"
+	%Subtitle.text = "星际商业与战斗"
+	%PersistenceNotice.text = "本局仅支持新游戏；暂不支持中途保存"
 	for button in [
 		_pause_button,
 		_speed_1x_button,
@@ -6536,8 +7254,128 @@ func _set_v075_chrome() -> void:
 		$RootMargin/Shell/DockPanel/DockMargin/DockRows/DockHeader/DockTitle
 		as Label
 	)
-	dock_title.text = "HAND + CURRENT / DIRECT ACTION"
+	dock_title.text = "手牌 + 当前行动"
+	# The category tabs carry the full counts. This secondary heading may
+	# elide, rather than widening the whole table beyond a laptop viewport.
+	dock_title.clip_text = true
+	dock_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	dock_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
+
+func _refresh_assets() -> void:
+	super._refresh_assets()
+	if _planet_first_candidate_enabled() and _planet_first_layout.has_method("refresh_asset_readability"):
+		_planet_first_layout.call("refresh_asset_readability")
+
+
+func _refresh_track() -> void:
+	super._refresh_track()
+	if _planet_first_candidate_enabled():
+		_bind_planet_first_supply_details()
+
+
+func _apply_planet_first_card_readability(enabled: bool) -> void:
+	# Only this viewer's existing hand/commodity faces enter the profile.
+	# Anonymous public backs keep their separate renderer and data path.
+	for rail in [_hand_rail, _commodity_hand_preview_rail]:
+		if not is_instance_valid(rail):
+			continue
+		for child in rail.get_children():
+			if not child is V075InteractiveCardFace:
+				continue
+			var face := child.get_node_or_null("CardFace") as Control
+			if is_instance_valid(face) and face.has_method("set_readable_profile"):
+				face.call("set_readable_profile", enabled)
+	if enabled:
+		_bind_planet_first_supply_details()
+	elif is_instance_valid(_track_rail):
+		for card in _track_rail.get_children():
+			if card is Control and card.has_meta("v076_supply_detail_base_tooltip"):
+				card.tooltip_text = str(card.get_meta("v076_supply_detail_base_tooltip"))
+				card.remove_meta("v076_supply_detail_base_tooltip")
+
+
+func _bind_planet_first_supply_details() -> void:
+	if not is_instance_valid(_track_rail):
+		return
+	for child in _track_rail.get_children():
+		var card := child as V074TrackCardButton
+		if not is_instance_valid(card):
+			continue
+		var callback := _on_planet_first_supply_detail_input.bind(card)
+		if not card.gui_input.is_connected(callback):
+			card.gui_input.connect(callback)
+		if not card.tooltip_text.ends_with("\n右键查看完整详情"):
+			card.set_meta("v076_supply_detail_base_tooltip", card.tooltip_text)
+			card.tooltip_text += "\n右键查看完整详情"
+
+
+func _on_planet_first_supply_detail_input(event: InputEvent, card: V074TrackCardButton) -> void:
+	if not _planet_first_candidate_enabled() or not event is InputEventMouseButton:
+		return
+	var button := event as InputEventMouseButton
+	if not button.pressed or button.button_index != MOUSE_BUTTON_RIGHT:
+		return
+	if not is_instance_valid(_track_rail) or card.get_parent() != _track_rail:
+		return
+	# Re-authorize against the current owner's visible supply membership at
+	# click time. Never reconstruct another segment or a hidden public back.
+	var source_id := str(card.payload().get("instance_id", ""))
+	var item := _current_track_item(source_id)
+	if item.is_empty():
+		return
+	var presentation := _planet_first_supply_detail_data(item)
+	if presentation.is_empty():
+		return
+	ReadableCardDetail.open_for(card, presentation, true)
+	card.accept_event()
+
+
+func _planet_first_supply_detail_data(item: Dictionary) -> Dictionary:
+	var color := str(item.get("primary_color", ""))
+	var claimable := bool(item.get("claimable", false))
+	if str(item.get("card_kind", "")) == "commodity_card":
+		var catalog_player_text: Dictionary = CandidateCommodityPlayerText.catalog_text_for_authorized_visible_commodity(item)
+		var commodity_player_text := CandidateCommodityPlayerText.for_authorized_card(item, _commodity_candidate_enabled())
+		return {
+			"name": str(catalog_player_text.get("name", item.get("name", "商品 · " + _combat_color_label(color)))),
+			"type": "商品牌", "cost": "免费领取", "route": _combat_color_label(color),
+			"use_case": "领取到独立商品库存",
+			"target": "自己的商品库存",
+			"legality_state": "可领取" if claimable else "等待交接",
+			"disabled_reason": "" if claimable else "共享轨交接后解锁；商品库存须有空位。",
+			"full_effect": str(commodity_player_text.get("full_effect", catalog_player_text.get("effect", item.get("effect", item.get("short_effect", ""))))),
+		}
+	if str(item.get("card_kind", "")) != "normal_card":
+		return {}
+	var definition := _v075_card_definition(str(item.get("card_definition_id", "")))
+	var player := CurrentCardPlayerText.for_registered_card(definition)
+	if player.is_empty():
+		return {}
+	var quote := _own_track_cash_quote(item)
+	var known := str(quote.get("schema_version", "")) == "v076.normal_card_cash_quote.v1"
+	var affordable := known and bool(quote.get("credits_affordable", false))
+	var cost := "购买价待确认；打出 " + str(player.get("cost", ""))
+	if known:
+		cost = "购买现金 %d；打出 %s" % [int(quote.get("cash_price", 0)), str(player.get("cost", ""))]
+	var reason := ""
+	if not claimable:
+		reason = "等待共享轨交接或合法购买窗口"
+	elif not known:
+		reason = "购买价格待确认"
+	elif not affordable:
+		reason = _own_track_purchase_cost_text(quote)
+	return {
+		"name": str(player.get("name", "普通牌")),
+		"type": str(player.get("type", "普通牌")), "rank": str(player.get("rank", "")),
+		"cost": cost, "route": _combat_color_label(color),
+		"use_case": "买入弃牌堆，洗牌抽回后使用",
+		"target": str(player.get("target", "")),
+		"legality_state": "可购买" if claimable and affordable else "暂不可购买",
+		"disabled_reason": reason,
+		"requirement": str(player.get("requirement", "")),
+		"full_effect": str(player.get("effect", player.get("short_effect", ""))),
+	}
 
 func _refresh_hand() -> void:
 	var facts := (
@@ -6555,9 +7393,12 @@ func _refresh_hand() -> void:
 		facts.get("commodity_inventory_count", (facts.get("commodity_inventory", []) as Array).size())
 	)
 	if _active_hand_category == "commodity":
-		dock_title.text = "商品手牌 %d/5 · CURRENT / DIRECT ACTION" % commodity_count
+		dock_title.text = "商品库存 %d/5 · %s" % [
+			commodity_count,
+			"配置占普通行动槽" if _commodity_candidate_enabled() else "独立库存",
+		]
 	else:
-		dock_title.text = "HAND %d · CURRENT / DIRECT ACTION" % hand_count
+		dock_title.text = "手牌 %d · 当前行动" % hand_count
 	if _active_hand_category == "commodity":
 		_render_commodity_inventory(facts)
 	else:
@@ -6577,8 +7418,17 @@ func _refresh_hand() -> void:
 		"commodity_inventory_count",
 		(facts.get("commodity_inventory", []) as Array).size()
 	))
-	_update_hand_dock_minimum_height(facts)
+	_apply_planet_first_card_readability(_planet_first_candidate_enabled())
 	_update_current_action_panel()
+	if not _hand_layout_refresh_pending:
+		_hand_layout_refresh_pending = true
+		call_deferred("_refresh_hand_layout_budget")
+
+
+func _refresh_hand_layout_budget() -> void:
+	_hand_layout_refresh_pending = false
+	if is_inside_tree():
+		_apply_single_viewport_layout()
 
 
 func _render_commodity_hand_preview(facts: Dictionary) -> void:
@@ -6591,17 +7441,23 @@ func _render_commodity_hand_preview(facts: Dictionary) -> void:
 		child.queue_free()
 	var inventory := facts.get("commodity_inventory", []) as Array
 	_commodity_hand_visible_count = 0
+	_commodity_hand_preview_content_revision += 1
 	if is_instance_valid(_commodity_hand_preview_label):
 		_commodity_hand_preview_label.text = "商品手牌（独立 %d/5）" % inventory.size()
 	if is_instance_valid(_commodity_hand_preview_panel):
-		# Keep the separate commodity owner discoverable without reserving a
-		# full card-height block when it is empty.  Once a commodity is acquired,
-		# the real independent preview expands again.
+		# Compact play reaches the same owner-private inventory through its tab.
+		# The hidden duplicate must not reserve a late descendant minimum.
+		var show_duplicate_preview := (
+			get_viewport_rect().size.x >= 1180.0
+			and get_viewport_rect().size.y >= 820.0
+		)
 		var compact_preview := get_viewport_rect().size.x < 900.0
-		_commodity_hand_preview_panel.custom_minimum_size.y = 54.0 \
-			if inventory.is_empty() else (82.0 if compact_preview else 104.0)
+		_commodity_hand_preview_panel.custom_minimum_size.y = (
+			54.0 if inventory.is_empty() else (82.0 if compact_preview else 104.0)
+		) if show_duplicate_preview else 0.0
 	if is_instance_valid(_commodity_hand_empty_hint):
 		_commodity_hand_empty_hint.visible = inventory.is_empty()
+	_refresh_commodity_warehouse_preview_text()
 	if _active_hand_category == "commodity":
 		# The same authority-owned commodity instance is expanded in HandRail while
 		# this tab is active.  Keep the compact sibling empty so one card never has
@@ -6609,9 +7465,13 @@ func _render_commodity_hand_preview(facts: Dictionary) -> void:
 		if is_instance_valid(_commodity_hand_preview_label):
 			_commodity_hand_preview_label.text = "商品手牌（已展开 %d/5）" % inventory.size()
 		if is_instance_valid(_commodity_hand_preview_panel):
-			_commodity_hand_preview_panel.custom_minimum_size.y = 54.0
+			if _commodity_hand_preview_panel.visible:
+				_commodity_hand_preview_panel.custom_minimum_size.y = 54.0
+			else:
+				_commodity_hand_preview_panel.custom_minimum_size = Vector2.ZERO
 		if is_instance_valid(_commodity_hand_empty_hint):
 			_commodity_hand_empty_hint.visible = false
+		_refresh_commodity_warehouse_preview_text()
 		return
 	for commodity_variant in inventory:
 		if not (commodity_variant is Dictionary):
@@ -6619,7 +7479,7 @@ func _render_commodity_hand_preview(facts: Dictionary) -> void:
 		var commodity := (commodity_variant as Dictionary).duplicate(true)
 		commodity["authority_zone"] = "commodity_hand"
 		commodity["projection_role"] = "private_commodity_card"
-		var card := _commodity_card_face(commodity, "hand_mini")
+		var card := _commodity_card_face(commodity, "dock_mini")
 		if card == null:
 			continue
 		card.scale = Vector2(0.86, 0.86)
@@ -6627,8 +7487,132 @@ func _render_commodity_hand_preview(facts: Dictionary) -> void:
 		_commodity_hand_visible_count += 1
 	if _commodity_hand_visible_count > 0 and is_instance_valid(_commodity_hand_empty_hint):
 		_commodity_hand_empty_hint.visible = false
+		if not _commodity_hand_preview_panel.visible:
+			_commodity_hand_preview_panel.visible = false
+			_commodity_hand_preview_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_clear_hidden_commodity_preview_minimums()
+			_schedule_v076_dock_minimum_settle()
+			return
 		_fit_preview_card_row()
 		call_deferred("_fit_preview_card_row")
+
+
+func _refresh_commodity_warehouse_preview_text() -> void:
+	if not is_instance_valid(_commodity_hand_preview_label):
+		return
+	# Reuse the existing title; a single inventory line cannot cover card faces.
+	var base_text := _commodity_hand_preview_label.text.split("\n")[0].replace(" · 商品经济候选", "")
+	_commodity_hand_preview_label.text = base_text
+	_commodity_hand_preview_label.tooltip_text = ""
+	if not _commodity_candidate_enabled():
+		return
+	var viewer := str(_v075_snapshot.get("viewer_id", ""))
+	var economy := _v075_snapshot.get("commodity_economy", {}) as Dictionary
+	if economy.get("accepted") != true or economy.get("owner_id") != viewer or viewer.is_empty():
+		return
+	# This label follows the actual owner-filtered projection, not the draft.
+	base_text += " · 商品经济候选"
+	_commodity_hand_preview_label.text = base_text
+	var own_feedback := _standard_commodity_owner_feedback(economy, viewer)
+	if not own_feedback.is_empty():
+		_commodity_hand_preview_label.text = base_text + "\n" + str(own_feedback.visible_text)
+		_commodity_hand_preview_label.tooltip_text = str(own_feedback.detail_text)
+		_commodity_hand_preview_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	var summaries := economy.get("facility_status_by_id", {}) as Dictionary
+	var ids: Array = summaries.keys()
+	ids.sort()
+	var lines: Array[String] = []
+	var details: Array[String] = []
+	for id in ids:
+		if not summaries[id] is Dictionary:
+			continue
+		var row := summaries[id] as Dictionary
+		if row.get("owner_id") != viewer or row.get("facility_type") != "warehouse":
+			continue
+		var scale := float(row.get("quantity_scale", 0))
+		var denominator := float(row.get("rate_denominator", 0))
+		var ticks_per_minute := float(row.get("ticks_per_minute", 0))
+		if scale <= 0.0 or denominator <= 0.0 or ticks_per_minute <= 0.0:
+			continue
+		var line := "仓库 %s %.2f/%.2f｜进/出 %.1f/%.1f 件/分" % [
+			_combat_color_label(str(row.get("primary_color", ""))),
+			float(row.get("stock_available_quanta", 0)) / scale,
+			float(row.get("capacity_quanta", 0)) / scale,
+			float(row.get("ingress_rate_numerator", 0)) * ticks_per_minute / (denominator * scale),
+			float(row.get("egress_rate_numerator", 0)) * ticks_per_minute / (denominator * scale),
+		]
+		lines.append(line)
+		details.append("%s · %s\n%s\n累计入库 %.2f，售出 %.2f" % [
+			_region_label(str(row.get("region_id", ""))), str(id), line,
+			float(row.get("stock_received_quanta", 0)) / scale,
+			float(row.get("stock_sold_quanta", 0)) / scale,
+		])
+	if lines.is_empty():
+		return
+	var suffix := "（+%d）" % (lines.size() - 1) if lines.size() > 1 else ""
+	_commodity_hand_preview_label.text = base_text + "\n己方" + lines[0] + suffix
+	var own_details := str(own_feedback.get("detail_text", ""))
+	_commodity_hand_preview_label.tooltip_text = (
+		own_details + "\n\n" if not own_details.is_empty() else ""
+	) + "\n\n".join(details)
+	_commodity_hand_preview_label.mouse_filter = Control.MOUSE_FILTER_PASS
+
+
+func _standard_commodity_owner_feedback(economy: Dictionary, viewer: String) -> Dictionary:
+	# A single selected-color summary from the already-published own DTO.
+	# No Core/Owner query, full diagnostic snapshot, command or clock mutation.
+	if viewer.is_empty() or economy.get("accepted") != true or economy.get("owner_id") != viewer \
+			or economy.get("economic_policy") != StandardCommodityProfile.PROFILE_ID \
+			or economy.get("profile_id") != StandardCommodityProfile.PROFILE_ID:
+		return {}
+	if not economy.get("installations", []) is Array or not economy.get("stocks", []) is Array \
+			or not economy.get("completed_gdp_milli", {}) is Dictionary \
+			or not economy.get("gdp_totals_milli", {}) is Dictionary:
+		return {}
+	var color := str(_selected_commodity_item.get("primary_color", _selected_card_color))
+	if color not in StandardCommodityProfile.COLORS:
+		color = "industry"
+	var production_count := 0
+	var demand_count := 0
+	for value in economy.get("installations", []) as Array:
+		if not value is Dictionary:
+			continue
+		var row := value as Dictionary
+		if row.get("owner_id") != viewer or row.get("primary_color") != color or row.get("status") != "active":
+			continue
+		production_count += int(row.get("mode") == "production")
+		demand_count += int(row.get("mode") == "demand")
+	var available: int = 0
+	var produced: int = 0
+	var sold: int = 0
+	for value in economy.get("stocks", []) as Array:
+		if not value is Dictionary:
+			continue
+		var row := value as Dictionary
+		if row.get("owner_id") != viewer or row.get("primary_color") != color:
+			continue
+		if typeof(row.get("available_quanta")) == TYPE_INT and int(row.available_quanta) >= 0:
+			available += int(row.available_quanta)
+		if typeof(row.get("produced_quanta")) == TYPE_INT and int(row.produced_quanta) >= 0:
+			produced += int(row.produced_quanta)
+		if typeof(row.get("sold_quanta")) == TYPE_INT and int(row.sold_quanta) >= 0:
+			sold += int(row.sold_quanta)
+	var current_gdp := economy.get("completed_gdp_milli", {}) as Dictionary
+	var cumulative_gdp := economy.get("gdp_totals_milli", {}) as Dictionary
+	if typeof(current_gdp.get(color)) != TYPE_INT or int(current_gdp.get(color)) < 0 \
+			or typeof(cumulative_gdp.get(color)) != TYPE_INT or int(cumulative_gdp.get(color)) < 0:
+		return {}
+	var scale := float(StandardCommodityProfile.QUANTITY_SCALE)
+	var color_label := _combat_color_label(color)
+	return {
+		"visible_text": "己方%s：生产%d项／需求%d项｜存%.2f／已售%.2f" % [
+			color_label, production_count, demand_count, float(available) / scale, float(sold) / scale,
+		],
+		"detail_text": "己方%s｜生产配置%d项，需求配置%d项\n现存商品%.2f件，累计生产%.2f件，累计售出%.2f件\n当前GDP %.2f；累计销售贡献 %.2f GDP\n产销与仓库出入按已有合法路线自动进行；没有手动放货操作。" % [
+			color_label, production_count, demand_count, float(available) / scale, float(produced) / scale,
+			float(sold) / scale, float(current_gdp[color]) / 1000.0, float(cumulative_gdp[color]) / 1000.0,
+		],
+	}
 
 
 func _commodity_card_face(
@@ -6637,41 +7621,52 @@ func _commodity_card_face(
 ) -> V075InteractiveCardFace:
 	var color_id := str(commodity.get("primary_color", "industry"))
 	var level := int(commodity.get("level", 1))
+	var commodity_player_text := CandidateCommodityPlayerText.for_authorized_card(commodity, _commodity_candidate_enabled())
+	var short_text := str(commodity_player_text.get("short_effect", commodity.get("short_effect", commodity.get("effect", "商品操作"))))
+	var full_text := str(commodity_player_text.get("full_effect", commodity.get("effect", "等待 Catalog 效果投影")))
 	var tooltip := "%s · %s · Lv.%d\n来源：共享寿司轨 · %s\n%s\n合法操作：%s" % [
 		str(commodity.get("name", "商品牌")),
 		_combat_color_label(color_id),
 		level,
 		str(commodity.get("source_receipt_id", "待回执")),
-		str(commodity.get("effect", "等待 Catalog 效果投影")),
+		full_text,
 		str(commodity.get("legal_action_summary", "查看合法目标")),
 	]
 	var presentation := {
 		"name": str(commodity.get("name", "商品牌")),
-		"effect": str(commodity.get("short_effect", commodity.get("effect", "商品操作"))),
+		"effect": short_text,
 		"type": str(commodity.get("card_type", "商品牌")),
-		"rank": str(commodity.get("rank", "L%d" % level)),
+		"rank": str(commodity.get(
+			"rank",
+			CurrentCardPlayerText.rank_label(level)
+		)),
 		"cost": str(commodity.get("cost", "免费")),
 		"kind": "commodity_card",
 		"route": _combat_color_label(color_id),
 		"accent": COLOR_VALUES.get(color_id, Color.WHITE),
 		"presentation": presentation_mode,
-		"summary": str(commodity.get("short_effect", commodity.get("effect", "商品操作"))),
-		"short_effect": str(commodity.get("short_effect", commodity.get("effect", "商品操作"))),
+		"summary": short_text,
+		"short_effect": short_text,
 		"use_case": "操盘商品",
 		"purpose": "操盘商品",
-		"target_type": str(commodity.get("target_type", "商品库存")),
+		# This face inspects inventory; the untouched payload retains effect targets.
+		"target_type": "商品库存",
 		"legality_state": "可查看",
 		"play_state": "可查看",
-		"disabled": false,
+		"disabled": _v076_screen_steps_blocks_input(),
+		"disabled_reason": "界面正在同步，请稍候" if _v076_screen_steps_blocks_input() else "",
 		"keywords": [
 			{"text": "操盘商品", "tooltip": "用途：操盘商品", "accent": Color("#fde68a")},
 			{"text": "商品库存", "tooltip": "独立商品手牌，不占普通手牌上限", "accent": Color("#bfdbfe")},
+			{"text": "可查看", "tooltip": "查看现有商品详情；此卡面不会直接安装或提交", "accent": Color("#86efac")},
 		],
 		"keywords_authoritative": true,
 		"illustration_key": str(commodity.get("illustration_key", "")),
 		"card_frame_key": "card.frame.commodity",
 		"tooltip": tooltip,
 	}
+	if not commodity_player_text.is_empty():
+		presentation["full_effect"] = full_text
 	var card := V075InteractiveCardFaceScene.instantiate() as V075InteractiveCardFace
 	if card == null:
 		return null
@@ -6685,7 +7680,27 @@ func _commodity_card_face(
 	return card
 
 
+func _clear_hidden_commodity_preview_minimums() -> void:
+	if not is_instance_valid(_commodity_hand_preview_panel):
+		return
+	_commodity_hand_preview_panel.custom_minimum_size = Vector2.ZERO
+	_commodity_hand_preview_rail.custom_minimum_size = Vector2.ZERO
+	for child_variant in _commodity_hand_preview_rail.get_children():
+		var child := child_variant as Control
+		if child != null:
+			child.custom_minimum_size = Vector2.ZERO
+			child.update_minimum_size()
+	_commodity_hand_preview_rail.update_minimum_size()
+	_commodity_hand_preview_panel.update_minimum_size()
+	_invalidate_v076_dock_minimum_chain()
+
+
 func _fit_preview_card_row() -> void:
+	# A compact viewport exposes this inventory through its category tab. A
+	# deferred tall-layout callback must not recreate hidden descendant floors.
+	if not _commodity_hand_preview_panel.visible:
+		_clear_hidden_commodity_preview_minimums()
+		return
 	var available_width := _commodity_hand_preview_panel.size.x
 	if available_width <= 1.0:
 		available_width = _commodity_hand_preview_panel.custom_minimum_size.x
@@ -6693,9 +7708,15 @@ func _fit_preview_card_row() -> void:
 	var preview_card_width := clampf(
 		(available_width - 24.0 - float(card_count - 1) * 4.0) / float(card_count),
 		48.0,
-		94.0
+		112.0
 	)
-	var preview_card_height := 112.0 if available_width >= 300.0 else 88.0
+	var short_view := get_viewport_rect().size.y < 820.0
+	var preview_card_height := 98.0 if short_view else (124.0 if available_width >= 300.0 else 104.0)
+	var preview_margin := _commodity_hand_preview_panel.get_node("PreviewMargin") as MarginContainer
+	preview_margin.add_theme_constant_override("margin_top", 2 if short_view else 5)
+	preview_margin.add_theme_constant_override("margin_bottom", 2 if short_view else 5)
+	_commodity_hand_preview_rail.custom_minimum_size.y = _hand_card_rail_height(preview_card_height)
+	_commodity_hand_preview_rail.alignment = BoxContainer.ALIGNMENT_CENTER
 	for child in _commodity_hand_preview_rail.get_children():
 		if child is Control:
 			var control := child as Control
@@ -6707,16 +7728,20 @@ func _fit_preview_card_row() -> void:
 			# Expanding a single card to the whole preview lane made its CardUI
 			# vertically exceed the fixed dock and clipped the semantic footer.
 			control.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			control.size_flags_vertical = Control.SIZE_SHRINK_END
 			control.size_flags_stretch_ratio = 0.0
 
 
 func _set_hand_category(category: String) -> void:
 	if category not in ["general", "commodity"]:
 		return
+	if _action_submission_pending:
+		return
+	if _current_action_mode in ["commodity_info", "commodity_install", "commodity_merge"]:
+		_cancel_current_action()
 	_active_hand_category = category
 	_selected_commodity_item = {}
-	if _current_action_mode == "commodity_info":
-		_current_action_mode = "idle"
+	_refresh_phase()
 	_refresh_hand()
 	# The dock/ScrollContainer resolves its final width after the category edge.
 	# Refit once on the next layout edge so an explicitly opened commodity row
@@ -6732,60 +7757,9 @@ func _render_commodity_inventory(facts: Dictionary) -> void:
 		var commodity := (commodity_variant as Dictionary).duplicate(true)
 		commodity["authority_zone"] = "commodity_hand"
 		commodity["projection_role"] = "private_commodity_card"
-		var color_id := str(commodity.get("primary_color", "industry"))
-		var level := int(commodity.get("level", 1))
-		var card := (
-			V075InteractiveCardFaceScene.instantiate()
-			as V075InteractiveCardFace
-		)
-		var tooltip := "%s · %s · Lv.%d\n来源：共享寿司轨 · %s\n%s\n合法操作：%s" % [
-			str(commodity.get("name", "商品牌")),
-			_combat_color_label(color_id),
-			level,
-			str(commodity.get("source_receipt_id", "待回执")),
-			str(commodity.get("effect", "等待 Catalog 效果投影")),
-			str(commodity.get("legal_action_summary", "查看合法目标")),
-		]
-		var presentation := {
-			"name": str(commodity.get("name", "商品牌")),
-			"effect": str(commodity.get(
-				"short_effect",
-				commodity.get("effect", "商品操作")
-			)),
-			"type": str(commodity.get("card_type", "商品牌")),
-			"rank": str(commodity.get("rank", "L%d" % level)),
-			"cost": str(commodity.get("cost", "免费")),
-			"kind": "commodity_card",
-			"route": _combat_color_label(color_id),
-			"accent": COLOR_VALUES.get(color_id, Color.WHITE),
-			"presentation": "dock_mini",
-			"summary": str(commodity.get("short_effect", commodity.get("effect", "商品操作"))),
-			"short_effect": str(commodity.get("short_effect", commodity.get("effect", "商品操作"))),
-			"use_case": "操盘商品",
-			"purpose": "操盘商品",
-			"target_type": str(commodity.get("target_type", "商品库存")),
-			"legality_state": "可查看",
-			"play_state": "可查看",
-			"disabled": false,
-			"keywords": [
-				{"text": "操盘商品", "tooltip": "用途：操盘商品", "accent": Color("#fde68a")},
-				{"text": "商品库存", "tooltip": "独立商品手牌，不占普通手牌上限", "accent": Color("#bfdbfe")},
-			],
-			"keywords_authoritative": true,
-			"illustration_key": str(commodity.get("illustration_key", "")),
-			"card_frame_key": "card.frame.commodity",
-			"tooltip": tooltip,
-		}
-		card.call("configure", commodity, presentation, false)
-		card.set_selected(
-			str(commodity.get("instance_id", ""))
-				== str(_selected_commodity_item.get("instance_id", ""))
-		)
-		card.activated.connect(_on_commodity_inventory_activated)
-		card.hover_summary.connect(
-			_on_card_hover_summary.bind("commodity_inventory")
-		)
-		_hand_rail.add_child(card)
+		var card := _commodity_card_face(commodity)
+		if card != null:
+			_hand_rail.add_child(card)
 	_fit_hand_cards_to_single_row()
 
 
@@ -6830,7 +7804,11 @@ func _render_general_hand(facts: Dictionary) -> void:
 				_on_hand_card_selection_presentation_finished
 			)
 			_hand_rail.add_child(card)
-		card.configure(payload, _general_card_face_data(payload), true)
+		var face_data: Dictionary = _general_card_face_data(payload)
+		if _v076_screen_steps_blocks_input():
+			face_data["disabled"] = true
+			face_data["disabled_reason"] = "界面正在同步，请稍候"
+		card.configure(payload, face_data, not _v076_screen_steps_blocks_input())
 		card.set_selected(
 			instance_id == _selected_card_id
 		)
@@ -6949,12 +7927,18 @@ func _general_card_face_data(card: Dictionary) -> Dictionary:
 		card.get("definition_id", "")
 	))
 	var catalog_id := definition_id.trim_prefix("starter.")
-	var catalog_definition := CARD_RUNTIME_CATALOG_V06.card_snapshot(catalog_id)
-	var machine := catalog_definition.get("machine", {}) as Dictionary
-	var player := catalog_definition.get("player", {}) as Dictionary
-	var card_type := str(card.get("card_type", "card"))
-	var color_id := str(card.get("primary_color", "industry"))
-	var level := int(card.get("level", 1))
+	# This call receives only this viewer's authorized hand or its own play
+	# transition. Canonical registered display text avoids obsolete economy
+	# promises from the historical V0.6 catalog. Hidden public backs keep their
+	# separate presentation path and never enter this definition lookup.
+	var registered_definition := _v075_card_definition(definition_id)
+	var player := CurrentCardPlayerText.for_registered_card(registered_definition)
+	if player.is_empty():
+		var catalog_definition := CARD_RUNTIME_CATALOG_V06.card_snapshot(catalog_id)
+		player = catalog_definition.get("player", {}) as Dictionary
+	var card_type := str(registered_definition.get("card_type", card.get("card_type", "card")))
+	var color_id := str(registered_definition.get("primary_color", card.get("primary_color", "industry")))
+	var level := int(registered_definition.get("level", card.get("level", 1)))
 	var domain := _v075_card_domain(definition_id)
 	var instance_id := str(card.get("instance_id", ""))
 	var matching_actions: Array = []
@@ -6967,8 +7951,10 @@ func _general_card_face_data(card: Dictionary) -> Dictionary:
 	var phase := str(_v075_snapshot.get("phase", "idle"))
 	var submission_locked := bool(_v075_snapshot.get("submission_locked", false))
 	var pending := _pending_public_card_instance_ids.has(instance_id)
+	var asset_affordability := _card_submission_asset_affordability(instance_id)
+	var assets_affordable := bool(asset_affordability.get("accepted", true))
 	var actionable := phase == "submission" and not submission_locked \
-		and not pending and not matching_actions.is_empty()
+		and not pending and not matching_actions.is_empty() and assets_affordable
 	var target_type := ""
 	var target_label := ""
 	if not matching_actions.is_empty():
@@ -6981,14 +7967,12 @@ func _general_card_face_data(card: Dictionary) -> Dictionary:
 				target_type = "怪兽"
 			elif not str(first_action.get("facility_type", "")).is_empty():
 				target_type = "设施"
-			target_label = str(first_action.get(
-			"target_region_id",
-			first_action.get("target_slot_id", "")
-		))
+		var target_region_id := str(first_action.get("target_region_id", ""))
+		if not target_region_id.is_empty():
+			target_label = _region_label(target_region_id)
 	if target_type.is_empty():
-		# The V0.6 Catalog's authored player-facing field is `target`; older
-		# adapters sometimes emitted `target_type`.  Consume the authored field
-		# first so the face never falls back to a guessed private target.
+		# Read only the authored display target; never reconstruct private
+		# targets when this card has no authorized action option.
 		target_type = str(player.get(
 			"target",
 			player.get("target_type", "区域" if domain == "facility" else "私密目标")
@@ -7009,6 +7993,10 @@ func _general_card_face_data(card: Dictionary) -> Dictionary:
 		disabled_reason = "等待出牌窗口"
 	elif submission_locked:
 		disabled_reason = "本轮已锁定"
+	elif not assets_affordable:
+		disabled_reason = _submission_asset_rejection_text(str(
+			asset_affordability.get("reason_code", "")
+		))
 	elif matching_actions.is_empty():
 		disabled_reason = "暂无合法目标或资源"
 	var name := str(player.get(
@@ -7030,27 +8018,35 @@ func _general_card_face_data(card: Dictionary) -> Dictionary:
 			definition_id
 		)
 		illustration_path = str(descriptor.get("resource_path", ""))
-	var tooltip := "%s · %s · Lv.%d\n%s\n权威区域：%s" % [
-		name,
-		_combat_color_label(color_id),
-		level,
-		str(player.get("effect", short_effect)),
-		str(card.get("authority_zone", "hand")),
-	]
-	return {
+	var cost_label := str(player.get(
+		"cost",
+		"%d %s" % [
+			int(card.get("primary_asset_cost", 0)),
+			_combat_color_label(color_id),
+		]
+	))
+	# The actual owned instance remains the cost display authority. Registered
+	# definitions provide the same static cost for an owned transition DTO,
+	# which may omit instance fields. Purchase cash is a separate quote.
+	if card.has("primary_asset_cost"):
+		var primary_cost := int(card.get("primary_asset_cost", 0))
+		cost_label = "免费" if primary_cost == 0 else "%d %s资产" % [
+			primary_cost,
+			_combat_color_label(color_id),
+		]
+	var result := {
 		"name": name,
 		"effect": short_effect,
 		"summary": short_effect,
 		"short_effect": short_effect,
+		"full_effect": str(player.get("effect", short_effect)),
+		"requirement": str(player.get("requirement", player.get("play_requirement", player.get("condition", "")))),
 		"type": str(player.get("type", card_type)),
-		"rank": str(player.get("rank", "L%d" % level)),
-		"cost": str(player.get(
-			"cost",
-			"%d %s" % [
-				int(card.get("primary_asset_cost", 0)),
-				_combat_color_label(color_id),
-			]
+		"rank": str(player.get(
+			"rank",
+			CurrentCardPlayerText.rank_label(level)
 		)),
+		"cost": cost_label,
 		"kind": card_type,
 		"route": _combat_color_label(color_id),
 		"use_case": use_case,
@@ -7081,8 +8077,9 @@ func _general_card_face_data(card: Dictionary) -> Dictionary:
 		},
 		"illustration_silent_fallback": true,
 		"card_frame_key": "card.frame.normal",
-		"tooltip": tooltip,
 	}
+	result["tooltip"] = ReadableCardDetail.authorized_text(result) + "\n右键查看完整详情"
+	return result
 
 
 func _presentation_actions_for_card(
@@ -7130,30 +8127,34 @@ func _fit_hand_cards_to_single_row() -> void:
 			continue
 		visible_card_count += 1
 	var card_count := maxi(1, visible_card_count)
-	var rail_separation := 6 if _active_hand_category == "commodity" else -18
+	var rail_separation := 6
 	var fit_width := (
 		available_width
 		- 16.0
 		- float(rail_separation) * float(card_count - 1)
 	) / float(card_count)
 	var min_width := 48.0 if narrow_view else (68.0 if compact_view else 84.0)
-	var max_width := 76.0 if narrow_view else (92.0 if compact_view else 104.0)
+	var max_width := 76.0 if narrow_view else (116.0 if compact_view else 132.0)
 	var card_width := clampf(fit_width, min_width, max_width)
-	var card_height_budget := 96.0 if get_viewport_rect().size.y < 820.0 else (112.0 if compact_view else 140.0)
+	var card_height_budget := _hand_card_height_budget()
 	var card_height := minf(card_width * 4.0 / 3.0, card_height_budget)
-	if _active_hand_category != "commodity" and narrow_view:
+	# Only overlap when the actual lane cannot contain the minimum-size row.
+	# Desktop lanes have enough room: do not cover neighboring names/ranks.
+	if _active_hand_category != "commodity" and card_width * float(card_count) + float(rail_separation * (card_count - 1)) > available_width - 16.0:
 		rail_separation = -int(ceil(maxf(
-			18.0,
-			(card_width * float(card_count) - available_width) / float(maxi(card_count - 1, 1))
+			0.0,
+			(card_width * float(card_count) - available_width + 16.0) / float(maxi(card_count - 1, 1))
 		)))
 	_hand_rail.add_theme_constant_override("separation", rail_separation)
-	hand_scroll.custom_minimum_size.y = card_height
+	var rail_height := _hand_card_rail_height(card_height)
+	hand_scroll.custom_minimum_size.y = rail_height
 	# ScrollContainer sizes its child from the child's minimum unless the rail
 	# explicitly participates in horizontal expansion.  Without this flag the
 	# five cards remain packed into their fallback-width cluster at the left
 	# edge even though the viewport has a full hand lane available.
 	_hand_rail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_hand_rail.custom_minimum_size = Vector2(0.0, card_height)
+	_hand_rail.alignment = BoxContainer.ALIGNMENT_CENTER
+	_hand_rail.custom_minimum_size = Vector2(0.0, rail_height)
 	for child in _hand_rail.get_children():
 		if child is Control:
 			(child as Control).custom_minimum_size = Vector2(
@@ -7161,7 +8162,262 @@ func _fit_hand_cards_to_single_row() -> void:
 				card_height
 			)
 			(child as Control).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			(child as Control).size_flags_vertical = Control.SIZE_SHRINK_END
 			(child as Control).size_flags_stretch_ratio = 0.0
+
+
+func _hand_card_rail_height(card_height: float) -> float:
+	# Reserve the existing face animation above its resting bottom alignment.
+	# The face grows around its center, so lift alone is not enough headroom.
+	return ceil(card_height + V075InteractiveCardFace.HOVER_LIFT_PX
+		+ card_height * (V075InteractiveCardFace.HOVER_SCALE - 1.0) * 0.5)
+
+
+func _hand_card_height_budget() -> float:
+	var viewport_size := get_viewport_rect().size
+	if viewport_size.x < 720.0:
+		return 96.0
+	if viewport_size.y < 820.0:
+		return 116.0
+	return 132.0 if viewport_size.x < 1500.0 or viewport_size.y < 880.0 else 156.0
+
+
+func _apply_v076_short_viewport_dock_density(viewport_size: Vector2) -> void:
+	var short_view := viewport_size.y < 820.0
+	var dock_margin := (
+		$RootMargin/Shell/DockPanel/DockMargin as MarginContainer
+	)
+	var dock_rows := (
+		$RootMargin/Shell/DockPanel/DockMargin/DockRows as VBoxContainer
+	)
+	var dock_body := dock_rows.get_node_or_null("DockBody") as HBoxContainer
+	var queue_title := dock_body.get_node_or_null(
+		"QueuePanel/QueueRows/QueueTitle"
+	) as Label
+	# Preserve the original 39px CommandRow/buttons and header. The compact
+	# budget comes only from redundant projection and passive whitespace.
+	# The category tab remains the compact access to the same viewer-private
+	# commodity inventory. Hide only its duplicated horizontal projection.
+	# Restore first on a later tall viewport so a compact pass cannot leave a
+	# stale underestimated desktop minimum.
+	if is_instance_valid(_commodity_hand_preview_panel):
+		var show_duplicate_preview := (
+			viewport_size.x >= 1180.0 and not short_view
+		)
+		var desired_margin := 2 if short_view else 5
+		var desired_separation := 1 if short_view else 4
+		var desired_tab_tooltip := (
+			"切换商品库存；旁侧预览只显示你的商品牌"
+			if show_duplicate_preview
+			else "打开商品库存；牌面详情只在库存页显示"
+		)
+		var density_changed := (
+			dock_margin.get_theme_constant("margin_top") != desired_margin
+			or dock_margin.get_theme_constant("margin_bottom") != desired_margin
+			or dock_rows.get_theme_constant("separation") != desired_separation
+		)
+		var preview_layout_changed := (
+			_commodity_hand_preview_panel.visible != show_duplicate_preview
+			or (
+				not show_duplicate_preview
+				and _commodity_hand_preview_panel.custom_minimum_size != Vector2.ZERO
+			)
+		)
+		var queue_title_changed := (
+			is_instance_valid(queue_title)
+			and queue_title.visible == short_view
+		)
+		var minimum_layout_changed := (
+			density_changed or preview_layout_changed or queue_title_changed
+		)
+		if density_changed:
+			dock_margin.add_theme_constant_override("margin_top", desired_margin)
+			dock_margin.add_theme_constant_override("margin_bottom", desired_margin)
+			dock_rows.add_theme_constant_override("separation", desired_separation)
+		if queue_title_changed:
+			# The short dock already identifies the current action. Remove only this
+			# repeated heading; the action details, reason, buttons and queue remain.
+			queue_title.visible = not short_view
+		if not show_duplicate_preview:
+			var focus_owner := get_viewport().gui_get_focus_owner()
+			if focus_owner != null and _commodity_hand_preview_panel.is_ancestor_of(focus_owner):
+				_commodity_hand_tab_button.grab_focus()
+		_commodity_hand_tab_button.tooltip_text = desired_tab_tooltip
+		_commodity_hand_preview_panel.visible = show_duplicate_preview
+		_commodity_hand_preview_panel.mouse_filter = (
+			Control.MOUSE_FILTER_PASS
+			if show_duplicate_preview
+			else Control.MOUSE_FILTER_IGNORE
+		)
+		if not show_duplicate_preview:
+			_commodity_hand_preview_panel.custom_minimum_size = Vector2.ZERO
+		# Re-invalidating an unchanged compact tree here discards the two-frame
+		# leaf-to-parent settle that called this layout pass. Only a real density or
+		# preview visibility/floor transition needs another propagation.
+		if minimum_layout_changed:
+			_invalidate_v076_dock_minimum_chain()
+
+
+func _invalidate_v076_dock_minimum_chain() -> void:
+	_invalidate_v076_dock_minimum_leaves()
+	_invalidate_v076_dock_minimum_parents()
+
+
+func _invalidate_v076_dock_minimum_leaves() -> void:
+	var dock_body := (
+		$RootMargin/Shell/DockPanel/DockMargin/DockRows/DockBody
+		as HBoxContainer
+	)
+	var hand_scroll := dock_body.get_node("HandScroll") as ScrollContainer
+	var queue_panel := dock_body.get_node("QueuePanel") as PanelContainer
+	var queue_rows := queue_panel.get_node("QueueRows") as VBoxContainer
+	for control_variant in [
+		_current_action_details,
+		_current_action_reason,
+		_current_action_panel,
+		_hand_rail,
+		hand_scroll,
+		_commodity_hand_preview_rail,
+		_commodity_hand_preview_panel,
+		queue_rows,
+		queue_panel,
+	]:
+		var control := control_variant as Control
+		if is_instance_valid(control):
+			control.update_minimum_size()
+	for container_variant in [queue_rows, queue_panel]:
+		var container := container_variant as Container
+		if is_instance_valid(container):
+			container.queue_sort()
+
+
+func _invalidate_v076_dock_minimum_parents() -> void:
+	var dock_panel := $RootMargin/Shell/DockPanel as Container
+	var dock_margin := $RootMargin/Shell/DockPanel/DockMargin as MarginContainer
+	var dock_rows := $RootMargin/Shell/DockPanel/DockMargin/DockRows as VBoxContainer
+	var dock_body := dock_rows.get_node("DockBody") as HBoxContainer
+	for container in [dock_body, dock_rows, dock_margin, dock_panel]:
+		container.update_minimum_size()
+		container.queue_sort()
+
+
+func _v076_dock_minimum_settle_signature() -> String:
+	return JSON.stringify([
+		str(get_viewport_rect().size),
+		_active_hand_category,
+		_current_action_mode,
+		_current_action_title.text,
+		_current_action_details.text,
+		_current_action_reason.text,
+		_current_action_reason.visible,
+		_current_action_confirm_button.text,
+		_current_action_confirm_button.visible,
+		_general_hand_tab_button.text,
+		_commodity_hand_tab_button.text,
+		_commodity_hand_preview_content_revision,
+		_hand_rail.get_child_count(),
+		_commodity_hand_preview_rail.get_child_count(),
+	])
+
+
+func _schedule_v076_dock_minimum_settle(include_tall := false) -> void:
+	if not is_inside_tree():
+		return
+	var signature := _v076_dock_minimum_settle_signature()
+	if not include_tall and get_viewport_rect().size.y >= 820.0:
+		return
+	if signature == _v076_dock_minimum_settle_last_signature:
+		return
+	_v076_dock_minimum_settle_last_signature = signature
+	if _v076_dock_minimum_settle_scheduled:
+		if _v076_dock_minimum_settle_in_progress:
+			_v076_dock_minimum_settle_reschedule_required = true
+		return
+	_v076_dock_minimum_settle_scheduled = true
+	call_deferred("_prepare_v076_dock_minimum_settle")
+
+
+func _prepare_v076_dock_minimum_settle() -> void:
+	if not is_inside_tree():
+		_v076_dock_minimum_settle_in_progress = false
+		_v076_dock_minimum_settle_reschedule_required = false
+		_v076_dock_minimum_settle_scheduled = false
+		return
+	_v076_dock_minimum_settle_in_progress = true
+	_v076_dock_minimum_settle_reschedule_required = false
+	# Godot propagates descendant minima one container level at a time. Let the
+	# leaves settle before invalidating the parent chain, then measure only after
+	# the parent containers have also completed their queued sort.
+	_invalidate_v076_dock_minimum_leaves()
+	await get_tree().process_frame
+	if not is_inside_tree():
+		_v076_dock_minimum_settle_in_progress = false
+		_v076_dock_minimum_settle_reschedule_required = false
+		_v076_dock_minimum_settle_scheduled = false
+		return
+	_invalidate_v076_dock_minimum_parents()
+	await get_tree().process_frame
+	if not is_inside_tree():
+		_v076_dock_minimum_settle_in_progress = false
+		_v076_dock_minimum_settle_reschedule_required = false
+		_v076_dock_minimum_settle_scheduled = false
+		return
+	_apply_single_viewport_layout()
+	_v076_dock_minimum_settle_completed_count += 1
+	_v076_dock_minimum_settle_in_progress = false
+	if _v076_dock_minimum_settle_reschedule_required:
+		_v076_dock_minimum_settle_reschedule_required = false
+		call_deferred("_prepare_v076_dock_minimum_settle")
+		return
+	_v076_dock_minimum_settle_scheduled = false
+
+
+func _v076_dock_available_height() -> float:
+	var viewport_size := get_viewport_rect().size
+	var header := $RootMargin/Shell/Header as Control
+	var track_panel := $RootMargin/Shell/TrackPanel as Control
+	var table_area := $RootMargin/Shell/TableArea as HBoxContainer
+	var target_panel := $RootMargin/Shell/TargetPanel as Control
+	var compact := viewport_size.x < 1500.0 or viewport_size.y < 880.0
+	var wide := viewport_size.x >= 1840.0 and viewport_size.y >= 1000.0
+	# Mirror _apply_single_viewport_layout's exact floors. Direct-child
+	# intrinsic measurement excludes TableArea/PlanetBoard custom heights left
+	# by a prior viewport; at settled 1366x768 it is 229px, including the 188px
+	# planet and production chrome. The old 220px constant overstates by 9.
+	var header_height := maxf(
+		82.0 if compact else 88.0,
+		header.get_minimum_size().y
+	)
+	var track_height := maxf(
+		144.0 if compact else (154.0 if wide else 148.0),
+		track_panel.get_minimum_size().y
+	)
+	var table_intrinsic_height := 0.0
+	for child_variant in table_area.get_children():
+		var table_child := child_variant as Control
+		if table_child != null and table_child.visible:
+			table_intrinsic_height = maxf(
+				table_intrinsic_height,
+				table_child.get_minimum_size().y
+			)
+	var table_height := maxf(
+		SINGLE_TABLE_MIN_PLANET_HEIGHT,
+		table_intrinsic_height
+	)
+	var target_height := maxf(
+		34.0 if compact else 38.0,
+		target_panel.get_minimum_size().y
+	)
+	var fixed_non_dock_height := (
+		header_height
+		+ track_height
+		+ table_height
+		+ target_height
+		# V075 applies 3px immediately after this measurement. Do not reuse
+		# inherited V074's 2px and overstate the dock budget by 4px.
+		+ 3.0 * 4.0
+	)
+	return maxf(1.0, _single_table_available_height() - fixed_non_dock_height)
 
 
 func _update_hand_dock_minimum_height(facts: Dictionary = {}) -> void:
@@ -7174,28 +8430,430 @@ func _update_hand_dock_minimum_height(facts: Dictionary = {}) -> void:
 		) as Dictionary)
 	var inventory := facts.get("commodity_inventory", []) as Array
 	var viewport_size := get_viewport_rect().size
-	var compact := viewport_size.x < 1500.0 or viewport_size.y < 880.0
+	_apply_v076_short_viewport_dock_density(viewport_size)
 	var narrow := viewport_size.x < 720.0
 	var preview_height := 54.0 if inventory.is_empty() else (82.0 if viewport_size.x < 900.0 else 104.0)
-	var hand_height := 96.0 if viewport_size.y < 820.0 else (112.0 if compact else 140.0)
+	var hand_height := _hand_card_rail_height(_hand_card_height_budget())
 	if narrow:
 		hand_height = minf(hand_height, 96.0)
-	# DockRows = header + independent commodity preview + hand/action body +
-	# command row, with the inherited margin and row separations included.
-	var required_height := 10.0 + 30.0 + preview_height + maxf(hand_height, 108.0) + 32.0 + 12.0
-	var available_max := maxf(
-		198.0,
-		viewport_size.y - 12.0 - 82.0 - 144.0 - 34.0 - SINGLE_TABLE_MIN_PLANET_HEIGHT
+	# Remove only this control's former custom floor before measuring. Child
+	# minimums, the PanelContainer stylebox and all hit targets stay authoritative,
+	# so an unresolved overflow remains red instead of being force-clipped.
+	dock_panel.custom_minimum_size.y = 0.0
+	dock_panel.update_minimum_size()
+	var planned_content_floor := maxf(
+		hand_height,
+		preview_height if viewport_size.y >= 820.0 else 0.0
 	)
+	var required_height := maxf(
+		dock_panel.get_minimum_size().y,
+		planned_content_floor
+	)
+	var available_max := _v076_dock_available_height()
 	dock_panel.custom_minimum_size.y = minf(required_height, available_max)
 
 
 func _on_commodity_inventory_activated(payload: Dictionary) -> void:
-	_selected_commodity_item = payload.duplicate(true)
+	if _v076_screen_steps_blocks_input():
+		return
+	if _action_submission_pending:
+		return
+	# Activation is only a locator. Never authorize or display an arbitrary
+	# card-face payload: resolve it in this viewer's current private inventory.
+	var card := _commodity_card_by_id(str(payload.get("instance_id", "")))
+	if card.is_empty():
+		_show_toast("商品已离开你的库存，请重新选择", false)
+		return
+	_clear_selected_card()
+	_selected_track_item = {}
+	_selected_commodity_item = card
+	_pending_confirm_binding = {}
 	_current_action_mode = "commodity_info"
 	_current_action_source_surface = "commodity_inventory"
 	_current_action_started_msec = Time.get_ticks_msec()
+	ReadableCardDetail.close_for(self)
+	_collapse_public_arrangement_for_target_selection()
+	_render_commodity_action_popup()
+	_refresh_targets()
 	_refresh_hand()
+
+
+func _commodity_candidate_enabled() -> bool:
+	var economy := _v075_snapshot.get("commodity_economy", {}) as Dictionary
+	return (
+		str(economy.get("economic_policy", "")) == "commodity_chain_candidate_v1"
+		and str(economy.get("profile_id", "")) == "commodity_chain_candidate_v1"
+		and not str(_v075_snapshot.get("viewer_id", "")).is_empty()
+		and str(economy.get("owner_id", "")) == str(_v075_snapshot.get("viewer_id", ""))
+	)
+
+
+func _commodity_warehouse_status_text(color_id: String) -> String:
+	# Read only this viewer's same-snapshot summary. Never query authority or
+	# derive a rival's stock from the public facility slot list.
+	if not _commodity_candidate_enabled():
+		return ""
+	var economy := _v075_snapshot.get("commodity_economy", {}) as Dictionary
+	if not (economy.get("warehouse_buffers") is Array):
+		return ""
+	var viewer := str(_v075_snapshot.get("viewer_id", ""))
+	var summaries := economy.get("facility_status_by_id", {}) as Dictionary
+	var ids: Array = summaries.keys()
+	ids.sort()
+	var lines: Array[String] = []
+	for id in ids:
+		if not summaries[id] is Dictionary:
+			continue
+		var row := summaries[id] as Dictionary
+		if row.get("owner_id") != viewer or row.get("facility_type") != "warehouse" \
+				or row.get("primary_color") != color_id:
+			continue
+		var scale := float(row.get("quantity_scale", 0))
+		var denominator := float(row.get("rate_denominator", 0))
+		var ticks_per_minute := float(row.get("ticks_per_minute", 0))
+		if scale <= 0.0 or denominator <= 0.0 or ticks_per_minute <= 0.0:
+			continue
+		lines.append("%s仓库：存货 %.2f/%.2f；入库 %.2f、已售 %.2f\n进/出 %.1f/%.1f 单位/分" % [
+			_region_label(str(row.get("region_id", ""))),
+			float(row.get("stock_available_quanta", 0)) / scale,
+			float(row.get("capacity_quanta", 0)) / scale,
+			float(row.get("stock_received_quanta", 0)) / scale,
+			float(row.get("stock_sold_quanta", 0)) / scale,
+			float(row.get("ingress_rate_numerator", 0)) * ticks_per_minute / (denominator * scale),
+			float(row.get("egress_rate_numerator", 0)) * ticks_per_minute / (denominator * scale),
+		])
+		if lines.size() >= 3:
+			break
+	if lines.is_empty():
+		return "本色尚无己方仓库；工厂缓冲满后，无法容纳的产量不会产生。"
+	return "\n".join(lines)
+
+
+func _commodity_card_by_id(card_id: String) -> Dictionary:
+	if card_id.is_empty():
+		return {}
+	var facts := (_v075_snapshot.get("personal_dbg", {}) as Dictionary).get("facts", {}) as Dictionary
+	for card_variant in facts.get("commodity_inventory", []) as Array:
+		if card_variant is Dictionary and str((card_variant as Dictionary).get("instance_id", "")) == card_id:
+			return (card_variant as Dictionary).duplicate(true)
+	return {}
+
+
+func _commodity_install_options(card_id: String, mode: String = "") -> Array[Dictionary]:
+	var options: Array[Dictionary] = []
+	if not _commodity_candidate_enabled() or _commodity_card_by_id(card_id).is_empty():
+		return options
+	for option_variant in _v075_snapshot.get("commodity_install_actions", []) as Array:
+		if not (option_variant is Dictionary):
+			continue
+		var option := option_variant as Dictionary
+		if (
+			str(option.get("action_domain", "")) != "commodity"
+			or str(option.get("source_kind", "")) != "commodity_card"
+			or str(option.get("card_instance_id", "")) != card_id
+			or str(option.get("commodity_mode", "")) not in ["production", "demand"]
+			or (not mode.is_empty() and str(option.get("commodity_mode", "")) != mode)
+			or str(option.get("target_slot_id", "")).is_empty()
+			or str(option.get("target_facility_id", "")).is_empty()
+			or not _commodity_option_has_candidate_cost(option)
+		):
+			continue
+		# Narrow owner-private UI DTO only. Native cards/provenance, reservations,
+		# claims and the full authority binding never enter a menu or an intent.
+		var narrow := {}
+		for field in [
+			"action_domain", "source_kind", "card_instance_id", "commodity_id",
+			"level", "primary_color", "target_slot_id", "target_facility_id",
+			"target_region_id", "facility_type", "commodity_mode",
+			"asset_cost", "action_slot_cost", "available_from_batch_id",
+		]:
+			if option.has(field):
+				var field_value: Variant = option[field]
+				narrow[field] = field_value.duplicate(true) if field_value is Dictionary else field_value
+		options.append(narrow)
+	return options
+
+
+func _commodity_option_has_candidate_cost(option: Dictionary) -> bool:
+	var cost_variant: Variant = option.get("asset_cost")
+	if not (cost_variant is Dictionary) or (cost_variant as Dictionary).size() != 7:
+		return false
+	for amount in (cost_variant as Dictionary).values():
+		if not (amount is int) or int(amount) != 0:
+			return false
+	return option.get("action_slot_cost") is int and int(option["action_slot_cost"]) == 1
+
+
+func _current_commodity_install_option(binding: Dictionary) -> Dictionary:
+	var card_id := str(binding.get("card_instance_id", ""))
+	for option in _commodity_install_options(card_id, str(binding.get("commodity_mode", ""))):
+		var matches := true
+		for field in [
+			"card_instance_id", "commodity_id", "level", "primary_color",
+			"target_slot_id", "target_facility_id", "target_region_id",
+			"facility_type", "commodity_mode",
+		]:
+			if option.get(field) != binding.get(field):
+				matches = false
+				break
+		if matches:
+			return option
+	return {}
+
+
+func _commodity_unavailable_text(mode: String) -> String:
+	var card_id := str(_selected_commodity_item.get("instance_id", ""))
+	var reasons := _v075_snapshot.get("commodity_install_disabled_reasons_by_card", {}) as Dictionary
+	var reason := str((reasons.get(card_id, {}) as Dictionary).get(mode, ""))
+	if not reason.is_empty():
+		return _commodity_reason_text(reason)
+	if not _commodity_candidate_enabled():
+		return "本局使用标准规则；商品配置试行只在第一、二教学关开放"
+	if str(_v075_snapshot.get("phase", "")) != "submission":
+		return "商品配置只能在提交阶段加入行动"
+	if bool(_v075_snapshot.get("submission_locked", false)):
+		return "你已锁定本轮行动，请等待下一轮"
+	if bool(_selected_commodity_item.get("locked", false)):
+		return "这张商品已被预留，请先撤回对应行动"
+	return "需要己方同色工厂作为生产目标" if mode == "production" else "需要己方同色市场作为需求目标"
+
+
+func _commodity_reason_text(reason: String) -> String:
+	return str({
+		"owned_same_color_factory_required": "需要己方同色工厂作为生产目标",
+		"owned_same_color_market_required": "需要己方同色市场作为需求目标",
+		"commodity_not_available_this_batch": "这张商品需等到可用批次才能配置或合成",
+		"actor_submission_locked": "你已锁定本轮行动，请等待下一轮",
+		"submission_locked": "你已锁定本轮行动，请等待下一轮",
+		"local_queue_full": "本轮五个普通行动槽已用完；请先撤回一个行动",
+		"commodity_install_committed": "商品配置已生效",
+		"commodity_install_bound_target_changed": "原设施条件已变化，商品已返回库存，本次行动不补回",
+		"commodity_action_ready_for_authority": "正在校验商品配置，尚未确认生效",
+		"commodity_action_pending": "商品配置等待权威结算，尚未确认生效",
+		"merge_card_locked": "合成商品已被预留，请先撤回对应行动",
+		"commodity_already_queued": "这张商品已在行动队列中",
+	}.get(reason, "商品或目标条件已变化，请重新选择"))
+
+
+func _commodity_receipt_message(receipt: Dictionary, intent_kind: String) -> String:
+	var authored := str(receipt.get("player_message", ""))
+	if not authored.is_empty():
+		# Owner authors this finite player-language field; never display the raw
+		# reason_code fallback inherited from generic application receipts.
+		return authored
+	if bool(receipt.get("accepted", false)):
+		return (
+			"商品配置已加入本轮行动：零资产费，占1个行动；请锁定后等待结算"
+			if intent_kind == "commodity.queue" else "商品已按现有免费合成规则升级"
+		)
+	return _commodity_reason_text(str(receipt.get("reason_code", "")))
+
+
+func _commodity_target_label(option: Dictionary) -> String:
+	return "%s · %s" % [
+		_region_label(str(option.get("target_region_id", ""))),
+		"己方同色工厂" if str(option.get("commodity_mode", "")) == "production" else "己方同色市场",
+	]
+
+
+func _render_commodity_action_popup() -> void:
+	_region_popup.visible = true
+	_region_popup_title.text = "商品配置 · 选择用途与设施" if _commodity_candidate_enabled() else "商品库存 · 免费合成"
+	_region_popup_body.text = (
+		"[indent]%s商品 · L%d\n生产配置到己方同色工厂；需求配置到己方同色市场。\n"
+		+ "试行费用：零资产，占1个普通行动槽。确认只加入队列，锁定后按普通批次结算。[/indent]"
+	) % [
+		_combat_color_label(str(_selected_commodity_item.get("primary_color", ""))),
+		int(_selected_commodity_item.get("level", 1)),
+	]
+	var warehouse_status := _commodity_warehouse_status_text(str(_selected_commodity_item.get("primary_color", "")))
+	if not warehouse_status.is_empty():
+		_region_popup_body.text += "\n" + warehouse_status + "\n仓库只缓冲己方同色同区余货；搬运不计GDP，实际售出才计GDP。"
+	if not _commodity_candidate_enabled():
+		_region_popup_body.text = "本局商品使用既有规则，保存在独立五槽库存；可免费合成。生产与需求配置试行只在第一、二教学关开放。"
+	_clear_children(_region_popup_choices)
+	var card_id := str(_selected_commodity_item.get("instance_id", ""))
+	for mode in ["production", "demand"]:
+		var options := _commodity_install_options(card_id, mode)
+		if options.is_empty():
+			var unavailable := Label.new()
+			unavailable.text = "%s：%s" % ["生产" if mode == "production" else "需求", _commodity_unavailable_text(mode)]
+			unavailable.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			unavailable.add_theme_color_override("font_color", Color("#9aa9bc"))
+			_region_popup_choices.add_child(unavailable)
+			continue
+		var row := HBoxContainer.new()
+		row.custom_minimum_size = Vector2(0.0, 42.0)
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_theme_constant_override("separation", 7)
+		var target_menu := OptionButton.new()
+		target_menu.custom_minimum_size = Vector2(0.0, 42.0)
+		target_menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		target_menu.fit_to_longest_item = false
+		target_menu.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		for option in options:
+			target_menu.add_item(_commodity_target_label(option))
+			target_menu.set_item_metadata(target_menu.item_count - 1, option)
+		target_menu.select(0)
+		var choose_button := Button.new()
+		choose_button.custom_minimum_size = Vector2(118.0, 42.0)
+		choose_button.text = "选择生产" if mode == "production" else "选择需求"
+		choose_button.pressed.connect(_choose_commodity_from_menu.bind(target_menu))
+		row.add_child(target_menu)
+		row.add_child(choose_button)
+		_region_popup_choices.add_child(row)
+	_add_commodity_merge_choices(card_id)
+
+
+func _choose_commodity_from_menu(target_menu: OptionButton) -> void:
+	if _v076_screen_steps_blocks_input():
+		return
+	if _action_submission_pending or not is_instance_valid(target_menu) or target_menu.selected < 0:
+		return
+	var selected := target_menu.get_item_metadata(target_menu.selected) as Dictionary
+	var current := _current_commodity_install_option(selected)
+	if current.is_empty():
+		_show_toast("商品或设施条件已变化，请重新选择", false)
+		_render_commodity_action_popup()
+		return
+	_pending_confirm_binding = current
+	_current_action_mode = "commodity_install"
+	_current_action_source_surface = "commodity_target_popup"
+	_region_popup.visible = false
+	_update_current_action_panel()
+
+
+func _commodity_merge_pairs(card_id: String = "") -> Array[Dictionary]:
+	var pairs: Array[Dictionary] = []
+	var facts := (_v075_snapshot.get("personal_dbg", {}) as Dictionary).get("facts", {}) as Dictionary
+	for pair_variant in facts.get("eligible_commodity_merge_pairs", []) as Array:
+		if not (pair_variant is Array) or (pair_variant as Array).size() != 2:
+			continue
+		var pair := pair_variant as Array
+		var left_id := str(pair[0])
+		var right_id := str(pair[1])
+		if not card_id.is_empty() and card_id not in [left_id, right_id]:
+			continue
+		if left_id == right_id or _commodity_card_by_id(left_id).is_empty() or _commodity_card_by_id(right_id).is_empty():
+			continue
+		pairs.append({"left_instance_id": left_id, "right_instance_id": right_id})
+	return pairs
+
+
+func _current_commodity_merge_pair(binding: Dictionary) -> Dictionary:
+	for pair in _commodity_merge_pairs():
+		if pair == binding:
+			return pair
+	return {}
+
+
+func _add_commodity_merge_choices(card_id: String = "") -> void:
+	var phase := str(_v075_snapshot.get("phase", ""))
+	var pairs := _commodity_merge_pairs(card_id)
+	var title := Label.new()
+	title.text = "免费商品合成 · 由现有规则给出的合法组合"
+	_region_popup_choices.add_child(title)
+	if phase not in ["submission", "maintenance"] or bool(_v075_snapshot.get("submission_locked", false)) and phase == "submission" or pairs.is_empty():
+		var unavailable := Label.new()
+		unavailable.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		unavailable.text = (
+			"合成在提交或维护阶段进行"
+			if phase not in ["submission", "maintenance"]
+			else "已锁定本轮；等待维护阶段或下一轮"
+			if phase == "submission" and bool(_v075_snapshot.get("submission_locked", false))
+			else "当前没有规则允许的商品合成组合"
+		)
+		_region_popup_choices.add_child(unavailable)
+		return
+	for pair in pairs:
+		var left := _commodity_card_by_id(str(pair["left_instance_id"]))
+		var right := _commodity_card_by_id(str(pair["right_instance_id"]))
+		var button := Button.new()
+		button.custom_minimum_size = Vector2(0.0, 42.0)
+		button.text = "合成 %s商品 · L%d + L%d" % [
+			_combat_color_label(str(left.get("primary_color", ""))),
+			int(left.get("level", 1)), int(right.get("level", 1)),
+		]
+		button.pressed.connect(_choose_commodity_merge_pair.bind(pair))
+		_region_popup_choices.add_child(button)
+
+
+func _choose_commodity_merge_pair(pair: Dictionary) -> void:
+	if _v076_screen_steps_blocks_input():
+		return
+	if _action_submission_pending:
+		return
+	var current := _current_commodity_merge_pair(pair)
+	if current.is_empty():
+		_show_toast("合成组合已变化，请重新选择", false)
+		return
+	_pending_confirm_binding = current
+	_current_action_mode = "commodity_merge"
+	_current_action_source_surface = "commodity_merge_popup"
+	_region_popup.visible = false
+	_update_current_action_panel()
+
+
+func _request_merge() -> void:
+	if _v076_screen_steps_blocks_input():
+		return
+	if _active_hand_category != "commodity":
+		super._request_merge()
+		return
+	if _action_submission_pending:
+		return
+	_clear_selected_card()
+	_selected_track_item = {}
+	_selected_commodity_item = {}
+	_pending_confirm_binding = {}
+	_current_action_mode = "commodity_merge"
+	_current_action_source_surface = "commodity_merge_popup"
+	_current_action_started_msec = Time.get_ticks_msec()
+	ReadableCardDetail.close_for(self)
+	_collapse_public_arrangement_for_target_selection()
+	_region_popup.visible = true
+	_region_popup_title.text = "免费商品合成 · 选择组合"
+	_region_popup_body.text = "合成条件与结果沿用现有商品规则。确认前可检查两张商品；不收费、不占普通行动槽。"
+	_clear_children(_region_popup_choices)
+	_add_commodity_merge_choices()
+	_refresh_targets()
+	_update_current_action_panel()
+
+
+func _refresh_phase() -> void:
+	super._refresh_phase()
+	if _active_hand_category == "commodity":
+		var phase := str(_v075_snapshot.get("phase", ""))
+		_merge_button.disabled = (
+			phase not in ["submission", "maintenance"]
+			or (phase == "submission" and bool(_v075_snapshot.get("submission_locked", false)))
+			or _action_submission_pending
+		)
+		_merge_button.text = "商品合成"
+	else:
+		_merge_button.text = "合成"
+	_gate_v076_publication_controls(_v076_facility_publication_busy())
+
+
+func _gate_v076_publication_controls(pending: bool) -> void:
+	# Flow rejects gameplay intents while this publication barrier is active.
+	# Gate the existing controls; never queue or retry an action automatically.
+	# The caller already recomputed all normal phase/lock/commodity rules.
+	var controls: Array[Button] = [_finish_button, _lock_button, _merge_button, _apply_stance_button]
+	for button in controls:
+		if not is_instance_valid(button):
+			continue
+		var control_id: int = button.get_instance_id()
+		if pending:
+			if not _v076_publication_control_tooltips.has(control_id):
+				_v076_publication_control_tooltips[control_id] = button.tooltip_text
+			button.disabled = true
+			button.tooltip_text = "正在同步已结算行动，请稍候再操作。"
+		elif _v076_publication_control_tooltips.has(control_id):
+			button.tooltip_text = str(_v076_publication_control_tooltips[control_id])
+	if not pending:
+		_v076_publication_control_tooltips.clear()
+	_v076_publication_controls_pending = pending
 
 
 func _refresh_history() -> void:
@@ -7240,8 +8898,8 @@ func _refresh_history() -> void:
 				seen_receipts,
 				_combat_history_entry(row_variant as Dictionary)
 			)
-	while entries.size() > 10:
-		entries.pop_front()
+	if entries.size() > 10:
+		entries.assign(entries.slice(entries.size() - 10))
 	var lines: Array[String] = []
 	_blank_public_action_count = 0
 	for entry in entries:
@@ -7299,12 +8957,11 @@ func _refresh_central_public_action_arrangement() -> void:
 			== "V076PublicActionArrangementProjectionV1"
 		and runtime_projection.get("entries", []) is Array
 	):
-		# The RuntimeOwner has already applied the privacy boundary and owns the
-		# frozen order.  Consume this projection verbatim; do not reconstruct a
-		# public queue from private local queues in the Screen.
+		# RuntimeOwner owns the frozen, privacy-filtered queue. Consume its detached
+		# projection verbatim; rows still pass the same privacy check below.
 		var projected_entries: Array = (
 			runtime_projection.get("entries", []) as Array
-		).duplicate(true)
+		)
 		# A viewer-owned row may carry its own instance id solely for the local
 		# hand -> arrangement transition.  Rival rows remain fail-closed.  Filter
 		# malformed rows individually so one stale/private row cannot erase every
@@ -7379,6 +9036,11 @@ func _refresh_central_public_action_arrangement() -> void:
 				state_label = "RESOLVING"
 				accent = "#7fb6ff"
 			var reason := str(row.get("public_reason_code", "等待匿名结算"))
+			if str(row.get("action_domain", "")) == "commodity":
+				reason = (
+					"等待匿名商品行动结算" if status in ["pending", "queued", "resolving", "active"]
+					else _commodity_reason_text(reason)
+				)
 			var entry_id := "central:%s" % anonymous_id
 			seen_ids[entry_id] = true
 			entries.append({
@@ -7539,9 +9201,19 @@ func _public_arrangement_private_key_count(
 	return 0
 
 
+func _clear_children(container: Node) -> void:
+	# All region popup modes share this container, including inherited modes.
+	# Drop military references before their rows are detached or queued free.
+	if is_instance_valid(_region_popup_choices) and container == _region_popup_choices:
+		_military_target_choice_bindings.clear()
+	super._clear_children(container)
+
+
 func _route_military_target_choice_pointer(
 	event: InputEventMouseButton
 ) -> bool:
+	if _v076_screen_steps_blocks_input():
+		return false
 	if (
 		not _region_popup.visible
 		or event.pressed
@@ -7549,8 +9221,19 @@ func _route_military_target_choice_pointer(
 	):
 		return false
 	for binding in _military_target_choice_bindings:
-		var choose_button := binding.get("button") as Button
-		var target_menu := binding.get("target_menu") as OptionButton
+		# Popup rows can be freed by a different popup before this release.
+		# A freed Object Variant must be validated before any typed cast.
+		var choose_button_value: Variant = binding.get("button")
+		var target_menu_value: Variant = binding.get("target_menu")
+		if (
+			not is_instance_valid(choose_button_value)
+			or not is_instance_valid(target_menu_value)
+		):
+			continue
+		if not (choose_button_value is Button) or not (target_menu_value is OptionButton):
+			continue
+		var choose_button := choose_button_value as Button
+		var target_menu := target_menu_value as OptionButton
 		var task_options := binding.get(
 			"task_options",
 			[]
@@ -7567,12 +9250,10 @@ func _route_military_target_choice_pointer(
 
 
 func _input(event: InputEvent) -> void:
-	# Keep a small manual gesture bridge alongside Godot's drag-and-drop
-	# contract.  A hand card selects itself on mouse-down, but the hand rail is
-	# also rebuilt by authoritative projections; relying exclusively on
-	# `_get_drag_data()` can therefore lose the release when a real pointer
-	# crosses the central overlay.  This bridge is presentation/input routing
-	# only: it forwards the same payload to the existing legal-action path.
+	if _v076_screen_steps_blocks_input():
+		return
+	# This presentation-only bridge preserves release across a hand-rail rebuild
+	# and forwards the same payload to the legal-action path.
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
 		if button.button_index != MOUSE_BUTTON_LEFT:
@@ -7656,6 +9337,8 @@ func _reset_manual_drag() -> void:
 
 
 func _on_central_card_drop_requested(payload: Dictionary) -> void:
+	if _v076_screen_steps_blocks_input():
+		return
 	var duplicate_key := str(payload.get("instance_id", ""))
 	var now_msec := Time.get_ticks_msec()
 	if (
@@ -7692,13 +9375,8 @@ func _on_central_card_drop_requested(payload: Dictionary) -> void:
 		_show_toast("这张牌已不在手牌中，请重新拖拽", false)
 		return
 	_central_card_drop_submission_count += 1
-	# Reuse the exact hand-card selection path first.  Combat cards retain their
-	# typed mode/mission chooser; facility cards can bind a unique legal target
-	# immediately when there is only one option.
-	# The card button emits `activated` on mouse-down before Godot starts the
-	# drag.  Do not feed the same payload through the toggle path a second time
-	# on drop, or the already-selected card would be deselected just before its
-	# legal target is resolved.
+	# Reuse typed selection; mouse-down already selected this card, so its drop
+	# must not toggle it again before resolving the legal target.
 	if _selected_card_id != card_id:
 		_on_hand_card_activated(payload)
 	var domain := _v075_card_domain(str(payload.get("definition_id", "")))
@@ -7728,13 +9406,8 @@ func _on_central_card_drop_requested(payload: Dictionary) -> void:
 
 
 func _refresh_card_interaction_snapshot() -> void:
-	# Receipts and viewer snapshots travel on separate presentation signals.  A
-	# queue removal can therefore restore a card in authority just before this
-	# GameScreen cache receives the matching legal-action projection.  Re-read
-	# the existing viewer-authorized snapshot at the input boundary so a rapid
-	# remove -> requeue gesture never resolves against stale target parameters.
-	# This cache refresh is read-only and does not create or mutate gameplay
-	# owners, card zones, map state, assets, ticks, or RNG.
+	# Refresh the viewer-authorized cache before a rapid requeue drop; this
+	# read-only edge never mutates authority, assets, ticks, or RNG.
 	if not is_instance_valid(_v075_flow) or not _v075_flow.has_method("local_snapshot"):
 		return
 	var current := _v075_flow.call("local_snapshot") as Dictionary
@@ -7784,8 +9457,8 @@ func _append_local_public_feedback(entry: Dictionary) -> void:
 
 func _append_combat_public_feedback(cue: Dictionary) -> void:
 	var event_kind := str(cue.get("event_kind", ""))
-	var payload := cue.get("public_payload", {}) as Dictionary
-	var summary := _combat_map_cue_summary(event_kind, payload)
+	var payload := _combat_public_display_payload(cue)
+	var summary := _combat_public_summary(event_kind, payload)
 	if summary.is_empty():
 		summary = "公开战斗效果"
 	_append_local_public_feedback({
@@ -7828,11 +9501,11 @@ func _ai_public_action_feed_entry(receipt: Dictionary) -> Dictionary:
 		subject_label = "一项匿名效果"
 		target_label = "目标按公开规则显示"
 		result_label = "已提交私密行动"
+	var receipt_identity: Variant = receipt.get("receipt_id")
+	if not receipt.has("receipt_id"):
+		receipt_identity = JSON.stringify(receipt).sha256_text()
 	return {
-		"public_receipt_identity": "ai:%s" % str(receipt.get(
-			"receipt_id",
-			JSON.stringify(receipt).sha256_text()
-		)),
+		"public_receipt_identity": "ai:%s" % str(receipt_identity),
 		"actor_label": str(receipt.get("actor_label", "AI玩家")),
 		"action_label": action_label,
 		"subject_label": subject_label,
@@ -7846,29 +9519,69 @@ func _ai_public_action_feed_entry(receipt: Dictionary) -> Dictionary:
 func _public_history_entry(row: Dictionary) -> Dictionary:
 	var outcome := str(row.get("outcome_id", ""))
 	var reason := str(row.get("reason_code", ""))
+	if str(row.get("action_domain", "")) == "commodity":
+		var committed := (
+			outcome == "commodity_action_resolved"
+			and reason == "commodity_install_committed"
+			and row.get("effect_committed") is bool and bool(row["effect_committed"])
+		)
+		var fizzled := (
+			outcome == "commodity_action_fizzled"
+			and reason == "commodity_install_bound_target_changed"
+			and row.get("effect_committed") is bool and not bool(row["effect_committed"])
+		)
+		return {
+			"public_receipt_identity": _public_receipt_key("public", row),
+			"actor_label": "匿名玩家",
+			"action_label": "商品配置",
+			"subject_label": "一项商品行动",
+			"target_label": "原绑定设施",
+			"cost_label": "零资产费 · 1个普通行动",
+			"status_label": "RESOLVED" if committed else "FIZZLED" if fizzled else "UNCONFIRMED",
+			"result_label": "商品配置已生效" if committed else "条件变化，商品退回；行动不补回" if fizzled else "结果待权威确认",
+		}
+	var display := V075PublicActionArrangement.public_outcome_display(row)
 	var action_label := "结算"
 	if outcome == "unified_track_acquisition":
-		action_label = "购买" if "purchased" in reason else "取得"
+		action_label = "购买" if reason == "normal_card_purchased_to_discard" else "取得"
 	elif outcome == "final_settlement":
 		action_label = "终局结算"
-	elif "facility" in outcome or "facility" in reason:
+	elif outcome == "victory_qualification_latched":
+		action_label = "胜利资格"
+	elif outcome in ["facility_action_resolved", "facility_action_fizzled"]:
 		action_label = "设施行动"
+	elif outcome in ["monster_action_resolved", "monster_action_fizzled"]:
+		action_label = "怪兽行动"
+	elif outcome in ["military_action_resolved", "military_action_fizzled"]:
+		action_label = "军队行动"
+	var target_region := str(row.get("target_region_id", ""))
+	if target_region.is_empty():
+		target_region = str(row.get("region_id", "公开目标"))
 	return {
 		"public_receipt_identity": _public_receipt_key("public", row),
 		"actor_label": "匿名玩家",
 		"action_label": action_label,
 		"subject_label": _public_card_or_effect_label(row, reason, outcome),
-		"target_label": _region_label(str(row.get("region_id", "公开目标"))),
+		"target_label": _region_label(target_region),
 		"cost_label": _public_asset_cost_label(row),
-		"status_label": "FIZZLED" if "fizzle" in reason else "RESOLVED",
-		"result_label": "FIZZLE" if "fizzle" in reason else "成功",
+		"status_label": str(display.get("status", "UNCONFIRMED")),
+		"result_label": str(display.get("result", "结果待确认")),
 	}
+
+
+func _combat_public_summary(event_kind: String, payload: Dictionary) -> String:
+	var status := _public_status_label(event_kind, payload)
+	if status == "FIZZLED":
+		return "行动未生效"
+	if status == "UNCONFIRMED":
+		return "公开结果待确认"
+	return _combat_map_cue_summary(event_kind, payload)
 
 
 func _combat_history_entry(row: Dictionary) -> Dictionary:
 	var event_kind := str(row.get("event_kind", row.get("outcome_id", "")))
 	var payload := _combat_public_display_payload(row)
-	var summary := _combat_map_cue_summary(event_kind, payload)
+	var summary := _combat_public_summary(event_kind, payload)
 	if summary.is_empty():
 		summary = "公开战斗结果"
 	return {
@@ -7890,7 +9603,8 @@ func _combat_public_display_payload(row: Dictionary) -> Dictionary:
 	# pass-through merely because the wrapper is absent.
 	var source_variant: Variant = row.get("public_payload", row)
 	if not (source_variant is Dictionary):
-		return {}
+		# Local display diagnostic only; never forwarded to an Owner or receipt.
+		return {"_display_payload_invalid": true}
 	var source := source_variant as Dictionary
 	var result := {}
 	for field_name in [
@@ -7903,6 +9617,7 @@ func _combat_public_display_payload(row: Dictionary) -> Dictionary:
 		"primary_asset_cost",
 		"asset_debit_count",
 		"fizzled",
+		"outcome",
 		"refresh_percent",
 		"new_rank",
 		"source_rank",
@@ -7923,9 +9638,9 @@ func _public_action_line(entry: Dictionary) -> String:
 		_bbcode_safe(str(entry.get("action_label", "行动"))),
 		_bbcode_safe(str(entry.get("subject_label", "一张匿名牌"))),
 		_bbcode_safe(str(entry.get("target_label", "公开目标"))),
-		_bbcode_safe(str(entry.get("status_label", "RESOLVED"))),
+		_bbcode_safe(V075PublicActionArrangement.public_state_text(str(entry.get("status_label", "UNCONFIRMED")))),
 		_bbcode_safe(str(entry.get("cost_label", "成本已结算"))),
-		_bbcode_safe(str(entry.get("result_label", "成功"))),
+		_bbcode_safe(str(entry.get("result_label", "结果待确认"))),
 	]
 
 
@@ -7939,8 +9654,8 @@ func _plain_public_action_line(entry: Dictionary) -> String:
 		str(entry.get("action_label", "行动")),
 		str(entry.get("subject_label", "一张匿名牌")),
 		str(entry.get("target_label", "公开目标")),
-		str(entry.get("status_label", "RESOLVED")),
-		str(entry.get("result_label", "成功")),
+		V075PublicActionArrangement.public_state_text(str(entry.get("status_label", "UNCONFIRMED"))),
+		str(entry.get("result_label", "结果待确认")),
 	]
 
 
@@ -7981,7 +9696,7 @@ func _public_reason_text(reason: String, outcome: String) -> String:
 		"commodity_claimed": "商品进入库存",
 		"final_settlement_committed_exact_once": "终局结果已确认",
 		"facility_action_resolved": "匿名设施牌已结算",
-	}.get(reason, outcome if not outcome.is_empty() else "公开效果") as String
+	}.get(reason, "公开效果") as String
 
 
 func _public_asset_cost_label(payload: Dictionary) -> String:
@@ -7992,9 +9707,31 @@ func _public_asset_cost_label(payload: Dictionary) -> String:
 	return "成本按规则结算"
 
 
+func _combat_public_outcome_state(payload: Dictionary) -> String:
+	# Physical mission history already publishes this finite enum. Do not copy
+	# raw mission receipts or private fields into the display projection.
+	if payload.get("_display_payload_invalid", false) == true:
+		return "UNCONFIRMED"
+	if payload.has("fizzled") and not (payload.get("fizzled") is bool):
+		return "UNCONFIRMED"
+	if not payload.has("outcome"):
+		return ""
+	var outcome := str(payload.get("outcome", ""))
+	if outcome not in ["resolved", "fizzled"]:
+		return "UNCONFIRMED"
+	if payload.has("fizzled") and (not (payload.get("fizzled") is bool) or bool(payload.get("fizzled")) != (outcome == "fizzled")):
+		return "UNCONFIRMED"
+	return "FIZZLED" if outcome == "fizzled" else "RESOLVED"
+
+
 func _public_result_label(event_kind: String, payload: Dictionary) -> String:
+	var public_outcome := _combat_public_outcome_state(payload)
+	if public_outcome == "UNCONFIRMED":
+		return "结果待确认"
+	if public_outcome == "FIZZLED":
+		return "行动未生效"
 	if bool(payload.get("fizzled", false)) or "fizzled" in event_kind:
-		return "FIZZLE"
+		return "行动未生效"
 	if event_kind in ["military_region_assault", "military_monster_assault"]:
 		return "攻击"
 	if event_kind == "monster_moved":
@@ -8005,6 +9742,9 @@ func _public_result_label(event_kind: String, payload: Dictionary) -> String:
 
 
 func _public_status_label(event_kind: String, payload: Dictionary) -> String:
+	var public_outcome := _combat_public_outcome_state(payload)
+	if public_outcome in ["UNCONFIRMED", "FIZZLED"]:
+		return public_outcome
 	if bool(payload.get("fizzled", false)) or "fizzled" in event_kind:
 		return "FIZZLED"
 	if "withdraw" in event_kind:
@@ -8120,6 +9860,8 @@ func _reset_combat_animation_bridge() -> void:
 
 
 func _reset_combat_state() -> void:
+	_reset_private_pending()
+	_reset_military_pending()
 	_reset_combat_animation_bridge()
 	_reset_phase6_animation_bridges()
 	_combat_terminal_phase = ""
@@ -8245,6 +9987,7 @@ func _on_combat_viewport_size_changed() -> void:
 	# The private grid also changes its column count on resize. Its combined
 	# minimum is authoritative only after that deferred container pass.
 	call_deferred("_resolve_combat_layout")
+	_schedule_v076_dock_minimum_settle(true)
 
 
 func _on_combat_surface_minimum_resolved(preferred_height: float) -> void:
@@ -8261,6 +10004,19 @@ func _remeasure_combat_layout_from_surface() -> void:
 
 
 func _resolve_combat_layout() -> void:
+	if _planet_first_candidate_enabled():
+		_combat_layout_mode = "FLOATING"
+		_combat_overlay.custom_minimum_size = Vector2(0.0, 74.0 if _combat_collapsed else 410.0)
+		if is_instance_valid(_combat_surface_host) and is_instance_valid(_combat_surface):
+			_combat_surface_host.custom_minimum_size = Vector2.ZERO
+			_combat_surface.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+			_combat_surface.custom_minimum_size = Vector2(0.0, maxf(410.0, _combat_surface_preferred_height))
+			_combat_surface.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_combat_surface.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			if _combat_surface_host is ScrollContainer:
+				(_combat_surface_host as ScrollContainer).queue_sort()
+		_planet_first_layout.call("request_layout")
+		return
 	if (
 		not is_instance_valid(_combat_overlay)
 		or not is_instance_valid(_combat_stack_host)
@@ -8355,7 +10111,33 @@ func _finish_combat_host_layout_settle() -> void:
 	_combat_host_layout_settle_scheduled = false
 	if _combat_surface_host is ScrollContainer:
 		(_combat_surface_host as ScrollContainer).queue_sort()
-	_refresh_combat_geometry_snapshot()
+	_refit_root_viewport_height()
+
+
+func _single_table_available_height() -> float:
+	# The inherited profile already expresses its safe inset in logical
+	# viewport coordinates. Never budget from the expanded ScrollContainer.
+	var content := _layout_profile.get("content_rect", Rect2()) as Rect2
+	return maxf(1.0, get_viewport_rect().size.y - 2.0 * content.position.y)
+
+
+func _refit_root_viewport_height() -> void:
+	if _planet_first_candidate_enabled():
+		_planet_first_layout.call("request_layout")
+		return
+	var root_scroll := $RootMargin as ScrollContainer
+	var content := _layout_profile.get("content_rect", Rect2()) as Rect2
+	var top := content.position.y
+	var available := _single_table_available_height()
+	# Control minimums can shrink without shrinking a previously expanded
+	# anchored Control. Restore the existing safe-area height after negotiation.
+	# Keep the actual minimum: an oversized child must still fail geometry QA.
+	root_scroll.size.y = maxf(available, root_scroll.get_combined_minimum_size().y)
+	# Preserve the inherited centered oversized shell on narrow viewports;
+	# set_size can otherwise discard its horizontal grow-center offset.
+	root_scroll.position.x = (get_viewport_rect().size.x - root_scroll.size.x) * 0.5
+	root_scroll.position.y = top
+	root_scroll.queue_sort()
 
 
 func _combat_layout_plan(
@@ -8777,7 +10559,7 @@ func _rect_reachable_by_root_scroll(
 func _configure_planet_shell() -> void:
 	if _planet_board.has_method("set_board_state"):
 		_planet_board.call("set_board_state", {
-			"title": "V0.7.5 动态行星",
+			"title": "动态星球",
 			"hint": "MAP %s" % str(
 				_v075_snapshot.get("map_fingerprint", "")
 			).left(12),
@@ -8796,6 +10578,15 @@ func _apply_responsive_layout() -> void:
 
 
 func _apply_single_viewport_layout() -> void:
+	if _planet_first_candidate_enabled():
+		_update_hand_dock_minimum_height()
+		var candidate_view := get_viewport_rect().size
+		var supply_width := 196.0 if candidate_view.x >= 1500.0 and candidate_view.y >= 880.0 else 176.0
+		# Size the duplicate commodity lane from the actual right column; the
+		# independent commodity tab remains the compact access to all five slots.
+		_apply_commodity_preview_geometry(Vector2(candidate_view.x - 24.0 - supply_width - 8.0, candidate_view.y))
+		_planet_first_layout.call("request_layout")
+		return
 	var viewport_size := get_viewport_rect().size
 	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
 		return
@@ -8838,19 +10629,19 @@ func _apply_single_viewport_layout() -> void:
 	var header_height := 82.0 if compact else 88.0
 	var track_height := 144.0 if compact else (154.0 if wide else 148.0)
 	var target_height := 34.0 if compact else 38.0
+	header_height = maxf(header_height, header.get_minimum_size().y)
+	track_height = maxf(track_height, track_panel.get_minimum_size().y)
+	target_height = maxf(target_height, target_panel.get_minimum_size().y)
 	# Resolve the dock from the actual hand/commodity content contract.  The
 	# previous fixed 220px shell clipped five production CardUI faces as soon
 	# as the independent commodity preview and current-action row were present.
 	_update_hand_dock_minimum_height()
-	var dock_height := dock_panel.custom_minimum_size.y
+	var dock_height := maxf(dock_panel.custom_minimum_size.y, dock_panel.get_minimum_size().y)
 	if dock_height <= 1.0:
 		dock_height = 220.0 if compact else (226.0 if wide else 220.0)
 	var narrow := viewport_size.x < COMBAT_LAYOUT_NARROW_MAX_WIDTH
 	var shell_separation := 3.0
-	var available_height := maxf(
-		1.0,
-		viewport_size.y - 12.0
-	)
+	var available_height := _single_table_available_height()
 	var fixed_height := (
 		header_height + track_height + target_height + dock_height
 		+ shell_separation * 4.0
@@ -8895,8 +10686,10 @@ func _apply_single_viewport_layout() -> void:
 	roster_panel.custom_minimum_size.x = (
 		0.0 if narrow else (154.0 if compact else 190.0)
 	)
-	if weather_strip != null:
-		weather_strip.visible = not narrow
+	# PlanetBoard already owns the collapsed weather-strip layout. A hand
+	# refresh must not resurrect that extra row after set_layout_mode hid it.
+	if weather_strip != null and narrow:
+		weather_strip.visible = false
 	if left_space_rail != null:
 		left_space_rail.visible = false
 	if right_space_rail != null:
@@ -8941,6 +10734,9 @@ func _apply_single_viewport_layout() -> void:
 	_planet_board.update_minimum_size()
 	table_area.queue_sort()
 	shell.queue_sort()
+	# Refit the ScrollContainer child after propagated minimums settle; its
+	# previous expanded size must not survive a commodity-tab height change.
+	call_deferred("_refit_root_viewport_height")
 	# HandScroll receives its final width only after the Shell/TableArea sort.
 	# Refit the five card faces on the next frame so an early projection cannot
 	# leave them permanently at the fallback width.
@@ -8954,7 +10750,7 @@ func _apply_commodity_preview_geometry(viewport_size: Vector2) -> void:
 	# horizontal lane beside the general hand.  On genuinely narrow screens the
 	# existing fixed category tabs remain the compact access path; hiding only
 	# this duplicate preview avoids pushing the hand or queue off-screen.
-	var show_preview := viewport_size.x >= 1180.0
+	var show_preview := viewport_size.x >= 1180.0 and viewport_size.y >= 820.0
 	_commodity_hand_preview_panel.visible = show_preview
 	_commodity_hand_preview_panel.mouse_filter = (
 		Control.MOUSE_FILTER_PASS if show_preview else Control.MOUSE_FILTER_IGNORE
@@ -8979,7 +10775,7 @@ func _refresh_targets() -> void:
 	# is waiting for its explicit owner-private mode/mission choice.
 	var combat_domain := _v075_card_domain(_selected_card_definition_id)
 	var target_panel := $RootMargin/Shell/TargetPanel as Control
-	if combat_domain in ["monster", "military"]:
+	if combat_domain in ["monster", "military"] or _current_action_mode in ["commodity_info", "commodity_install", "commodity_merge"]:
 		if target_panel != null:
 			target_panel.visible = false
 		_update_current_action_panel()
@@ -8990,65 +10786,169 @@ func _refresh_targets() -> void:
 	_update_current_action_panel()
 
 
-func _on_track_card_activated(payload: Dictionary) -> void:
-	if payload.is_empty():
+func _on_card_hover_summary(payload: Dictionary, surface: String) -> void:
+	super._on_card_hover_summary(payload, surface)
+	if surface != "unified_track" or _action_submission_pending:
 		return
+	if _current_action_mode not in ["idle", "purchase"]:
+		return
+	if not _pending_confirm_binding.is_empty() or not _selected_card_id.is_empty():
+		return
+	if not _selected_commodity_item.is_empty() or _manual_drag_active or not _manual_drag_card_id.is_empty():
+		return
+	if get_viewport().gui_is_dragging() or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		return
+	if is_instance_valid(_region_popup) and _region_popup.is_visible_in_tree():
+		return
+	var source_id := str(payload.get("instance_id", ""))
+	var item := _current_track_item(source_id)
+	if source_id.is_empty() or item.is_empty():
+		return
+	# Membership comes only from the current viewer-private canonical segment.
+	# This is a read preview; no hand selection, target binding or intent changes.
+	var actual_card: Control
+	for child in _track_rail.get_children():
+		if child is Control and child.has_method("payload"):
+			var actual_payload := child.call("payload") as Dictionary
+			if str(actual_payload.get("instance_id", "")) == source_id:
+				actual_card = child as Control
+				break
+	if not is_instance_valid(actual_card):
+		return
+	var exit_callable := _on_track_purchase_hover_exited.bind(source_id)
+	if not actual_card.mouse_exited.is_connected(exit_callable):
+		actual_card.mouse_exited.connect(exit_callable)
+	_track_purchase_hover_source_id = source_id
+	_selected_track_item = item
+	_current_action_mode = "purchase"
+	_current_action_source_surface = "track_hover_preview"
+	_update_current_action_panel()
+
+
+func _on_track_purchase_hover_exited(source_id: String) -> void:
+	if _track_purchase_hover_source_id != source_id:
+		return
+	_track_purchase_hover_source_id = ""
+	if _current_action_mode != "purchase" or _current_action_source_surface != "track_hover_preview":
+		return
+	if _action_submission_pending or not _pending_confirm_binding.is_empty() or not _selected_card_id.is_empty():
+		return
+	_selected_track_item = {}
+	_current_action_mode = "idle"
+	_current_action_source_surface = ""
+	_update_current_action_panel()
+
+
+func _on_track_card_activated(payload: Dictionary) -> void:
+	if _v076_screen_steps_blocks_input():
+		return
+	if _action_submission_pending or payload.is_empty():
+		return
+	var item := _current_track_item(str(payload.get("instance_id", "")))
+	if item.is_empty():
+		return
+	_clear_v076_facility_target_context()
+	_track_purchase_hover_source_id = ""
 	_track_card_activation_count += 1
+	var was_targeting := (
+		not _selected_card_id.is_empty()
+		and _current_action_mode in ["card_play", "military"]
+	)
 	if not _selected_card_id.is_empty():
 		_clear_selected_card()
 	_pending_confirm_binding = {}
+	_pending_target_event = {}
+	_selected_region_id = ""
 	_selected_commodity_item = {}
-	_selected_track_item = payload.duplicate(true)
+	_region_popup.visible = false
+	_monster_mode_popup_card_id = ""
+	if was_targeting and _selected_card_id.is_empty():
+		_restore_public_arrangement_after_target_selection()
+	_refresh_planet_presentation()
+	_selected_track_item = item
 	_current_action_mode = "purchase"
 	_current_action_source_surface = "unified_track"
 	_current_action_started_msec = Time.get_ticks_msec()
 	_last_public_ui_surface = "unified_track"
 	_emit_playtest_event("track_offer_seen", _card_summary(
-		payload,
+		item,
 		"unified_track"
 	))
 	_update_current_action_panel()
-	# Commodity cards retain the production one-click direct-claim contract.
-	# The fixed action panel still presents the live eligibility/reason and the
-	# accepted receipt is the confirmation edge; normal cards pause for the
-	# explicit purchase confirmation below.
+	# Acquisition is one click; targeted hand-card play still uses fixed Confirm.
+	# Resolve only the current own-segment item, never trust stale card payload facts.
 	if (
-		str(payload.get("card_kind", "")) == "commodity_card"
-		and _track_acquisition_rejection_reason(payload).is_empty()
+		str(_selected_track_item.get("card_kind", "")) == "commodity_card"
+		and _track_acquisition_rejection_reason(_selected_track_item).is_empty()
 	):
 		_action_submission_pending = true
 		_current_action_confirm_button.disabled = true
-		super._on_track_card_activated(payload)
+		super._on_track_card_activated(_selected_track_item)
+	elif str(_selected_track_item.get("card_kind", "")) == "normal_card":
+		_confirm_current_action()
 
 
 func _handle_region_selection(
 	region_id: String,
 	source_surface: String
 ) -> void:
+	if _v076_screen_steps_blocks_input() or _action_submission_pending:
+		return
 	if _selected_card_id.is_empty():
 		super._handle_region_selection(region_id, source_surface)
 		return
-	_selected_region_id = region_id
 	_last_public_ui_surface = source_surface
-	_refresh_planet_presentation()
 	var legal := _legal_option_for_selected(region_id)
+	var facility_region_target := (
+		_current_action_mode == "card_play"
+		and _v075_card_domain(_selected_card_definition_id) == "facility"
+	)
 	if legal.is_empty():
+		var message := (
+			"不可选择 %s：不是当前卡牌的合法目标；请重新选择"
+			% _region_label(region_id)
+		)
+		if facility_region_target:
+			_reject_v076_facility_target_choice(source_surface, message)
+			return
+		_selected_region_id = region_id
+		_refresh_planet_presentation()
 		if source_surface == "planet_map":
 			_map_illegal_target_reject_count += 1
-		_current_action_reason.text = (
-			"不可选择 %s：不是当前卡牌的合法目标" % _region_label(region_id)
-		)
-		_current_action_reason.visible = true
-		_show_toast(_current_action_reason.text, false)
 		_update_current_action_panel()
+		_current_action_reason.text = message
+		_current_action_reason.visible = true
+		_show_toast(message, false)
 		return
+	_selected_region_id = region_id
+	_refresh_planet_presentation()
 	_queue_option_binding(legal, source_surface)
+
+
+func _reject_v076_facility_target_choice(
+	source_surface: String,
+	message: String
+) -> void:
+	_clear_v076_facility_target_context()
+	_pending_confirm_binding = {}
+	_pending_target_event = {}
+	_selected_region_id = ""
+	_current_action_source_surface = source_surface
+	_refresh_planet_presentation()
+	if source_surface == "planet_map":
+		_map_illegal_target_reject_count += 1
+	_update_current_action_panel()
+	_current_action_reason.text = message
+	_current_action_reason.visible = true
+	_show_toast(message, false)
 
 
 func _queue_option_binding(
 	option: Dictionary,
 	source_surface: String
 ) -> void:
+	if _v076_screen_steps_blocks_input():
+		return
 	# The inherited V0.7.4 helper submits a facility card immediately.  V0.7.5
 	# production cards use the fixed action tray instead: resolve the current
 	# target once, retain the canonical binding, and let the existing Confirm
@@ -9059,6 +10959,10 @@ func _queue_option_binding(
 		_current_action_reason.visible = true
 		_update_current_action_panel()
 		return
+	var facility_region_target := (
+		_current_action_mode == "card_play"
+		and _v075_card_domain(_selected_card_definition_id) == "facility"
+	)
 	if not is_instance_valid(_v075_flow):
 		_show_toast("v075_runtime_composition_not_ready", false)
 		return
@@ -9071,7 +10975,26 @@ func _queue_option_binding(
 		str(option.get("facility_action_mode", ""))
 	) as Dictionary
 	if not bool(resolved.get("accepted", false)):
-		_show_toast(str(resolved.get("reason_code", "target_not_legal")), false)
+		var reason_code := str(resolved.get("reason_code", "target_not_legal"))
+		if reason_code == "projection_publication_pending" and facility_region_target:
+			_hold_v076_facility_target(option, {}, source_surface)
+			_pending_confirm_binding = {}
+			_pending_target_event = {}
+			_current_action_source_surface = source_surface
+			_show_toast("已记录目标，正在同步已结算行动", false)
+			_update_current_action_panel()
+			return
+		if facility_region_target:
+			_reject_v076_facility_target_choice(
+				source_surface,
+				PlayerActionFeedback.text_for_reason(
+					reason_code,
+					false,
+					"card.queue"
+				)
+			)
+			return
+		_show_toast(reason_code, false)
 		return
 	_queue_target_binding(
 		(resolved.get("binding", {}) as Dictionary).duplicate(true),
@@ -9083,11 +11006,14 @@ func _queue_target_binding(
 	binding: Dictionary,
 	source_surface: String
 ) -> void:
+	if _v076_screen_steps_blocks_input():
+		return
 	if binding.is_empty():
 		_current_action_reason.text = "目标授权已失效，请重新选择"
 		_current_action_reason.visible = true
 		_update_current_action_panel()
 		return
+	_clear_v076_facility_target_context()
 	_pending_confirm_binding = binding.duplicate(true)
 	_current_action_mode = "card_play"
 	_current_action_source_surface = source_surface
@@ -9113,9 +11039,25 @@ func _queue_target_binding(
 
 
 func _on_hand_card_activated(payload: Dictionary) -> void:
+	if _v076_screen_steps_blocks_input():
+		return
+	if not _v076_buffered_action_context_by_intent.is_empty():
+		return
+	ReadableCardDetail.close_for(self)
 	_hand_card_activation_count += 1
+	var incoming_id := str(payload.get("instance_id", ""))
 	var definition_id := str(payload.get("definition_id", ""))
 	var domain := _v075_card_domain(definition_id)
+	# Mouse-down may become a drag: keep an ordinary/facility target until Cancel;
+	# monster and military cards retain their own toggles.
+	if (
+		domain not in ["monster", "military"]
+		and not incoming_id.is_empty()
+		and incoming_id == _selected_card_id
+		and _current_action_mode == "card_play"
+	):
+		return
+	_clear_v076_facility_target_context()
 	_selected_track_item = {}
 	_selected_commodity_item = {}
 	_pending_confirm_binding = {}
@@ -9126,12 +11068,8 @@ func _on_hand_card_activated(payload: Dictionary) -> void:
 	if domain != "monster":
 		_region_popup.visible = false
 		_monster_mode_popup_card_id = ""
-		# Selection happens on mouse-down, before Godot decides whether the
-		# gesture becomes a drag.  Rebuilding the hand here would free the very
-		# Control that owns the drag source and make a real drop impossible.  Keep
-		# the existing card node alive until the gesture resolves; the visual
-		# selection is updated in place and the inherited target/presentation
-		# projections remain unchanged.
+		# Keep the mouse-down node alive through drag resolution; update only its
+		# selection, not inherited target or presentation projections.
 		_select_hand_card_without_rebuild(payload)
 		_current_action_mode = (
 			"idle" if _selected_card_id.is_empty() else "card_play"
@@ -9140,7 +11078,6 @@ func _on_hand_card_activated(payload: Dictionary) -> void:
 		_current_action_started_msec = Time.get_ticks_msec()
 		_update_current_action_panel()
 		return
-	var incoming_id := str(payload.get("instance_id", ""))
 	if incoming_id.is_empty():
 		return
 	if incoming_id == _selected_card_id:
@@ -9229,6 +11166,7 @@ func _select_hand_card_without_rebuild(payload: Dictionary) -> void:
 
 
 func _collapse_public_arrangement_for_target_selection() -> void:
+	ReadableCardDetail.close_for(self)
 	if not is_instance_valid(_central_public_action_arrangement):
 		return
 	if _central_public_action_arrangement.has_method(
@@ -9417,12 +11355,14 @@ func _hand_card_control_by_id(card_id: String) -> Control:
 	return null
 
 
-# The card button emits `activated` on mouse-down and also exposes a
-# `drag_started` signal.  The former already selects the card in place; doing
-# the inherited second toggle here would deselect it and rebuild the hand
-# while the drag is still in flight.  CentralPublicActionArrangement receives
-# the payload on drop and routes it through the existing legal-action path.
+# Mouse-down already selects this drag source. The central arrangement routes
+# its drop through the existing legal-action path without a second toggle.
 func _on_hand_card_dragged(_payload: Dictionary) -> void:
+	if _v076_screen_steps_blocks_input():
+		return
+	if _planet_first_candidate_enabled():
+		_planet_first_layout.call("show_panel", "public", true)
+	ReadableCardDetail.close_for(self)
 	# The semantic card wrapper emits this after the real CardFace hit control
 	# crosses the drag dead-zone.  Open the same bounded target used by the
 	# manual InputEvent bridge; no gameplay state is changed here.
@@ -9504,6 +11444,8 @@ func _on_military_target_choice_gui_input(
 	target_menu: OptionButton,
 	task_options: Array[Dictionary]
 ) -> void:
+	if _v076_screen_steps_blocks_input():
+		return
 	var activated := false
 	if event is InputEventMouseButton:
 		var mouse_event := event as InputEventMouseButton
@@ -9528,6 +11470,8 @@ func _activate_military_target_choice(
 	target_menu: OptionButton,
 	task_options: Array[Dictionary]
 ) -> void:
+	if _v076_screen_steps_blocks_input():
+		return
 	if not _region_popup.visible or not is_instance_valid(target_menu):
 		return
 	var selected_index := target_menu.selected
@@ -9571,6 +11515,8 @@ func _military_option_target_label(option: Dictionary) -> String:
 
 
 func _queue_military_target(option: Dictionary) -> void:
+	if _v076_screen_steps_blocks_input():
+		return
 	var canonical := _current_military_option(option)
 	if canonical.is_empty() or str(canonical.get("card_instance_id", "")) != _selected_card_id:
 		_show_toast("军队目标已过期，请重新选择手牌", false)
@@ -9590,6 +11536,9 @@ func _queue_military_target(option: Dictionary) -> void:
 
 
 func _clear_selected_card() -> void:
+	if not _v076_buffered_action_context_by_intent.is_empty():
+		return # Buffered local action still owns its selection/target/cost display.
+	_clear_v076_facility_target_context()
 	super._clear_selected_card()
 	_selected_card_transition_source_rect = Rect2()
 	_pending_confirm_binding = {}
@@ -9601,6 +11550,9 @@ func _clear_selected_card() -> void:
 
 
 func _confirm_current_action() -> void:
+	if _v076_screen_steps_blocks_input():
+		return
+	MonsterConfirmEdge.observe(self, "pressed")
 	if _action_submission_pending:
 		return
 	match _current_action_mode:
@@ -9642,11 +11594,25 @@ func _confirm_current_action() -> void:
 				"external_target_global_rect": external_target_global_rect,
 				"card_projection": _selected_track_item.duplicate(true),
 			}
+			_pending_track_event = _card_summary(_selected_track_item, "unified_track")
 			_emit_intent("track.acquire", {
 				"source_instance_id": source_instance_id,
 			})
 		"card_play":
+			if _v075_card_domain(_selected_card_definition_id) == "facility" and (not _v076_facility_target_context.is_empty() or _v076_facility_publication_busy()):
+				_update_current_action_panel()
+				return
+			var asset_affordability := _card_submission_asset_affordability(_selected_card_id)
+			if not bool(asset_affordability.get("accepted", true)):
+				MonsterConfirmEdge.observe(self, "affordability_rejected", asset_affordability)
+				_current_action_reason.text = _submission_asset_rejection_text(str(
+					asset_affordability.get("reason_code", "")
+				))
+				_current_action_reason.visible = true
+				_update_current_action_panel()
+				return
 			if _selected_card_id.is_empty() or _pending_confirm_binding.is_empty():
+				MonsterConfirmEdge.observe(self, "selection_empty", asset_affordability)
 				_current_action_reason.text = "请先选择一个合法目标"
 				_current_action_reason.visible = true
 				return
@@ -9654,10 +11620,12 @@ func _confirm_current_action() -> void:
 				_pending_confirm_binding
 			)
 			if current_binding.is_empty():
+				MonsterConfirmEdge.observe(self, "binding_expired", asset_affordability)
 				_current_action_reason.text = "卡牌或目标授权已过期，请重新选择"
 				_current_action_reason.visible = true
 				_update_current_action_panel()
 				return
+			MonsterConfirmEdge.observe(self, "binding_ready", asset_affordability)
 			_pending_confirm_binding = current_binding
 			_current_action_started_msec = Time.get_ticks_msec()
 			_action_submission_pending = true
@@ -9674,6 +11642,33 @@ func _confirm_current_action() -> void:
 				)),
 				"target_binding": _pending_confirm_binding.duplicate(true),
 			})
+		"commodity_install":
+			var current := _current_commodity_install_option(_pending_confirm_binding)
+			if current.is_empty():
+				_show_toast("商品或设施条件已变化，请重新选择", false)
+				_pending_confirm_binding = {}
+				_update_current_action_panel()
+				return
+			_pending_confirm_binding = current
+			_current_action_started_msec = Time.get_ticks_msec()
+			_action_submission_pending = true
+			_current_action_confirm_button.disabled = true
+			_emit_intent("commodity.queue", {
+				"card_instance_id": str(current.get("card_instance_id", "")),
+				"target_slot_id": str(current.get("target_slot_id", "")),
+				"commodity_mode": str(current.get("commodity_mode", "")),
+			})
+		"commodity_merge":
+			var pair := _current_commodity_merge_pair(_pending_confirm_binding)
+			if pair.is_empty():
+				_show_toast("合成组合已变化，请重新选择", false)
+				_pending_confirm_binding = {}
+				_update_current_action_panel()
+				return
+			_current_action_started_msec = Time.get_ticks_msec()
+			_action_submission_pending = true
+			_current_action_confirm_button.disabled = true
+			_emit_intent("merge.commodity", pair)
 		"military":
 			if _selected_card_id.is_empty() or _pending_confirm_binding.is_empty():
 				_current_action_reason.text = "请先选择一个合法军队目标"
@@ -9692,14 +11687,19 @@ func _confirm_current_action() -> void:
 				return
 			_pending_confirm_binding = current_option
 			_current_action_started_msec = Time.get_ticks_msec()
-			_action_submission_pending = true
 			_current_action_confirm_button.disabled = true
 			_on_military_mission_selected(current_option)
 
 
 func _cancel_current_action() -> void:
+	if not _v076_buffered_action_context_by_intent.is_empty():
+		# Only buffered, not-yet-accepted input is locally cancellable.
+		var intent_ids := _v076_buffered_action_context_by_intent.keys()
+		_emit_intent("ui.pending_input.cancel", {"intent_id": str(intent_ids[0])})
+		return
 	if _action_submission_pending:
 		return
+	_clear_v076_facility_target_context()
 	var cancelled_surface := _current_action_source_surface
 	_selected_track_item = {}
 	_selected_commodity_item = {}
@@ -9713,6 +11713,7 @@ func _cancel_current_action() -> void:
 	if not _selected_card_id.is_empty():
 		_clear_selected_card()
 	_restore_public_arrangement_after_target_selection()
+	_refresh_targets()
 	_emit_playtest_event("target_cancelled", {
 		"source_surface": cancelled_surface,
 	})
@@ -9728,7 +11729,9 @@ func _on_region_popup_closed_for_action() -> void:
 func _update_current_action_panel() -> void:
 	if not is_instance_valid(_current_action_panel):
 		return
-	_current_action_cancel_button.disabled = (
+	_current_action_details.tooltip_text = ""
+	_current_action_confirm_button.visible = _current_action_mode != "purchase"
+	_current_action_cancel_button.disabled = _v076_buffered_action_context_by_intent.is_empty() and (
 		_current_action_mode == "idle" or _action_submission_pending
 	)
 	match _current_action_mode:
@@ -9737,25 +11740,31 @@ func _update_current_action_panel() -> void:
 			var rejection_reason := _track_acquisition_rejection_reason(item)
 			var claimable := rejection_reason.is_empty()
 			var kind := str(item.get("card_kind", "normal_card"))
-			var color_id := str(item.get("primary_color", ""))
-			var cost := int(item.get("primary_asset_cost", 0))
+			var quote := _own_track_cash_quote(item)
+			var purchase_cost_text := "免费取得"
+			if kind != "commodity_card":
+				purchase_cost_text = (
+					_own_track_purchase_cost_text(quote)
+					if not quote.is_empty()
+					else "购买价格待确认"
+				)
 			_current_action_title.text = "取得卡牌 · %s" % _track_item_public_name(item)
 			_current_action_details.text = (
-				"成本：%s｜来源：共享寿司轨｜去向：%s"
+				"%s｜来源：共享寿司轨｜去向：%s"
 				% [
-					"免费" if cost <= 0 else "%s资产 %d" % [
-						_combat_color_label(color_id),
-						cost,
-					],
+					purchase_cost_text,
 					"商品库存"
 					if kind == "commodity_card"
-					else "DISCARD（不占手牌，满手也可取得）",
+					else "弃牌堆，之后洗牌抽回（不占当前手牌）",
 				]
 			)
+			var rejection_text := _purchase_rejection_text(rejection_reason)
+			if rejection_reason == "fixed_purchase_credit_unavailable" and not quote.is_empty():
+				rejection_text = _own_track_purchase_cost_text(quote)
 			_current_action_reason.text = (
-				"当前合法，可确认取得"
+				"正在取得" if _action_submission_pending else "单击牌面取得"
 				if claimable
-				else _purchase_rejection_text(rejection_reason)
+				else rejection_text
 			)
 			_current_action_reason.visible = true
 			_current_action_confirm_button.text = (
@@ -9769,20 +11778,31 @@ func _update_current_action_panel() -> void:
 			var color_id := str(card.get("primary_color", _selected_card_color))
 			var cost := int(card.get("primary_asset_cost", 0))
 			var domain := _v075_card_domain(_selected_card_definition_id)
+			var facility_sync_pending := domain == "facility" and (not _v076_facility_target_context.is_empty() or _v076_facility_publication_busy())
 			var title := _card_type_label(_selected_card_definition_id)
 			_current_action_title.text = "打出卡牌 · %s" % title
 			var target_label := "请选择高亮目标"
 			if not _pending_confirm_binding.is_empty():
 				target_label = _binding_target_label(_pending_confirm_binding)
-			_current_action_details.text = "成本：%s资产 %d｜任务：%s｜目标：%s" % [
+			_current_action_details.text = "成本：%s资产 %d｜任务：%s\n目标：%s" % [
 				_combat_color_label(color_id),
 				cost,
 				"怪兽模式" if domain == "monster" else "公共批次行动",
 				target_label,
 			]
+			if str(card.get("card_type", "")) == "warehouse" and _commodity_candidate_enabled() \
+					and ((_v075_snapshot.get("commodity_economy", {}) as Dictionary).get("warehouse_buffers") is Array):
+				_current_action_details.text += "\n试行仓库：缓冲余货，实际售出才计GDP"
+				_current_action_details.tooltip_text = "试行仓库只缓冲己方同色同区的实际未售存货；进出库受真实吞吐和容量约束。建造仍按普通批次结算，搬运不计GDP。\n" + _commodity_warehouse_status_text(color_id)
 			var legal_count := _selected_card_legal_option_count()
+			var asset_affordability := _card_submission_asset_affordability(_selected_card_id)
+			var assets_affordable := bool(asset_affordability.get("accepted", true))
 			_current_action_reason.text = (
-				"目标合法，请确认；或取消重新选择"
+				"已记录目标，正在同步已结算行动"
+				if facility_sync_pending
+				else _submission_asset_rejection_text(str(asset_affordability.get("reason_code", "")))
+				if not assets_affordable
+				else "目标合法，请确认；或取消重新选择"
 				if not _pending_confirm_binding.is_empty()
 				else "当前没有合法目标"
 				if legal_count == 0
@@ -9791,7 +11811,9 @@ func _update_current_action_panel() -> void:
 			_current_action_reason.visible = true
 			_current_action_confirm_button.text = "确认出牌"
 			_current_action_confirm_button.disabled = (
-				_selected_card_id.is_empty()
+				facility_sync_pending
+				or not assets_affordable
+				or _selected_card_id.is_empty()
 				or _pending_confirm_binding.is_empty()
 				or _action_submission_pending
 			)
@@ -9802,7 +11824,7 @@ func _update_current_action_panel() -> void:
 			_current_action_title.text = "军队直接行动 · %s" % _card_type_label(
 				_selected_card_definition_id
 			)
-			_current_action_details.text = "成本：%s资产 %d｜任务：攻击一次后撤离｜目标：%s" % [
+			_current_action_details.text = "成本：%s资产 %d｜任务：攻击一次后撤离\n目标：%s" % [
 				_combat_color_label(color_id),
 				cost,
 				_binding_target_label(_pending_confirm_binding)
@@ -9813,7 +11835,7 @@ func _update_current_action_panel() -> void:
 				_selected_card_id
 			).size()
 			_current_action_reason.text = (
-				"目标合法，将进入私密 Direct Action；不进入公共批次"
+				"目标合法，将进入私密战斗行动；不进入公共批次"
 				if not _pending_confirm_binding.is_empty()
 				else "当前没有合法军队目标"
 				if military_count == 0
@@ -9827,22 +11849,58 @@ func _update_current_action_panel() -> void:
 				or _action_submission_pending
 			)
 		"commodity_info":
-			var color_id := str(_selected_commodity_item.get(
-				"primary_color",
-				"industry"
-			))
-			_current_action_title.text = "商品库存 · %s商品" % (
-				_combat_color_label(color_id)
+			_current_action_title.text = "商品库存 · %s商品 L%d" % [
+				_combat_color_label(str(_selected_commodity_item.get("primary_color", ""))),
+				int(_selected_commodity_item.get("level", 1)),
+			]
+			_current_action_details.text = (
+				"选择生产或需求，并选择己方同色设施；零资产费，占1个普通行动槽。"
+				if _commodity_candidate_enabled()
+				else "独立商品库存：不占普通手牌；可按现有规则免费合成。"
 			)
-			_current_action_details.text = "等级：%d｜独立库存：不占普通手牌上限" % int(
-				_selected_commodity_item.get("level", 1)
+			_current_action_reason.text = "请选择弹窗中的用途和目标，或免费合成组合"
+			_current_action_reason.visible = true
+			_current_action_confirm_button.text = "先选择目标"
+			_current_action_confirm_button.disabled = true
+		"commodity_install":
+			var current := _current_commodity_install_option(_pending_confirm_binding)
+			_current_action_title.text = "商品配置 · %s" % (
+				"生产" if str(_pending_confirm_binding.get("commodity_mode", "")) == "production" else "需求"
 			)
+			_current_action_details.text = "费用：零资产｜普通行动槽：1个\n目标：%s" % _commodity_target_label(_pending_confirm_binding)
 			_current_action_reason.text = (
-				"当前商品不是行动牌；请使用既有商品合成入口，或切回手牌出牌"
+				"正在加入本轮队列"
+				if _action_submission_pending
+				else "商品或设施授权已变化；请取消后重新选择"
+				if current.is_empty()
+				else "确认只加入队列；锁定后结算。原目标失效时退回商品，本次行动不补回。"
 			)
 			_current_action_reason.visible = true
-			_current_action_confirm_button.text = "不可直接打出"
-			_current_action_confirm_button.disabled = true
+			_current_action_confirm_button.text = "确认配置"
+			_current_action_confirm_button.disabled = current.is_empty() or _action_submission_pending
+		"commodity_merge":
+			var pair := _current_commodity_merge_pair(_pending_confirm_binding)
+			var left := _commodity_card_by_id(str(pair.get("left_instance_id", "")))
+			var right := _commodity_card_by_id(str(pair.get("right_instance_id", "")))
+			_current_action_title.text = "免费商品合成"
+			_current_action_details.text = (
+				"%s商品 · L%d + L%d｜零资产费，不占行动槽" % [
+					_combat_color_label(str(left.get("primary_color", ""))),
+					int(left.get("level", 1)), int(right.get("level", 1)),
+				] if not pair.is_empty() else "请在弹窗中选择规则允许的合成组合"
+			)
+			var phase := str(_v075_snapshot.get("phase", ""))
+			var merge_phase_available := phase in ["submission", "maintenance"] and not (
+				phase == "submission" and bool(_v075_snapshot.get("submission_locked", false))
+			)
+			_current_action_reason.text = (
+				"正在合成" if _action_submission_pending
+				else "当前阶段不能合成" if not merge_phase_available
+				else "两张商品将按现有规则合成，确认前可取消"
+			)
+			_current_action_reason.visible = true
+			_current_action_confirm_button.text = "确认免费合成"
+			_current_action_confirm_button.disabled = pair.is_empty() or not merge_phase_available or _action_submission_pending
 		_:
 			_current_action_title.text = "当前行动 · 请选择卡牌"
 			_current_action_details.text = (
@@ -9852,7 +11910,13 @@ func _update_current_action_panel() -> void:
 			_current_action_reason.visible = false
 			_current_action_confirm_button.text = "确认"
 			_current_action_confirm_button.disabled = true
+	# Wrapped labels need a scene-owned height budget; retain complete details
+	# for a legitimately long target without moving submission authority.
+	_current_action_details.tooltip_text = _current_action_details.text
 	_update_fast_forward_button_state()
+	if _v076_screen_steps_blocks_input():
+		_current_action_confirm_button.disabled = true
+	_schedule_v076_dock_minimum_settle()
 
 
 func _selected_hand_card() -> Dictionary:
@@ -9950,6 +12014,125 @@ func _current_track_item(instance_id: String) -> Dictionary:
 	return {}
 
 
+func _clear_v076_facility_target_context() -> void:
+	_v076_facility_target_context = {}
+	_v076_facility_target_generation += 1
+	_v076_facility_target_resume_scheduled = false
+
+
+func _v076_facility_publication_busy() -> bool:
+	if not is_instance_valid(_v075_flow) or not _v075_flow.has_method("projection_publication_snapshot"):
+		return false
+	return bool((_v075_flow.call("projection_publication_snapshot") as Dictionary).get("pending", false))
+
+
+func _hold_v076_facility_target(option: Dictionary, binding: Dictionary, source_surface: String) -> void:
+	if not binding.is_empty() and not _v076_facility_target_context.is_empty() and _v076_facility_target_context.get("binding") == binding:
+		return # Repeated FIFO snapshots must not renew the original card/batch lease.
+	var held := {"option": option.duplicate(true), "binding": binding.duplicate(true), "source_surface": source_surface, "card_instance_id": _selected_card_id, "card_definition_id": _selected_card_definition_id, "viewer_id": str(_v075_snapshot.get("viewer_id", "")), "match_id": str(_v075_snapshot.get("match_id", "")), "batch_number": int(_v075_snapshot.get("batch_number", -1))}
+	if held == _v076_facility_target_context:
+		return
+	_clear_v076_facility_target_context()
+	_v076_facility_target_context = held
+
+
+func _poll_v076_facility_target_context() -> void:
+	# No context means no extra Flow read. While waiting, read only fixed-size
+	# publication status; never refresh a snapshot, rebuild nodes or query targets.
+	if _v076_facility_target_context.is_empty() or _v076_facility_target_resume_scheduled:
+		return
+	if _current_action_mode != "card_play" or _selected_card_id != str(_v076_facility_target_context.get("card_instance_id", "")) or _selected_card_definition_id != str(_v076_facility_target_context.get("card_definition_id", "")):
+		_clear_v076_facility_target_context()
+		return
+	if str(_v075_snapshot.get("phase", "")) != "submission" or str(_v075_snapshot.get("viewer_id", "")) != str(_v076_facility_target_context.get("viewer_id", "")) or str(_v075_snapshot.get("match_id", "")) != str(_v076_facility_target_context.get("match_id", "")) or int(_v075_snapshot.get("batch_number", -1)) != int(_v076_facility_target_context.get("batch_number", -1)):
+		_cancel_v076_facility_target("本轮行动或玩家已变化，请重新选择目标")
+		return
+	if not is_instance_valid(_v075_flow) or not _v075_flow.has_method("projection_publication_snapshot"):
+		_cancel_v076_facility_target("目标同步连接已失效，请重新选择")
+		return
+	var publication := _v075_flow.call("projection_publication_snapshot") as Dictionary
+	if not str(publication.get("fault_reason", "")).is_empty():
+		_cancel_v076_facility_target("目标同步失败，请重新选择")
+		return
+	if bool(publication.get("pending", false)):
+		return
+	_v076_facility_target_resume_scheduled = true
+	call_deferred("_resume_v076_facility_target", _v076_facility_target_generation)
+
+
+func _cancel_v076_facility_target(message: String) -> void:
+	_clear_v076_facility_target_context()
+	_pending_confirm_binding = {}
+	_pending_target_event = {}
+	_show_toast(message, false)
+	_update_current_action_panel()
+
+
+func _same_v076_facility_target_commitment(expected: Dictionary, current: Dictionary) -> bool:
+	if expected.is_empty() or current.is_empty():
+		return false
+	for key in ["card_instance_id", "card_definition_id", "target_region_id", "target_slot_id", "facility_type", "industry_id", "facility_action_mode", "asset_cost", "expected_facility_id", "expected_facility_generation", "expected_owner_id", "expected_rank", "expected_damage_revision"]:
+		# Null denotes an unused expectation for the original mode. It must not
+		# be reinterpreted as authorization for a different mode or entity.
+		if str(key).begins_with("expected_") and current.get(key) == null and expected.get(key) in ["", 0, null]:
+			continue # Closed binding normalizes unused raw-option null to empty/zero.
+		if expected.has(key) and expected.get(key) != null and expected.get(key) != current.get(key):
+			return false
+	for aliases in [["target_revision", "region_revision"], ["target_slot_generation", "slot_generation"]]:
+		var old_value: Variant = expected.get(aliases[0], expected.get(aliases[1]))
+		var new_value: Variant = current.get(aliases[0], current.get(aliases[1]))
+		if old_value != null and old_value != new_value:
+			return false
+	return true
+
+
+func _resume_v076_facility_target(generation: int) -> void:
+	if generation != _v076_facility_target_generation or _v076_facility_target_context.is_empty():
+		return
+	_v076_facility_target_resume_scheduled = false
+	if _v076_facility_publication_busy():
+		return # A later _process edge will schedule once after the real FIFO drains.
+	var held := _v076_facility_target_context.duplicate(true)
+	var binding: Dictionary = held.get("binding", {}) as Dictionary
+	var expected: Dictionary = held.get("option", {}) as Dictionary
+	if expected.is_empty():
+		expected = binding
+	if _action_submission_pending or _current_action_mode != "card_play" or _selected_card_id != str(held.get("card_instance_id", "")) or _selected_card_definition_id != str(held.get("card_definition_id", "")) or _v075_card_domain(_selected_card_definition_id) != "facility":
+		_clear_v076_facility_target_context()
+		return # A newer UI choice or official submission owns the action panel.
+	if str(_v075_snapshot.get("phase", "")) != "submission" or str(_v075_snapshot.get("viewer_id", "")) != str(held.get("viewer_id", "")) or str(_v075_snapshot.get("match_id", "")) != str(held.get("match_id", "")) or int(_v075_snapshot.get("batch_number", -1)) != int(held.get("batch_number", -1)):
+		_cancel_v076_facility_target("本轮行动或玩家已变化，请重新选择目标")
+		return
+	var card := _selected_hand_card()
+	if card.is_empty() or str(card.get("instance_id", "")) != _selected_card_id or str(card.get("definition_id", card.get("card_definition_id", ""))) != _selected_card_definition_id:
+		_cancel_v076_facility_target("手牌状态已变化，请重新选择")
+		return
+	if _pending_confirm_binding != binding:
+		_clear_v076_facility_target_context()
+		return # Never replace a newer canonical choice.
+	var fresh: Dictionary = {}
+	for value in _v075_snapshot.get("legal_actions", []) as Array:
+		if value is Dictionary and _same_v076_facility_target_commitment(expected, value as Dictionary):
+			fresh = value as Dictionary
+			break
+	if fresh.is_empty():
+		_cancel_v076_facility_target("所选目标、行动模式或设施状态已变化，请重新选择")
+		return
+	var resolved := _v075_flow.call("resolve_map_target", _selected_card_id, str(fresh.get("target_region_id", "")), str(fresh.get("facility_type", "")), str(fresh.get("industry_id", "")), str(fresh.get("facility_action_mode", ""))) as Dictionary
+	if not bool(resolved.get("accepted", false)):
+		if str(resolved.get("reason_code", "")) == "projection_publication_pending":
+			return
+		_cancel_v076_facility_target("所选目标当前不可用，请重新选择")
+		return
+	var current: Dictionary = resolved.get("binding", {}) as Dictionary
+	# Fresh authority must agree with the original commitment. No retarget,
+	# BUILD/UPGRADE/REPAIR switch, resource write, or automatic confirmation.
+	if not _same_v076_facility_target_commitment(expected, current):
+		_cancel_v076_facility_target("所选目标、行动模式或设施状态已变化，请重新选择")
+		return
+	_queue_target_binding(current.duplicate(true), str(held.get("source_surface", "")))
+
+
 func _current_card_queue_binding(candidate: Dictionary) -> Dictionary:
 	if candidate.is_empty() or _selected_card_id.is_empty():
 		return {}
@@ -9959,6 +12142,10 @@ func _current_card_queue_binding(candidate: Dictionary) -> Dictionary:
 		if not (option_variant is Dictionary):
 			continue
 		var option := option_variant as Dictionary
+		if _v075_card_domain(_selected_card_definition_id) == "monster":
+			if str(option.get("card_instance_id", "")) == _selected_card_id and MonsterTargetCommitment.matches(candidate, option):
+				return option.duplicate(true)
+			continue
 		if (
 			str(option.get("card_instance_id", "")) == _selected_card_id
 			and (
@@ -9980,6 +12167,9 @@ func _current_card_queue_binding(candidate: Dictionary) -> Dictionary:
 				) as Dictionary
 				if not bool(resolved.get("accepted", false)):
 					return {}
+				var current_binding: Dictionary = resolved.get("binding", {}) as Dictionary
+				if not _same_v076_facility_target_commitment(candidate, current_binding):
+					return {} # Fresh authority may revoke a choice, never change its promise.
 				return (
 					resolved.get("binding", {}) as Dictionary
 				).duplicate(true)
@@ -10002,6 +12192,24 @@ func _revalidate_current_action() -> void:
 				_show_toast("牌轨报价已变化，请重新选择", false)
 			else:
 				_selected_track_item = current_item
+		"commodity_info", "commodity_install":
+			var card := _commodity_card_by_id(str(_selected_commodity_item.get("instance_id", "")))
+			if card.is_empty():
+				_selected_commodity_item = {}
+				_pending_confirm_binding = {}
+				_current_action_mode = "idle"
+				_current_action_source_surface = ""
+				_region_popup.visible = false
+				_restore_public_arrangement_after_target_selection()
+				_show_toast("商品库存已变化，请重新选择", false)
+			else:
+				_selected_commodity_item = card
+				if _current_action_mode == "commodity_install" and _current_commodity_install_option(_pending_confirm_binding).is_empty():
+					_pending_confirm_binding = {}
+		"commodity_merge":
+			if not _pending_confirm_binding.is_empty() and _current_commodity_merge_pair(_pending_confirm_binding).is_empty():
+				_pending_confirm_binding = {}
+				_show_toast("商品合成组合已变化，请重新选择", false)
 		"card_play", "military":
 			if _selected_hand_card().is_empty():
 				_pending_confirm_binding = {}
@@ -10010,6 +12218,12 @@ func _revalidate_current_action() -> void:
 				_clear_selected_card()
 				_show_toast("手牌状态已变化，请重新选择", false)
 			elif not _pending_confirm_binding.is_empty():
+				if _current_action_mode == "card_play" and _v075_card_domain(_selected_card_definition_id) == "facility" and _v076_facility_publication_busy():
+					# The FIFO head is retained throughout snapshot callbacks. Busy is
+					# not revoked target authorization; keep only this local choice.
+					_hold_v076_facility_target({}, _pending_confirm_binding, _current_action_source_surface)
+					_update_current_action_panel()
+					return
 				var current_binding := (
 					_current_military_option(_pending_confirm_binding)
 					if _current_action_mode == "military"
@@ -10018,8 +12232,41 @@ func _revalidate_current_action() -> void:
 				if current_binding.is_empty():
 					_pending_confirm_binding = {}
 					_show_toast("目标授权已变化，请重新选择", false)
+				elif _current_action_mode == "card_play" and _v075_card_domain(_selected_card_definition_id) == "monster":
+					_pending_confirm_binding = current_binding
 	_update_current_action_panel()
 
+
+# Affordability is authored by the runtime owner using its shared queue planner.
+# Older projections without this private view preserve their prior UI behavior;
+# the authoritative queue boundary always validates assets again.
+func _card_submission_asset_affordability(card_instance_id: String) -> Dictionary:
+	var view := _v075_snapshot.get("submission_asset_affordability_by_card", {}) as Dictionary
+	return (view.get(card_instance_id, {
+		"accepted": true,
+		"reason_code": "",
+	}) as Dictionary).duplicate(true)
+
+
+func present_runtime_fault(receipt: Dictionary) -> void:
+	# Keep the immutable fault receipt in the runtime/diagnostic lane. The base
+	# callback only writes this status/toast and refreshes acceptance diagnostics.
+	var message := PlayerActionFeedback.text_for_reason(
+		str(receipt.get("reason_code", "")), false, "runtime.fault"
+	)
+	_show_toast(message, false)
+	_update_acceptance_state()
+
+
+# Existing authored player messages remain unchanged. Machine-code toasts from
+# inherited target/receipt callbacks receive the same finite display mapping.
+func _show_toast(message: String, positive: bool) -> void:
+	var display_message := str(STANDARD_ECONOMIC_PLAYER_REASONS.get(message, message))
+	super._show_toast(PlayerActionFeedback.display_message(display_message, positive), positive)
+
+
+func _submission_asset_rejection_text(reason_code: String) -> String:
+	return PlayerActionFeedback.text_for_reason(reason_code, false, "card.queue")
 
 func _selected_card_legal_option_count() -> int:
 	if _selected_card_id.is_empty():
@@ -10059,12 +12306,51 @@ func _track_item_public_name(item: Dictionary) -> String:
 
 
 func _purchase_rejection_text(reason_code: String) -> String:
-	return {
-		"track_item_not_claimable": "当前槽位不可取得；等待寿司轨滚动",
-		"insufficient_assets": "资产不足，暂时不能购买",
-		"track_acquisition_outside_submission": "当前阶段不能取得卡牌",
-		"source_not_owned": "该槽位不在你的可取得分段",
-	}.get(reason_code, reason_code.replace("_", " ")) as String
+	return PlayerActionFeedback.text_for_reason(reason_code, false, "track.acquire")
+
+func _own_track_cash_quote(item: Dictionary, snapshot: Dictionary = {}) -> Dictionary:
+	var source := _v075_snapshot if snapshot.is_empty() else snapshot
+	var source_id := str(item.get("instance_id", ""))
+	if source_id.is_empty() or str(item.get("card_kind", "")) != "normal_card":
+		return {}
+	var track := source.get("unified_track", {}) as Dictionary
+	var viewer_id := str(source.get("viewer_id", ""))
+	if viewer_id.is_empty() or str(track.get("viewer_actor_id", "")) != viewer_id:
+		return {}
+	var own_items := (track.get("viewer_private_facts", {}) as Dictionary).get(
+		"own_segment_items", []
+	) as Array
+	var source_is_own := false
+	for own_item_variant in own_items:
+		var own_item := own_item_variant as Dictionary
+		if str(own_item.get("instance_id", "")) == source_id and str(
+			own_item.get("card_kind", "")
+		) == "normal_card":
+			source_is_own = true
+			break
+	if not source_is_own:
+		return {}
+	var view := source.get("v076_own_track_purchase_quotes", {}) as Dictionary
+	if str(view.get("schema_version", "")) != "v076.own_track_purchase_quotes.v1" or str(
+		view.get("viewer_id", "")
+	) != viewer_id:
+		return {}
+	var quote := (view.get("quotes_by_source_id", {}) as Dictionary).get(source_id, {}) as Dictionary
+	if str(quote.get("schema_version", "")) != "v076.normal_card_cash_quote.v1":
+		return {}
+	return quote.duplicate(true)
+
+
+func _own_track_purchase_cost_text(quote: Dictionary) -> String:
+	var price := maxi(0, int(quote.get("cash_price", 0)))
+	var current_cash := maxi(0, int(quote.get("credits_remaining", 0)))
+	if not bool(quote.get("credits_affordable", false)):
+		return "需要¥%d｜现有¥%d｜还差¥%d" % [
+			price,
+			current_cash,
+			maxi(0, price - current_cash),
+		]
+	return "现金 %d（余款 %d）" % [price, current_cash]
 
 
 func _track_acquisition_rejection_reason(item: Dictionary) -> String:
@@ -10075,6 +12361,9 @@ func _track_acquisition_rejection_reason(item: Dictionary) -> String:
 	if item.is_empty():
 		return "track_item_not_claimable"
 	if bool(item.get("claimable", false)):
+		var quote := _own_track_cash_quote(item)
+		if not quote.is_empty() and not bool(quote.get("credits_affordable", false)):
+			return str(quote.get("disabled_reason", "fixed_purchase_credit_unavailable"))
 		return ""
 	return str(item.get(
 		"public_claim_disabled_reason",
@@ -10380,6 +12669,14 @@ func _combat_map_view() -> Control:
 
 
 func _sync_combat_map_projection() -> bool:
+	var total_started: int = Time.get_ticks_usec()
+	var result: bool = _v076_combat_map_sync_body()
+	_record_v076_projection_section("v075_combat_map_sync_total", Time.get_ticks_usec() - total_started)
+	return result
+
+
+func _v076_combat_map_sync_body() -> bool:
+	var prepare_started: int = Time.get_ticks_usec()
 	var map_view := _combat_map_view()
 	if not is_instance_valid(map_view) or not map_view.has_method("set_map"):
 		return false
@@ -10418,6 +12715,8 @@ func _sync_combat_map_projection() -> bool:
 			callouts
 		)
 
+	_record_v076_projection_section("v075_combat_map_sync_prepare", Time.get_ticks_usec() - prepare_started)
+	var signature_started: int = Time.get_ticks_usec()
 	var sync_signature := _combat_sync_signature({
 		"districts": districts,
 		"markers": markers,
@@ -10425,6 +12724,7 @@ func _sync_combat_map_projection() -> bool:
 		"effects": effects,
 		"callouts": callouts,
 	})
+	_record_v076_projection_section("v075_combat_map_sync_signature", Time.get_ticks_usec() - signature_started)
 	if sync_signature == _combat_map_last_sync_signature:
 		return true
 	_combat_map_last_sync_signature = sync_signature
@@ -10432,6 +12732,7 @@ func _sync_combat_map_projection() -> bool:
 	_combat_map_trail_count = trails.size() - base_trails.size()
 	_combat_map_effect_count = effects.size() - base_effects.size()
 	_combat_map_callout_count = callouts.size() - base_callouts.size()
+	var setter_started: int = Time.get_ticks_usec()
 	map_view.call(
 		"set_map",
 		districts,
@@ -10448,6 +12749,7 @@ func _sync_combat_map_projection() -> bool:
 		str(map_view.get("trade_product")),
 		str(map_view.get("visual_layer_focus"))
 	)
+	_record_v076_projection_section("v075_combat_map_sync_set_map", Time.get_ticks_usec() - setter_started)
 	_combat_map_projection_apply_count += 1
 	return true
 
@@ -10810,3 +13112,363 @@ func _combat_color_label(color_id: String) -> String:
 		"commerce": "商业",
 		"shipping": "航运",
 	}.get(color_id, color_id))
+
+
+func _parallel_public_resolution_resources_clear() -> bool:
+	# Live presentation leases only. Do not move the shared map camera while an
+	# earlier link, private combat or accepted facility surface still owns it.
+	return _resolution_screen_links.is_empty() and _combat_animation_active_receipts.is_empty() and _facility_animation_active_receipts.is_empty()
+
+
+func _parallel_public_resolution_scoped_resources_clear(context: Dictionary) -> bool:
+	# Only the closed public region/bool context crosses this boundary. Never
+	# accept card, actor, binding, target candidates or a full receipt here.
+	if context.size() < 2 or context.size() > 3:
+		return false
+	for key in context:
+		if typeof(key) != TYPE_STRING or key not in ["schema", "serial_public_surface", "target_region_id"]:
+			return false
+	if typeof(context.get("serial_public_surface")) != TYPE_BOOL or typeof(context.get("target_region_id")) != TYPE_STRING:
+		return false
+	if context.has("schema") and (typeof(context["schema"]) != TYPE_STRING or context["schema"] != "V076ParallelPublicResourceContextV1"):
+		return false
+	if not _combat_animation_active_receipts.is_empty():
+		return false
+	if context["serial_public_surface"]:
+		return _resolution_screen_links.is_empty() and _facility_animation_active_receipts.is_empty()
+	var region_id: String = context["target_region_id"]
+	for link_variant in _resolution_screen_links.values():
+		if not (link_variant is Dictionary):
+			return false
+		var link := link_variant as Dictionary
+		if typeof(link.get("camera_scope")) != TYPE_STRING or link["camera_scope"] != "region":
+			return false
+		if typeof(link.get("region_id")) != TYPE_STRING or link["region_id"] == region_id:
+			return false
+	for record_variant in _facility_animation_active_receipts.values():
+		if not (record_variant is Dictionary):
+			return false
+		var record := record_variant as Dictionary
+		if typeof(record.get("camera_scope")) != TYPE_STRING or record["camera_scope"] != "region":
+			return false
+		var envelope_variant: Variant = record.get("envelope")
+		if not (envelope_variant is Dictionary):
+			return false
+		var envelope := envelope_variant as Dictionary
+		if typeof(envelope.get("target_region_id")) != TYPE_STRING or envelope["target_region_id"] == region_id:
+			return false
+	return true
+
+
+var _parallel_public_region_scope_program: Callable = _create_parallel_public_region_scope_program(weakref(self)):
+	set(_incoming_callable):
+		# Reflection cannot replace the verified program with a caller verdict.
+		_parallel_public_region_scope_program = _create_parallel_public_region_scope_program(weakref(self))
+
+
+static func _create_parallel_public_region_scope_program(owner_weak: WeakRef) -> Callable:
+	# The closure owns only four bounded source Strings and a WeakRef. It cannot
+	# retain this Node or export mutable program/receipt/authority records.
+	var verified_sources: Dictionary = {}
+	var expected_map: Script = preload("res://scripts/ui/planet_map_view.gd")
+	var expected_base: Script = preload("res://scripts/map_view.gd")
+	var expected_marker: Script = preload("res://scripts/ui/map/planet_city_marker.gd")
+	var expected_screen_base: Script = preload("res://scripts/ui/v074/v074_sample_game_screen.gd")
+	var verify_program: Callable = func(program: Script, tag: String, expected_sha: String, is_self: bool) -> bool:
+		if program == null or not is_instance_valid(program):
+			return false
+		var text: String = program.source_code
+		if text.is_empty() or text.length() > 600000:
+			verified_sources.erase(tag)
+			return false
+		if verified_sources.get(tag, "") == text:
+			return true
+		var fingerprint_source: String = text
+		if is_self:
+			fingerprint_source = text.replace(_V076_PARALLEL_REGION_OWN_SOURCE_DIGEST, "0000000000000000000000000000000000000000000000000000000000000000")
+		if fingerprint_source.sha256_text() != expected_sha.to_lower():
+			verified_sources.erase(tag)
+			return false
+		verified_sources[tag] = text
+		return true
+	return func() -> bool:
+		if OS.get_thread_caller_id() != OS.get_main_thread_id():
+			return false
+		var owner: Control = owner_weak.get_ref() as Control
+		if not is_instance_valid(owner):
+			return false
+		var owner_script: Script = owner.get_script() as Script
+		var native_owner_script: Script = load("res://scripts/ui/v075/v075_sample_game_screen.gd") as Script
+		if owner_script != native_owner_script:
+			return false
+		if owner_script == null or owner_script.resource_path != "res://scripts/ui/v075/v075_sample_game_screen.gd" or owner_script.get_base_script() != expected_screen_base:
+			return false
+		if not bool(verify_program.call(owner_script, "screen", _V076_PARALLEL_REGION_OWN_SOURCE_DIGEST, true)):
+			return false
+		# This helper is read-only in the complete verified native Screen source.
+		var map_view: Control = owner.call("_combat_map_view") as Control
+		if not is_instance_valid(map_view) or map_view.get_script() != expected_map or expected_map.get_base_script() != expected_base:
+			return false
+		if not bool(verify_program.call(expected_map, "map", "1F945CBE13FE0EF39311D79326F8ACCCABA08982312A57D29528267F53425E16", false)) or not bool(verify_program.call(expected_base, "base", "98419C35EC7A3F5B50FF306BEFC9CE6DF8168CA7816443C0CE3F1950752B6969", false)):
+			return false
+		if not bool(verify_program.call(expected_marker, "marker", "FB1500DA5D9ECD8902F72928A96F6B73E9AE589EAB4FBA0B7B57CB5CF0E23B51", false)):
+			return false
+		var markers_variant: Variant = map_view.get("_sceneized_city_marker_nodes")
+		if not (markers_variant is Array) or markers_variant.size() > 256:
+			return false
+		for marker_variant in markers_variant:
+			if not (marker_variant is Control) or not is_instance_valid(marker_variant) or marker_variant.get_script() != expected_marker:
+				return false
+		return true
+
+
+# The actual bound Flow issues the scope privately while emitting one FIFO head.
+# This port never accepts a caller-supplied event token or gameplay authority.
+func begin_bounded_projection_publication(issuer: Node) -> bool:
+	if not _v076_bounded_projection_issuer_valid(issuer):
+		return false
+	var sequence: int = int(issuer.call("claim_bounded_ui_publication_scope", self))
+	if sequence <= 0 or _v076_bounded_projection_sequence != 0:
+		return false
+	_v076_bounded_projection_sequence = sequence
+	_v076_screen_steps_cancel(false)
+	_v076_bounded_projection_fault = ""
+	return true
+
+
+func _v076_bounded_projection_issuer_valid(issuer: Node) -> bool:
+	return (OS.get_environment("V076_BOUNDED_PUBLIC_RAIL_RENDER") == "1" or OS.get_environment("V076_SCREEN_PROJECTION_STEPS") == "1") and is_instance_valid(issuer) and issuer == _v075_flow and get_script() == load("res://scripts/ui/v075/v075_sample_game_screen.gd") and issuer.get_script() == load("res://scripts/v075_runtime/v075_application_flow.gd") and is_inside_tree()
+
+
+func bounded_render_issue_for_component(component: Node) -> int:
+	if component != _central_public_action_arrangement or not is_instance_valid(component) or component.get_script() != load("res://scripts/ui/v075/v075_public_action_arrangement.gd") or not is_ancestor_of(component) or not _v076_bounded_projection_issuer_valid(_v075_flow):
+		return 0
+	var actual: int = int(_v075_flow.call("current_bounded_ui_publication_sequence", self))
+	return actual if actual > 0 and actual == _v076_bounded_projection_sequence else 0
+
+
+func poll_bounded_projection_publication(issuer: Node) -> Dictionary:
+	if not _v076_bounded_projection_issuer_valid(issuer) or int(issuer.call("current_bounded_ui_publication_sequence", self)) != _v076_bounded_projection_sequence or _v076_bounded_projection_sequence <= 0:
+		return {"status": "failed", "reason_code": "bounded_ui_scope_stale"}
+	if not _v076_screen_steps_input.is_empty():
+		var step_result: Dictionary = _v076_screen_steps_poll(issuer)
+		if str(step_result.get("status", "")) != "ready":
+			return step_result
+	if is_instance_valid(_central_public_action_arrangement):
+		_central_public_action_arrangement.call("bounded_render_step", self)
+		var result: Dictionary = _central_public_action_arrangement.call("bounded_render_snapshot") as Dictionary
+		_v076_bounded_projection_fault = str(result.get("fault_reason", ""))
+		if not _v076_bounded_projection_fault.is_empty():
+			return {"status": "failed", "reason_code": _v076_bounded_projection_fault}
+		if bool(result.get("pending", false)):
+			return {"status": "pending"}
+	# The original 0.35-second handoff still owns this same event until its full
+	# apply has run. A later FIFO event may not overtake the deferred snapshot.
+	if not _v076_deferred_full_snapshot.is_empty():
+		return {"status": "pending"}
+	return {"status": "ready"}
+
+
+func finish_bounded_projection_publication(issuer: Node) -> bool:
+	if not _v076_bounded_projection_issuer_valid(issuer) or int(issuer.call("current_bounded_ui_publication_sequence", self)) != _v076_bounded_projection_sequence:
+		return false
+	_v076_bounded_projection_sequence = 0
+	_v076_bounded_projection_completed += 1
+	return true
+
+
+func bounded_projection_render_snapshot() -> Dictionary:
+	var result: Dictionary = {"enabled": OS.get_environment("V076_BOUNDED_PUBLIC_RAIL_RENDER") == "1", "pending": _v076_bounded_projection_sequence > 0, "issued_event_sequence": _v076_bounded_projection_sequence, "deferred_full_apply_pending": not _v076_deferred_full_snapshot.is_empty(), "completed_event_count": _v076_bounded_projection_completed, "fault_reason": _v076_bounded_projection_fault, "writes_authority": false}
+	if is_instance_valid(_central_public_action_arrangement):
+		var component: Dictionary = _central_public_action_arrangement.call("bounded_render_snapshot") as Dictionary
+		for field: String in ["session_generation", "entry_cursor", "entry_count", "step_count", "total_step_usec", "max_step_usec", "cancelled_job_count", "fallback_event_count"]:
+			result[field] = component.get(field, 0)
+	return result
+
+
+func screen_projection_steps_contract_ready() -> bool:
+	# Capability identifies this exact compiled production Screen, not a caller.
+	return get_script() == load("res://scripts/ui/v075/v075_sample_game_screen.gd")
+
+
+func _v076_screen_steps_blocks_input() -> bool:
+	return OS.get_environment("V076_SCREEN_PROJECTION_STEPS") == "1" and (_v076_screen_steps_input_hold or not _v076_screen_steps_input.is_empty())
+
+
+func _v076_screen_steps_native_cards() -> bool:
+	for rail: Control in [_hand_rail, _commodity_hand_preview_rail]:
+		if not is_instance_valid(rail):
+			continue
+		for child: Node in rail.get_children():
+			if child.has_method("configure") and child.has_method("payload") and child.get_script() != load("res://scripts/ui/v075/v075_interactive_card_face.gd"):
+				return false
+	return true
+
+
+func _v076_screen_steps_begin(incoming: Dictionary, issuer: Node) -> bool:
+	if OS.get_environment("V076_SCREEN_PROJECTION_STEPS") != "1" or _v076_bounded_projection_sequence <= 0:
+		return false
+	if not _v076_bounded_projection_issuer_valid(issuer) or issuer != _v075_flow or int(issuer.call("current_bounded_ui_publication_sequence", self)) != _v076_bounded_projection_sequence:
+		return false
+	if _coach_close_fence_active or (is_instance_valid(_region_popup) and _region_popup.visible) or not _v076_screen_steps_native_cards() or not _v076_screen_steps_input.is_empty():
+		_v076_screen_steps_fallback += 1
+		return false
+	if not _v076_handoff_fast_path_reentry and str(_v075_snapshot.get("phase", "")) == "maintenance" and str(incoming.get("phase", "")) == "submission":
+		return false
+	_v076_screen_steps_input = incoming.duplicate(true)
+	_v075_snapshot = _v076_screen_steps_input
+	_pending_public_card_instance_ids = {}
+	for pending: Variant in incoming.get("pending_public_card_instance_ids", []) as Array:
+		var pending_id: String = str(pending)
+		if not pending_id.is_empty():
+			_pending_public_card_instance_ids[pending_id] = true
+	if not _v076_prepare_parent_render(_parent_compatibility_snapshot(_v076_screen_steps_input)):
+		_v076_screen_steps_cancel()
+		return false
+	_v076_deferred_full_snapshot = {}
+	_v076_screen_steps_cursor = -1
+	_v076_screen_steps_planet_substeps = OS.get_environment("V076_PLANET_BOUNDED_UI_REFRESH") == "1" and _v076_planet_projection_substeps_supported()
+	_v076_screen_steps_planet_prepare_usec = 0
+	_v076_screen_steps_planet_apply_usec = 0
+	if OS.get_environment("V076_PLANET_BOUNDED_UI_REFRESH") == "1" and not _v076_screen_steps_planet_substeps:
+		_v076_screen_steps_planet_fallback += 1
+	_v076_screen_steps_frame = Engine.get_process_frames()
+	_v076_screen_steps_cpu_usec = 0
+	_v076_screen_steps_parent_usec = 0
+	_v076_screen_steps_input_hold = true
+	_reset_manual_drag()
+	if is_instance_valid(_central_public_action_arrangement):
+		_central_public_action_arrangement.call("end_drag_drop_mode")
+	_refresh_phase()
+	_revalidate_current_action()
+	_v076_screen_steps_gate_cards()
+	return true
+
+
+func _v076_screen_steps_gate_cards() -> void:
+	_gate_v076_publication_controls(true)
+	if is_instance_valid(_queue_rail):
+		for button: Node in _queue_rail.find_children("*", "Button", true, false):
+			(button as Button).disabled = true
+	if is_instance_valid(_current_action_confirm_button):
+		_current_action_confirm_button.disabled = true
+	for rail: Control in [_hand_rail, _commodity_hand_preview_rail]:
+		if not is_instance_valid(rail):
+			continue
+		for child: Node in rail.get_children():
+			if child.get_script() != load("res://scripts/ui/v075/v075_interactive_card_face.gd"):
+				continue
+			var payload: Dictionary = child.call("payload") as Dictionary
+			var display: Dictionary = child.call("presentation_data") as Dictionary
+			display["disabled"] = true
+			display["disabled_reason"] = "界面正在同步，请稍候"
+			child.call("configure", payload, display, false)
+	# Selection/drag callbacks are blocked, but unrelated window operations and
+	# readonly inspection keep their normal GUI paths.
+
+
+func _v076_screen_steps_poll(issuer: Node) -> Dictionary:
+	if _v076_screen_steps_input.is_empty():
+		return {"status": "ready"}
+	if not _v076_bounded_projection_issuer_valid(issuer) or issuer != _v075_flow or int(issuer.call("current_bounded_ui_publication_sequence", self)) != _v076_bounded_projection_sequence:
+		return {"status": "failed", "reason_code": "screen_steps_scope_stale"}
+	var frame: int = Engine.get_process_frames()
+	if frame == _v076_screen_steps_frame:
+		return {"status": "pending"}
+	_v076_screen_steps_frame = frame
+	var frame_started: int = Time.get_ticks_usec()
+	var sections: int = 0
+	var parent_section_count: int = 10 if _v076_screen_steps_planet_substeps else 8
+	while sections < 2 and not _v076_screen_steps_input.is_empty():
+		var planet_slot: bool = _v076_screen_steps_planet_substeps and _v076_screen_steps_cursor >= 5 and _v076_screen_steps_cursor <= 7
+		# One original atomic planet unit per frame. This is not an 8ms guarantee:
+		# the authorized payload query is still synchronous (~20ms in baseline).
+		if planet_slot and sections > 0:
+			break
+		var started: int = Time.get_ticks_usec()
+		if _v076_screen_steps_cursor == -1:
+			if is_instance_valid(_deck_lifecycle_presentation):
+				_deck_lifecycle_presentation.call("apply_private_projection", _v076_screen_steps_input)
+			_refresh_central_public_action_arrangement()
+			_update_combat_session(_v076_screen_steps_input)
+			_v076_screen_steps_cursor = 0
+		elif _v076_screen_steps_cursor < parent_section_count:
+			var old_suppression: bool = _v076_acceptance_refresh_suppressed
+			_v076_acceptance_refresh_suppressed = true
+			var success: bool = false
+			if _v076_screen_steps_planet_substeps:
+				success = _v076_render_parent_with_planet_substeps(_v076_screen_steps_cursor)
+			else:
+				success = _v076_render_parent_section(_v076_screen_steps_cursor)
+			_v076_acceptance_refresh_suppressed = old_suppression
+			if not success:
+				return {"status": "failed", "reason_code": "screen_steps_bad_section"}
+			_v076_screen_steps_parent_usec += Time.get_ticks_usec() - started
+			_v076_screen_steps_cursor += 1
+			_v076_screen_steps_gate_cards()
+		else:
+			_record_v076_projection_section("v075_parent_apply", _v076_screen_steps_parent_usec)
+			_v076_apply_snapshot_tail(_v076_screen_steps_input, Time.get_ticks_usec() - _v076_screen_steps_cpu_usec)
+			_v076_screen_steps_input = {}
+			_v076_screen_steps_cursor = -1
+			_v076_screen_steps_completed += 1
+			# All cards remain gated until the entire Flow barrier is drained.
+			_v076_screen_steps_gate_cards()
+		var duration: int = Time.get_ticks_usec() - started
+		_v076_screen_steps_cpu_usec += duration
+		_v076_screen_steps_count += 1
+		_v076_screen_steps_total_usec += duration
+		_v076_screen_steps_max_usec = maxi(_v076_screen_steps_max_usec, duration)
+		sections += 1
+		if planet_slot or Time.get_ticks_usec() - frame_started >= 8000:
+			break
+	return {"status": "pending" if not _v076_screen_steps_input.is_empty() else "ready"}
+
+
+# OFF retains the original eight parent sections. ON replaces only section 5:
+# 0..4 unchanged; 5 prepare; 6 complete setter/batch/flush; 7 combat sync;
+# 8 original history/context; 9 original acceptance. Flow owns the same event
+# and kernel lease until every slot, rail render and existing handoff finishes.
+func _v076_render_parent_with_planet_substeps(section: int) -> bool:
+	if section < 5:
+		return _v076_render_parent_section(section)
+	if section >= 8:
+		return _v076_render_parent_section(section - 2)
+	var started_usec: int = Time.get_ticks_usec()
+	var success: bool = true
+	match section:
+		5:
+			success = _v076_prepare_planet_projection_substep()
+			_v076_screen_steps_planet_prepare_usec = Time.get_ticks_usec() - started_usec
+			_record_v076_projection_section("planet_bounded_prepare", _v076_screen_steps_planet_prepare_usec)
+		6:
+			success = _v076_apply_planet_projection_substep()
+			_v076_screen_steps_planet_apply_usec = Time.get_ticks_usec() - started_usec
+			_record_v076_projection_section("planet_bounded_apply", _v076_screen_steps_planet_apply_usec)
+			if success:
+				# Same original planet section CPU, now disjoint from frame wait.
+				# Combat sync has always had its own counter and is not summed here.
+				_record_v076_projection_section("planet", _v076_screen_steps_planet_prepare_usec + _v076_screen_steps_planet_apply_usec)
+		7:
+			# This replaces only the original unconditional deferred callback for
+			# this FIFO event; all other combat-sync callers remain unchanged.
+			_sync_combat_map_projection()
+			_v076_cancel_planet_projection_substeps()
+			_record_v076_projection_section("planet_bounded_combat_sync", Time.get_ticks_usec() - started_usec)
+		_:
+			return false
+	return success
+
+func _v076_screen_steps_cancel(release_input_hold: bool = true) -> void:
+	_v076_screen_steps_input = {}
+	_v076_screen_steps_cursor = -1
+	_v076_cancel_planet_projection_substeps()
+	_v076_screen_steps_planet_substeps = false
+	_v076_screen_steps_planet_prepare_usec = 0
+	_v076_screen_steps_planet_apply_usec = 0
+	if release_input_hold:
+		_v076_screen_steps_input_hold = false
+
+
+func screen_projection_steps_snapshot() -> Dictionary:
+	return {"enabled": OS.get_environment("V076_SCREEN_PROJECTION_STEPS") == "1", "pending": not _v076_screen_steps_input.is_empty(), "input_hold": _v076_screen_steps_input_hold, "section_cursor": _v076_screen_steps_cursor, "planet_bounded_enabled": OS.get_environment("V076_PLANET_BOUNDED_UI_REFRESH") == "1", "planet_substeps_active": _v076_screen_steps_planet_substeps, "planet_substep_cursor": _v076_screen_steps_cursor - 5 if _v076_screen_steps_planet_substeps and _v076_screen_steps_cursor >= 5 and _v076_screen_steps_cursor <= 7 else -1, "parent_section_count": 10 if _v076_screen_steps_planet_substeps else 8, "planet_substeps_fallback_count": _v076_screen_steps_planet_fallback, "completed_event_count": _v076_screen_steps_completed, "step_count": _v076_screen_steps_count, "total_step_usec": _v076_screen_steps_total_usec, "max_step_usec": _v076_screen_steps_max_usec, "fallback_event_count": _v076_screen_steps_fallback, "max_sections_per_frame": 2, "soft_budget_usec": 8000, "writes_authority": false}

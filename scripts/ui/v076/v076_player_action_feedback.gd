@@ -1,0 +1,107 @@
+extends RefCounted
+
+# Player display only. These strings never replace authority reasons, payloads,
+# receipt identity, fingerprints, gameplay state, or public outcome mappings.
+const ACCEPTED_TEXT := {
+	"military_dispatch_ordered": "军队已派遣，等待攻击结果。",
+	"military_withdrawal_completed": "军队已完成撤退。",
+	"v076_production_military_direct_action_submitted": "军队直接行动已提交，等待攻击结果。",
+	"submission_locked_with_full_asset_reservation": "行动已锁定，等待结算。",
+	"submission_already_locked": "行动已锁定，等待结算。",
+	"card_action_prebound": "行动已提交，等待结算。",
+	"v075_combat_card_action_prebound": "行动已提交，等待结算。",
+	"local_action_order_changed_before_lock": "行动顺序已调整。",
+	"queued_action_removed": "行动已撤回，卡牌返回手牌。",
+	"normal_card_purchased_to_discard": "购买完成，卡牌已进入弃牌堆。",
+	"commodity_claimed": "商品已领取。",
+	"unified_track_acquisition_committed": "卡牌获取完成。",
+	"maintenance_already_finished": "维护已完成，等待下一阶段。",
+	"v075_combat_maintenance_resolved": "维护已完成。",
+	"final_settlement_committed_exact_once": "本局结算已完成。",
+	"sample_match_completed": "本局已结束。",
+	"v075_new_game_application_flow_committed": "对局已开始，请选择行动。",
+}
+
+const REJECTED_TEXT := {
+	"track_replacement_locked_until_next_scroll": "该供牌位暂未开放，等供牌轨移动后再试。",
+	"source_not_in_actor_visible_segment": "这张卡已不在你的可见供牌区，请重新选卡。",
+	"v076_production_military_direct_action_not_ready": "军队行动尚未准备完成，请稍候再试。",
+	"v076_production_military_submission_window_closed": "军队行动尚不可用，请等待对局准备完成或进入出牌阶段。",
+	"v076_production_military_option_stale": "这项军队选择已失效，请重新选择卡牌和合法目标。",
+	"v076_production_military_card_not_in_hand": "军队牌已不在手牌，请重新选择可用卡牌。",
+	"v076_production_military_card_already_dispatched": "这张军队牌已有派遣任务，请等待本次攻击结束。",
+	"available_unreserved_assets_insufficient": "可用资产不足（已预留的资产不能重复使用），请选择其他卡牌。",
+	"combat_target_binding_invalid_or_stale": "卡牌或目标选择已失效，请重新选择。",
+	"initialization_failed_and_cleanup_failed": "对局准备未完成，请关闭并重新打开试玩。",
+	"fixed_purchase_credit_unavailable": "现金不足，暂时不能购买普通牌。",
+	"participant_prepare_rejected.cash.fixed_purchase_credit_unavailable": "现金不足，暂时不能购买普通牌。",
+	"full_queue_unaffordable": "资产不足，卡牌保留在手牌中。",
+	"participant_prepare_rejected.commodity_slot.commodity_inventory_full": "商品库存已满（5/5），暂时不能免费领取新商品。",
+	"insufficient_assets": "资产不足，请选择其他卡牌。",
+	"submission_window_not_open": "当前不能提交行动，请等待出牌阶段。",
+	"track_acquisition_outside_submission": "当前阶段不能取得卡牌",
+	"track_item_not_claimable": "这张卡暂时不能领取，请选择其他卡牌。",
+	"source_not_owned": "这项操作只能使用你的卡牌。",
+	"queue_order_locked": "行动已锁定，暂时不能调整顺序。",
+	"queue_binding_locked": "行动已锁定，暂时不能撤回或更改。",
+	"local_queue_full": "行动栏已满，请先撤回一项行动。",
+	"card_already_queued": "这张卡已提交，等待结算。",
+	"card_or_target_missing": "请选择卡牌和合法目标。",
+	"target_not_legal_for_card": "这张卡不能作用于该目标，请重新选择。",
+	"target_not_legal": "该目标不可用，请重新选择。",
+	"target_invalid": "目标已变化，请重新选择。",
+	"target_binding_invalid": "目标已变化，请重新选择。",
+	"private_skill_has_no_legal_target": "该技能目前没有合法目标。",
+	"queued_action_missing": "这项行动已变化，请重新选择。",
+	"queue_index_invalid": "行动顺序已变化，请重新选择。",
+	"submission_card_identity_invalid": "卡牌状态已变化，请重新选择。",
+	"merge_outside_maintenance": "请在维护阶段合成卡牌。",
+	"maintenance_not_active": "当前不在维护阶段，请等待下一阶段。",
+	"v075_runtime_composition_not_ready": "对局尚未准备完成，请稍候。",
+	"v075_new_game_transaction_in_progress": "正在准备对局，请稍候。",
+}
+
+
+static func text_for_reason(reason_code: String, accepted: bool, intent_kind: String = "") -> String:
+	if accepted:
+		if ACCEPTED_TEXT.has(reason_code):
+			return ACCEPTED_TEXT.get(reason_code) as String
+		return {
+			"card.queue": "行动已提交，等待结算。",
+			"submission.lock": "行动已锁定，等待结算。",
+			"track.acquire": "卡牌获取完成。",
+			"queue.remove": "行动已撤回，请查看手牌。",
+			"queue.reorder": "行动顺序已调整。",
+			"maintenance.finish": "维护已完成，等待下一阶段。",
+			"merge.normal": "合成已完成，请查看手牌。",
+			"new_game.start": "对局已开始，请选择行动。",
+		}.get(intent_kind, "操作已受理。") as String
+	if REJECTED_TEXT.has(reason_code):
+		return REJECTED_TEXT.get(reason_code) as String
+	return {
+		"card.queue": "卡牌或目标状态已变化，请重新选择。",
+		"track.acquire": "暂时无法获取这张卡，请重新选择。",
+		"submission.lock": "暂时无法锁定，请检查行动和可用资产。",
+		"runtime.fault": "对局运行遇到问题，请重新打开试玩后重试。",
+	}.get(intent_kind, "暂时无法执行，请检查当前行动和目标。") as String
+
+
+static func display_message(message: String, positive: bool) -> String:
+	# Only normalize the existing authored success template. Receipt zones and
+	# arbitrary player-visible names/messages retain their exact original data.
+	if positive and message.begins_with("购买成功 ·"):
+		message = message.replace(
+			" · 去向 DISCARD · 已进入弃牌堆，后续洗牌后可抽到",
+			" · 已进入弃牌堆，后续洗牌后可抽到"
+		)
+	return text_for_reason(message, positive) if _is_reason_code(message) else message
+
+
+static func _is_reason_code(message: String) -> bool:
+	if message.is_empty():
+		return false
+	for index in range(message.length()):
+		var code := message.unicode_at(index)
+		if not ((code >= 65 and code <= 90) or (code >= 97 and code <= 122) or (code >= 48 and code <= 57) or code in [45, 46, 58, 95]):
+			return false
+	return message.contains("_") or message.contains(".") or message == message.to_lower()

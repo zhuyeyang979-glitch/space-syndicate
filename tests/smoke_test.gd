@@ -26,7 +26,19 @@ var _smoke_start_msec := 0
 
 
 func _init() -> void:
-	call_deferred("_run")
+	call_deferred("_run_current_v075")
+
+
+func _run_current_v075() -> void:
+	# The preserved V06 _run below is historical, not current V075 coverage.
+	var suite := preload("res://tests/support/v075_current_smoke_suite.gd")
+	var result: Dictionary = await suite.run(self)
+	print("CURRENT_V075_SMOKE_REPORT|" + JSON.stringify(result))
+	print(
+		"CURRENT_V075_SMOKE|status=%s|checks=%d|failures=%d|legacy_v06=NOT_RUN|positive_disk_save=NOT_RUN|cold_process_restore=NOT_RUN"
+		% [str(result.get("status", "FAIL")), int(result.get("checks", 0)), int(result.get("failure_count", -1))]
+	)
+	quit(0 if result.get("status") == "PASS" else 1)
 
 
 func _run() -> void:
@@ -70,7 +82,7 @@ func _run() -> void:
 	var load_run_button := _runtime_menu_load_run_button(main)
 	var run_save_label := _menu_overlay_node(main, "MenuRunSaveLabel") as Label
 	_expect(run_save_label != null and run_save_label.text.contains("暂无"), "main menu reports no saved run in the test slot")
-	_expect(load_run_button != null and load_run_button.disabled, "load run button is disabled when no test save exists")
+	_expect(load_run_button != null and load_run_button.disabled and not load_run_button.visible, "load run button is hidden and disabled when no test save exists")
 	_mark_smoke_progress("new game setup")
 	main.queue_free()
 	await process_frame

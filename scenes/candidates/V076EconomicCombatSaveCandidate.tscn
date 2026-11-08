@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/v076/save/v076_native_economic_combat_save_candidate.gd" id="1_owner"]
+
+[node name="V076EconomicCombatSaveCandidate" type="Node"]
+script = ExtResource("1_owner")
+editor_description = "Isolated economic-run combat lifecycle Save/Resume candidate. Original rollback remains unchanged. Not a whole-run save owner."

@@ -1,4 +1,4 @@
-param()
+param([string]$RecoveryFixtureRoot = "")
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
@@ -114,6 +114,86 @@ foreach ($scriptName in @("invoke_role_godot_mcp.ps1", "stop_role_godot_mcp.ps1"
         -Condition ($source.Contains("role_godot_mcp_process_identity.psm1") -and
             $source.Contains("Test-RoleGodotProcessStartIdentity")) `
         -Message "$scriptName must use the shared process-start identity helper."
+}
+
+
+# Load only the launcher's private pure/archival helpers; never dot-source its entry point.
+$launcherPath = Join-Path $PSScriptRoot "launch_role_godot_mcp.ps1"
+$parseTokens = $null
+$parseErrors = $null
+$launcherAst = [Management.Automation.Language.Parser]::ParseFile($launcherPath, [ref]$parseTokens, [ref]$parseErrors)
+Assert-IdentityContract -Condition ($parseErrors.Count -eq 0) -Message "Launcher must parse before recovery helpers are tested."
+foreach ($helperName in @("Get-RoleStartupDisposition", "Test-RoleMetadataBinding", "Assert-RoleMetadataPathChain", "Get-RoleMetadataHashes", "Archive-RoleIdentityRecords")) {
+    $matches = @($launcherAst.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq $helperName }, $true))
+    Assert-IdentityContract -Condition ($matches.Count -eq 1) -Message "Recovery helper must have one definition: $helperName"
+    if ($matches.Count -eq 1) { . ([scriptblock]::Create($matches[0].Extent.Text)) }
+}
+$cases = @(
+    @{ Label="fresh"; Present=$false; Valid=$false; State="absent"; Complete=$true; Owned=0; Port=0; Changed=$false; Expected="Fresh" },
+    @{ Label="exited record"; Present=$true; Valid=$true; State="absent"; Complete=$true; Owned=0; Port=0; Changed=$false; Expected="ArchiveStaleMetadata" },
+    @{ Label="foreign PID record"; Present=$true; Valid=$true; State="foreign"; Complete=$true; Owned=0; Port=0; Changed=$false; Expected="ArchiveStaleMetadata" },
+    @{ Label="live project"; Present=$true; Valid=$true; State="unknown"; Complete=$true; Owned=1; Port=0; Changed=$false; Expected="RejectLiveRoleOrPort" },
+    @{ Label="occupied port"; Present=$true; Valid=$true; State="foreign"; Complete=$true; Owned=0; Port=1; Changed=$false; Expected="RejectLiveRoleOrPort" },
+    @{ Label="unreadable Godot"; Present=$true; Valid=$true; State="unknown"; Complete=$true; Owned=0; Port=0; Changed=$false; Expected="RejectUncertain" },
+    @{ Label="incomplete scan"; Present=$true; Valid=$true; State="foreign"; Complete=$false; Owned=0; Port=0; Changed=$false; Expected="RejectUncertain" },
+    @{ Label="partial metadata"; Present=$true; Valid=$false; State="absent"; Complete=$true; Owned=0; Port=0; Changed=$false; Expected="RejectUncertain" },
+    @{ Label="concurrent observation"; Present=$true; Valid=$true; State="foreign"; Complete=$true; Owned=0; Port=0; Changed=$true; Expected="RejectUncertain" },
+    @{ Label="contradictory fresh state"; Present=$false; Valid=$false; State="foreign"; Complete=$true; Owned=0; Port=0; Changed=$false; Expected="RejectUncertain" },
+    @{ Label="invalid count"; Present=$true; Valid=$true; State="foreign"; Complete=$true; Owned=-1; Port=0; Changed=$false; Expected="RejectUncertain" }
+)
+foreach ($case in $cases) {
+    $actual = Get-RoleStartupDisposition -MetadataPresent $case.Present -MetadataValid $case.Valid -StoredPidState $case.State -OwnershipScanComplete $case.Complete -OwnedProcessCount $case.Owned -ListenerCount $case.Port -ObservationChanged $case.Changed
+    Assert-IdentityContract -Condition ($actual -ceq $case.Expected) -Message ("Startup classification: " + $case.Label)
+}
+$binding = [pscustomobject]@{ pid=4532; endpoint_owner_pid=4532; worktree="D:\fixture"; role="Supervisor"; port=23207; godot_path="D:\fixture\Godot.exe"; endpoint="http://127.0.0.1:23207/"; process_start_time_utc=$canonical }
+$bindingArgs = @{Root="D:\fixture";ExpectedRole="Supervisor";ExpectedPort=23207;ExpectedExe="D:\fixture\Godot.exe";PidText="4532";EndpointText="http://127.0.0.1:23207/"}
+Assert-IdentityContract -Condition (Test-RoleMetadataBinding -Record $binding @bindingArgs) -Message "Complete matching record is eligible for classification, never a process authorization."
+foreach ($field in @("worktree", "role", "port", "godot_path", "endpoint_owner_pid", "process_start_time_utc")) {
+    $copy = $binding | Select-Object *
+    $copy.$field = if ($field -in @("port", "endpoint_owner_pid")) { -1 } else { "invalid" }
+    Assert-IdentityContract -Condition (-not (Test-RoleMetadataBinding -Record $copy @bindingArgs)) -Message "Malformed record fails closed: $field"
+}
+$archiveAst = @($launcherAst.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq "Archive-RoleIdentityRecords" }, $true))[0]
+Assert-IdentityContract -Condition ($archiveAst.Extent.Text -notmatch "Stop-Process|CloseMainWindow|Start-Process|auth.token|funplay_mcp_settings") -Message "Metadata archival has no process, token or safety-setting operations."
+
+if ($RecoveryFixtureRoot) {
+    Import-Module (Join-Path $PSScriptRoot "local_storage_policy.psm1") -Force
+    $fixtureRoot = Assert-SpaceSyndicateOutputPath $RecoveryFixtureRoot
+    Assert-RoleMetadataPathChain $fixtureRoot
+    if (Test-Path -LiteralPath $fixtureRoot) { throw "Recovery fixture root must be fresh." }
+    foreach ($caseName in @("success", "changed", "refused")) {
+        $caseRoot = Join-Path $fixtureRoot $caseName
+        $metadataRoot = Join-Path $caseRoot "records"
+        $archiveRoot = Join-Path $caseRoot "archive"
+        [IO.Directory]::CreateDirectory($metadataRoot) | Out-Null
+        foreach ($name in @("godot.pid", "connection.json", "endpoint.txt")) {
+            [IO.File]::WriteAllText((Join-Path $metadataRoot $name), "synthetic.$caseName.$name", [Text.UTF8Encoding]::new($false))
+        }
+        $syntheticToken = Join-Path $metadataRoot "auth.token"
+        [IO.File]::WriteAllText($syntheticToken, "synthetic-non-secret-token", [Text.UTF8Encoding]::new($false))
+        $tokenHash = (Get-FileHash -LiteralPath $syntheticToken).Hash
+        $expectedHashes = Get-RoleMetadataHashes -MetadataDirectory $metadataRoot
+        if ($caseName -eq "success") {
+            $result = Archive-RoleIdentityRecords -MetadataDirectory $metadataRoot -ArchiveDirectory $archiveRoot -ExpectedHashes $expectedHashes -BeforeMove {}
+            Assert-IdentityContract -Condition ($result -ceq $archiveRoot) -Message "Eligible stale records archive without invoking a process."
+            foreach ($name in $expectedHashes.Keys) {
+                Assert-IdentityContract -Condition ((Get-FileHash -LiteralPath (Join-Path $archiveRoot $name)).Hash -ceq $expectedHashes[$name] -and -not (Test-Path -LiteralPath (Join-Path $metadataRoot $name))) -Message "Original bytes moved and retained: $name"
+            }
+        } elseif ($caseName -eq "changed") {
+            $callback = { [IO.File]::WriteAllText((Join-Path $metadataRoot "godot.pid"), "concurrent-fixture-change") }
+            Assert-IdentityContractThrows -Action { Archive-RoleIdentityRecords -MetadataDirectory $metadataRoot -ArchiveDirectory $archiveRoot -ExpectedHashes $expectedHashes -BeforeMove $callback } -Message "Concurrent file change stops before archival."
+            Assert-IdentityContract -Condition (-not (Test-Path -LiteralPath $archiveRoot)) -Message "Concurrent change creates no archive directory."
+            Assert-IdentityContract -Condition (@(Get-ChildItem -LiteralPath $metadataRoot -File).Count -eq 4) -Message "Concurrent change moves no records."
+        } else {
+            $callback = { throw "Synthetic ownership query failed." }
+            Assert-IdentityContractThrows -Action { Archive-RoleIdentityRecords -MetadataDirectory $metadataRoot -ArchiveDirectory $archiveRoot -ExpectedHashes $expectedHashes -BeforeMove $callback } -Message "Ownership query failure stops recovery."
+            Assert-IdentityContract -Condition (-not (Test-Path -LiteralPath $archiveRoot)) -Message "Rejected recovery has no archive side effect."
+            foreach ($name in $expectedHashes.Keys) {
+                Assert-IdentityContract -Condition ((Get-FileHash -LiteralPath (Join-Path $metadataRoot $name)).Hash -ceq $expectedHashes[$name]) -Message "Rejected recovery retains exact source bytes: $name"
+            }
+        }
+        Assert-IdentityContract -Condition ((Get-FileHash -LiteralPath $syntheticToken).Hash -ceq $tokenHash) -Message "Token bytes unchanged in fixture: $caseName"
+    }
 }
 
 if ($failures.Count -ne 0) {

@@ -9,6 +9,11 @@ signal card_transition_finished(transition_id: String, evidence: Dictionary)
 signal resolution_presentation_started(receipt: Dictionary, evidence: Dictionary)
 signal resolution_presentation_finished(receipt_id: String, evidence: Dictionary)
 
+const ParallelPublicLanesScene := preload("res://scenes/ui/v076/V076ParallelPublicResolutionLanes.tscn")
+const PARALLEL_PUBLIC_LANES_ENV := "V076_PARALLEL_PUBLIC_LANES_EXPERIMENT"
+
+const ReadableCardDetail := preload("res://scripts/ui/v076/v076_readable_card_detail.gd")
+
 const InteractiveCardFaceScene := preload(
 	"res://scenes/ui/v075/V075InteractiveCardFace.tscn"
 )
@@ -41,6 +46,17 @@ const RESOLUTION_EFFECT_MS := 420
 const RESOLUTION_SETTLED_MS := 260
 const RESOLUTION_AUTO_CLOSE_SECONDS := 1.05
 
+var _parallel_public_lanes_enabled: bool = false
+var _parallel_public_lanes: Control
+var _parallel_public_resource_guard: Callable
+var _parallel_public_scoped_resource_guard: Callable:
+	set(incoming_guard):
+		_parallel_public_scoped_resource_guard = incoming_guard
+		_parallel_public_scoped_program_guard = Callable()
+var _parallel_public_scoped_program_guard: Callable:
+	set(incoming_program):
+		_parallel_public_scoped_program_guard = _create_verified_parallel_public_program_guard() if incoming_program.is_valid() else Callable()
+
 var _last_public_signature := ""
 var _arrangement_update_count := 0
 var _arrangement_animation_count := 0
@@ -48,6 +64,34 @@ var _entry_formation_animation_count := 0
 var _last_public_entry_count := 0
 var _last_public_phase := ""
 var _last_entries: Array = []
+var _compatibility_rail_render_signature: String = ""
+var _legacy_track_materialization_dirty: bool = true
+var _legacy_track_materialization_active: bool = false
+var _legacy_track_materialization_count: int = 0
+var _legacy_track_materialization_total_usec: int = 0
+var _visible_rail_render_signature: String = ""
+var _v076_repeat_projection_perf: Dictionary = {
+	"apply_total": [0, 0, 0],
+	"apply_set_track": [0, 0, 0],
+	"apply_signature": [0, 0, 0],
+	"set_total": [0, 0, 0],
+	"set_sanitize": [0, 0, 0],
+	"set_signature": [0, 0, 0],
+	"set_sync": [0, 0, 0],
+	"render_total": [0, 0, 0],
+	"render_gate": [0, 0, 0],
+	"render_layout": [0, 0, 0],
+	"render_signature": [0, 0, 0],
+	"render_loop": [0, 0, 0],
+	"entry_signature": [0, 0, 0],
+	"face_configure": [0, 0, 0],
+	"render_transitions": [0, 0, 0],
+}
+var _v076_repeat_render_reuse_count: int = 0
+var _v076_repeat_render_rebuild_count: int = 0
+var _v076_repeat_face_new_count: int = 0
+var _v076_repeat_face_existing_count: int = 0
+
 
 var _popout_panel: PanelContainer
 var _popout_title: Label
@@ -61,6 +105,12 @@ var _popout_scroll: ScrollContainer
 var _popout_card_rail: HBoxContainer
 var _popout_detail: Label
 var _transition_layer: Control
+# This is a bounded presentation cache, not a cap on actions or animations.
+# Only completed, anonymous ghosts from this exact scene/session are retained.
+const V076_ANONYMOUS_GHOST_POOL_CAPACITY := 40
+var _v076_anonymous_ghost_pool: Array[V075InteractiveCardFace] = []
+var _v076_anonymous_ghost_pool_hit_count := 0
+var _v076_anonymous_ghost_pool_new_count := 0
 var _popout_handle: Button
 var _popout_expanded := false
 var _popout_pinned := false
@@ -108,6 +158,8 @@ var _resolution_current_receipt: Dictionary = {}
 var _resolution_focus_face: V075InteractiveCardFace
 var _resolution_stage := "IDLE"
 var _resolution_generation := 0
+var _presentation_tree_exiting := false
+var _resolution_focus_tween: Tween
 var _resolution_focus_global_rect := Rect2()
 var _resolution_focus_count := 0
 var _resolution_effect_presented_count := 0
@@ -117,6 +169,41 @@ var _resolution_duplicate_suppression_count := 0
 var _resolution_collision_count := 0
 var _resolution_prestart_failure_count := 0
 var _resolution_stage_history: Array[String] = []
+
+
+var _v076_bounded_enabled: bool = OS.get_environment("V076_BOUNDED_PUBLIC_RAIL_RENDER") == "1"
+const V076_BOUNDED_RENDER_BUDGET_USEC: int = 8000
+var _v076_bounded_job: Dictionary = {}
+var _v076_bounded_queue: Array[Dictionary] = []
+var _v076_bounded_last_frame: int = -1
+var _v076_bounded_invalidation: int = 0
+var _v076_bounded_step_count: int = 0
+var _v076_bounded_total_usec: int = 0
+var _v076_bounded_max_usec: int = 0
+var _v076_bounded_completed_count: int = 0
+var _v076_bounded_cancelled_count: int = 0
+var _v076_bounded_fallback_count: int = 0
+var _v076_bounded_fault: String = ""
+var _v076_bounded_transition_allowed: bool = false
+var _v076_bounded_transition_attempts: int = 0
+
+func _enter_tree() -> void:
+	_presentation_tree_exiting = false
+
+
+func _exit_tree() -> void:
+	# Cancel only this scene's presentation leases. Rule receipts and committed
+	# effects remain owned by RuntimeOwner and are never changed here.
+	_presentation_tree_exiting = true
+	reset_for_new_game("scene_exit")
+
+
+func _presentation_tree_active() -> bool:
+	return not _presentation_tree_exiting and is_inside_tree() and not is_queued_for_deletion()
+
+
+func _resolution_callback_current(generation: int) -> bool:
+	return _presentation_tree_active() and generation == _resolution_generation
 
 
 func _ready() -> void:
@@ -131,6 +218,8 @@ func _ready() -> void:
 	_build_popout()
 	_set_popout_expanded(false, false)
 	call_deferred("_update_popout_geometry")
+	if OS.get_environment(PARALLEL_PUBLIC_LANES_ENV) == "1":
+		set_parallel_public_lanes_enabled(true)
 
 
 func _build_popout() -> void:
@@ -178,16 +267,17 @@ func _build_popout() -> void:
 	_popout_panel.custom_minimum_size = Vector2(0.0, COLLAPSED_HEIGHT)
 	_popout_panel.add_theme_stylebox_override("panel", _popout_style())
 	_popout_panel.gui_input.connect(_on_drawer_panel_gui_input)
+	_popout_panel.minimum_size_changed.connect(_update_popout_geometry, CONNECT_DEFERRED)
 	host.add_child(_popout_panel)
 	var margin := MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 9)
-	margin.add_theme_constant_override("margin_top", 7)
+	margin.add_theme_constant_override("margin_top", 2)
 	margin.add_theme_constant_override("margin_right", 9)
-	margin.add_theme_constant_override("margin_bottom", 7)
+	margin.add_theme_constant_override("margin_bottom", 2)
 	_popout_panel.add_child(margin)
 	var rows := VBoxContainer.new()
 	rows.name = "PopoutRows"
-	rows.add_theme_constant_override("separation", 5)
+	rows.add_theme_constant_override("separation", 2)
 	margin.add_child(rows)
 	var header := HBoxContainer.new()
 	header.name = "PopoutHeader"
@@ -232,7 +322,7 @@ func _build_popout() -> void:
 	preview_row.add_child(_popout_preview_label)
 	var body := VBoxContainer.new()
 	body.name = "ExpandedCardBody"
-	body.add_theme_constant_override("separation", 4)
+	body.add_theme_constant_override("separation", 2)
 	rows.add_child(body)
 	_popout_scroll = ScrollContainer.new()
 	_popout_scroll.name = "PublicCardFaceScroll"
@@ -249,10 +339,17 @@ func _build_popout() -> void:
 		int(round(CARD_OVERLAP))
 	)
 	_popout_card_rail.custom_minimum_size = Vector2(0, CARD_HEIGHT + 24)
-	_popout_scroll.add_child(_popout_card_rail)
+	var rail_margin := MarginContainer.new()
+	rail_margin.name = "PublicCardHoverMargin"
+	rail_margin.add_theme_constant_override("margin_left", 6)
+	rail_margin.add_theme_constant_override("margin_right", 6)
+	rail_margin.add_theme_constant_override("margin_top", 0)
+	rail_margin.add_theme_constant_override("margin_bottom", 0)
+	_popout_scroll.add_child(rail_margin)
+	rail_margin.add_child(_popout_card_rail)
 	_popout_detail = Label.new()
 	_popout_detail.name = "PublicCardDetail"
-	_popout_detail.custom_minimum_size = Vector2(0, 26)
+	_popout_detail.custom_minimum_size = Vector2.ZERO
 	_popout_detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_popout_detail.text = "Hover 一张牌查看完整效果。"
 	_popout_detail.add_theme_color_override("font_color", Color("#c5d4e7"))
@@ -285,6 +382,7 @@ func apply_public_arrangement(
 	privacy_text := "匿名牌只显示公开状态；归属公开后才显示名称。",
 	projection_context: Dictionary = {}
 ) -> void:
+	var repeat_apply_started_usec: int = Time.get_ticks_usec()
 	_build_popout()
 	var raw_phase := str(projection_context.get("phase", ""))
 	var projection_signature := {
@@ -300,16 +398,33 @@ func apply_public_arrangement(
 		"privacy_hint": privacy_text,
 		"empty_text": "等待玩家出牌 · 牌会在这里形成排列",
 	}
+	# Every call still performs the inherited complete privacy sanitization before
+	# either visual reuse decision. Revision and an earlier clean DTO are never
+	# authorization to accept fresh unsanitized input.
+	var repeat_section_started_usec: int = Time.get_ticks_usec()
+	set_track_state(state)
+	_v076_record_repeat_projection("apply_set_track", Time.get_ticks_usec() - repeat_section_started_usec)
+	repeat_section_started_usec = Time.get_ticks_usec()
+	var safe_entries: Array = _track_state.get("entries", []) as Array
 	var signature := var_to_str({
 		"state": state,
 		"projection_context": projection_signature,
 	})
-	if signature == _last_public_signature:
+	var repeat_public_unchanged: bool = signature == _last_public_signature and _visual_reuse_data(safe_entries)
+	_v076_record_repeat_projection("apply_signature", Time.get_ticks_usec() - repeat_section_started_usec)
+	if repeat_public_unchanged:
+		# An unchanged DTO still needs the current viewport/theme/focus readset.
+		# Unknown mutable inputs never inherit this previous-event early exit.
+		_render_card_faces(_last_entries)
+		_v076_record_repeat_projection("apply_total", Time.get_ticks_usec() - repeat_apply_started_usec)
 		return
 	var had_content := not _last_public_signature.is_empty()
 	var previous_entry_count := _last_public_entry_count
 	_last_public_signature = signature
-	_last_entries = entries.duplicate(true)
+	# This is our detached, freshly sanitized snapshot, not the caller's mutable
+	# array. Retain it only when the complete pure public contents are identical.
+	if not _visual_reuse_data(safe_entries) or _last_entries != safe_entries:
+		_last_entries = safe_entries.duplicate(true)
 	_arrangement_update_count += 1
 	_last_public_entry_count = entries.size()
 	_last_public_phase = phase_text
@@ -341,10 +456,8 @@ func apply_public_arrangement(
 		_cancel_peek()
 		if not _popout_expanded:
 			_set_popout_expanded(true, true)
-	set_track_state(state)
 	if is_instance_valid(_popout_count):
 		_popout_count.text = "%d 张" % entries.size()
-		_popout_phase.text = phase_text
 	if is_instance_valid(_popout_handle):
 		_popout_handle.text = "▤ %d ›" % entries.size()
 		_popout_handle.tooltip_text = "公开排列 · %d 张 · 展开" % entries.size()
@@ -353,7 +466,7 @@ func apply_public_arrangement(
 		modulate = Color(0.78, 0.9, 1.0, 0.86)
 		var tween := create_tween()
 		tween.tween_property(self, "modulate", Color.WHITE, 0.18)
-	_render_card_faces(entries)
+	_render_card_faces(_last_entries)
 	if (
 		not entries.is_empty()
 		and not submission_phase
@@ -366,8 +479,11 @@ func apply_public_arrangement(
 		# remains collapsed, so repeated projection refreshes cannot reopen the
 		# drawer forever or cover the planet.
 		_schedule_peek()
-	if resolving_phase and not entries.is_empty():
-		_update_resolution_header()
+	# The visible theater may outlast the authoritative resolving phase.
+	# Keep its header on the current immutable receipt until presentation IDLE;
+	# only then show the latest global public phase. Avoid provisional overwrite.
+	_update_resolution_header()
+	_v076_record_repeat_projection("apply_total", Time.get_ticks_usec() - repeat_apply_started_usec)
 
 
 func set_track_state(data: Dictionary) -> void:
@@ -375,8 +491,89 @@ func set_track_state(data: Dictionary) -> void:
 	# legacy header/queue/privacy layers must never reappear over the map after
 	# each projection refresh.  The only player-facing surface is the bounded
 	# drawer host created by this presentation adapter.
-	super.set_track_state(data)
+	var repeat_set_started_usec: int = Time.get_ticks_usec()
+	var repeat_set_section_started_usec: int = repeat_set_started_usec
+	var state: Dictionary = _sanitize_state(data)
+	_v076_record_repeat_projection("set_sanitize", Time.get_ticks_usec() - repeat_set_section_started_usec)
+	repeat_set_section_started_usec = Time.get_ticks_usec()
+	var next_signature: String = var_to_str(state)
+	var state_changed: bool = next_signature != _entries_signature
+	_entries_signature = next_signature
+	_v076_record_repeat_projection("set_signature", Time.get_ticks_usec() - repeat_set_section_started_usec)
+	repeat_set_section_started_usec = Time.get_ticks_usec()
+	# Never retain the previous event's sanitized input as a fresh proof.
+	_track_state = state
+	if state_changed:
+		_sync_selected_identity_from_state()
+		_sync_header()
+		_sync_layers()
+	# The four inherited rails are hidden compatibility diagnostics, not the
+	# visible card drawer or any production source/target animation anchor.
+	# Keep every fresh sanitized state and scalar update above; materialize the
+	# legacy nodes only when an explicit compatibility reader requests them.
+	if state_changed or not _visual_reuse_data(_all_entries()):
+		_legacy_track_materialization_dirty = true
+	_sync_density_mode()
 	_hide_legacy_track_surface()
+	_v076_record_repeat_projection("set_sync", Time.get_ticks_usec() - repeat_set_section_started_usec)
+	_v076_record_repeat_projection("set_total", Time.get_ticks_usec() - repeat_set_started_usec)
+
+
+func legacy_track_materialization_performance_snapshot() -> Dictionary:
+	# Bounded primitive counters only: no DTO, card identity or authority refs.
+	return {
+		"materialization_count": _legacy_track_materialization_count,
+		"materialization_total_usec": _legacy_track_materialization_total_usec,
+		"pending_materialization": _legacy_track_materialization_dirty,
+	}
+
+
+func _ensure_legacy_track_materialized() -> void:
+	if _legacy_track_materialization_active or track_rows == null:
+		return
+	# A diagnostic read still validates the complete sanitized DTO and actual
+	# legacy layout/interaction readset. Unknown mutable inputs always rebuild.
+	var entries: Array = _all_entries()
+	var reusable: bool = _visual_reuse_data(entries)
+	var signature: String = var_to_str({
+		"entries": entries,
+		"selected_entry_id": _selected_entry_id,
+		"selected_resolution_id": _selected_resolution_id,
+		"hovered_track_action": _hovered_track_action,
+		"compact": _is_compact_public_track(),
+		"layout": _public_rail_layout_readset(false),
+	}) if reusable else ""
+	_legacy_track_materialization_dirty = false
+	if reusable and signature == _compatibility_rail_render_signature:
+		return
+	_legacy_track_materialization_active = true
+	var started_usec: int = Time.get_ticks_usec()
+	super._sync_rails()
+	_legacy_track_materialization_count += 1
+	_legacy_track_materialization_total_usec += Time.get_ticks_usec() - started_usec
+	_compatibility_rail_render_signature = signature
+	_legacy_track_materialization_active = false
+	_hide_legacy_track_surface()
+
+
+func get_debug_snapshot() -> Dictionary:
+	_ensure_legacy_track_materialized()
+	return super.get_debug_snapshot()
+
+
+func _sync_selected_slot_visuals() -> void:
+	_ensure_legacy_track_materialized()
+	super._sync_selected_slot_visuals()
+
+
+func _selected_slot_ids() -> Array[String]:
+	_ensure_legacy_track_materialized()
+	return super._selected_slot_ids()
+
+
+func _sync_hovered_slots() -> void:
+	_ensure_legacy_track_materialized()
+	super._sync_hovered_slots()
 
 
 func _hide_legacy_track_surface() -> void:
@@ -396,11 +593,23 @@ func clear_public_arrangement() -> void:
 
 
 func reset_for_new_game(reason := "new_game") -> void:
+	if not _v076_bounded_job.is_empty() or not _v076_bounded_queue.is_empty():
+		_v076_bounded_cancelled_count += 1
+	_v076_bounded_fault = ""
+	_v076_bounded_job = {}
+	_v076_bounded_queue.clear()
+	if _parallel_public_lanes_enabled and is_instance_valid(_parallel_public_lanes):
+		_parallel_public_lanes.call("reset", reason)
+		_resolution_current_receipt = {}
 	## Pair every already-started surface with one cancellation finish before the
 	## Screen clears its bridge/Director ledgers. Pending work has not emitted a
 	## start signal and is discarded without fabricating a finish.
 	_presentation_session_generation += 1
+	_v076_clear_anonymous_ghost_pool()
 	_peek_generation += 1
+	if _resolution_focus_tween != null and _resolution_focus_tween.is_valid():
+		_resolution_focus_tween.kill()
+	_resolution_focus_tween = null
 	for transition_id_variant in _active_transition_records.keys().duplicate():
 		var transition_id := str(transition_id_variant)
 		var record := (
@@ -479,6 +688,10 @@ func reset_for_new_game(reason := "new_game") -> void:
 	_hovered_presentation_ids.clear()
 	_source_anchor_rects.clear()
 	_last_entries = []
+	_compatibility_rail_render_signature = ""
+	_legacy_track_materialization_dirty = true
+	_visible_rail_render_signature = ""
+	_entries_signature = ""
 	_last_public_signature = ""
 	_last_public_entry_count = 0
 	_last_public_phase = ""
@@ -495,7 +708,7 @@ func reset_for_new_game(reason := "new_game") -> void:
 	if is_instance_valid(_popout_card_rail):
 		for child in _popout_card_rail.get_children():
 			child.queue_free()
-	if _popout_initialized:
+	if _popout_initialized and _presentation_tree_active():
 		_set_popout_expanded(false, false)
 		_update_resolution_header()
 
@@ -507,6 +720,19 @@ func consume_public_resolution_receipt(receipt: Dictionary) -> Dictionary:
 	validates a stable public identity, records an exact-once presentation
 	witness, and drives the existing drawer/card-face controls.
 	"""
+	if _parallel_public_lanes_enabled and is_instance_valid(_parallel_public_lanes):
+		var parallel_result: Dictionary = _parallel_public_lanes.call("consume_public_resolution_receipt", receipt) as Dictionary
+		if bool(parallel_result.get("queued", false)):
+			_target_selection_collapse_active = false
+			_popout_user_toggled = false
+			_last_user_toggle_reason = "resolution_receipt_auto_open"
+			_cancel_peek()
+			if not _popout_expanded:
+				_set_popout_expanded(true, true)
+			call_deferred("_update_popout_geometry")
+		return parallel_result
+	if not _presentation_tree_active():
+		return {"accepted": false, "reason_code": "resolution_surface_not_active"}
 	if not bool(receipt.get("accepted", false)):
 		return {"accepted": false, "reason_code": "resolution_receipt_not_accepted"}
 	var receipt_id := str(receipt.get(
@@ -550,8 +776,23 @@ func consume_public_resolution_receipt(receipt: Dictionary) -> Dictionary:
 
 
 func _start_next_resolution_receipt() -> void:
-	if not _resolution_current_receipt.is_empty() or _resolution_receipt_queue.is_empty():
+	if not _presentation_tree_active() or not _resolution_current_receipt.is_empty() or _resolution_receipt_queue.is_empty():
 		return
+	# Keep the existing queue untouched while the batch-lock frame and its
+	# accumulated render delta settle. Otherwise the first tween and timers
+	# can complete before the first card has readable presentation frames.
+	var pending_generation := _resolution_generation
+	var presentation_tree := get_tree()
+	await presentation_tree.process_frame
+	if not _resolution_callback_current(pending_generation):
+		return
+	await presentation_tree.process_frame
+	if not _resolution_callback_current(pending_generation) or not _resolution_current_receipt.is_empty() or _resolution_receipt_queue.is_empty():
+		return
+	while _v076_bounded_pending():
+		await presentation_tree.process_frame
+		if not _resolution_callback_current(pending_generation):
+			return
 	_resolution_current_receipt = _resolution_receipt_queue.pop_front()
 	_resolution_generation += 1
 	var generation := _resolution_generation
@@ -586,6 +827,7 @@ func _start_next_resolution_receipt() -> void:
 		_fail_resolution_prestart(generation)
 		return
 	var focus_tween := create_tween()
+	_resolution_focus_tween = focus_tween
 	focus_tween.set_trans(Tween.TRANS_CUBIC)
 	focus_tween.set_ease(Tween.EASE_OUT)
 	focus_tween.set_parallel(true)
@@ -609,7 +851,7 @@ func _start_next_resolution_receipt() -> void:
 
 
 func _fail_resolution_prestart(generation: int) -> void:
-	if generation != _resolution_generation:
+	if not _resolution_callback_current(generation):
 		return
 	var failed_receipt_id := str(_resolution_current_receipt.get(
 		"presentation_receipt_id",
@@ -631,7 +873,7 @@ func _fail_resolution_prestart(generation: int) -> void:
 
 func _emit_resolution_focus_ready(generation: int) -> void:
 	if (
-		generation != _resolution_generation
+		not _resolution_callback_current(generation)
 		or not is_instance_valid(_resolution_focus_face)
 	):
 		return
@@ -643,21 +885,25 @@ func _emit_resolution_focus_ready(generation: int) -> void:
 
 
 func _advance_resolution_stage(generation: int, _entry: Dictionary) -> void:
-	if generation != _resolution_generation or _resolution_current_receipt.is_empty():
+	if not _resolution_callback_current(generation) or _resolution_current_receipt.is_empty():
 		return
+	_resolution_focus_tween = null
 	_emit_resolution_focus_ready(generation)
+	if not _resolution_callback_current(generation):
+		return
+	var presentation_tree := get_tree()
 	_resolution_stage = "RESOLVING"
 	_resolution_stage_history.append("RESOLVING")
 	_update_resolution_header()
-	await get_tree().create_timer(RESOLUTION_EFFECT_MS / 2000.0).timeout
-	if generation != _resolution_generation:
+	await presentation_tree.create_timer(RESOLUTION_EFFECT_MS / 2000.0).timeout
+	if not _resolution_callback_current(generation):
 		return
 	_resolution_stage = "EFFECT_PRESENTED"
 	_resolution_stage_history.append("EFFECT_PRESENTED")
 	_resolution_effect_presented_count += 1
 	_update_resolution_header()
-	await get_tree().create_timer(RESOLUTION_EFFECT_MS / 2000.0).timeout
-	if generation != _resolution_generation:
+	await presentation_tree.create_timer(RESOLUTION_EFFECT_MS / 2000.0).timeout
+	if not _resolution_callback_current(generation):
 		return
 	var fizzled := _resolution_receipt_is_fizzle(_resolution_current_receipt)
 	_resolution_stage = "FIZZLED" if fizzled else "RESOLVED"
@@ -665,12 +911,12 @@ func _advance_resolution_stage(generation: int, _entry: Dictionary) -> void:
 	_resolution_terminal_count += 1
 	_resolution_current_terminal_count += 1
 	_update_resolution_header()
-	await get_tree().create_timer(RESOLUTION_SETTLED_MS / 1000.0).timeout
+	await presentation_tree.create_timer(RESOLUTION_SETTLED_MS / 1000.0).timeout
 	_finish_resolution_receipt(generation)
 
 
 func _finish_resolution_receipt(generation: int) -> void:
-	if generation != _resolution_generation:
+	if not _resolution_callback_current(generation):
 		return
 	var finished_receipt := _resolution_current_receipt.duplicate(true)
 	var finished_receipt_id := str(finished_receipt.get(
@@ -699,13 +945,16 @@ func _finish_resolution_receipt(generation: int) -> void:
 			"rng_draw_delta": 0,
 			"authority_sequence_delta": 0,
 		})
+	if not _resolution_callback_current(generation):
+		return
 	if not _resolution_receipt_queue.is_empty():
 		call_deferred("_start_next_resolution_receipt")
 		return
 	_resolution_generation += 1
 	var close_generation := _resolution_generation
-	await get_tree().create_timer(RESOLUTION_AUTO_CLOSE_SECONDS).timeout
-	if close_generation != _resolution_generation or not _resolution_current_receipt.is_empty() or not _resolution_receipt_queue.is_empty():
+	var presentation_tree := get_tree()
+	await presentation_tree.create_timer(RESOLUTION_AUTO_CLOSE_SECONDS).timeout
+	if not _resolution_callback_current(close_generation) or not _resolution_current_receipt.is_empty() or not _resolution_receipt_queue.is_empty():
 		return
 	_resolution_window_active = false
 	if not _popout_pinned and not _drag_drop_active and not _popout_user_toggled:
@@ -784,6 +1033,72 @@ func _resolution_focus_size() -> Vector2:
 	return authored * maxf(0.2, fit_scale)
 
 
+static func public_outcome_display(receipt: Dictionary) -> Dictionary:
+	# Display-only: an accepted receipt does not prove its effect succeeded.
+	# Never mutate or validate authority state, and never echo an unknown reason.
+	var pending := {"status": "UNCONFIRMED", "result": "结果待确认"}
+	if receipt.has("accepted") and (not (receipt.get("accepted") is bool) or not bool(receipt.get("accepted"))):
+		return pending
+	for field in ["outcome_id", "reason_code"]:
+		if receipt.has(field) and not (receipt.get(field) is String):
+			return pending
+	var outcome := str(receipt.get("outcome_id", ""))
+	var reason := str(receipt.get("reason_code", ""))
+	var success_reasons := {
+		"facility_action_resolved": ["facility_action_resolved"],
+		"monster_action_resolved": ["monster_card_mode_resolved"],
+		"military_action_resolved": ["military_region_assault_resolved", "military_monster_assault_resolved"],
+	}
+	var failure_labels := {
+		"facility_target_invalid_slot_occupied": "目标已被先前行动占用",
+		"facility_target_invalid_generation_changed": "目标已变化",
+		"facility_target_invalid_owner_changed": "目标归属已变化",
+		"facility_target_invalid_rank_changed": "目标等级已变化",
+		"facility_target_invalid_damage_changed": "目标状态已变化",
+	}
+	var fizzle_outcomes := ["facility_action_fizzled", "monster_action_fizzled", "military_action_fizzled"]
+	if success_reasons.has(outcome) or outcome in fizzle_outcomes:
+		var is_fizzle := outcome in fizzle_outcomes
+		if receipt.has("fizzled") and (not (receipt.get("fizzled") is bool) or bool(receipt.get("fizzled")) != is_fizzle):
+			return pending
+		for success_outcome in success_reasons:
+			if reason in success_reasons.get(success_outcome, []) and (is_fizzle or outcome != success_outcome):
+				return pending
+		if failure_labels.has(reason) and (not is_fizzle or outcome != "facility_action_fizzled"):
+			return pending
+		if reason in fizzle_outcomes and (not is_fizzle or reason != outcome):
+			return pending
+		if is_fizzle:
+			return {"status": "FIZZLED", "result": str(failure_labels.get(reason, "目标已不满足条件"))}
+		return {"status": "RESOLVED", "result": "效果已生效"}
+	if receipt.has("fizzled") and (not (receipt.get("fizzled") is bool) or bool(receipt.get("fizzled"))):
+		return pending
+	if outcome == "unified_track_acquisition":
+		if reason == "commodity_claimed":
+			return {"status": "ACQUIRED", "result": "商品已进入库存"}
+		if reason == "normal_card_purchased_to_discard":
+			return {"status": "ACQUIRED", "result": "卡牌已进入弃牌堆"}
+	if outcome == "victory_qualification_latched" and reason == "complete_major_round_before_final_settlement":
+		return {"status": "QUALIFIED", "result": "已达成资格，等待本轮结束"}
+	if outcome == "final_settlement" and reason == "final_settlement_committed_exact_once":
+		return {"status": "SETTLED", "result": "终局结果已确认"}
+	return pending
+
+
+static func public_state_text(state: String) -> String:
+	# RESOLVED is also an animation stage: it must not promise effect success.
+	return str({
+		"IDLE": "等待行动", "SUBMITTED": "已提交", "QUEUED": "已排队",
+		"LOCKED": "已锁定", "FOCUSED": "正在展示", "RESOLVING": "结算中",
+		"EFFECT_PRESENTED": "效果已展示", "RESOLVED": "已结算", "FIZZLED": "未生效",
+		"WITHDRAWN": "已撤离", "PASS": "跳过", "ACQUIRED": "已取得",
+		"QUALIFIED": "资格已达成", "SETTLED": "终局已结算", "UNCONFIRMED": "待确认",
+		"等待提交": "等待提交", "等待结算": "等待结算",
+		"即将结算": "即将结算", "正在结算": "正在结算", "已结算": "已结算",
+		"公开": "公开",
+	}.get(state, "公开状态"))
+
+
 func _resolution_receipt_is_fizzle(receipt: Dictionary) -> bool:
 	var outcome := str(receipt.get("outcome_id", "")).to_lower()
 	var reason := str(receipt.get("reason_code", "")).to_lower()
@@ -801,15 +1116,13 @@ func _resolution_public_label(receipt: Dictionary) -> String:
 
 
 func _resolution_public_detail(receipt: Dictionary) -> String:
-	var outcome := str(receipt.get("outcome_id", ""))
-	var reason := str(receipt.get("reason_code", ""))
-	var region := str(receipt.get("target_region_id", receipt.get("region_id", "")))
-	var target := " · %s" % region if not region.is_empty() else ""
-	if _resolution_receipt_is_fizzle(receipt):
-		return "结算失败：%s%s" % [reason if not reason.is_empty() else "目标无效", target]
-	if outcome.contains("facility") or bool(receipt.get("facility_created", false)) or bool(receipt.get("facility_upgraded", false)) or bool(receipt.get("facility_repaired", false)):
-		return "设施效果已展示%s" % target
-	return "公开效果已展示%s" % target
+	var display := public_outcome_display(receipt)
+	var region := str(receipt.get("target_region_id", ""))
+	if region.is_empty():
+		region = str(receipt.get("region_id", ""))
+	var suffix := region.trim_prefix("region.")
+	var target := " · 区域 %s" % suffix if region.begins_with("region.") and suffix.is_valid_int() else ""
+	return "%s%s" % [str(display.get("result", "结果待确认")), target]
 
 
 func _update_resolution_header() -> void:
@@ -820,7 +1133,7 @@ func _update_resolution_header() -> void:
 		return
 	var label := _resolution_public_label(_resolution_current_receipt)
 	var detail := _resolution_public_detail(_resolution_current_receipt)
-	_popout_phase.text = "%s · %s" % [_resolution_stage, label]
+	_popout_phase.text = "%s · %s" % [public_state_text(_resolution_stage), label]
 	if is_instance_valid(_popout_detail):
 		_popout_detail.text = "%s · %s" % [label, detail]
 
@@ -864,6 +1177,41 @@ func set_source_anchor_rects(source_anchor_rects: Dictionary) -> void:
 	_trigger_pending_anchor_transitions()
 
 
+func presentation_drain_snapshot() -> Dictionary:
+	if _parallel_public_lanes_enabled and is_instance_valid(_parallel_public_lanes):
+		var state: Dictionary = _parallel_public_lanes.call("snapshot") as Dictionary
+		return {
+			"pending_render_count": _v076_bounded_queue.size() + int(not _v076_bounded_job.is_empty()),
+			"active_transition_count": _active_transition_records.size(),
+			"pending_source_transition_count": _pending_source_transitions.size(),
+			"inflight_source_transition_count": _inflight_source_transition_card_ids.size(),
+			"pending_anchor_transition_count": _pending_anchor_transitions.size(),
+			"inflight_anchor_transition_count": _inflight_anchor_transition_ids.size(),
+			"resolution_queue_count": int(state.get("waiting_count", 0)) + maxi(0, int(state.get("active_count", 0)) - 1),
+			"resolution_current_receipt_id": str(state.get("front_receipt_id", "")),
+			"resolution_stage": str(state.get("front_stage", "IDLE")),
+			"resolution_window_active": bool(state.get("window_active", false)),
+			"resolution_prestart_failure_count": int(state.get("prestart_failure_count", 0)),
+			"resolution_terminal_count": int(state.get("terminal_count", 0)),
+		}
+	# Production needs only the existing live theater ledger values. No legacy
+	# slot materialization, recursive scene walk or diagnostic DTO construction.
+	return {
+		"pending_render_count": _v076_bounded_queue.size() + int(not _v076_bounded_job.is_empty()),
+		"active_transition_count": _active_transition_records.size(),
+		"pending_source_transition_count": _pending_source_transitions.size(),
+		"inflight_source_transition_count": _inflight_source_transition_card_ids.size(),
+		"pending_anchor_transition_count": _pending_anchor_transitions.size(),
+		"inflight_anchor_transition_count": _inflight_anchor_transition_ids.size(),
+		"resolution_queue_count": _resolution_receipt_queue.size(),
+		"resolution_current_receipt_id": str(_resolution_current_receipt.get("presentation_receipt_id", "")),
+		"resolution_stage": _resolution_stage,
+		"resolution_window_active": _resolution_window_active,
+		"resolution_prestart_failure_count": _resolution_prestart_failure_count,
+		"resolution_terminal_count": _resolution_terminal_count,
+	}
+
+
 func arrangement_debug_snapshot() -> Dictionary:
 	var base := get_debug_snapshot()
 	var sidecar_rect := resolution_sidecar_global_rect()
@@ -875,6 +1223,7 @@ func arrangement_debug_snapshot() -> Dictionary:
 		else Rect2()
 	)
 	base.merge({
+		"pending_render_count": _v076_bounded_queue.size() + int(not _v076_bounded_job.is_empty()),
 		"active_transition_count": _active_transition_records.size(),
 		"pending_source_transition_count": _pending_source_transitions.size(),
 		"inflight_source_transition_count": (
@@ -1002,8 +1351,55 @@ func arrangement_debug_snapshot() -> Dictionary:
 
 
 func _render_card_faces(entries: Array) -> void:
-	if not is_instance_valid(_popout_card_rail):
+	var lease: int = _v076_actual_bounded_lease()
+	if lease > 0 and _visual_reuse_data(entries) and entries.size() <= 256:
+		var packet: PackedByteArray = var_to_bytes(entries)
+		if not _v076_bounded_job.is_empty() and int(_v076_bounded_job.get("lease", 0)) == lease and (_v076_bounded_job.get("packet", PackedByteArray()) as PackedByteArray) == packet:
+			_visible_rail_render_signature = ""
+			return
+		for queued: Dictionary in _v076_bounded_queue:
+			if int(queued.get("lease", 0)) == lease and (queued.get("packet", PackedByteArray()) as PackedByteArray) == packet:
+				return
+		_v076_bounded_queue.append({"lease": lease, "session": _presentation_session_generation, "entries": entries.duplicate(true), "packet": packet.duplicate()})
 		return
+	_v076_bounded_fallback_count += int(_v076_bounded_enabled)
+	_v076_complete_bounded_queue_synchronously()
+	_render_card_faces_sync(entries)
+
+func _render_card_faces_sync(entries: Array) -> void:
+	var repeat_render_started_usec: int = Time.get_ticks_usec()
+	if not is_instance_valid(_popout_card_rail):
+		_v076_record_repeat_projection("render_total", Time.get_ticks_usec() - repeat_render_started_usec)
+		return
+	var repeat_render_section_started_usec: int = Time.get_ticks_usec()
+	var reusable: bool = _visual_reuse_data(entries)
+	_v076_record_repeat_projection("render_gate", Time.get_ticks_usec() - repeat_render_section_started_usec)
+	var repeat_layout: Dictionary = {}
+	if reusable:
+		repeat_render_section_started_usec = Time.get_ticks_usec()
+		repeat_layout = _public_rail_layout_readset(true)
+		_v076_record_repeat_projection("render_layout", Time.get_ticks_usec() - repeat_render_section_started_usec)
+	repeat_render_section_started_usec = Time.get_ticks_usec()
+	var render_signature: String = var_to_str({
+		"entries": entries,
+		"layout": repeat_layout,
+		"session_generation": _presentation_session_generation,
+	}) if reusable else ""
+	var repeat_render_unchanged: bool = reusable and render_signature == _visible_rail_render_signature
+	_v076_record_repeat_projection("render_signature", Time.get_ticks_usec() - repeat_render_section_started_usec)
+	if repeat_render_unchanged:
+		# Keep existing per-refresh coverage accounting; source/seat transitions
+		# may arrive independently of entries and are always processed below.
+		_v076_repeat_render_reuse_count += 1
+		_hovered_presentation_ids = {}
+		repeat_render_section_started_usec = Time.get_ticks_usec()
+		_trigger_pending_transitions(entries)
+		_trigger_pending_anchor_transitions()
+		_v076_record_repeat_projection("render_transitions", Time.get_ticks_usec() - repeat_render_section_started_usec)
+		_v076_record_repeat_projection("render_total", Time.get_ticks_usec() - repeat_render_started_usec)
+		return
+	_v076_repeat_render_rebuild_count += 1
+	var repeat_render_loop_started_usec: int = Time.get_ticks_usec()
 	var incoming_ids := {}
 	for entry_variant in entries:
 		if not (entry_variant is Dictionary):
@@ -1057,6 +1453,7 @@ func _render_card_faces(entries: Array) -> void:
 		var seat: Label
 		var new_wrapper := wrapper == null
 		if wrapper == null:
+			_v076_repeat_face_new_count += 1
 			wrapper = VBoxContainer.new()
 			wrapper.name = "PublicCardEntry_%02d" % index
 			wrapper.set_meta("presentation_id", presentation_id)
@@ -1067,6 +1464,7 @@ func _render_card_faces(entries: Array) -> void:
 			wrapper.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			wrapper.add_theme_constant_override("separation", 2)
 			seat = Label.new()
+			seat.custom_minimum_size.y = 24
 			seat.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			seat.add_theme_font_size_override("font_size", 9)
 			seat.add_theme_color_override("font_color", Color("#a9c3df"))
@@ -1089,6 +1487,7 @@ func _render_card_faces(entries: Array) -> void:
 			wrapper.add_child(face)
 			_popout_card_rail.add_child(wrapper)
 		else:
+			_v076_repeat_face_existing_count += 1
 			seat = wrapper.get_child(0) as Label
 			face = wrapper.get_child(wrapper.get_child_count() - 1) \
 				as V075InteractiveCardFace
@@ -1099,12 +1498,17 @@ func _render_card_faces(entries: Array) -> void:
 		))
 		if seat.text != seat_text:
 			seat.text = seat_text
+		var repeat_entry_started_usec: int = Time.get_ticks_usec()
 		var entry_signature := var_to_str(entry)
-		if new_wrapper or str(wrapper.get_meta(
+		var repeat_entry_changed: bool = new_wrapper or str(wrapper.get_meta(
 			"entry_signature",
 			""
-		)) != entry_signature:
+		)) != entry_signature
+		_v076_record_repeat_projection("entry_signature", Time.get_ticks_usec() - repeat_entry_started_usec)
+		if repeat_entry_changed:
+			repeat_entry_started_usec = Time.get_ticks_usec()
 			face.configure(entry, _face_data_for_entry(entry), false)
+			_v076_record_repeat_projection("face_configure", Time.get_ticks_usec() - repeat_entry_started_usec)
 			wrapper.set_meta("entry_signature", entry_signature)
 		face.set_meta("public_arrangement_entry", entry.duplicate(true))
 		# Rebinding a captured Dictionary would accumulate callbacks on every
@@ -1148,8 +1552,110 @@ func _render_card_faces(entries: Array) -> void:
 		_popout_preview_label.text = "最新：%s · Hover 查看效果" % str(
 			_last_entries.back().get("label", "公开牌")
 		)
+	_v076_record_repeat_projection("render_loop", Time.get_ticks_usec() - repeat_render_loop_started_usec)
+	repeat_render_section_started_usec = Time.get_ticks_usec()
 	_trigger_pending_transitions(entries)
 	_trigger_pending_anchor_transitions()
+	_v076_record_repeat_projection("render_transitions", Time.get_ticks_usec() - repeat_render_section_started_usec)
+	_visible_rail_render_signature = render_signature
+	_v076_record_repeat_projection("render_total", Time.get_ticks_usec() - repeat_render_started_usec)
+
+
+# Bounded UI-only type gate. Unknown mutable Resources/Objects and non-finite
+# values retain the original rebuild path; no proof is cached across inputs.
+func _v076_record_repeat_projection(section: String, elapsed_usec: int) -> void:
+	# Fixed numeric-only counters; no retained DTO, identities or authority refs.
+	if not _v076_repeat_projection_perf.has(section):
+		return
+	var counters: Array = _v076_repeat_projection_perf[section] as Array
+	counters[0] = int(counters[0]) + 1
+	counters[1] = int(counters[1]) + elapsed_usec
+	counters[2] = maxi(int(counters[2]), elapsed_usec)
+
+
+func repeat_projection_performance_snapshot() -> Dictionary:
+	# Call only at an existing Thin episode boundary; never per frame/apply.
+	var result: Dictionary = {
+		"render_reuse_count": _v076_repeat_render_reuse_count,
+		"render_rebuild_count": _v076_repeat_render_rebuild_count,
+		"face_new_count": _v076_repeat_face_new_count,
+		"face_existing_count": _v076_repeat_face_existing_count,
+	}
+	result["anonymous_ghost_pool_size"] = _v076_anonymous_ghost_pool.size()
+	result["anonymous_ghost_pool_hit_count"] = _v076_anonymous_ghost_pool_hit_count
+	result["anonymous_ghost_pool_new_count"] = _v076_anonymous_ghost_pool_new_count
+	for section: String in _v076_repeat_projection_perf:
+		var counters: Array = _v076_repeat_projection_perf[section] as Array
+		result[section + "_count"] = int(counters[0])
+		result[section + "_total_usec"] = int(counters[1])
+		result[section + "_max_usec"] = int(counters[2])
+	return result
+
+
+func _visual_reuse_data(value: Variant, depth: int = 0) -> bool:
+	if depth > 64:
+		return false
+	match typeof(value):
+		TYPE_NIL, TYPE_BOOL, TYPE_INT, TYPE_STRING:
+			return true
+		TYPE_VECTOR2:
+			return is_finite(value.x) and is_finite(value.y)
+		TYPE_VECTOR3:
+			return is_finite(value.x) and is_finite(value.y) and is_finite(value.z)
+		TYPE_RECT2:
+			return _visual_reuse_data(value.position, depth + 1) and _visual_reuse_data(value.size, depth + 1)
+		TYPE_COLOR:
+			return is_finite(value.r) and is_finite(value.g) and is_finite(value.b) and is_finite(value.a)
+		TYPE_FLOAT:
+			return is_finite(float(value))
+		TYPE_ARRAY:
+			for item: Variant in value as Array:
+				if not _visual_reuse_data(item, depth + 1):
+					return false
+			return true
+		TYPE_DICTIONARY:
+			for key: Variant in value as Dictionary:
+				if typeof(key) != TYPE_STRING or not _visual_reuse_data((value as Dictionary).get(key), depth + 1):
+					return false
+			return true
+	return false
+
+
+func _public_rail_layout_readset(visible_rail: bool) -> Dictionary:
+	var readset: Dictionary = {
+		"viewport_rect": get_viewport_rect(),
+		"root_rect": get_rect(),
+		"root_transform": get_global_transform(),
+		"host_rect": _popout_host.get_rect() if is_instance_valid(_popout_host) else Rect2(),
+		"theme_id": theme.get_instance_id() if theme != null else 0,
+		"theme_type_variation": theme_type_variation,
+		"font_size": get_theme_font_size("font_size"),
+		"font_id": get_theme_font("font").get_instance_id() if get_theme_font("font") != null else 0,
+	}
+	if not visible_rail:
+		for rail: HBoxContainer in [history_rail, active_resolution_slot, queue_rail, next_queue_rail]:
+			if is_instance_valid(rail):
+				readset[str(rail.name)] = [rail.get_rect(), rail.get_theme_constant("separation")]
+		return readset
+	readset["drawer_rect"] = _popout_panel.get_rect() if is_instance_valid(_popout_panel) else Rect2()
+	readset["rail_rect"] = _popout_card_rail.get_rect() if is_instance_valid(_popout_card_rail) else Rect2()
+	readset["scroll_rect"] = _popout_scroll.get_rect() if is_instance_valid(_popout_scroll) else Rect2()
+	readset["scroll_horizontal"] = _popout_scroll.scroll_horizontal if is_instance_valid(_popout_scroll) else 0
+	readset["expanded"] = _popout_expanded
+	readset["pinned"] = _popout_pinned
+	readset["target_selection"] = _target_selection_collapse_active
+	readset["drag_drop"] = _drag_drop_active
+	readset["resolution_generation"] = _resolution_generation
+	readset["resolution_stage"] = _resolution_stage
+	var focus: Control = get_viewport().gui_get_focus_owner() if get_viewport() != null else null
+	readset["focus_id"] = focus.get_instance_id() if is_instance_valid(focus) else 0
+	var interactions: Array = []
+	for wrapper: Node in _popout_card_rail.get_children():
+		var face: V075InteractiveCardFace = wrapper.get_child(wrapper.get_child_count() - 1) as V075InteractiveCardFace if wrapper.get_child_count() > 0 else null
+		if is_instance_valid(face):
+			interactions.append([str(wrapper.get_meta("presentation_id", "")), face.get_instance_id(), face.get("_selected"), face.get("_hovered"), face.get("_drag_gesture_started"), face.get("_active_selection_receipt_id")])
+	readset["face_interactions"] = interactions
+	return readset
 
 
 func _on_existing_face_activated(
@@ -1157,6 +1663,8 @@ func _on_existing_face_activated(
 	face: V075InteractiveCardFace
 ) -> void:
 	if face == null or not is_instance_valid(face):
+		return
+	if _v076_bounded_pending():
 		return
 	var entry := face.get_meta("public_arrangement_entry", {}) as Dictionary
 	_on_face_activated({}, entry)
@@ -1192,7 +1700,8 @@ func _queue_anchor_transition(entry: Dictionary) -> void:
 
 func _face_data_for_entry(entry: Dictionary) -> Dictionary:
 	var mode := str(entry.get("card_face_mode", "back"))
-	var definition_id := str(entry.get("card_definition_id", ""))
+	# Anonymous/none projection is never authorization for catalog lookup.
+	var definition_id := str(entry.get("card_definition_id", "")) if mode == "face" else ""
 	var definition := CardDefinitions.definition(definition_id)
 	var local_face := mode == "face" and not definition.is_empty()
 	var catalog_id := definition_id.trim_prefix("starter.")
@@ -1248,21 +1757,25 @@ func _face_data_for_entry(entry: Dictionary) -> Dictionary:
 			catalog_player.get("target_type", "公开目标" if local_face else "公开顺序")
 		)
 	))
-	var state_text := str(entry.get("state", "公开"))
-	var keywords: Array = []
-	if local_face and catalog_player.get("keywords", []) is Array:
-		keywords = (catalog_player.get("keywords", []) as Array).duplicate(true)
-	if keywords.is_empty():
-		keywords = [
-			{"text": use_case, "tooltip": "用途：%s" % use_case, "accent": Color("#fde68a")},
-			{"text": target, "tooltip": "目标：%s" % target, "accent": Color("#bfdbfe")},
-			{"text": state_text, "tooltip": "状态：%s" % state_text, "accent": Color("#86efac")},
-		]
-	return {
+	if mode == "back":
+		# Do not let optional malformed entry fields infer hidden semantics.
+		effect = "牌面尚未公开。"
+		use_case = "公开牌背"
+		target = "未公开"
+	var state_text := public_state_text(str(entry.get("state", "公开")))
+	# This public surface is inspection-only. Reuse the two existing miniature
+	# roles for target and public state, without borrowing hand-play legality.
+	var keywords: Array = [
+		{"text": target, "tooltip": "目标：%s" % target, "accent": Color("#bfdbfe")},
+		{"text": state_text, "tooltip": "状态：%s" % state_text, "accent": Color("#86efac")},
+	]
+	var result := {
 		"name": card_name,
 		"effect": effect,
-		"summary": str(entry.get("summary", effect)),
+		"summary": effect if mode == "back" else str(entry.get("summary", effect)),
 		"short_effect": effect,
+		"full_effect": str(catalog_player.get("effect", effect)) if local_face else effect,
+		"requirement": str(catalog_player.get("requirement", catalog_player.get("play_requirement", ""))) if local_face else "",
 		"type": card_type,
 		"rank": card_rank if local_face else "—",
 		"cost": card_cost if local_face else "匿名",
@@ -1274,22 +1787,23 @@ func _face_data_for_entry(entry: Dictionary) -> Dictionary:
 		"target_type": target,
 		"play_state": state_text,
 		"action_state": state_text,
-		"legality_state": "可查看" if mode in ["face", "back"] else "仅状态",
+		"legality_state": state_text, # Display role only, never play authority.
 		"disabled": false,
 		"disabled_reason": "",
 		"keywords": keywords,
 		"keywords_authoritative": true,
 		"actions": [{"label": "查看公开详情", "disabled": false}],
 		"accent": Color(str(entry.get("accent", "#52d6b8"))) if str(entry.get("accent", "")).begins_with("#") else Color("#52d6b8"),
-		"presentation": "mini_hand",
+		"presentation": "dock_mini",
 		"illustration_key": str(
 			CARD_ILLUSTRATION_CATALOG.presentation_key_for_card(
 				definition_id.trim_prefix("starter.")
 			)
 		),
 		"card_frame_key": "card.frame.normal",
-		"tooltip": "%s\n%s\n状态：%s" % [card_name, effect, str(entry.get("state", "公开"))],
-}
+	}
+	result["tooltip"] = ReadableCardDetail.authorized_text(result) + "\n右键查看完整详情"
+	return result
 
 
 func _catalog_card_snapshot(card_id: String) -> Dictionary:
@@ -1302,7 +1816,70 @@ func _catalog_card_snapshot(card_id: String) -> Dictionary:
 	return snapshot
 
 
+func _v076_take_anonymous_transition_ghost() -> V075InteractiveCardFace:
+	# No event/state cache: callers still fresh-configure the same sanitized DTO
+	# at the original position and use the original source/target lease logic.
+	while not _v076_anonymous_ghost_pool.is_empty():
+		var ghost: V075InteractiveCardFace = _v076_anonymous_ghost_pool.pop_back()
+		if not is_instance_valid(ghost):
+			continue
+		if ghost.is_queued_for_deletion() or ghost.get_parent() != _transition_layer \
+				or not ghost.is_inside_tree() \
+				or int(ghost.get_meta("v076_anonymous_ghost_pool_session", -1)) != _presentation_session_generation:
+			if not ghost.is_queued_for_deletion():
+				ghost.queue_free()
+			continue
+		ghost.remove_meta("v076_anonymous_ghost_pool_session")
+		ghost.modulate = Color.WHITE
+		ghost.scale = Vector2.ONE
+		ghost.rotation = 0.0
+		ghost.pivot_offset = Vector2.ZERO
+		ghost.visible = true
+		_v076_anonymous_ghost_pool_hit_count += 1
+		return ghost
+	_v076_anonymous_ghost_pool_new_count += 1
+	return InteractiveCardFaceScene.instantiate() as V075InteractiveCardFace
+
+
+func _v076_retire_anonymous_transition_ghost(ghost: V075InteractiveCardFace, finished_session_generation: int) -> void:
+	if not is_instance_valid(ghost):
+		return
+	# An observer may synchronously reset/leave the scene after the original
+	# finish signal. Such a stale lease never becomes a next-session cache item.
+	if ghost.is_queued_for_deletion() or not _presentation_tree_active() \
+			or finished_session_generation != _presentation_session_generation \
+			or ghost.get_parent() != _transition_layer \
+			or _v076_anonymous_ghost_pool.size() >= V076_ANONYMOUS_GHOST_POOL_CAPACITY:
+		if not ghost.is_queued_for_deletion():
+			ghost.queue_free()
+		return
+	# Retain no own/private face between uses. Fresh face-mode DTOs may borrow a
+	# formerly anonymous node; after finishing they take the original free path.
+	var retired_payload := ghost.payload()
+	if str(retired_payload.get("card_face_mode", "back")) != "back" \
+			or retired_payload.has("card_instance_id") or retired_payload.has("card_definition_id"):
+		ghost.queue_free()
+		return
+	if _v076_anonymous_ghost_pool.has(ghost):
+		return
+	ghost.visible = false
+	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ghost.set_meta("v076_anonymous_ghost_pool_session", finished_session_generation)
+	_v076_anonymous_ghost_pool.append(ghost)
+
+
+func _v076_clear_anonymous_ghost_pool() -> void:
+	for ghost: V075InteractiveCardFace in _v076_anonymous_ghost_pool:
+		if is_instance_valid(ghost) and not ghost.is_queued_for_deletion():
+			ghost.queue_free()
+	_v076_anonymous_ghost_pool.clear()
+	_v076_anonymous_ghost_pool_hit_count = 0
+	_v076_anonymous_ghost_pool_new_count = 0
+
+
 func _trigger_pending_transitions(entries: Array) -> void:
+	if _v076_bounded_pending() and not _v076_bounded_transition_allowed:
+		return
 	if _pending_source_transitions.is_empty() or not is_inside_tree():
 		return
 	for entry_variant in entries:
@@ -1331,19 +1908,26 @@ func _trigger_pending_transitions(entries: Array) -> void:
 		if _started_source_transition_ids.has(entry_transition_id):
 			_pending_source_transitions.erase(card_id)
 			continue
+		if not _v076_mark_bounded_transition_attempt("SOURCE:" + entry_transition_id):
+			continue
 		var source_rect := transition.get("source_rect", Rect2()) as Rect2
 		if not source_rect.has_area():
 			_transition_failure_count += 1
+			if _v076_bounded_transition_allowed:
+				return
 			continue
-		var ghost := InteractiveCardFaceScene.instantiate() as V075InteractiveCardFace
+		var ghost := _v076_take_anonymous_transition_ghost()
 		if ghost == null:
 			_transition_failure_count += 1
+			if _v076_bounded_transition_allowed:
+				return
 			continue
 		_inflight_source_transition_card_ids[card_id] = true
 		ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		ghost.z_index = 120
 		ghost.configure(entry, _face_data_for_entry(entry), false)
-		_transition_layer.add_child(ghost)
+		if ghost.get_parent() == null:
+			_transition_layer.add_child(ghost)
 		_begin_card_transition(
 			ghost,
 			entry,
@@ -1352,9 +1936,13 @@ func _trigger_pending_transitions(entries: Array) -> void:
 			card_id,
 			"SOURCE"
 		)
+		if _v076_bounded_transition_allowed:
+			return
 
 
 func _trigger_pending_anchor_transitions() -> void:
+	if _v076_bounded_pending() and not _v076_bounded_transition_allowed:
+		return
 	if (
 		_pending_anchor_transitions.is_empty()
 		or _source_anchor_rects.is_empty()
@@ -1371,19 +1959,29 @@ func _trigger_pending_anchor_transitions() -> void:
 		var source_anchor := str(entry.get("source_anchor", ""))
 		if not _source_anchor_rects.has(source_anchor):
 			continue
+		if not _v076_mark_bounded_transition_attempt("ANCHOR:" + presentation_id):
+			continue
 		var source_rect := _source_anchor_rects.get(
 			source_anchor,
 			Rect2()
 		) as Rect2
-		var ghost := InteractiveCardFaceScene.instantiate() as V075InteractiveCardFace
-		if ghost == null or not source_rect.has_area():
+		if not source_rect.has_area():
 			_transition_failure_count += 1
+			if _v076_bounded_transition_allowed:
+				return
+			continue
+		var ghost := _v076_take_anonymous_transition_ghost()
+		if ghost == null:
+			_transition_failure_count += 1
+			if _v076_bounded_transition_allowed:
+				return
 			continue
 		_inflight_anchor_transition_ids[presentation_id] = true
 		ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		ghost.z_index = 120
 		ghost.configure(entry, _face_data_for_entry(entry), false)
-		_transition_layer.add_child(ghost)
+		if ghost.get_parent() == null:
+			_transition_layer.add_child(ghost)
 		_begin_card_transition(
 			ghost,
 			entry,
@@ -1392,6 +1990,8 @@ func _trigger_pending_anchor_transitions() -> void:
 			presentation_id,
 			"ANCHOR"
 		)
+		if _v076_bounded_transition_allowed:
+			return
 
 
 func _begin_card_transition(
@@ -1433,15 +2033,25 @@ func _animate_card_transition(
 	pending_kind: String,
 	session_generation: int
 ) -> void:
-	if ghost == null or not is_instance_valid(ghost):
-		_release_transition_attempt(pending_key, pending_kind)
-		return
-	await get_tree().process_frame
-	if session_generation != _presentation_session_generation:
+	if ghost == null or not is_instance_valid(ghost) or not _presentation_tree_active():
 		_release_transition_attempt(pending_key, pending_kind)
 		if is_instance_valid(ghost):
 			ghost.queue_free()
 		return
+	var presentation_tree := get_tree()
+	await presentation_tree.process_frame
+	if not _presentation_tree_active() or session_generation != _presentation_session_generation:
+		_release_transition_attempt(pending_key, pending_kind)
+		if is_instance_valid(ghost):
+			ghost.queue_free()
+		return
+	while _v076_bounded_pending():
+		await presentation_tree.process_frame
+		if not _presentation_tree_active() or session_generation != _presentation_session_generation:
+			_release_transition_attempt(pending_key, pending_kind)
+			if is_instance_valid(ghost):
+				ghost.queue_free()
+			return
 	var target := _face_for_entry(entry)
 	if target == null:
 		_transition_failure_count += 1
@@ -1462,6 +2072,10 @@ func _animate_card_transition(
 		ghost.queue_free()
 		return
 	_commit_transition_attempt(pending_key, pending_kind, transition_id)
+	# Register the lease before a synchronous start observer can leave Main.
+	_active_transition_records[transition_id] = {
+			"tween": null, "ghost": ghost, "from_ai_seat": from_ai_seat, "target_rect": target_rect,
+	}
 	card_transition_started.emit(transition_id, {
 		"schema": "V076PublicCardTransitionStartV1",
 		"transition_id": transition_id,
@@ -1477,6 +2091,10 @@ func _animate_card_transition(
 		"rng_draw_delta": 0,
 		"authority_sequence_delta": 0,
 	})
+	if not _presentation_tree_active() or session_generation != _presentation_session_generation:
+		return
+	if not is_instance_valid(ghost) or not _active_transition_records.has(transition_id):
+		return
 	ghost.pivot_offset = ghost.size * 0.5
 	var tween := create_tween()
 	tween.set_trans(Tween.TRANS_CUBIC)
@@ -1485,12 +2103,7 @@ func _animate_card_transition(
 	tween.tween_property(ghost, "position", target_local, 0.34)
 	tween.tween_property(ghost, "size", target_rect.size, 0.34)
 	tween.tween_property(ghost, "modulate", Color(1, 1, 1, 0.0), 0.34)
-	_active_transition_records[transition_id] = {
-		"tween": tween,
-		"ghost": ghost,
-		"from_ai_seat": from_ai_seat,
-		"target_rect": target_rect,
-	}
+	(_active_transition_records[transition_id] as Dictionary)["tween"] = tween
 	tween.chain().tween_callback(
 		_emit_card_transition_finished.bind(
 			transition_id, target_rect, from_ai_seat, ghost
@@ -1507,6 +2120,9 @@ func _emit_card_transition_finished(
 	from_ai_seat: bool,
 	ghost: V075InteractiveCardFace
 ) -> void:
+	if not _presentation_tree_active() or not _active_transition_records.has(transition_id):
+		return
+	var finished_session_generation := _presentation_session_generation
 	_active_transition_records.erase(transition_id)
 	card_transition_finished.emit(transition_id, {
 		"schema": "V076PublicCardTransitionFinishV1",
@@ -1519,7 +2135,7 @@ func _emit_card_transition_finished(
 		"authority_sequence_delta": 0,
 	})
 	if is_instance_valid(ghost):
-		ghost.queue_free()
+		_v076_retire_anonymous_transition_ghost(ghost, finished_session_generation)
 
 
 func _release_transition_attempt(pending_key: String, pending_kind: String) -> void:
@@ -1650,6 +2266,7 @@ func _set_popout_expanded(expanded: bool, count_transition: bool) -> void:
 		_popout_detail.visible = expanded
 	if is_instance_valid(_popout_preview_label):
 		_popout_preview_label.visible = not expanded
+		_popout_preview_label.get_parent().visible = not expanded
 	if is_instance_valid(_popout_toggle):
 		_popout_toggle.text = "收起" if expanded else "展开"
 		_popout_toggle.tooltip_text = "收起公开牌列，恢复地图主视角" if expanded else "展开公开牌列"
@@ -1753,7 +2370,7 @@ func _schedule_peek() -> void:
 
 
 func _finish_peek(generation: int) -> void:
-	if generation != _peek_generation or _popout_pinned or _popout_user_toggled \
+	if not _presentation_tree_active() or generation != _peek_generation or _popout_pinned or _popout_user_toggled \
 		or _submission_window_active or _resolution_window_active:
 		return
 	_set_popout_expanded(false, true)
@@ -1772,11 +2389,13 @@ func _expanded_height() -> float:
 		available_height = get_viewport_rect().size.y
 	if available_height <= 1.0:
 		return EXPANDED_HEIGHT
+	if _parallel_public_lanes_enabled and _resolution_window_active:
+		return minf(620.0, available_height * DRAWER_MAX_VIEWPORT_HEIGHT_RATIO)
 	return minf(EXPANDED_HEIGHT, available_height * DRAWER_MAX_VIEWPORT_HEIGHT_RATIO)
 
 
 func _update_popout_geometry() -> void:
-	if not is_instance_valid(_popout_panel):
+	if not _presentation_tree_active() or not is_instance_valid(_popout_panel):
 		return
 	var available_width := 0.0
 	if is_instance_valid(_popout_host):
@@ -1803,7 +2422,9 @@ func _update_popout_geometry() -> void:
 		# globe center and primary target region remain visible throughout focus.
 		_popout_panel.position.x = maxf(
 			DRAWER_SAFE_EDGE_MARGIN,
-			available_width - drawer_width - DRAWER_SAFE_EDGE_MARGIN
+			# Child minimum sizes can exceed the requested responsive budget.
+			# Anchor the actual panel, so the last card stays inside the host.
+			available_width - _popout_panel.size.x - DRAWER_SAFE_EDGE_MARGIN
 		)
 	if is_instance_valid(_popout_handle):
 		var handle_height := _popout_host.size.y if is_instance_valid(_popout_host) else 0.0
@@ -1820,13 +2441,35 @@ func _update_popout_geometry() -> void:
 			# expanded drawer inside its responsive height budget instead of
 			# allowing the fixed 176px rail to push below a short viewport.
 			var scroll_height := maxf(64.0, drawer_height - 82.0)
+			if _parallel_public_lanes_enabled and _resolution_window_active:
+				scroll_height = maxf(64.0, scroll_height - 312.0)
 			_popout_scroll.custom_minimum_size.y = scroll_height
 			_popout_card_rail.custom_minimum_size.y = scroll_height
-		_popout_panel.position.y = maxf(
-			DRAWER_SAFE_EDGE_MARGIN,
-			(_popout_host.size.y - drawer_height) * 0.5
-		)
 		_popout_panel.size.y = drawer_height
+		_popout_panel.position.y = maxf(
+			_drawer_safe_top(),
+			(_popout_host.size.y - _popout_panel.size.y) * 0.5
+		)
+		# A new public header can shrink the existing drawer during a receipt.
+		# Refit the same focus; preserve its scale/alpha tween and identity.
+		if is_instance_valid(_resolution_focus_face):
+			var target_size := _resolution_focus_size()
+			_resolution_focus_face.size = target_size
+			_resolution_focus_face.pivot_offset = target_size * 0.5
+			_resolution_focus_face.position = _resolution_focus_position(target_size)
+
+
+func _drawer_safe_top() -> float:
+	# Read the existing sibling controls; this presentation owns neither the
+	# toolbar nor the map. Standalone benches have no camera toolbar.
+	var toolbar := get_parent().get_node_or_null("PlanetCameraControls") as Control
+	if toolbar == null or not toolbar.is_visible_in_tree():
+		return DRAWER_SAFE_EDGE_MARGIN
+	var toolbar_rect := toolbar.get_global_rect()
+	var panel_rect := _popout_panel.get_global_rect()
+	if toolbar_rect.end.x <= panel_rect.position.x or toolbar_rect.position.x >= panel_rect.end.x:
+		return DRAWER_SAFE_EDGE_MARGIN
+	return maxf(DRAWER_SAFE_EDGE_MARGIN, toolbar_rect.end.y - _popout_host.global_position.y + DRAWER_SAFE_EDGE_MARGIN)
 
 
 func _map_visible_area_ratio() -> float:
@@ -1844,16 +2487,10 @@ func _map_visible_area_ratio() -> float:
 
 func _drawer_width_ratio() -> float:
 	var available_width := _popout_host.size.x if is_instance_valid(_popout_host) else 0.0
-	if available_width <= 1.0:
+	if available_width <= 1.0 or not is_instance_valid(_popout_panel):
 		return 0.0
-	var max_safe_width := maxf(
-		0.0,
-		available_width - 2.0 * DRAWER_SAFE_EDGE_MARGIN
-	)
-	return minf(
-		minf(520.0, available_width * DRAWER_MAX_VIEWPORT_WIDTH_RATIO),
-		max_safe_width
-	) / available_width
+	# Report observed geometry, not the requested 0.28 responsive budget.
+	return _popout_panel.get_global_rect().size.x / available_width
 
 
 func drawer_global_rect() -> Rect2:
@@ -1923,6 +2560,11 @@ func _planet_map_global_rect() -> Rect2:
 
 
 func _notification(what: int) -> void:
+	if what in [NOTIFICATION_RESIZED, NOTIFICATION_THEME_CHANGED]:
+		_v076_bounded_invalidation += 1
+		_legacy_track_materialization_dirty = true
+		_compatibility_rail_render_signature = ""
+		_visible_rail_render_signature = ""
 	if what == NOTIFICATION_RESIZED and is_node_ready():
 		call_deferred("_update_popout_geometry")
 
@@ -1956,3 +2598,408 @@ func _drop_data(_at_position: Vector2, data: Variant) -> void:
 		(envelope.get("payload", {}) as Dictionary).duplicate(true)
 	)
 	call_deferred("end_drag_drop_mode")
+
+
+# This gate changes presentation scheduling only. Default OFF executes the old
+# queue, controls and completion callbacks without constructing the lane scene.
+func set_parallel_public_lanes_enabled(enabled: bool) -> Dictionary:
+	if enabled == _parallel_public_lanes_enabled:
+		return {"accepted": true, "enabled": enabled, "unchanged": true}
+	if not _presentation_tree_active() or not _resolution_seen_receipts.is_empty() or not _resolution_current_receipt.is_empty() or not _resolution_receipt_queue.is_empty():
+		return {"accepted": false, "reason_code": "parallel_mode_requires_fresh_quiescent_session"}
+	if is_instance_valid(_parallel_public_lanes) and bool(_parallel_public_lanes.call("has_consumed_receipts")):
+		return {"accepted": false, "reason_code": "parallel_mode_requires_fresh_quiescent_session"}
+	if enabled and not is_instance_valid(_parallel_public_lanes):
+		if not _parallel_public_resource_guard.is_valid():
+			return {"accepted": false, "reason_code": "parallel_screen_resource_guard_missing"}
+		if not is_instance_valid(_popout_scroll):
+			return {"accepted": false, "reason_code": "parallel_surface_not_ready"}
+		_parallel_public_lanes = ParallelPublicLanesScene.instantiate() as Control
+		_popout_scroll.get_parent().add_child(_parallel_public_lanes)
+		_popout_scroll.get_parent().move_child(_parallel_public_lanes, 0)
+		_parallel_public_lanes.call("configure", self)
+	_parallel_public_lanes_enabled = enabled
+	if is_instance_valid(_parallel_public_lanes):
+		_parallel_public_lanes.visible = false
+	return {"accepted": true, "enabled": enabled}
+
+
+func parallel_public_lanes_snapshot() -> Dictionary:
+	if _parallel_public_lanes_enabled and is_instance_valid(_parallel_public_lanes):
+		return _parallel_public_lanes.call("snapshot") as Dictionary
+	return {"enabled": false, "capacity": 6, "active_count": 0, "waiting_count": 0,
+		"completed_waiting_count": 0, "peak_active": 0, "prestart_failure_count": 0,
+		"collision_count": 0, "start_ids": [], "ack_ids": [], "stage_history_by_id": {}}
+
+
+func _parallel_public_lanes_state_changed() -> void:
+	if not _parallel_public_lanes_enabled or not is_instance_valid(_parallel_public_lanes):
+		return
+	var state: Dictionary = _parallel_public_lanes.call("snapshot") as Dictionary
+	_resolution_current_receipt = state.get("front_receipt", {}) as Dictionary
+	_resolution_stage = str(state.get("front_stage", "IDLE"))
+	_resolution_window_active = bool(state.get("window_active", false))
+	_resolution_prestart_failure_count = int(state.get("prestart_failure_count", 0))
+	_resolution_terminal_count = int(state.get("terminal_count", 0))
+	_update_resolution_header()
+
+
+func _parallel_public_lanes_close_window() -> void:
+	if not _popout_pinned and not _drag_drop_active and not _popout_user_toggled:
+		_set_popout_expanded(false, true)
+
+
+func acknowledge_parallel_public_resolution(receipt_id: String, session: int, lease: int) -> bool:
+	if not _parallel_public_lanes_enabled or not is_instance_valid(_parallel_public_lanes):
+		return false
+	return bool(_parallel_public_lanes.call("acknowledge", receipt_id, session, lease))
+
+
+func parallel_public_resolution_enabled() -> bool:
+	return _parallel_public_lanes_enabled
+
+
+func configure_parallel_public_resource_guard(guard: Callable) -> void:
+	_parallel_public_resource_guard = guard
+	if OS.get_environment(PARALLEL_PUBLIC_LANES_ENV) == "1" and not _parallel_public_lanes_enabled:
+		set_parallel_public_lanes_enabled(true)
+
+
+func configure_parallel_public_scoped_resource_guard(guard: Callable, program_guard: Callable = Callable()) -> Dictionary:
+	# Explicit opt-in API; legacy zero-argument fixture guards stay unchanged.
+	if not _resolution_seen_receipts.is_empty() or not _resolution_current_receipt.is_empty() or not _resolution_receipt_queue.is_empty():
+		return {"accepted": false, "reason_code": "parallel_scoped_guard_requires_fresh_session"}
+	if is_instance_valid(_parallel_public_lanes) and bool(_parallel_public_lanes.call("has_consumed_receipts")):
+		return {"accepted": false, "reason_code": "parallel_scoped_guard_requires_fresh_session"}
+	_parallel_public_scoped_resource_guard = guard
+	_parallel_public_scoped_program_guard = program_guard
+	return {"accepted": true, "configured": guard.is_valid()}
+
+
+func parallel_public_scoped_resource_guard_configured() -> bool:
+	return _parallel_public_scoped_resource_guard.is_valid() and _parallel_public_scoped_program_guard.is_valid() and bool(_parallel_public_scoped_program_guard.call())
+
+
+func _parallel_public_resource_context_valid(context: Dictionary) -> bool:
+	if context.size() < 2 or context.size() > 3:
+		return false
+	for key in context:
+		if typeof(key) != TYPE_STRING or key not in ["schema", "serial_public_surface", "target_region_id"]:
+			return false
+	if typeof(context.get("serial_public_surface")) != TYPE_BOOL or typeof(context.get("target_region_id")) != TYPE_STRING:
+		return false
+	if context.has("schema") and (typeof(context["schema"]) != TYPE_STRING or context["schema"] != "V076ParallelPublicResourceContextV1"):
+		return false
+	return true
+
+
+func _parallel_public_external_resources_clear(context: Dictionary = {}) -> bool:
+	if parallel_public_scoped_resource_guard_configured():
+		if not _parallel_public_resource_context_valid(context):
+			return false
+		return bool(_parallel_public_scoped_resource_guard.call(context.duplicate(true)))
+	return _parallel_public_resource_guard.is_valid() and bool(_parallel_public_resource_guard.call())
+
+
+func parallel_public_resolution_is_compact(receipt_id: String) -> bool:
+	return _parallel_public_lanes_enabled and is_instance_valid(_parallel_public_lanes) and bool(_parallel_public_lanes.call("is_compact_receipt", receipt_id))
+
+
+func resolution_focus_global_rect_for_receipt(receipt_id: String) -> Rect2:
+	if _parallel_public_lanes_enabled and is_instance_valid(_parallel_public_lanes):
+		return _parallel_public_lanes.call("focus_rect", receipt_id) as Rect2
+	if str(_resolution_current_receipt.get("presentation_receipt_id", "")) == receipt_id:
+		return resolution_focus_global_rect()
+	return Rect2()
+
+
+func _create_verified_parallel_public_program_guard() -> Callable:
+	# Accept no caller verdict/cache. The native Screen owns the closed factory;
+	# only its current scoped resource method on this exact arrangement can bind.
+	if not _parallel_public_scoped_resource_guard.is_valid() or _parallel_public_scoped_resource_guard.get_method() != "_parallel_public_resolution_scoped_resources_clear":
+		return Callable()
+	var owner: Control = _parallel_public_scoped_resource_guard.get_object() as Control
+	if not is_instance_valid(owner):
+		return Callable()
+	if _parallel_public_scoped_resource_guard != Callable(owner, "_parallel_public_resolution_scoped_resources_clear"):
+		return Callable() # No bound/unbound wrapper or alternative caller method.
+	var owner_script: Script = owner.get_script() as Script
+	var expected_owner_script: Script = load("res://scripts/ui/v075/v075_sample_game_screen.gd") as Script
+	if owner_script == null or owner_script != expected_owner_script:
+		return Callable()
+	var normalized_source: String = owner_script.source_code.replace("2ca834b4211f18da31e1bcc3ff63244fce1303b2538bbe79cdcf2fa03f3cd422", "0000000000000000000000000000000000000000000000000000000000000000")
+	if normalized_source.sha256_text() != "2ca834b4211f18da31e1bcc3ff63244fce1303b2538bbe79cdcf2fa03f3cd422":
+		return Callable()
+	if owner.get("_central_public_action_arrangement") != self:
+		return Callable()
+	var program_variant: Variant = owner_script.call("_create_parallel_public_region_scope_program", weakref(owner))
+	return program_variant as Callable if program_variant is Callable else Callable()
+
+func _v076_bounded_pending() -> bool:
+	return not _v076_bounded_job.is_empty() or not _v076_bounded_queue.is_empty()
+
+
+func _v076_actual_bounded_lease() -> int:
+	if not _v076_bounded_enabled or get_script() != load("res://scripts/ui/v075/v075_public_action_arrangement.gd") or not _presentation_tree_active():
+		return 0
+	var cursor: Node = get_parent()
+	while is_instance_valid(cursor):
+		if cursor.get_script() != null and cursor.get_script() == load("res://scripts/ui/v075/v075_sample_game_screen.gd") and cursor.has_method("bounded_render_issue_for_component"):
+			return int(cursor.call("bounded_render_issue_for_component", self))
+		cursor = cursor.get_parent()
+	return 0
+
+
+func bounded_render_step(issuer: Node) -> void:
+	if not is_instance_valid(issuer) or not issuer.is_ancestor_of(self) or issuer.get_script() == null or issuer.get_script() != load("res://scripts/ui/v075/v075_sample_game_screen.gd"):
+		return
+	var lease: int = int(issuer.call("bounded_render_issue_for_component", self))
+	if lease <= 0 or _v076_bounded_last_frame == Engine.get_process_frames():
+		return
+	_v076_bounded_last_frame = Engine.get_process_frames()
+	var started: int = Time.get_ticks_usec()
+	while Time.get_ticks_usec() - started < V076_BOUNDED_RENDER_BUDGET_USEC:
+		if _v076_bounded_job.is_empty():
+			if _v076_bounded_queue.is_empty():
+				break
+			_v076_bounded_job = _v076_bounded_queue.pop_front()
+			if int(_v076_bounded_job["lease"]) != lease or int(_v076_bounded_job["session"]) != _presentation_session_generation:
+				_v076_bounded_fault = "bounded_render_lease_stale"
+				break
+			_v076_bounded_job["phase"] = "retire"
+			_v076_bounded_job["cursor"] = 0
+			_v076_bounded_job["wrappers"] = {}
+			_v076_bounded_job["retire"] = []
+			_v076_bounded_job["invalidation"] = _v076_bounded_invalidation
+			var ids: Dictionary = {}
+			for item: Variant in _v076_bounded_job["entries"] as Array:
+				if item is Dictionary:
+					var identity: String = _entry_presentation_identity(item as Dictionary)
+					if not identity.is_empty():
+						ids[identity] = true
+			for child: Node in _popout_card_rail.get_children():
+				var identity: String = str(child.get_meta("presentation_id", ""))
+				if identity.is_empty() or not ids.has(identity):
+					(_v076_bounded_job["retire"] as Array).append(child)
+				else:
+					(_v076_bounded_job["wrappers"] as Dictionary)[identity] = child
+			_card_face_coverage_count = 0
+			_card_face_total_count = 0
+			_numeric_placeholder_count = 0
+			_hovered_presentation_ids = {}
+		if int(_v076_bounded_job.get("session", -1)) != _presentation_session_generation or not _presentation_tree_active():
+			_v076_bounded_fault = "bounded_render_session_stale"
+			break
+		var phase: String = str(_v076_bounded_job["phase"])
+		if phase == "retire":
+			var retired: Array = _v076_bounded_job["retire"] as Array
+			if not retired.is_empty():
+				var child: Node = retired.pop_front() as Node
+				if is_instance_valid(child) and child.get_parent() == _popout_card_rail:
+					_popout_card_rail.remove_child(child)
+					child.queue_free()
+				continue
+			_v076_bounded_job["phase"] = "rows"
+		elif phase == "rows":
+			var entries: Array = _v076_bounded_job["entries"] as Array
+			var index: int = int(_v076_bounded_job["cursor"])
+			if index < entries.size():
+				_v076_bounded_render_row(entries[index], index)
+				if _v076_bounded_job.is_empty():
+					break
+				_v076_bounded_job["cursor"] = index + 1
+				continue
+			var latest: V075InteractiveCardFace = _v076_bounded_job.get("latest_face") as V075InteractiveCardFace
+			if is_instance_valid(latest) and not entries.is_empty():
+				_popout_preview_label.text = "最新：%s · Hover 查看效果" % str(
+					entries.back().get("label", "公开牌")
+				)
+			_v076_bounded_job["phase"] = "layout"
+			_v076_bounded_job["rows_frame"] = Engine.get_process_frames()
+			break
+		elif phase == "layout":
+			if Engine.get_process_frames() <= int(_v076_bounded_job["rows_frame"]):
+				break
+			_v076_bounded_job["phase"] = "transitions"
+		elif phase == "transitions":
+			_v076_bounded_transition_allowed = true
+			_v076_bounded_transition_attempts = 0
+			_trigger_pending_transitions(_v076_bounded_job["entries"] as Array)
+			if _v076_bounded_job.is_empty():
+				_v076_bounded_transition_allowed = false
+				break
+			if _v076_bounded_transition_attempts == 0:
+				_trigger_pending_anchor_transitions()
+			_v076_bounded_transition_allowed = false
+			if _v076_bounded_job.is_empty():
+				break
+			if _v076_bounded_transition_attempts > 0:
+				continue
+			var entries: Array = _v076_bounded_job["entries"] as Array
+			if int(_v076_bounded_job["invalidation"]) == _v076_bounded_invalidation and var_to_bytes(entries) == (_v076_bounded_job["packet"] as PackedByteArray):
+				_visible_rail_render_signature = var_to_str({"entries": entries, "layout": _public_rail_layout_readset(true), "session_generation": _presentation_session_generation})
+			else:
+				_visible_rail_render_signature = ""
+			_v076_bounded_completed_count += 1
+			_v076_bounded_job = {}
+	var elapsed: int = Time.get_ticks_usec() - started
+	_v076_bounded_step_count += 1
+	_v076_bounded_total_usec += elapsed
+	_v076_bounded_max_usec = maxi(_v076_bounded_max_usec, elapsed)
+
+
+func bounded_render_snapshot() -> Dictionary:
+	return {"enabled": _v076_bounded_enabled, "pending": _v076_bounded_pending(), "issued_event_sequence": int(_v076_bounded_job.get("lease", 0)), "session_generation": _presentation_session_generation, "entry_cursor": int(_v076_bounded_job.get("cursor", 0)), "entry_count": (_v076_bounded_job.get("entries", []) as Array).size(), "pending_job_count": _v076_bounded_queue.size() + int(not _v076_bounded_job.is_empty()), "step_count": _v076_bounded_step_count, "total_step_usec": _v076_bounded_total_usec, "max_step_usec": _v076_bounded_max_usec, "completed_event_count": _v076_bounded_completed_count, "cancelled_job_count": _v076_bounded_cancelled_count, "fallback_event_count": _v076_bounded_fallback_count, "fault_reason": _v076_bounded_fault, "writes_authority": false}
+
+
+func _v076_bounded_render_row(entry_variant: Variant, index: int) -> void:
+	var row_session: int = _presentation_session_generation
+	var row_lease: int = int(_v076_bounded_job.get("lease", 0))
+	var existing_wrappers: Dictionary = _v076_bounded_job["wrappers"] as Dictionary
+	if not (entry_variant is Dictionary):
+		return
+	var entry := (entry_variant as Dictionary).duplicate(true)
+	var presentation_id := _entry_presentation_identity(entry)
+	var is_new_entry := (
+		not presentation_id.is_empty()
+		and not _known_presentation_ids.has(presentation_id)
+	)
+
+	var wrapper := existing_wrappers.get(
+		presentation_id,
+		null
+	) as VBoxContainer
+	var face: V075InteractiveCardFace
+	var seat: Label
+	var new_wrapper := wrapper == null
+	if wrapper == null:
+		_v076_repeat_face_new_count += 1
+		wrapper = VBoxContainer.new()
+		wrapper.name = "PublicCardEntry_%02d" % index
+		wrapper.set_meta("presentation_id", presentation_id)
+		wrapper.custom_minimum_size = Vector2(
+			CARD_WIDTH,
+			CARD_HEIGHT + 30
+		)
+		wrapper.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		wrapper.add_theme_constant_override("separation", 2)
+		seat = Label.new()
+		seat.custom_minimum_size.y = 24
+		seat.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		seat.add_theme_font_size_override("font_size", 9)
+		seat.add_theme_color_override("font_color", Color("#a9c3df"))
+		wrapper.add_child(seat)
+		face = (
+			InteractiveCardFaceScene.instantiate()
+			as V075InteractiveCardFace
+		)
+		if face == null:
+			wrapper.queue_free()
+			return
+		face.custom_minimum_size = Vector2(CARD_WIDTH, CARD_HEIGHT)
+		face.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		face.hover_summary.connect(
+			Callable(self, "_on_face_hovered").bind(presentation_id)
+		)
+		face.hover_ended.connect(
+			Callable(self, "_on_face_unhovered").bind(presentation_id)
+		)
+		wrapper.add_child(face)
+		_popout_card_rail.add_child(wrapper)
+	else:
+		_v076_repeat_face_existing_count += 1
+		seat = wrapper.get_child(0) as Label
+		face = wrapper.get_child(wrapper.get_child_count() - 1) \
+			as V075InteractiveCardFace
+	if _v076_bounded_job.is_empty() or _presentation_session_generation != row_session or int(_v076_bounded_job.get("lease", 0)) != row_lease:
+		return
+	_popout_card_rail.move_child(wrapper, index)
+	var seat_text := str(entry.get(
+		"seat_label",
+		entry.get("owner_hint", "公开")
+	))
+	if seat.text != seat_text:
+		seat.text = seat_text
+	var repeat_entry_started_usec: int = Time.get_ticks_usec()
+	var entry_signature := var_to_str(entry)
+	var repeat_entry_changed: bool = new_wrapper or str(wrapper.get_meta(
+		"entry_signature",
+		""
+	)) != entry_signature
+	_v076_record_repeat_projection("entry_signature", Time.get_ticks_usec() - repeat_entry_started_usec)
+	if repeat_entry_changed:
+		repeat_entry_started_usec = Time.get_ticks_usec()
+		face.configure(entry, _face_data_for_entry(entry), false)
+		if _v076_bounded_job.is_empty() or _presentation_session_generation != row_session or int(_v076_bounded_job.get("lease", 0)) != row_lease:
+			return
+		_v076_record_repeat_projection("face_configure", Time.get_ticks_usec() - repeat_entry_started_usec)
+		wrapper.set_meta("entry_signature", entry_signature)
+	face.set_meta("public_arrangement_entry", entry.duplicate(true))
+	# Rebinding a captured Dictionary would accumulate callbacks on every
+	# projection update.  Store the current entry as metadata and use one
+	# stable activation callback per face.
+	var activation_callback := Callable(
+		self,
+		"_on_existing_face_activated"
+	).bind(face)
+	if not face.activated.is_connected(activation_callback):
+		face.activated.connect(activation_callback)
+	var hover_callback := Callable(self, "_on_face_hovered").bind(
+		presentation_id
+	)
+	if not face.hover_summary.is_connected(hover_callback):
+		face.hover_summary.connect(hover_callback)
+	var unhover_callback := Callable(self, "_on_face_unhovered").bind(
+		presentation_id
+	)
+	if not face.hover_ended.is_connected(unhover_callback):
+		face.hover_ended.connect(unhover_callback)
+	if not presentation_id.is_empty():
+		_known_presentation_ids[presentation_id] = true
+	if is_new_entry:
+		_public_entry_insert_count += 1
+	_card_face_total_count += 1
+	if str(entry.get("card_face_mode", "back")) in ["face", "back"]:
+		_card_face_coverage_count += 1
+	_v076_bounded_job["latest_face"] = face
+	if is_new_entry:
+		_entry_formation_animation_count += 1
+		face.modulate = Color(1, 1, 1, 0)
+		face.scale = Vector2(0.88, 0.88)
+		var tween := create_tween()
+		tween.tween_interval(minf(index * 0.035, 0.24))
+		tween.set_parallel(true)
+		tween.tween_property(face, "modulate", Color.WHITE, 0.22)
+		tween.tween_property(face, "scale", Vector2.ONE, 0.22)
+	else:
+		face.modulate = Color.WHITE
+		face.scale = Vector2.ONE
+	if is_new_entry and _is_ai_public_card_entry(entry):
+		_queue_anchor_transition(entry)
+
+
+
+func _v076_complete_bounded_queue_synchronously() -> void:
+	var earlier: Array = []
+	if not _v076_bounded_job.is_empty():
+		earlier.append((_v076_bounded_job.get("entries", []) as Array).duplicate(true))
+	for queued: Dictionary in _v076_bounded_queue:
+		earlier.append((queued.get("entries", []) as Array).duplicate(true))
+	_v076_bounded_job = {}
+	_v076_bounded_queue.clear()
+	_v076_bounded_transition_allowed = false
+	for entries: Array in earlier:
+		_render_card_faces_sync(entries)
+	_v076_bounded_fault = ""
+
+
+func _v076_mark_bounded_transition_attempt(key: String) -> bool:
+	if not _v076_bounded_transition_allowed:
+		return true
+	var attempted: Dictionary = _v076_bounded_job.get("attempted_transitions", {}) as Dictionary
+	if attempted.has(key):
+		return false
+	attempted[key] = true
+	_v076_bounded_job["attempted_transitions"] = attempted
+	_v076_bounded_transition_attempts += 1
+	return true

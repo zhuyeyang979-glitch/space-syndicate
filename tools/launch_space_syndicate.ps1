@@ -4,6 +4,45 @@ $projectRoot = Split-Path -Parent $PSScriptRoot
 $workspaceRoot = Split-Path -Parent $projectRoot
 $godotCandidates = @()
 
+function Get-PlayerStorageLayout {
+  $configuredRoot = if ($env:SPACE_SYNDICATE_STORAGE_ROOT) {
+    $env:SPACE_SYNDICATE_STORAGE_ROOT
+  } else {
+    "C:\SSDev"
+  }
+  Import-Module (Join-Path $PSScriptRoot "local_storage_policy.psm1") -Force -ErrorAction Stop
+  $approvedRoot = Assert-SpaceSyndicateOutputPath -Path $configuredRoot -ApprovedRoot $configuredRoot
+  $playerRoot = Assert-SpaceSyndicateOutputPath -Path (Join-Path $approvedRoot "player") -ApprovedRoot $approvedRoot
+  $roamingPath = Assert-SpaceSyndicateOutputPath -Path (Join-Path $playerRoot "r") -ApprovedRoot $approvedRoot
+  $localPath = Assert-SpaceSyndicateOutputPath -Path (Join-Path $playerRoot "l") -ApprovedRoot $approvedRoot
+  $tempPath = Assert-SpaceSyndicateOutputPath -Path (Join-Path $playerRoot "t") -ApprovedRoot $approvedRoot
+  foreach ($path in @($approvedRoot, $playerRoot, $roamingPath, $localPath, $tempPath)) {
+    if ((Test-Path -LiteralPath $path) -and -not (Test-Path -LiteralPath $path -PathType Container)) {
+      throw "Player storage destination is not a directory: $path"
+    }
+    [IO.Directory]::CreateDirectory($path) | Out-Null
+    Assert-SpaceSyndicateOutputPath -Path $path -ApprovedRoot $approvedRoot | Out-Null
+  }
+  $observedMaxShaderCacheSuffixLength = 197
+  $projectedMaxPathLength = $roamingPath.Length + $observedMaxShaderCacheSuffixLength
+  if ($projectedMaxPathLength -ge 240) {
+    throw "PLAYER_PROFILE_PATH_TOO_LONG:${projectedMaxPathLength}:$roamingPath"
+  }
+  $driveName = [IO.Path]::GetPathRoot($approvedRoot).Substring(0, 1)
+  $drive = Get-PSDrive -Name $driveName -PSProvider FileSystem -ErrorAction Stop
+  if ($null -eq $drive.Free -or [long]$drive.Free -lt 512MB) {
+    throw "PLAYER_STORAGE_CAPACITY_LOW:$approvedRoot"
+  }
+  return [pscustomobject]@{
+    Root = $approvedRoot
+    Source = $(if ($env:SPACE_SYNDICATE_STORAGE_ROOT) { "environment" } else { "default-c-short-root" })
+    Roaming = $roamingPath
+    Local = $localPath
+    Temp = $tempPath
+    ProjectedMaxPathLength = $projectedMaxPathLength
+  }
+}
+
 $logRoot = Join-Path $env:LOCALAPPDATA "SpaceSyndicate"
 $logPath = Join-Path $logRoot "launcher.log"
 function Write-LaunchLog {
@@ -147,10 +186,34 @@ if ($godot) {
   } else {
     "unknown-local"
   }
+  $playerStorage = Get-PlayerStorageLayout
   Write-LaunchLog "Launching project '$projectRoot' at build '$buildLabel' with Godot $godotVersion '$godot'."
-  Push-Location $projectRoot
-  & $godot --path $projectRoot
-  Pop-Location
+  Write-LaunchLog "Player cache root '$($playerStorage.Root)' ($($playerStorage.Source)); roaming '$($playerStorage.Roaming)'; projected max path $($playerStorage.ProjectedMaxPathLength)."
+  $playerEnvironment = [ordered]@{
+    APPDATA = $playerStorage.Roaming
+    LOCALAPPDATA = $playerStorage.Local
+    TEMP = $playerStorage.Temp
+    TMP = $playerStorage.Temp
+  }
+  $previousEnvironment = @{}
+  foreach ($name in $playerEnvironment.Keys) {
+    $previousEnvironment[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+  }
+  try {
+    foreach ($name in $playerEnvironment.Keys) {
+      [Environment]::SetEnvironmentVariable($name, $playerEnvironment[$name], 'Process')
+    }
+    Push-Location $projectRoot
+    try {
+      & $godot --path $projectRoot
+    } finally {
+      Pop-Location
+    }
+  } finally {
+    foreach ($name in $playerEnvironment.Keys) {
+      [Environment]::SetEnvironmentVariable($name, $previousEnvironment[$name], 'Process')
+    }
+  }
 } else {
   Write-LaunchLog "Godot 4.7+ executable was not found. Opened project folder instead: '$projectRoot'."
   Start-Process -FilePath explorer.exe -ArgumentList $projectRoot

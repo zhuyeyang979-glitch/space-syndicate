@@ -1,0 +1,58 @@
+{
+  "schema": "space_syndicate.v076.uid_fixture_rebinding_authorization.v2",
+  "kind": "EXISTING_DEVELOPMENT_AUTHORIZATION_WITH_PARENT_SCOPE_CONFIRMATION",
+  "project_identity": "17151af3e3831ae9",
+  "historical_full_code_mcp_status": "FAIL_UNPROVEN",
+  "flags": {
+    "required_gate_complete": false,
+    "asset_release_complete": false,
+    "production_green": false,
+    "human_green": false,
+    "qualification_changed": false,
+    "uid_files_modified": false,
+    "workspace_delta_approved": false
+  },
+  "authority": {
+    "kind": "EXISTING_DEVELOPMENT_AUTHORIZATION_WITH_PARENT_SCOPE_CONFIRMATION",
+    "new_user_specific_approval": false,
+    "source_message_time": "NOT_PROVIDED",
+    "scope_confirmation": {
+      "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/test-fixture-finite-successor-20261017T052728Z/003-PARENT-SCOPE-CONFIRMATION-AND-EXISTING-AUTHORITY.json",
+      "sha256": "30c1ddb5ecee82ad61c338dccc9ccba98a7f42fe682bcf068ab4122ac382440d"
+    },
+    "existing_development_authority": {
+      "path": "reports/reuse/full_convergence/generation10/commercial_slice_layered_authorization_001.json",
+      "sha256": "73add2b32c712381bde1b0f9fa267c65c08ed413a26274bdd71547d306cdc2b2"
+    }
+  },
+  "scope_confirmed_utc": "2026-10-17T05:28:13.7311583Z",
+  "record_paths": {
+    "main_authorization": "reports/reuse/full_convergence/generation10/main_composition_13_role_authorization_002.json",
+    "boundary_successor": "reports/reuse/full_convergence/generation10/continuity_source_boundary_successor_003.json",
+    "source_successor": "reports/reuse/full_convergence/generation10/continuity_source_successor_revalidation_023.json",
+    "uid_authorization": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_authorization_002.json",
+    "uid_snapshot": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_snapshot_001.json",
+    "uid_successor": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_successor_002.json"
+  },
+  "content_authorization": {
+    "path": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_authorization_001.json",
+    "sha256": "39193cbaa390f9721d261b14b90e92015f7de6d0f3e53a608f27deff608626eb"
+  },
+  "content_snapshot": {
+    "path": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_snapshot_001.json",
+    "sha256": "6368d7123c2b12c62f7028f790164fdda7e981043fce3b5526357fda1f875286"
+  },
+  "predecessor": {
+    "path": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_successor_001.json",
+    "sha256": "96e2072d04f9a961d518ce3b0feab9211a008400ae83f7114704287c26533574"
+  },
+  "source_predecessor": {
+    "path": "reports/reuse/full_convergence/generation10/continuity_source_successor_revalidation_022.json",
+    "sha256": "494a28c6df414b85b4cb153afc58d6eb2ff72dbce5de39cce03c7711a4c0f7dc"
+  },
+  "original_uid_inventory_sha256": "d3cc942e74a3a7988aa51e43e8b409438a962d3e4c02723663554bf4bc80ea60",
+  "uid_inventory_sha256": "b8c0c5ac508191f15754620082c947851e55c9516e4033841cab9c4c318c5fed",
+  "uid_count": 995,
+  "historical_original_map_status": "UNPROVEN",
+  "scope": "UID_PROOF_REBIND_ONLY_NO_CONTENT_CHANGE"
+}

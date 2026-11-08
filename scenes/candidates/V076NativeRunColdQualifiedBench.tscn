@@ -1,0 +1,11 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/v076/save/v076_native_run_disk_cold_qa_driver_v1.gd" id="1_driver"]
+
+[node name="V076NativeRunColdQualifiedBench" type="Node"]
+script = ExtResource("1_driver")
+auto_run = true
+mode = "inspect"
+artifact_root = "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/native-save-qualified-cold-20261016T031803Z/inspected-bench"
+qualification_record_path = "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/native-save-qualified-cold-20261016T031803Z/QUALIFICATION-APPROVAL-R3.json"
+expected_writer_report_path = ""

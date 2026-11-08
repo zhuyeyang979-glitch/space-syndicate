@@ -2,6 +2,7 @@ extends RefCounted
 class_name V07TrackAcquisitionAuthorityPort
 
 const TrackCore := preload("res://scripts/v07_semantic/v07_unified_card_track_core.gd")
+const _V076_ACTOR_CHECKPOINT := preload("res://scripts/presentation/v076_native_actor_acquisition_checkpoint.gd")
 
 const SCHEMA_VERSION := 2
 const RULESET_ID := "v0.7.2"
@@ -101,6 +102,29 @@ var _transaction_receipts: Dictionary = {}
 var _request_transactions: Dictionary = {}
 var _transaction_history: Dictionary = {}
 var _configured := false
+var _v076_actor_atomic_depth := 0
+# Private request-local lane; public split prepare/commit are unchanged.
+var _v076_registration_reuse_qualified := false
+var _v076_registration_revalidation_active := false
+
+
+func _v076_clear_native_registration_if_enabled() -> void:
+	if OS.get_environment("V076_NATIVE_REGISTRATION_REUSE") != "1" \
+			or not Thread.is_main_thread() \
+			or get_script() != load("res://scripts/v07_semantic/v07_track_acquisition_authority_port.gd") \
+			or _track_authority == null:
+		return
+	var active: Script = _track_authority.get_script() as Script
+	if active != load("res://scripts/v07_semantic/v07_unified_card_track_core.gd") \
+			and active != load("res://scripts/v074/track/v074_shared_sushi_track_core.gd"):
+		return
+	_track_authority.call("_v076_clear_registration_revalidation")
+# Primitive diagnostics only; never serialized into gameplay authority.
+var _v076_actor_capture_performance: Dictionary = {
+	"native_guard": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"scoped_capture": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"original_capture": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+}
 
 
 func _init(
@@ -198,6 +222,29 @@ func track_authority_v1() -> RefCounted:
 	return _track_authority
 
 
+# Native Main's original adjacent prepare/commit, with no externally observable
+# prepared window. Public split prepare/commit and transact APIs remain full.
+func _v076_acquire_native_atomic_stages(track_intent: Dictionary) -> Dictionary:
+	_v076_registration_reuse_qualified = false
+	_v076_registration_revalidation_active = false
+	_v076_clear_native_registration_if_enabled()
+	_v076_actor_atomic_depth += 1
+	var started: int = Time.get_ticks_usec()
+	var prepared: Dictionary = prepare_v1(track_intent)
+	var prepare_usec: int = Time.get_ticks_usec() - started
+	var committed: Dictionary = {}
+	var commit_usec: int = 0
+	if bool(prepared.get("accepted", false)):
+		started = Time.get_ticks_usec()
+		committed = commit_v1(str(prepared.get("transaction_id", "")))
+		commit_usec = Time.get_ticks_usec() - started
+	# One exit: rejected prepare/commit values take this cleanup too.
+	_v076_registration_reuse_qualified = false
+	_v076_registration_revalidation_active = false
+	_v076_clear_native_registration_if_enabled()
+	_v076_actor_atomic_depth -= 1
+	return {"prepared": prepared, "committed": committed, "prepare_usec": prepare_usec, "commit_usec": commit_usec}
+
 func prepare_v1(track_intent: Dictionary) -> Dictionary:
 	if not is_configured():
 		return _prepare_result(false, "acquisition_port_not_configured")
@@ -256,12 +303,24 @@ func prepare_v1(track_intent: Dictionary) -> Dictionary:
 	var authority_error := _participant_authority_error(requirements)
 	if not authority_error.is_empty():
 		return _prepare_result(false, authority_error)
-	var checkpoint_result := _capture_participant_checkpoints(requirements)
+	var attempt: Dictionary = _V076_ACTOR_CHECKPOINT.capture(self, requirements, str(track_intent.get("actor_id", "")))
+	_record_v076_actor_capture("native_guard", int(attempt.get("guard_usec", 0)))
+	var checkpoint_result: Dictionary = attempt.get("result", {}) as Dictionary
+	if bool(attempt.get("scoped", false)):
+		_record_v076_actor_capture("scoped_capture", int(attempt.get("capture_usec", 0)))
+	else:
+		var original_started: int = Time.get_ticks_usec()
+		checkpoint_result = _capture_participant_checkpoints(requirements)
+		_record_v076_actor_capture("original_capture", Time.get_ticks_usec() - original_started)
 	if not bool(checkpoint_result.get("accepted", false)):
 		return _prepare_result(false, str(checkpoint_result.get(
 			"reason_code", "participant_checkpoint_failed"
 		)))
 
+	# A successful original fallback checkpoint never admits this native lane.
+	_v076_registration_reuse_qualified = _v076_actor_atomic_depth == 1 \
+		and bool(attempt.get("scoped", false)) \
+		and bool(checkpoint_result.get("accepted", false))
 	var transaction := {
 		"transaction_id": transaction_id,
 		"request_id": request_id,
@@ -343,10 +402,14 @@ func prepare_v1(track_intent: Dictionary) -> Dictionary:
 				str(prepare_result.get("reason_code", "unknown")),
 			])
 
+	_v076_registration_revalidation_active = _v076_actor_atomic_depth == 1 \
+		and _v076_registration_reuse_qualified \
+		and OS.get_environment("V076_NATIVE_REGISTRATION_REUSE") == "1"
 	var revalidated_variant: Variant = _track_authority.call(
 		"prepare_visible_acquisition_v1",
 		track_intent
 	)
+	_v076_registration_revalidation_active = false
 	if not (revalidated_variant is Dictionary) \
 		or not bool((revalidated_variant as Dictionary).get("accepted", false)) \
 		or (revalidated_variant as Dictionary).get("proposal", {}) != proposal:
@@ -1241,3 +1304,17 @@ static func _is_fingerprint(value: Variant) -> bool:
 
 static func _transaction_id(intent_fingerprint: String) -> String:
 	return "transaction.track_acquisition.%s" % intent_fingerprint.left(32)
+
+
+func _record_v076_actor_capture(section: String, usec: int) -> void:
+	if not Thread.is_main_thread():
+		return
+	var row: Dictionary = _v076_actor_capture_performance[section] as Dictionary
+	row["count"] = int(row["count"]) + 1
+	row["total_usec"] = int(row["total_usec"]) + usec
+	row["last_usec"] = usec
+	row["max_usec"] = maxi(int(row["max_usec"]), usec)
+
+
+func v076_actor_checkpoint_capture_performance_snapshot() -> Dictionary:
+	return _v076_actor_capture_performance.duplicate(true)

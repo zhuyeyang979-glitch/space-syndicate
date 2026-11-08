@@ -7,6 +7,8 @@ signal facility_presentation_finished(
 	evidence: Dictionary
 )
 
+signal facility_lifecycle_trace_edge(receipt_id: String, edge: Dictionary)
+
 const COMPACT_SIZE := Vector2(40.0, 40.0)
 const DETAIL_SIZE := Vector2(92.0, 54.0)
 const FACILITY_VISUAL_MODEL_KINDS := {
@@ -46,6 +48,7 @@ var _facility_presentation_duplicate_count := 0
 var _facility_presentation_collision_count := 0
 var _facility_presentation_rejection_count := 0
 var _facility_presentation_sequence := 0
+var _facility_lifecycle_trace_enabled: bool = false
 var _reduced_motion := false
 var _instant_test_mode := false
 var _screen_shake_enabled := true
@@ -61,6 +64,63 @@ func _ready() -> void:
 	clip_contents = false
 	set_meta("mcp_sceneized_component", "PlanetCityMarker")
 	queue_redraw()
+
+
+func set_facility_lifecycle_trace_enabled(enabled: bool) -> void:
+	_facility_lifecycle_trace_enabled = enabled
+
+
+func _emit_facility_lifecycle_trace_edge(
+	receipt_id: String,
+	edge_name: String,
+	playback_evidence: Dictionary = {}
+) -> void:
+	if not _facility_lifecycle_trace_enabled:
+		return
+	var active_receipt_id: String = str(
+		_facility_presentation_active.get("receipt_id", "")
+	)
+	var queue_count: int = _facility_presentation_queue.size()
+	var prefix_count: int = mini(queue_count, 16)
+	var queue_receipt_ids: Array[String] = []
+	for queue_index: int in range(prefix_count):
+		var prefix_presentation: Dictionary = _facility_presentation_queue[queue_index]
+		queue_receipt_ids.append(str(prefix_presentation.get("receipt_id", "")))
+	var queue_position: int = -1
+	var blocking_receipt_id: String = ""
+	var preceding_receipt_id: String = active_receipt_id
+	var scan_position: int = 0
+	for queued_presentation: Dictionary in _facility_presentation_queue:
+		var queued_receipt_id: String = str(queued_presentation.get("receipt_id", ""))
+		if queued_receipt_id == receipt_id:
+			queue_position = scan_position
+			blocking_receipt_id = preceding_receipt_id
+			break
+		preceding_receipt_id = queued_receipt_id
+		scan_position += 1
+	var edge: Dictionary = {
+		"edge_name": edge_name,
+		"observed_msec": Time.get_ticks_msec(),
+		"receipt_id": receipt_id,
+		"marker_instance_id": get_instance_id(),
+		"marker_id": _marker_id,
+		"facility_id": _facility_id,
+		"slot_id": _slot_id,
+		"region_id": _region_id,
+		"marker_started_msec": int(playback_evidence.get("started_msec", -1)),
+		"marker_completed_msec": int(playback_evidence.get("completed_msec", -1)),
+		"playback_marker_id": str(playback_evidence.get("marker_id", "")),
+		"playback_facility_id": str(playback_evidence.get("facility_id", "")),
+		"playback_slot_id": str(playback_evidence.get("slot_id", "")),
+		"playback_region_id": str(playback_evidence.get("region_id", "")),
+		"active_receipt_id": active_receipt_id,
+		"queue_receipt_ids": queue_receipt_ids,
+		"queue_count": queue_count,
+		"queue_omitted_count": queue_count - prefix_count,
+		"queue_position": queue_position,
+		"blocking_receipt_id": blocking_receipt_id,
+	}
+	facility_lifecycle_trace_edge.emit(receipt_id, edge)
 
 
 func set_presentation_motion_policy(
@@ -194,14 +254,23 @@ func update_projection(
 			bool(marker_data.get("active", true)),
 		]
 		if next_signature != _visual_signature:
-			marker_data["screen_position"] = _as_vector2(screen_position)
-			configure(marker_data)
+			# Geometry belongs to this Control, never the shared public marker DTO.
+			var visual_data := marker_data.duplicate(true)
+			visual_data["screen_position"] = _as_vector2(screen_position)
+			configure(visual_data)
 			return true
 	var marker_size := size
 	if marker_size.x <= 0.0 or marker_size.y <= 0.0:
 		marker_size = custom_minimum_size
 	position = _as_vector2(screen_position) - marker_size * 0.5
 	return true
+
+
+func has_pending_facility_presentation() -> bool:
+	return (
+		not _facility_presentation_active.is_empty()
+		or not _facility_presentation_queue.is_empty()
+	)
 
 
 func play_commit_animation() -> void:
@@ -256,6 +325,8 @@ func play_facility_presentation(cue_id: String, receipt_id: String) -> Dictionar
 		"cue_id": normalized_cue,
 		"fingerprint": fingerprint,
 	})
+	if _facility_lifecycle_trace_enabled:
+		_emit_facility_lifecycle_trace_edge(normalized_receipt, "marker_enqueue")
 	if _facility_presentation_active.is_empty():
 		_start_next_facility_presentation()
 	return {
@@ -396,6 +467,8 @@ func _start_next_facility_presentation() -> void:
 		Callable(self, "_complete_facility_presentation").bind(receipt_id)
 	)
 	queue_redraw()
+	if _facility_lifecycle_trace_enabled:
+		_emit_facility_lifecycle_trace_edge(receipt_id, "marker_start", evidence)
 
 
 func _capture_facility_presentation_mid_rect(receipt_id: String) -> void:
@@ -440,6 +513,8 @@ func _complete_facility_presentation(receipt_id: String) -> void:
 	_facility_presentation_active = {}
 	_facility_presentation_tween = null
 	queue_redraw()
+	if _facility_lifecycle_trace_enabled:
+		_emit_facility_lifecycle_trace_edge(receipt_id, "marker_finish", evidence)
 	facility_presentation_finished.emit(receipt_id, evidence.duplicate(true))
 	call_deferred("_start_next_facility_presentation")
 

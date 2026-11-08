@@ -304,8 +304,10 @@ func _private_purchase_state(
 	if not bool(quote.get("eligible", false)):
 		return _blocked_state(state, "仅浏览", _availability_text(str(quote.get("availability_kind", availability_kind))), _availability_reason_code(str(quote.get("availability_kind", availability_kind))))
 	var price := int(state.get("price", 0))
-	if int(private_player.get("cash", 0)) < price:
-		return _blocked_state(state, "资金不足", "需要¥%d；当前资金不足。" % price, "cash_insufficient", "#fb7185ff")
+	var available_cash := maxi(0, int(private_player.get("cash", 0)))
+	if available_cash < price:
+		var cash_shortfall := price - available_cash
+		return _blocked_state(state, "资金不足", "需要¥%d｜现有¥%d｜还差¥%d" % [price, available_cash, cash_shortfall], "cash_insufficient", "#fb7185ff")
 	var receive_plan := _inventory.preview_receive(_inventory_request(private_player, listing))
 	var receive_status := str(receive_plan.get("status", "rejected"))
 	if receive_status == CardInventoryRuntimeService.STATUS_REJECTED:

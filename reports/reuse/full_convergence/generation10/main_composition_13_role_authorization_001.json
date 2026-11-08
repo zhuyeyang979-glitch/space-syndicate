@@ -1,0 +1,97 @@
+{
+  "schema": "space_syndicate.v076.main13_successor_authorization.v1",
+  "kind": "PROSPECTIVE_FINITE_MAIN13_TOOL_AUTHORIZATION",
+  "project_identity": "17151af3e3831ae9",
+  "historical_full_code_mcp_status": "FAIL_UNPROVEN",
+  "flags": {
+    "required_gate_complete": false,
+    "asset_release_complete": false,
+    "production_green": false,
+    "human_green": false,
+    "qualification_changed": false,
+    "uid_files_modified": false,
+    "workspace_delta_approved": false
+  },
+  "authority": {
+    "kind": "EXPLICIT_USER_PROSPECTIVE_APPROVAL",
+    "source_thread_id": "01a12fe2-0bae-7417-a701-c2ac6bba30c8",
+    "approval_text": "第二个问题允许的，允许的。",
+    "evidence": {
+      "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/main13-uid995-successor-20261017T040818Z/040-RETAINED-PROSPECTIVE-USER-AUTHORITY.json",
+      "sha256": "1d2460128a811bfe6b32510bc67f657208d72ec87d6906ab34436a9a0cdd50dd"
+    }
+  },
+  "approved_utc": "2026-10-17T04:23:02.1909336Z",
+  "record_paths": {
+    "main_authorization": "reports/reuse/full_convergence/generation10/main_composition_13_role_authorization_001.json",
+    "boundary_successor": "reports/reuse/full_convergence/generation10/continuity_source_boundary_successor_002.json",
+    "source_successor": "reports/reuse/full_convergence/generation10/continuity_source_successor_revalidation_022.json",
+    "uid_authorization": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_authorization_001.json",
+    "uid_snapshot": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_snapshot_001.json",
+    "uid_successor": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_successor_001.json"
+  },
+  "historical_boundary": {
+    "path": "reports/reuse/full_convergence/generation10/continuity_source_boundary_successor_001.json",
+    "sha256": "7a9942e75c4c3cc9c7b1b6a0b997477a670c4509f6680474a6f6c9bf92a733be"
+  },
+  "historical_source": {
+    "path": "reports/reuse/full_convergence/generation10/continuity_source_successor_revalidation_021.json",
+    "sha256": "cda604a819e6242b28ef8fbd15ea85060a40d45569dd2a5fd62627faf4d4b004"
+  },
+  "main_scene": {
+    "path": "scenes/main.tscn",
+    "sha256": "6224984c80953c2cc01a067a35dcd4959539bd5916c022e6cec91cf99b76edcd"
+  },
+  "main_resource_roles": {
+    "bootstrap": "res://scripts/v075_runtime/v075_application_bootstrap.gd",
+    "runtime_composition": "res://scenes/runtime/V075RuntimeComposition.tscn",
+    "game_screen": "res://scenes/ui/v075/V075SampleGameScreen.tscn",
+    "loading_overlay": "res://scenes/ui/v075/V075NewGameLoadingOverlay.tscn",
+    "menu_lifecycle": "res://scenes/runtime/MenuLifecycleApplicationFlowController.tscn",
+    "compendium_flow": "res://scripts/runtime/compendium_application_flow_controller.gd",
+    "navigation_port": "res://scripts/runtime/compendium_navigation_port.gd",
+    "navigation_owner": "res://scripts/runtime/codex_navigation_runtime_controller.gd",
+    "readonly_query": "res://scripts/presentation/compendium_readonly_query_port.gd",
+    "public_source": "res://scripts/runtime/card_codex_public_source_service.gd",
+    "public_snapshot": "res://scripts/runtime/card_codex_public_snapshot_service.gd",
+    "chapter_coordinator": "res://scripts/v076/chapter/v076_chapter_coordinator.gd",
+    "combat_reopen_header_bridge": "res://scripts/ui/v076/v076_combat_reopen_header_bridge.gd"
+  },
+  "role_sources": {
+    "scripts/v076/chapter/v076_chapter_coordinator.gd": "7090f9f39b90176aeb00ec53c670974d9e328eb329d95f8405bba153cc9ddbfe",
+    "scripts/ui/v076/v076_combat_reopen_header_bridge.gd": "3922011e2e995f6d137f62e6bb56bc4dd0f34c1ff344baeeed9f97d05079707d"
+  },
+  "source_paths": [
+    "tools/invoke_local_development.ps1",
+    "tools/product_continuity/current_work_baseline_successor.py",
+    "tools/product_continuity/current_work_baseline_successor_selftest.py",
+    "tools/product_continuity/current_work_continuation.py",
+    "tools/product_continuity/current_work_continuation_selftest.py",
+    "tools/product_continuity/current_work_development_lane_selftest.py",
+    "tools/product_continuity/product_surface_reachability_audit.py",
+    "tools/product_continuity/version_continuity_selftest.py",
+    "tools/v076/v076_full_code_mcp_provenance.py",
+    "tools/v076/v076_full_code_mcp_provenance_selftest.py"
+  ],
+  "changed_source_paths": [
+    "tools/invoke_local_development.ps1",
+    "tools/product_continuity/current_work_baseline_successor.py",
+    "tools/product_continuity/current_work_baseline_successor_selftest.py",
+    "tools/product_continuity/current_work_continuation.py",
+    "tools/product_continuity/current_work_continuation_selftest.py",
+    "tools/product_continuity/product_surface_reachability_audit.py",
+    "tools/product_continuity/version_continuity_selftest.py"
+  ],
+  "before_sources": {
+    "tools/invoke_local_development.ps1": "75131a3e481eae94e8a065e8c67a19a324e440de0f6ac6d8b089bc48988fd73d",
+    "tools/product_continuity/current_work_baseline_successor.py": "fa89497fff759e7a7c5acc662579d6c825a20e0c4faaaa6d316763bd501bc67f",
+    "tools/product_continuity/current_work_baseline_successor_selftest.py": "376dad83acd0a34b7b3f5cfd3705f28036fad9130ecef2db4caead98e30a574a",
+    "tools/product_continuity/current_work_continuation.py": "83a22c87f674c2a8aed0e335d6d0f739d2f07cb0aae0b7c02424d8eeb95d99e3",
+    "tools/product_continuity/current_work_continuation_selftest.py": "4b17e2cf1ac314903add778e004fb21da56d687dd0eb7ec82a40f0441ca6c0ed",
+    "tools/product_continuity/current_work_development_lane_selftest.py": "7b9379c0e8031342748bb56d83753e53c54df456efb677f7cba6c03e4e34d957",
+    "tools/product_continuity/product_surface_reachability_audit.py": "bdf7f2799e4edfe2517a60cfcea9e71e3f1889b8abca6c1560585816a371fa04",
+    "tools/product_continuity/version_continuity_selftest.py": "c2f42384b2b1451a1da396c3216af90b405a114ea8bfcb99d17386b8e7cbd689",
+    "tools/v076/v076_full_code_mcp_provenance.py": "c57948d3f3f4397ded97f7ec260d3e813f59085f6100166ef156124405f5205c",
+    "tools/v076/v076_full_code_mcp_provenance_selftest.py": "531711158af85490390b519135c59dba432bd426ca5121a276183950527d1ad8"
+  }
+}

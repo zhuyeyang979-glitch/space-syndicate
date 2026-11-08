@@ -1,0 +1,33 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/main.tscn" id="1_main"]
+[ext_resource type="Script" path="res://scripts/ui/v076/v076_combat_feedback_surface_candidate.gd" id="2_surface"]
+
+[ext_resource type="Script" path="res://scripts/v076/chapter/v076_chapter_combat_result_gate_candidate.gd" id="3_result_gate"]
+
+[ext_resource type="Script" path="res://scripts/ui/v076/v076_combat_feedback_screen_candidate.gd" id="4_identity_screen"]
+[ext_resource type="Script" path="res://scripts/ui/v076/v076_combat_feedback_menu_candidate.gd" id="5_identity_menu"]
+
+[ext_resource type="Script" path="res://scripts/ui/v076/v076_combat_feedback_bootstrap_candidate.gd" id="6_candidate_bootstrap"]
+
+[ext_resource type="Script" path="res://tests/diagnostics/v076_ai_purchase_frame_probe.gd" id="7_probe"]
+
+[node name="Main" instance=ExtResource("1_main")]
+script = ExtResource("6_candidate_bootstrap")
+
+[node name="V075GameScreen" parent="."]
+script = ExtResource("4_identity_screen")
+
+[node name="CommercialMenuLifecycleApplicationFlowController" parent="."]
+script = ExtResource("5_identity_menu")
+
+[node name="CombatSurface" parent="V075GameScreen/RootMargin/Shell/TableArea/V075RightSidebar/V075CombatStackHost/V075CombatOverlay/Margin/Rows/SurfaceHost"]
+script = ExtResource("2_surface")
+
+[node name="V076ChapterCoordinator" parent="."]
+script = ExtResource("3_result_gate")
+
+[editable path="V075GameScreen"]
+
+[node name="AIPurchaseFrameProbe" type="Node" parent="."]
+script = ExtResource("7_probe")

@@ -1,0 +1,61 @@
+{
+  "schema": "space_syndicate.v076.finite_tool_source_successor.v1",
+  "kind": "FINITE_EIGHT_TOOL_SOURCE_SUCCESSOR_NOT_TASK_RECOMPLETION",
+  "project_identity": "17151af3e3831ae9",
+  "historical_full_code_mcp_status": "FAIL_UNPROVEN",
+  "flags": {
+    "required_gate_complete": false,
+    "asset_release_complete": false,
+    "production_green": false,
+    "human_green": false,
+    "qualification_changed": false,
+    "uid_files_modified": false,
+    "workspace_delta_approved": false
+  },
+  "authorization": {
+    "path": "reports/reuse/full_convergence/generation10/main_composition_13_role_authorization_001.json",
+    "sha256": "ada9543d4ec805f7f148e9e7c90d373b0b0e80d534205db91c2d3e0e67e52b74"
+  },
+  "historical_predecessor": {
+    "path": "reports/reuse/full_convergence/generation10/continuity_source_successor_revalidation_021.json",
+    "sha256": "cda604a819e6242b28ef8fbd15ea85060a40d45569dd2a5fd62627faf4d4b004"
+  },
+  "boundary_successor": {
+    "path": "reports/reuse/full_convergence/generation10/continuity_source_boundary_successor_002.json",
+    "sha256": "51bc8b575e952c12fd0c37003314c799fb2cef0d60d2cee4a34bfbb36e0605e4"
+  },
+  "uid_snapshot": {
+    "path": "reports/reuse/full_convergence/generation10/uid_inventory_continuation_snapshot_001.json",
+    "sha256": "6368d7123c2b12c62f7028f790164fdda7e981043fce3b5526357fda1f875286"
+  },
+  "current_sources": {
+    "tools/invoke_local_development.ps1": "bb92351a1f0ab24aa3de1761ff925a6ed504544f17b401beaa66c6548180edad",
+    "tools/product_continuity/current_work_baseline_successor.py": "37056dd12af3657921310440cfb0def42b1a581a785ba37e9c08d711a3762fda",
+    "tools/product_continuity/current_work_baseline_successor_selftest.py": "0a8499cf3920b9a88d2977bc270a18b7b356fd7af75715c2b7dc42d646280278",
+    "tools/product_continuity/current_work_continuation.py": "92f160a9f0e5e17395c387ce9cc69f3ace3d2a005312ae17060857f708094ba0",
+    "tools/product_continuity/current_work_continuation_selftest.py": "cb51bf1ef23ac7093b3097583634ce6b69fc8770b28d7ef09041386194561e5a",
+    "tools/product_continuity/current_work_development_lane_selftest.py": "7b9379c0e8031342748bb56d83753e53c54df456efb677f7cba6c03e4e34d957",
+    "tools/v076/v076_full_code_mcp_provenance.py": "c57948d3f3f4397ded97f7ec260d3e813f59085f6100166ef156124405f5205c",
+    "tools/v076/v076_full_code_mcp_provenance_selftest.py": "531711158af85490390b519135c59dba432bd426ca5121a276183950527d1ad8"
+  },
+  "source_documents": [
+    {
+      "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/main13-uid995-successor-20261017T040818Z/073-SEVEN-CHANGED-SOURCE-MCP-DOCUMENT.json",
+      "sha256": "e06748adb71d6b8a91067c48bfa0c67353d0baa716c22af26b39a0e2a46e91de"
+    }
+  ],
+  "independent_direct_review": {
+    "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/main13-uid995-successor-20261017T040818Z/079-INDEPENDENT-TEN-SOURCE-REVIEW.json",
+    "sha256": "4c5948d6733cddc7710c636ae3fbc59a991dc52febe3dda4fce3abbfd551c68d"
+  },
+  "focused_checks": {
+    "successor_contract": {
+      "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/main13-uid995-successor-20261017T040818Z/076-FINITE-SUCCESSOR-ACTUAL-CHECK.json",
+      "sha256": "3b24acf4c6dcb9c6ec37c65388f772a6ee62de7c729e0cdea7f514621788da0f"
+    },
+    "continuation_overlay": {
+      "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/main13-uid995-successor-20261017T040818Z/077-CONTINUATION-OVERLAY-ACTUAL-CHECK.json",
+      "sha256": "6cd51fdb52946d82b8d377ae7da74d6765910fb59c440cc5df938940fafbf702"
+    }
+  }
+}

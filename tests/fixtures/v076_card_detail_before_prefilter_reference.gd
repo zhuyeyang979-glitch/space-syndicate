@@ -1,0 +1,193 @@
+extends PanelContainer
+
+## Read-only presentation. Card text comes only from allowlisted display fields;
+## no payload, catalog lookup, source ID, raw runtime data, or gameplay command.
+
+const DETAIL_NAME := "ReadableCardDetail"
+const PlayerActionFeedback := preload("res://scripts/ui/v076/v076_player_action_feedback.gd")
+
+var _source_instance_id := 0
+var _hand_ref: WeakRef
+var _bounds_refresh_scheduled := false
+
+
+static func _display_text(data: Dictionary, key: String, fallback := "") -> String:
+	var value: Variant = data.get(key, fallback)
+	return value.strip_edges() if value is String else ""
+
+
+static func authorized_text(data: Dictionary) -> String:
+	# A public back stays anonymous even if a malformed DTO contains extra fields.
+	if _display_text(data, "type") == "牌背" or _display_text(data, "name") == "匿名牌":
+		return "匿名牌\n牌面尚未公开。\n名称、费用、效果和目标保持隐藏。"
+	var lines: Array[String] = []
+	var name := _display_text(data, "name")
+	if not name.is_empty():
+		lines.append(name)
+	for field in [["费用", "cost"], ["类型", "type"], ["等级", "rank"], ["路线", "route"]]:
+		var value := _display_text(data, str(field[1]))
+		if not value.is_empty():
+			lines.append("%s：%s" % [str(field[0]), value])
+	for field in [
+		["用途", "use_case", "purpose"], ["目标", "target", "target_type"],
+		["状态", "legality_state", "action_state"],
+		["限制", "requirement", "play_requirement"],
+		["当前限制", "disabled_reason", "block_reason"],
+	]:
+		var value := _display_text(data, str(field[1]))
+		if value.is_empty():
+			value = _display_text(data, str(field[2]))
+		if value.is_empty() and str(field[1]) == "legality_state":
+			value = _display_text(data, "play_state")
+		if value.is_empty() and str(field[1]) == "requirement":
+			value = _display_text(data, "condition")
+		if str(field[1]) == "disabled_reason" and not value.is_empty():
+			value = PlayerActionFeedback.display_message(value, false)
+		if not value.is_empty():
+			lines.append("%s：%s" % [str(field[0]), value])
+	var effect := _display_text(data, "full_effect")
+	if effect.is_empty():
+		effect = _display_text(data, "effect")
+	if effect.is_empty():
+		effect = _display_text(data, "summary")
+	if not effect.is_empty():
+		lines.append("效果：%s" % effect)
+	return "\n".join(lines)
+
+
+static func _scope_for(source: Control) -> Control:
+	if not is_instance_valid(source):
+		return null
+	var cursor: Node = source
+	while cursor != null:
+		# A Container would resize its direct children over the whole dock.
+		if cursor is Control and not (cursor is Container) and cursor.find_child("HandScroll", true, false) is Control:
+			return cursor as Control
+		cursor = cursor.get_parent()
+	return null
+
+
+static func active_for(source: Control) -> PanelContainer:
+	var scope := _scope_for(source)
+	if not is_instance_valid(scope):
+		return null
+	return scope.get_node_or_null(NodePath(DETAIL_NAME)) as PanelContainer
+
+
+static func close_for(source: Control) -> void:
+	var active := active_for(source)
+	if is_instance_valid(active):
+		active.hide()
+		active.name = "ClosingReadableCardDetail"
+		active.queue_free()
+
+
+static func close_owned_by(source: Control) -> void:
+	var active := active_for(source)
+	if is_instance_valid(active) and int(active.get("_source_instance_id")) == source.get_instance_id():
+		close_for(source)
+
+
+static func open_for(source: Control, presentation: Dictionary) -> PanelContainer:
+	var scope := _scope_for(source)
+	if not is_instance_valid(scope):
+		return null
+	var hand := scope.find_child("HandScroll", true, false) as Control
+	var viewport_rect := source.get_viewport().get_visible_rect()
+	var safe_rect := hand.get_global_rect().intersection(viewport_rect).grow(-6.0)
+	if safe_rect.size.x < 160.0 or safe_rect.size.y < 72.0:
+		return null
+	close_for(source)
+	var panel := V076ReadableCardDetail.new()
+	panel.name = DETAIL_NAME
+	panel._source_instance_id = source.get_instance_id()
+	panel._hand_ref = weakref(hand)
+	panel.z_index = 100
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.clip_contents = true
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#071321")
+	style.border_color = Color("#52d6b8")
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(6)
+	panel.add_theme_stylebox_override("panel", style)
+	var margin := MarginContainer.new()
+	for edge in ["left", "top", "right", "bottom"]:
+		margin.add_theme_constant_override("margin_" + edge, 6)
+	panel.add_child(margin)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 4)
+	margin.add_child(rows)
+	var header := HBoxContainer.new()
+	rows.add_child(header)
+	var title := Label.new()
+	title.text = "卡牌详情 · 可滚动"
+	title.add_theme_font_size_override("font_size", 12)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(title)
+	var close_button := Button.new()
+	close_button.name = "ReadableCardDetailCloseButton"
+	close_button.text = "关闭"
+	close_button.tooltip_text = "关闭详情，继续选择或拖动卡牌（Esc）"
+	close_button.custom_minimum_size = Vector2(54, 24)
+	close_button.pressed.connect(panel.queue_free)
+	header.add_child(close_button)
+	var scroll := ScrollContainer.new()
+	scroll.name = "ReadableCardDetailScroll"
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	rows.add_child(scroll)
+	var body := Label.new()
+	body.name = "ReadableCardDetailBody"
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	body.add_theme_font_size_override("font_size", 13)
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.text = authorized_text(presentation)
+	scroll.add_child(body)
+	scope.add_child(panel)
+	scope.resized.connect(panel._queue_bounds_refresh)
+	hand.resized.connect(panel._queue_bounds_refresh)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	panel.size = Vector2(minf(520.0, safe_rect.size.x), safe_rect.size.y)
+	panel.global_position = safe_rect.position
+	return panel
+
+
+func _queue_bounds_refresh() -> void:
+	if _bounds_refresh_scheduled:
+		return
+	_bounds_refresh_scheduled = true
+	call_deferred("_sync_bounds")
+
+
+func _sync_bounds() -> void:
+	_bounds_refresh_scheduled = false
+	var hand := _hand_ref.get_ref() as Control if _hand_ref != null else null
+	if not is_instance_valid(hand):
+		queue_free()
+		return
+	var safe_rect := hand.get_global_rect().intersection(get_viewport().get_visible_rect()).grow(-6.0)
+	if safe_rect.size.x < 160.0 or safe_rect.size.y < 72.0:
+		hide()
+		queue_free()
+		return
+	size = Vector2(minf(520.0, safe_rect.size.x), safe_rect.size.y)
+	global_position = safe_rect.position
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		if button.pressed and button.button_index == MOUSE_BUTTON_LEFT and not get_global_rect().has_point(button.position):
+			# Leave the click unhandled so map targets and confirmation still work.
+			hide()
+			queue_free()
+	elif event is InputEventKey:
+		var key := event as InputEventKey
+		if key.pressed and key.keycode == KEY_ESCAPE:
+			hide()
+			queue_free()
+			get_viewport().set_input_as_handled()

@@ -1,0 +1,59 @@
+{
+  "kind": "USER_AUTHORIZED_FINITE_PLAYABLE_PLUS3_WRAPPER_CURRENT_CONTENT_ADMISSION",
+  "scope": "NON_RELEASE_DEVELOPMENT_ONLY_THREE_EXACT_CURRENT_GAME_SCRIPTS",
+  "authorization_basis": "Existing explicit user instructions to continue Space Syndicate development, resolve current continuity HOLD using real evidence, minimally extend the existing producer and consumer with independent review, and preserve historical failures; transcription of authorization, not a server signature.",
+  "source_predecessor": {
+    "path": "reports/reuse/full_convergence/generation10/commercial_slice_development_preflight_019.json",
+    "sha256": "e5e521c76a0c85da26240ae4782e4278673eeddef7cf097eeed377b78f22879a"
+  },
+  "source_paths": [
+    "scripts/ui/v075/v075_sample_game_screen.gd",
+    "scripts/runtime/menu_lifecycle_application_flow_controller.gd",
+    "scripts/runtime/compendium_application_flow_controller.gd"
+  ],
+  "sources": [
+    {
+      "path": "scripts/ui/v075/v075_sample_game_screen.gd",
+      "before_sha256": "18bbc2d8903b566cb8b97695fbd9650ae2204a4ec217e1afabe066f398a4f0ee",
+      "before_assurance": "LOCAL_HASH_ASSERTED_IN_ORIGINAL_COMMAND_NOT_MCP_PREREAD",
+      "sha256": "d1d40e454954829290b28074ab39197fc427043b9330d496d6cae56a23390aa1",
+      "size_bytes": 382102
+    },
+    {
+      "path": "scripts/runtime/menu_lifecycle_application_flow_controller.gd",
+      "before_sha256": "7b215930a74aad1086952ed7cb18c2974c510212de6c51e306341946e72dcb87",
+      "before_assurance": "LOCAL_HASH_ASSERTED_IN_ORIGINAL_COMMAND_NOT_MCP_PREREAD",
+      "sha256": "634e8cfafbe655d26ad3460e4e51e469d83f82eea722442d4cb1cfe26f6ffddd",
+      "size_bytes": 30502
+    },
+    {
+      "path": "scripts/runtime/compendium_application_flow_controller.gd",
+      "before_sha256": "1ff6c18e3832dfe190f11129457b17954bd92caacacce8a318aae814cf985904",
+      "before_assurance": "LOCAL_HASH_ASSERTED_IN_ORIGINAL_COMMAND_NOT_MCP_PREREAD",
+      "sha256": "2a9a9a6eafcea4c3e7e7dda90a4e8a8be9c121bacc65b4cc5b0fcb5e88fae5da",
+      "size_bytes": 14939
+    }
+  ],
+  "trace": {
+    "path": "E:/SpaceSyndicateData/evidence/ae850e00e6a28132/playable-plus3-wrapper-recovery-20260928-001/finite-current-content-trace.json",
+    "sha256": "ce8c7ae0317ba6def986d81f48fa2599f64d820caf83c24005ebf1b37004a99a"
+  },
+  "wrapper": {
+    "path": "tools/invoke_role_godot_mcp.ps1",
+    "sha256": "251ad82d40984b71359dfc7c1725727554d5cf7e8bc14ed421d43c3f74ee33a8"
+  },
+  "session_id": "01a07fd8-02bf-7ba3-94a6-434aab6972af",
+  "project_identity": "17151af3e3831ae9",
+  "http_status_exact": "UNKNOWN_NOT_RECORDED",
+  "raw_request_saved": false,
+  "raw_http_metadata_saved": false,
+  "mcp_prewrite_readback_per_subject": false,
+  "status": "CURRENT_CONTENT_ONLY_NOT_HISTORICAL_PROVENANCE",
+  "historical_full_code_mcp_status": "FAIL_UNPROVEN",
+  "required_gate_complete": false,
+  "asset_release_complete": false,
+  "production_green": false,
+  "human_green": false,
+  "future_files_authorized": false,
+  "independent_review_required": true
+}

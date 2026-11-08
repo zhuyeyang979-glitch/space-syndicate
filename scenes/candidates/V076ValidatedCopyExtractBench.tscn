@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/v076_validated_copy_extract_bench.gd" id="1_driver"]
+
+[node name="V076ValidatedCopyExtractBench" type="Node"]
+script = ExtResource("1_driver")
+auto_run = true

@@ -53,12 +53,30 @@ const TRACK_PRESENTATION_MARKERS := ["静止", "交接中", "已交接"]
 const ACCEPTANCE_REFRESH_SECONDS := 1.0
 const NEW_GAME_MAP_INPUT_GUARD_MSEC := 240
 
+var _v076_projection_section_timings: Dictionary = {
+	"copy_phase_roster": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"track": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"assets": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"hand": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"queue_targets": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"planet": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"history_context": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"acceptance": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"apply_snapshot_total": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	# Nested source timings for the existing track handoff completion witness.
+	"track_handoff_narrow_source": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"track_handoff_full_debug_source": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"track_handoff_source_unavailable": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+}
 var _preview_planet_adapter: RefCounted = PreviewPlanetAdapter.new()
 var _preview_receipt: Dictionary = {}
+var _initial_map_preview_generation := 0
 var _acceptance_refresh_elapsed := 0.0
 var _map_input_guard_until_msec := 0
 var _new_game_clickthrough_suppression_count := 0
 var _last_planet_payload_signature := ""
+# One FIFO event's UI payload only; cleared on publication cancellation.
+var _v076_planet_projection_job: Dictionary = {}
 var _planet_presentation_skip_count := 0
 var _asset_pip_grid: GridContainer
 var _track_ui_render_capacity := 0
@@ -122,6 +140,9 @@ func _ready() -> void:
 		%RegionPopupClose.get_index()
 	)
 	_populate_v074_map_options()
+	var initial_preview_visibility := Callable(self, "_invalidate_initial_map_preview")
+	if not _start_overlay.visibility_changed.is_connected(initial_preview_visibility):
+		_start_overlay.visibility_changed.connect(initial_preview_visibility)
 	%Subtitle.text = "V0.7.4 · ROGUELIKE PLANET"
 	%PersistenceNotice.text = "V0.7.4样品暂不支持中途保存"
 	_virtual_target_rail.visible = false
@@ -153,7 +174,10 @@ func bind_application_flow(
 		"save_notice",
 		"V0.7.4样品暂不支持中途保存"
 	))
-	call_deferred("_request_map_preview")
+	_initial_map_preview_generation += 1
+	if is_instance_valid(flow):
+		call_deferred("_request_initial_map_preview_if_current",
+			_initial_map_preview_generation, flow.get_instance_id())
 
 
 func apply_snapshot(snapshot: Dictionary) -> void:
@@ -162,6 +186,8 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 			"reason_code": "production_projection_ruleset_mismatch",
 		})
 		return
+	var projection_started_usec := Time.get_ticks_usec()
+	var section_started_usec := projection_started_usec
 	_snapshot = snapshot.duplicate(true)
 	_submission_remaining = float(snapshot.get(
 		"submission_seconds_remaining",
@@ -169,15 +195,51 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	))
 	_refresh_phase()
 	_refresh_roster()
+	_record_v076_projection_section("copy_phase_roster", Time.get_ticks_usec() - section_started_usec)
+	section_started_usec = Time.get_ticks_usec()
 	_refresh_track()
+	_record_v076_projection_section("track", Time.get_ticks_usec() - section_started_usec)
+	section_started_usec = Time.get_ticks_usec()
 	_refresh_assets()
+	_record_v076_projection_section("assets", Time.get_ticks_usec() - section_started_usec)
+	section_started_usec = Time.get_ticks_usec()
 	_refresh_hand()
+	_record_v076_projection_section("hand", Time.get_ticks_usec() - section_started_usec)
+	section_started_usec = Time.get_ticks_usec()
 	_refresh_queue()
 	_refresh_targets()
+	_record_v076_projection_section("queue_targets", Time.get_ticks_usec() - section_started_usec)
+	section_started_usec = Time.get_ticks_usec()
 	_refresh_planet_presentation()
+	_record_v076_projection_section("planet", Time.get_ticks_usec() - section_started_usec)
+	section_started_usec = Time.get_ticks_usec()
 	_refresh_history()
 	_refresh_playtest_context()
+	_record_v076_projection_section("history_context", Time.get_ticks_usec() - section_started_usec)
+	section_started_usec = Time.get_ticks_usec()
 	_update_acceptance_state()
+	_record_v076_projection_section("acceptance", Time.get_ticks_usec() - section_started_usec)
+	_record_v076_projection_section("apply_snapshot_total", Time.get_ticks_usec() - projection_started_usec)
+
+
+func _record_v076_projection_section(section: String, elapsed_usec: int) -> void:
+	var row := _v076_projection_section_timings.get(section, {
+		"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0,
+	}) as Dictionary
+	row["count"] = int(row["count"]) + 1
+	row["total_usec"] = int(row["total_usec"]) + elapsed_usec
+	row["last_usec"] = elapsed_usec
+	row["max_usec"] = maxi(int(row["max_usec"]), elapsed_usec)
+	_v076_projection_section_timings[section] = row
+
+
+func v076_projection_section_performance_snapshot() -> Dictionary:
+	# Diagnostic-only primitive counters, no authority getters or private payloads.
+	# Total is inclusive; do not add it to the eight disjoint section counters.
+	return {
+		"schema": "V076ScreenProjectionSectionTimingV1",
+		"sections": _v076_projection_section_timings.duplicate(true),
+	}
 
 
 func _refresh_track() -> void:
@@ -190,7 +252,6 @@ func _refresh_track() -> void:
 	var previous_slots := _track_last_slot_by_instance.duplicate(true)
 	var previous_vacancies := _track_last_vacancy_slots.duplicate()
 	_track_previous_screen_rects = _capture_track_screen_rects()
-	_clear_children(_track_rail)
 	_normal_card_render_count = 0
 	_normal_card_art_count = 0
 	_commodity_card_render_count = 0
@@ -218,14 +279,51 @@ func _refresh_track() -> void:
 	var occupied_slots := {}
 	var current_slots: Dictionary = {}
 	var track_cards: Array[Control] = []
+	var desired_children: Array[Control] = []
+	var retained_nodes: Dictionary = {}
+	# A card identity is reusable only inside this match and authorized viewer.
+	# Iterate only the owner-provided own_segment_items below; no rival cache is
+	# consulted, and every retained card still receives the current payload.
+	var projection_scope := var_to_str({
+		"match_id": str(_snapshot.get("match_id", "")),
+		"viewer_id": str(_snapshot.get(
+			"local_player_id",
+			_snapshot.get("viewer_player_id", private_facts.get("segment_owner_id", ""))
+		)),
+	})
+	var existing_cards: Dictionary = {}
+	var existing_vacancies: Dictionary = {}
+	for child_variant in _track_rail.get_children():
+		var child := child_variant as Control
+		if child == null or str(child.get_meta("track_projection_scope", "")) != projection_scope:
+			continue
+		if child is V074TrackCardButton:
+			var previous_payload := (child as V074TrackCardButton).payload()
+			var previous_id := str(previous_payload.get("instance_id", ""))
+			if not previous_id.is_empty():
+				existing_cards[previous_id] = child
+		elif bool(child.get_meta("track_vacancy", false)):
+			var vacancy_id := str(child.get_meta("track_vacancy_identity", ""))
+			if not vacancy_id.is_empty():
+				existing_vacancies[vacancy_id] = child
 	for item_index in range(own_items.size()):
 		var item := own_items[item_index] as Dictionary
 		var instance_id := str(item.get("instance_id", ""))
 		if instance_ids.has(instance_id):
 			_track_duplicate_instance_count += 1
 		instance_ids[instance_id] = true
-		var card := TrackCardButtonV074.new()
-		card.name = "TrackCard_%02d" % item_index
+		var card := existing_cards.get(instance_id) as V074TrackCardButton
+		# Consume an identity once. Malformed duplicate rows remain detectable;
+		# they must not alias one Control into multiple physical track positions.
+		existing_cards.erase(instance_id)
+		if card == null:
+			card = TrackCardButtonV074.new()
+			card.name = "TrackCard_%02d" % item_index
+			card.activated.connect(_on_track_card_activated)
+			card.hover_summary.connect(
+				_on_card_hover_summary.bind("unified_track")
+			)
+		card.set_meta("track_projection_scope", projection_scope)
 		var kind := str(item.get("card_kind", ""))
 		var color_id := str(item.get("primary_color", "industry"))
 		var title := "商品 · %s" % COLOR_LABELS.get(color_id, color_id)
@@ -262,12 +360,11 @@ func _refresh_track() -> void:
 		card.set_meta("track_local_slot_index", local_slot_index)
 		occupied_slots[local_slot_index] = true
 		current_slots[instance_id] = local_slot_index
-		card.activated.connect(_on_track_card_activated)
-		card.hover_summary.connect(
-			_on_card_hover_summary.bind("unified_track")
-		)
-		_track_rail.add_child(card)
+		if card.get_parent() != _track_rail:
+			_track_rail.add_child(card)
 		track_cards.append(card)
+		desired_children.append(card)
+		retained_nodes[card.get_instance_id()] = true
 		if kind == "normal_card":
 			_normal_card_render_count += 1
 			if art != null:
@@ -287,13 +384,33 @@ func _refresh_track() -> void:
 			previous_vacancy_identities
 		)
 		current_vacancy_identities[slot_index] = vacancy_identity
-		var vacancy := _build_track_vacancy_slot(
-			slot_index,
-			vacancy_identity
-		)
-		_track_rail.add_child(vacancy)
-		_track_rail.move_child(vacancy, slot_index)
+		var vacancy := existing_vacancies.get(vacancy_identity) as Control
+		existing_vacancies.erase(vacancy_identity)
+		if vacancy == null:
+			vacancy = _build_track_vacancy_slot(slot_index, vacancy_identity)
+			_track_rail.add_child(vacancy)
+		# A physical vacancy may move during an authoritative handoff. Preserve
+		# its explicit identity, but update its slot and accessibility description.
+		vacancy.set_meta("track_projection_scope", projection_scope)
+		vacancy.set_meta("track_local_slot_index", slot_index)
+		vacancy.set_meta("track_vacancy_identity", vacancy_identity)
+		vacancy.set_meta("accessibility_label", "第%d轨位已取走，等待共享轨自然滚动" % (slot_index + 1))
+		desired_children.insert(slot_index, vacancy)
+		retained_nodes[vacancy.get_instance_id()] = true
 		_track_vacancy_slot_count += 1
+	# Retire only nodes that left this viewer's current projection, then place
+	# every survivor in exactly the same physical slot order as a fresh render.
+	for child_variant in _track_rail.get_children():
+		var child := child_variant as Control
+		if child == null or not retained_nodes.has(child.get_instance_id()):
+			_track_rail.remove_child(child_variant)
+			child_variant.queue_free()
+	var physical_slot_before := func(left: Control, right: Control) -> bool:
+		return int(left.get_meta("track_local_slot_index", -1)) < int(right.get_meta("track_local_slot_index", -1))
+	desired_children.sort_custom(physical_slot_before)
+	track_cards.sort_custom(physical_slot_before)
+	for child_index in range(desired_children.size()):
+		_track_rail.move_child(desired_children[child_index], child_index)
 	var current_vacancies: Array[int] = []
 	for slot_index in range(V074_TRACK_VISIBLE_CAPACITY):
 		if not occupied_slots.has(slot_index):
@@ -302,6 +419,12 @@ func _refresh_track() -> void:
 	_track_vacancy_identity_by_slot = current_vacancy_identities
 	for card_index in range(track_cards.size()):
 		var card := track_cards[card_index]
+		# A surviving card can become the first/last focusable item after purchase.
+		# Clear old paths before rebinding neighbors from this snapshot's order.
+		card.focus_neighbor_left = NodePath("")
+		card.focus_neighbor_right = NodePath("")
+		card.focus_previous = NodePath("")
+		card.focus_next = NodePath("")
 		if card_index > 0:
 			card.focus_neighbor_left = card.get_path_to(
 				track_cards[card_index - 1]
@@ -324,7 +447,7 @@ func _refresh_track() -> void:
 	track_scroll.horizontal_scroll_mode = (
 		ScrollContainer.SCROLL_MODE_DISABLED
 	)
-	track_scroll.clip_contents = false
+	track_scroll.clip_contents = _v076_vertical_supply_axis()
 	_track_rail.clip_contents = false
 	_track_horizontal_scroll_required = false
 	var direction_players := _track_direction_players()
@@ -572,7 +695,7 @@ func _reset_track_presentation_baseline() -> void:
 	_track_motion_marker_index = 0
 	_track_animation_end_offset_px = 0.0
 	if _track_rail != null and is_instance_valid(_track_rail):
-		_track_rail.position.x = 0.0
+		_v076_set_track_axis_offset(0.0)
 		_track_rail.modulate = Color.WHITE
 
 
@@ -602,6 +725,22 @@ func _reset_track_presentation_evidence() -> void:
 	_track_screen_rect_trace.clear()
 
 
+func _v076_vertical_supply_axis() -> bool:
+	return is_instance_valid(_track_rail) and _track_rail.vertical \
+		and bool(_track_rail.get_meta("v076_vertical_supply_layout", false))
+
+
+func _v076_track_axis_value(point: Vector2) -> float:
+	return point.y if _v076_vertical_supply_axis() else point.x
+
+
+func _v076_set_track_axis_offset(offset: float) -> void:
+	if _v076_vertical_supply_axis():
+		_track_rail.position.y = offset
+	else:
+		_track_rail.position.x = offset
+
+
 func _track_step_width() -> float:
 	if _track_rail == null or not is_instance_valid(_track_rail):
 		return 96.0
@@ -609,12 +748,12 @@ func _track_step_width() -> float:
 		var first := _track_rail.get_child(0) as Control
 		var second := _track_rail.get_child(1) as Control
 		if first != null and second != null:
-			var measured_pitch := second.position.x - first.position.x
+			var measured_pitch := _v076_track_axis_value(second.position) - _v076_track_axis_value(first.position)
 			if measured_pitch > 1.0:
 				return measured_pitch
 	return maxf(
 		72.0,
-		_track_rail.size.x / float(V074_TRACK_VISIBLE_CAPACITY)
+		_v076_track_axis_value(_track_rail.size) / float(V074_TRACK_VISIBLE_CAPACITY)
 	)
 
 
@@ -646,13 +785,13 @@ func _animate_authoritative_track_transition(
 		)
 	if _track_instant_test_mode:
 		_track_last_translation_px = 0.0
-	_track_rail.position.x = -_track_last_translation_px
+	_v076_set_track_axis_offset(-_track_last_translation_px)
 	_track_rail.modulate = (
 		Color(1.0, 1.0, 1.0, 0.72)
 		if _track_reduced_motion and not _track_instant_test_mode
 		else Color.WHITE
 	)
-	_track_motion_offset_px = _track_rail.position.x
+	_track_motion_offset_px = _v076_track_axis_value(_track_rail.position)
 	_track_motion_marker_index = 1
 	_track_motion_sample_count += 1
 	_track_advance_animation_count += 1
@@ -674,7 +813,7 @@ func _animate_authoritative_track_transition(
 	_track_handoff_tween.set_ease(Tween.EASE_OUT)
 	_track_handoff_tween.tween_property(
 		_track_rail,
-		"position:x",
+		"position:y" if _v076_vertical_supply_axis() else "position:x",
 		0.0,
 		_track_presentation_seconds()
 	)
@@ -685,10 +824,10 @@ func _animate_authoritative_track_transition(
 		_track_presentation_seconds()
 	)
 	_track_handoff_tween.tween_callback(func() -> void:
-		_track_rail.position.x = 0.0
+		_v076_set_track_axis_offset(0.0)
 		_track_rail.modulate = Color.WHITE
-		_track_motion_offset_px = _track_rail.position.x
-		_track_animation_end_offset_px = absf(_track_rail.position.x)
+		_track_motion_offset_px = _v076_track_axis_value(_track_rail.position)
+		_track_animation_end_offset_px = absf(_v076_track_axis_value(_track_rail.position))
 		_track_motion_marker_index = 2
 		_track_advance_animation_settle_count += 1
 		if _track_animation_end_offset_px <= 0.5:
@@ -804,14 +943,47 @@ func _animate_authoritative_track_transition(
 
 
 func _track_runtime_debug_snapshot() -> Dictionary:
-	if _flow == null or not is_instance_valid(_flow) or not _flow.has_method(
-		"debug_snapshot"
-	):
+	var started_usec := Time.get_ticks_usec()
+	if _flow == null or not is_instance_valid(_flow):
+		_record_v076_projection_section("track_handoff_source_unavailable", Time.get_ticks_usec() - started_usec)
 		return {}
-	return ((_flow.call("debug_snapshot") as Dictionary).get(
-		"runtime",
-		{}
-	) as Dictionary)
+	# The completion witness below consumes exactly these two scalar counters.
+	# Read the same bound Owner/Track source afresh; no previous-event memo or
+	# authoritative projection is replaced by this presentation-only facade.
+	if _flow.has_method("presentation_acceptance_observer_snapshot"):
+		var observer_variant: Variant = _flow.call("presentation_acceptance_observer_snapshot")
+		if observer_variant is Dictionary:
+			var observer: Dictionary = observer_variant as Dictionary
+			var runtime_variant: Variant = observer.get("runtime")
+			if runtime_variant is Dictionary:
+				var runtime: Dictionary = runtime_variant as Dictionary
+				var counters_are_integers: bool = typeof(runtime.get("track_immediate_authoritative_refill_count")) == TYPE_INT \
+					and typeof(runtime.get("track_supply_rng_draw_delta_on_acquisition")) == TYPE_INT
+				if observer.size() == 3 \
+					and observer.get("schema") == "V075PresentationAcceptanceObserverV1" \
+					and observer.get("ruleset_id") == "v0.7.5" \
+					and runtime.get("schema") == "V075PresentationAcceptanceRuntimeV1" \
+					and runtime.get("ruleset_id") == "v0.7.5" \
+					and counters_are_integers:
+					_record_v076_projection_section("track_handoff_narrow_source", Time.get_ticks_usec() - started_usec)
+					return {
+						"track_immediate_authoritative_refill_count": runtime["track_immediate_authoritative_refill_count"],
+						"track_supply_rng_draw_delta_on_acquisition": runtime["track_supply_rng_draw_delta_on_acquisition"],
+					}
+				if observer.get("schema") == "V075RuntimeCompositionDebugV1" \
+					and observer.get("ruleset_id") == "v0.7.5" \
+					and counters_are_integers:
+					# The live Flow already chose full debug for settled/unsupported
+					# native observer state. Preserve that exact fallback read once.
+					_record_v076_projection_section("track_handoff_full_debug_source", Time.get_ticks_usec() - started_usec)
+					return runtime
+	# Preview/older Flow or malformed facade keeps the original complete getter.
+	if not _flow.has_method("debug_snapshot"):
+		_record_v076_projection_section("track_handoff_source_unavailable", Time.get_ticks_usec() - started_usec)
+		return {}
+	var fallback: Dictionary = ((_flow.call("debug_snapshot") as Dictionary).get("runtime", {}) as Dictionary)
+	_record_v076_projection_section("track_handoff_full_debug_source", Time.get_ticks_usec() - started_usec)
+	return fallback
 
 
 func _track_rect_union(rects: Dictionary) -> Rect2:
@@ -865,7 +1037,7 @@ func _refresh_track_visual_end_parity(
 		return
 	if _track_rail == null or not is_instance_valid(_track_rail):
 		return
-	if not is_zero_approx(_track_rail.position.x):
+	if not is_zero_approx(_v076_track_axis_value(_track_rail.position)):
 		return
 	var cards_match := _track_cards_match_authoritative_slots()
 	var vacancies_match := _track_vacancies_match_authoritative_slots()
@@ -898,6 +1070,31 @@ func _refresh_track_visual_end_parity(
 
 
 func _track_slot_geometry_debug() -> Dictionary:
+	if _v076_vertical_supply_axis():
+		var vertical_rows: Array[Dictionary] = []
+		var rail_transform := _track_rail.get_global_transform_with_canvas()
+		for index in range(_track_rail.get_child_count()):
+			var child := _track_rail.get_child(index) as Control
+			if child == null:
+				continue
+			var expected := rail_transform * Vector2(0.0, child.position.y)
+			var rect := child.get_global_rect()
+			vertical_rows.append({
+				"child_index": index,
+				"slot_index": int(child.get_meta("track_local_slot_index", -1)),
+				"vacancy": bool(child.get_meta("track_vacancy", false)),
+				"local_y": child.position.y,
+				"global_y": rect.position.y,
+				"height": rect.size.y,
+				"expected_y": expected.y,
+				"delta": rect.position.y - expected.y,
+			})
+		return {
+			"presentation_axis": "y",
+			"rail_position_y": _track_rail.position.y,
+			"slot_pitch": _track_step_width(),
+			"rows": vertical_rows,
+		}
 	var detail: Dictionary = {
 		"rail_position_x": (
 			_track_rail.position.x
@@ -1135,7 +1332,7 @@ func _track_children_match_authoritative_slots(
 ) -> bool:
 	if _track_rail == null or not is_instance_valid(_track_rail):
 		return false
-	if absf(_track_rail.position.x) > 0.5 or _track_rail.get_child_count() == 0:
+	if absf(_v076_track_axis_value(_track_rail.position)) > 0.5 or _track_rail.get_child_count() == 0:
 		return false
 	var rail_transform := _track_rail.get_global_transform_with_canvas()
 	var previous_local_x := -INF
@@ -1150,7 +1347,7 @@ func _track_children_match_authoritative_slots(
 			return false
 		# A zero/duplicate local x means the HBoxContainer has not completed its
 		# deferred sort yet. Reject that stale frame instead of attesting it.
-		var local_x := child.position.x
+		var local_x := _v076_track_axis_value(child.position)
 		if child_index > 0 and local_x <= previous_local_x + 1.0:
 			return false
 		previous_local_x = local_x
@@ -1161,8 +1358,11 @@ func _track_children_match_authoritative_slots(
 		# pitch. HBox pixel allocation legitimately rounds individual slots by one
 		# pixel; the local->global transform is the authoritative screen geometry
 		# witness and remains independent of card/vacancy kind.
-		var expected_global := rail_transform * Vector2(local_x, 0.0)
+		var expected_local := Vector2(0.0, local_x) if _v076_vertical_supply_axis() else Vector2(local_x, 0.0)
+		var expected_global := rail_transform * expected_local
 		if absf(rect.position.x - expected_global.x) > 1.5:
+			return false
+		if _v076_vertical_supply_axis() and absf(rect.position.y - expected_global.y) > 1.5:
 			return false
 		if is_vacancy == vacancy_kind:
 			matched_kind_count += 1
@@ -1259,18 +1459,18 @@ func apply_receipt(receipt: Dictionary) -> void:
 		_preview_receipt = (
 			receipt.get("map_genesis_receipt", {}) as Dictionary
 		).duplicate(true)
-		_preview_label.text = "%d regions · %s · %s" % [
-			int(_preview_receipt.get("region_count", 0)),
-			str((_preview_receipt.get("request", {}) as Dictionary).get(
-				"geography_complexity",
-				""
-			)),
-			str((_preview_receipt.get("request", {}) as Dictionary).get(
-				"land_ocean_profile",
-				""
-			)),
-		]
-		_apply_preview_planet()
+		_preview_label.text = "%d 个区域 · %s · %s" % [
+		int(_preview_receipt.get("region_count", 0)),
+		_metadata_option_label(str((_preview_receipt.get("request", {}) as Dictionary).get(
+			"geography_complexity",
+			""
+		))),
+		_metadata_option_label(str((_preview_receipt.get("request", {}) as Dictionary).get(
+			"land_ocean_profile",
+			""
+		))),
+	]
+	_apply_preview_planet()
 
 
 func _connect_static_controls() -> void:
@@ -1326,10 +1526,20 @@ func _populate_metadata_option(
 ) -> void:
 	option.clear()
 	for value in values:
-		option.add_item(value)
+		option.add_item(_metadata_option_label(value))
 		option.set_item_metadata(option.item_count - 1, value)
 	option.select(clampi(selected_index, 0, option.item_count - 1))
 
+
+func _metadata_option_label(value: String) -> String:
+	return str({
+		"SIMPLE": "简洁",
+		"STANDARD": "标准",
+		"COMPLEX": "复杂",
+		"CONTINENTAL": "大陆",
+		"BALANCED": "均衡",
+		"ARCHIPELAGO": "群岛",
+	}.get(value, value))
 
 func _configure_planet_shell() -> void:
 	if _planet_board.has_method("set_board_state"):
@@ -1440,8 +1650,8 @@ func _apply_responsive_layout() -> void:
 	track_scroll.horizontal_scroll_mode = (
 		ScrollContainer.SCROLL_MODE_DISABLED
 	)
-	track_scroll.clip_contents = false
-	track_panel.clip_contents = false
+	track_scroll.clip_contents = _v076_vertical_supply_axis()
+	track_panel.clip_contents = _v076_vertical_supply_axis()
 	_track_rail.clip_contents = false
 	_track_horizontal_scroll_required = false
 	if _asset_pip_grid != null:
@@ -1578,11 +1788,13 @@ func _refresh_planet_presentation() -> void:
 	if payload_signature == _last_planet_payload_signature:
 		_planet_presentation_skip_count += 1
 		return
+	var payload_started_usec := Time.get_ticks_usec()
 	var payload := _flow.call(
 		"planet_map_view_payload",
 		_selected_card_id,
 		_selected_region_id
 	) as Dictionary
+	_record_v076_projection_section("planet_payload", Time.get_ticks_usec() - payload_started_usec)
 	if payload.is_empty():
 		return
 	var viewer_index := 0
@@ -1606,20 +1818,184 @@ func _refresh_planet_presentation() -> void:
 		viewer_index,
 		presentation_authorization_revision
 	)
-	if bool(map_view.call("apply_v074_map_view_payload", payload)):
-		# Keep the existing PlanetBoard presentation owner as the single fan-out
-		# point for the embedded and fullscreen map views.  The V074 map view
-		# call above still owns the authoritative surface compatibility payload;
-		# this second step only applies the same typed snapshot to the already
-		# bound fullscreen target and never mutates gameplay state.
+	# One synchronous authoritative payload, not a cross-event render throttle.
+	# State setters and all validations remain immediate. Unknown/derived maps
+	# retain the old chain; known solar callbacks preserve their field writes.
+	var combine_embedded_projection: bool = map_view.get_script() == load("res://scripts/ui/planet_map_view.gd")
+	if combine_embedded_projection:
+		map_view.call("begin_sceneized_projection_batch")
+	var embedded_applied := false
+	var single_payload_handled := false
+	if OS.get_environment("V076_SINGLE_EMBEDDED_PLANET_PAYLOAD") == "1" and combine_embedded_projection and _planet_board != null and _planet_board.get_script() == load("res://scripts/ui/planet_board.gd"):
+		var single_payload_result := _planet_board.call("try_apply_v074_map_payload_once", payload) as Dictionary
+		single_payload_handled = bool(single_payload_result.get("handled", false))
+		if single_payload_handled:
+			embedded_applied = bool(single_payload_result.get("embedded_applied", false))
+			_record_v076_projection_section("planet_embedded_apply", int(single_payload_result.get("embedded_usec", 0)))
+			if embedded_applied:
+				_record_v076_projection_section("planet_board_fanout", int(single_payload_result.get("board_fanout_usec", 0)))
+	if not single_payload_handled:
+		# OFF and unknown/derived participants retain the complete original chain.
+		var embedded_started_usec := Time.get_ticks_usec()
+		embedded_applied = bool(map_view.call("apply_v074_map_view_payload", payload))
+		_record_v076_projection_section("planet_embedded_apply", Time.get_ticks_usec() - embedded_started_usec)
+	if embedded_applied:
+		# The single-payload Board path already performed its complete fan-out.
+		# Legacy paths still deliver all original embedded/fullscreen setters.
 		if (
-			snapshot_variant is MapPresentationSnapshot
+			not single_payload_handled
+			and snapshot_variant is MapPresentationSnapshot
 			and _planet_board != null
 			and _planet_board.has_method("apply_map_presentation")
 		):
+			var board_started_usec := Time.get_ticks_usec()
 			_planet_board.call("apply_map_presentation", snapshot_variant)
+			_record_v076_projection_section("planet_board_fanout", Time.get_ticks_usec() - board_started_usec)
 		_last_planet_payload_signature = payload_signature
 		_map_presentation_apply_count += 1
+	if combine_embedded_projection:
+		var flush_started_usec := Time.get_ticks_usec()
+		map_view.call("end_sceneized_projection_batch")
+		_record_v076_projection_section("planet_combined_flush", Time.get_ticks_usec() - flush_started_usec)
+
+
+# This continuation is entered only by the native V075 Screen's existing FIFO.
+# The Owner/Adapter query remains atomic and authorized; no private/authority
+# snapshot is discarded, cached across events or reconstructed in the Screen.
+func _v076_planet_projection_substeps_supported() -> bool:
+	if not is_instance_valid(_planet_board) \
+		or _planet_board.get_script() != load("res://scripts/ui/planet_board.gd"):
+		return false
+	var map_view := _planet_board.call("get_embedded_map_view") as Control
+	return is_instance_valid(map_view) \
+		and map_view.get_script() == load("res://scripts/ui/planet_map_view.gd")
+
+
+func _v076_prepare_planet_projection_substep() -> bool:
+	if not _v076_planet_projection_job.is_empty():
+		return false
+	_v076_planet_projection_job = {"skip": true}
+	if not bool(_snapshot.get("match_started", false)) or _flow == null:
+		return true
+	var map_view := _planet_board.call("get_embedded_map_view") as Control
+	if not is_instance_valid(map_view):
+		return true
+	var map_projection := _snapshot.get("map_player_projection", {}) as Dictionary
+	var payload_signature := "|".join([
+		str(_snapshot.get("map_fingerprint", "")),
+		str(map_projection.get("projection_fingerprint", "")),
+		str(int(_snapshot.get("batch_number", 0))),
+		_selected_card_id,
+		_selected_region_id,
+	])
+	if payload_signature == _last_planet_payload_signature:
+		_planet_presentation_skip_count += 1
+		return true
+	var payload_started_usec := Time.get_ticks_usec()
+	var payload := _flow.call(
+		"planet_map_view_payload",
+		_selected_card_id,
+		_selected_region_id
+	) as Dictionary
+	_record_v076_projection_section("planet_payload", Time.get_ticks_usec() - payload_started_usec)
+	if payload.is_empty():
+		return true
+	_v076_planet_projection_job = {
+		"skip": false,
+		"map_view": map_view,
+		"payload": payload,
+		"payload_signature": payload_signature,
+		"flow": _flow,
+		"selected_card_id": _selected_card_id,
+		"selected_region_id": _selected_region_id,
+		"match_id": str(_snapshot.get("match_id", "")),
+		"batch_number": int(_snapshot.get("batch_number", 0)),
+	}
+	return true
+
+
+func _v076_apply_planet_projection_substep() -> bool:
+	if _v076_planet_projection_job.is_empty():
+		return false
+	if bool(_v076_planet_projection_job.get("skip", true)):
+		return true
+	var job := _v076_planet_projection_job
+	var map_view := job.get("map_view") as Control
+	if not is_instance_valid(map_view) \
+		or map_view != (_planet_board.call("get_embedded_map_view") as Control) \
+		or _flow != job.get("flow") \
+		or _selected_card_id != str(job.get("selected_card_id", "")) \
+		or _selected_region_id != str(job.get("selected_region_id", "")) \
+		or str(_snapshot.get("match_id", "")) != str(job.get("match_id", "")) \
+		or int(_snapshot.get("batch_number", 0)) != int(job.get("batch_number", 0)):
+		return false
+	var payload := job.get("payload", {}) as Dictionary
+	var payload_signature := str(job.get("payload_signature", ""))
+	var viewer_index := 0
+	for row_variant in _snapshot.get("roster", []) as Array:
+		var row := row_variant as Dictionary
+		if bool(row.get("is_local_player", false)):
+			viewer_index = int(row.get("public_order_index", 0))
+			break
+	var snapshot_variant: Variant = payload.get("snapshot", null)
+	var presentation_authorization_revision := maxi(
+		1,
+		int(_snapshot.get("batch_number", 1))
+	)
+	if snapshot_variant is MapPresentationSnapshot:
+		presentation_authorization_revision = maxi(
+			1,
+		(snapshot_variant as MapPresentationSnapshot).authorization_revision
+		)
+	_planet_board.call(
+		"bind_presentation_viewer",
+		viewer_index,
+		presentation_authorization_revision
+	)
+	# One synchronous authoritative payload, not a cross-event render throttle.
+	# State setters and all validations remain immediate. Unknown/derived maps
+	# retain the old chain; known solar callbacks preserve their field writes.
+	var combine_embedded_projection: bool = map_view.get_script() == load("res://scripts/ui/planet_map_view.gd")
+	if combine_embedded_projection:
+		map_view.call("begin_sceneized_projection_batch")
+	var embedded_applied := false
+	var single_payload_handled := false
+	if OS.get_environment("V076_SINGLE_EMBEDDED_PLANET_PAYLOAD") == "1" and combine_embedded_projection and _planet_board != null and _planet_board.get_script() == load("res://scripts/ui/planet_board.gd"):
+		var single_payload_result := _planet_board.call("try_apply_v074_map_payload_once", payload) as Dictionary
+		single_payload_handled = bool(single_payload_result.get("handled", false))
+		if single_payload_handled:
+			embedded_applied = bool(single_payload_result.get("embedded_applied", false))
+			_record_v076_projection_section("planet_embedded_apply", int(single_payload_result.get("embedded_usec", 0)))
+			if embedded_applied:
+				_record_v076_projection_section("planet_board_fanout", int(single_payload_result.get("board_fanout_usec", 0)))
+	if not single_payload_handled:
+		# OFF and unknown/derived participants retain the complete original chain.
+		var embedded_started_usec := Time.get_ticks_usec()
+		embedded_applied = bool(map_view.call("apply_v074_map_view_payload", payload))
+		_record_v076_projection_section("planet_embedded_apply", Time.get_ticks_usec() - embedded_started_usec)
+	if embedded_applied:
+		# The single-payload Board path already performed its complete fan-out.
+		# Legacy paths still deliver all original embedded/fullscreen setters.
+		if (
+			not single_payload_handled
+			and snapshot_variant is MapPresentationSnapshot
+			and _planet_board != null
+			and _planet_board.has_method("apply_map_presentation")
+		):
+			var board_started_usec := Time.get_ticks_usec()
+			_planet_board.call("apply_map_presentation", snapshot_variant)
+			_record_v076_projection_section("planet_board_fanout", Time.get_ticks_usec() - board_started_usec)
+		_last_planet_payload_signature = payload_signature
+		_map_presentation_apply_count += 1
+	if combine_embedded_projection:
+		var flush_started_usec := Time.get_ticks_usec()
+		map_view.call("end_sceneized_projection_batch")
+		_record_v076_projection_section("planet_combined_flush", Time.get_ticks_usec() - flush_started_usec)
+	return true
+
+
+func _v076_cancel_planet_projection_substeps() -> void:
+	_v076_planet_projection_job = {}
 
 
 func _apply_preview_planet() -> void:
@@ -1757,7 +2133,15 @@ func _refresh_targets() -> void:
 		"map_player_projection",
 		{}
 	) as Dictionary
-	if not projection.is_empty():
+	var source_bound := false
+	if _flow != null and bool(_virtual_target_rail.call("bind_application_read_source", _flow)):
+		source_bound = bool(_virtual_target_rail.call(
+			"bind_from_read_source",
+			_snapshot.get("map_player_read_model_identity", {}) as Dictionary,
+			_selected_card_id
+		))
+	if not source_bound and not projection.is_empty():
+		# Unknown caller, stale identity and gate bypass keep full DTO validation.
 		_virtual_target_rail.call("bind_projection", projection)
 	_virtual_target_rail.call("set_selected_card", _selected_card_id)
 	var open_button := Button.new()
@@ -1911,6 +2295,26 @@ func _request_new_game(player_count: int) -> void:
 	)
 
 
+func _invalidate_initial_map_preview() -> void:
+	# A setup visibility edge invalidates only the queued initial preview.
+	_initial_map_preview_generation += 1
+
+
+func _request_initial_map_preview_if_current(generation: int, binding_id: int) -> void:
+	# Recheck the current presentation lifetime before issuing a new intent.
+	# Explicit RegeneratePreview continues to use _request_map_preview directly.
+	if generation != _initial_map_preview_generation or not is_inside_tree() \
+		or is_queued_for_deletion() or not is_instance_valid(_flow) \
+		or _flow.get_instance_id() != binding_id or not is_instance_valid(_start_overlay) \
+		or not _start_overlay.is_visible_in_tree() \
+		or bool(_snapshot.get("match_started", false)) \
+		or str(_snapshot.get("phase", "idle")) != "idle":
+		return
+	if _flow.has_method("runtime_phase") and str(_flow.call("runtime_phase")) != "idle":
+		return
+	_request_map_preview()
+
+
 func _request_map_preview() -> void:
 	_emit_intent("map.preview", _map_parameters(_selected_player_count()))
 
@@ -1987,7 +2391,7 @@ func _update_acceptance_state() -> void:
 	var runtime_debug := {}
 	if _flow != null and _flow.has_method("debug_snapshot"):
 		runtime_debug = (
-			(_flow.call("debug_snapshot") as Dictionary).get(
+			_acceptance_application_debug_snapshot().get(
 				"runtime",
 				{}
 			) as Dictionary
@@ -2437,3 +2841,49 @@ func _update_acceptance_state() -> void:
 	acceptance_state["asset_pip_gameplay_mutation_count"] = 0
 	acceptance_state["asset_pip_rng_draw_delta"] = 0
 	acceptance_state["production_asset_value_change_count"] = 0
+
+
+func _v076_prepare_parent_render(snapshot: Dictionary) -> bool:
+	if str(snapshot.get("ruleset_id", "")) != V074_RULESET_ID:
+		present_runtime_fault({"reason_code": "production_projection_ruleset_mismatch"})
+		return false
+	_snapshot = snapshot.duplicate(true)
+	_submission_remaining = float(snapshot.get("submission_seconds_remaining", 0.0))
+	return true
+
+
+func _v076_render_parent_section(section: int) -> bool:
+	var started_usec: int = Time.get_ticks_usec()
+	var section_name: String = ""
+	match section:
+		0:
+			_refresh_phase()
+			_refresh_roster()
+			section_name = "copy_phase_roster"
+		1:
+			_refresh_track()
+			section_name = "track"
+		2:
+			_refresh_assets()
+			section_name = "assets"
+		3:
+			_refresh_hand()
+			section_name = "hand"
+		4:
+			_refresh_queue()
+			_refresh_targets()
+			section_name = "queue_targets"
+		5:
+			_refresh_planet_presentation()
+			section_name = "planet"
+		6:
+			_refresh_history()
+			_refresh_playtest_context()
+			section_name = "history_context"
+		7:
+			_update_acceptance_state()
+			section_name = "acceptance"
+		_:
+			return false
+	_record_v076_projection_section(section_name, Time.get_ticks_usec() - started_usec)
+	return true

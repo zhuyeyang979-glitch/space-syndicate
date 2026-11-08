@@ -10,6 +10,8 @@ const Adapter := preload("res://scripts/v074/player/v074_player_map_projection_a
 const PopupDto := preload("res://scripts/v074/player/v074_region_popup_dto_v1.gd")
 const TargetBinding := preload("res://scripts/v074/player/v074_map_target_binding_v1.gd")
 
+const V074ReadFlow := preload("res://scripts/v074_runtime/v074_application_flow.gd")
+const V075ReadFlow := preload("res://scripts/v075_runtime/v075_application_flow.gd")
 const ROW_POOL_SIZE := 10
 const ROW_HEIGHT := 38.0
 const ROW_SEPARATION := 4.0
@@ -26,6 +28,11 @@ const ROW_STRIDE := ROW_HEIGHT + ROW_SEPARATION
 @onready var _bottom_spacer: Control = %BottomSpacer
 @onready var _empty_label: Label = %EmptyLabel
 
+var _read_source: Node = null
+var _read_identity: Dictionary = {}
+var _bound_read_model := false
+var _validated_source_bind_count := 0
+var _ordinary_validation_count := 0
 var _projection: Dictionary = {}
 var _region_popups: Dictionary = {}
 var _all_entries: Array = []
@@ -67,7 +74,37 @@ func _ready() -> void:
 	_apply_filter()
 
 
+func bind_application_read_source(flow: Node) -> bool:
+	if flow == null or not is_instance_valid(flow) or flow.get_script() not in [V074ReadFlow, V075ReadFlow]:
+		return false
+	if _read_source != null and is_instance_valid(_read_source):
+		return _read_source == flow
+	_read_source = flow
+	return true
+
+
+func bind_from_read_source(identity: Dictionary, selected_card_instance_id: String) -> bool:
+	if _read_source == null or not is_instance_valid(_read_source) or _read_source.get_script() not in [V074ReadFlow, V075ReadFlow]:
+		return false
+	var model: Dictionary = _read_source.call("read_local_target_rail_model", identity, selected_card_instance_id) as Dictionary
+	if model.is_empty() or not (model.get("identity") is Dictionary) or (model.get("identity") as Dictionary) != identity or not (model.get("entries") is Array) or not (model.get("region_popups") is Dictionary):
+		return false
+	_read_identity = identity.duplicate(true)
+	_bound_read_model = true
+	_selected_card_instance_id = selected_card_instance_id
+	_projection = {"region_count": int(model.get("region_count", 0))}
+	_region_popups = model.get("region_popups") as Dictionary
+	_all_entries = model.get("entries") as Array
+	_validated_source_bind_count += 1
+	_apply_filter()
+	_last_reason_code = "projection_bound"
+	return true
+
+
 func bind_projection(dto: Dictionary) -> bool:
+	_bound_read_model = false
+	_read_identity = {}
+	_ordinary_validation_count += 1
 	var report := Adapter.validation_report(dto)
 	if not bool(report.get("valid", false)):
 		_projection = {}
@@ -107,8 +144,8 @@ func set_collapsed(value: bool) -> void:
 	_collapsed = value
 	_body.visible = not value
 	_toggle_button.text = ">" if value else "v"
-	_toggle_button.tooltip_text = "Open keyboard target list" if value else "Collapse keyboard target list"
-	_title_label.text = "Target backup" if value else "Keyboard target backup"
+	_toggle_button.tooltip_text = "展开区域与合法目标" if value else "收起目标列表"
+	_title_label.text = "目标列表" if value else "区域与合法目标"
 	custom_minimum_size.y = 36.0 if value else _expanded_height
 	collapsed_changed.emit(value)
 	if not value:
@@ -148,6 +185,9 @@ func debug_snapshot() -> Dictionary:
 	return {
 		"schema": "V074VirtualizedTargetRailDebugV1",
 		"projection_bound": not _projection.is_empty(),
+		"validated_source_bind_count": _validated_source_bind_count,
+		"ordinary_validation_count": _ordinary_validation_count,
+		"bound_validated_read_model": _bound_read_model,
 		"region_count": int(_projection.get("region_count", 0)),
 		"selected_card_instance_id": _selected_card_instance_id,
 		"collapsed": _collapsed,
@@ -224,6 +264,17 @@ func _build_row_pool() -> void:
 
 
 func _rebuild_source_entries() -> void:
+	if _bound_read_model:
+		if bind_from_read_source(_read_identity, _selected_card_instance_id):
+			return
+		# An expired source is not a license to reuse stale selected targets.
+		_bound_read_model = false
+		_read_identity = {}
+		_projection = {}
+		_region_popups = {}
+		_all_entries = []
+		_apply_filter()
+		return
 	if _projection.is_empty():
 		_all_entries = []
 	elif _selected_card_instance_id.is_empty():
@@ -288,8 +339,8 @@ func _refresh_window() -> void:
 
 
 func _entry_label(entry: Dictionary) -> String:
-	var terrain := "LAND" if str(entry.get("terrain_class", "")) == "land" else "OCEAN"
-	var solar := "SUN" if bool(entry.get("sunlit", false)) else "DARK"
+	var terrain := "陆地" if str(entry.get("terrain_class", "")) == "land" else "海洋"
+	var solar := "向阳" if bool(entry.get("sunlit", false)) else "背阴"
 	if str(entry.get("entry_kind", "")) == "region_popup":
 		return "%s  |  %s  |  %s" % [
 			str(entry.get("display_name", entry.get("region_id", ""))),
@@ -298,23 +349,36 @@ func _entry_label(entry: Dictionary) -> String:
 		]
 	return "%s  |  %s / %s  |  %s" % [
 		str(entry.get("display_name", entry.get("region_id", ""))),
-		str(entry.get("facility_type", "")).to_upper(),
-		str(entry.get("industry_id", "")).to_upper(),
+		_facility_label(str(entry.get("facility_type", ""))),
+		_industry_label(str(entry.get("industry_id", ""))),
 		_mode_label(str(entry.get("facility_action_mode", ""))),
 	]
 
 
 func _entry_tooltip(entry: Dictionary) -> String:
 	if str(entry.get("entry_kind", "")) == "region_popup":
-		return "Open public Region Popup. Globe remains the primary map surface."
-	return "Bind exact region + facility type + industry + action mode."
+		return "查看区域公开信息；也可直接在星球上选择区域。"
+	return "选择这个区域、设施类型、资源类型与建造／升级／维修方式，再确认出牌。"
+
+
+func _facility_label(facility_type: String) -> String:
+	return {"factory": "工厂", "market": "市场", "warehouse": "仓库"}.get(
+		facility_type, facility_type.to_upper()
+	)
+
+
+func _industry_label(industry_id: String) -> String:
+	return {
+		"life": "生命", "energy": "能源", "industry": "工业",
+		"technology": "科技", "commerce": "商业", "shipping": "航运",
+	}.get(industry_id, industry_id.to_upper())
 
 
 func _mode_label(mode: String) -> String:
 	return {
-		"BUILD_NEW": "BUILD",
-		"UPGRADE_OWN": "UPGRADE",
-		"REPAIR_OWN": "REPAIR",
+		"BUILD_NEW": "建造",
+		"UPGRADE_OWN": "升级",
+		"REPAIR_OWN": "维修",
 	}.get(mode, mode)
 
 

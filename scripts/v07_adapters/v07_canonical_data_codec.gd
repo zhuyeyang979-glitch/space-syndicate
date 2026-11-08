@@ -34,7 +34,39 @@ static func is_pure_data(value: Variant, depth: int = 0) -> bool:
 static func canonical_json(value: Variant) -> String:
 	if not is_pure_data(value):
 		return ""
+	if _native_json_eligible(value):
+		return JSON.stringify(value, "", true)
 	return _canonical_json_unchecked(value)
+
+
+# Called only after the original complete pure-data validation. Integer-only
+# scalars need no canonical float conversion, and BMP-only dictionary keys
+# have identical UTF-16 and native String order. Check fresh on every call;
+# any float or astral key leaves the full existing serializer in control.
+static func _native_json_eligible(value: Variant, depth: int = 0) -> bool:
+	if depth > MAX_DEPTH:
+		return false
+	match typeof(value):
+		TYPE_NIL, TYPE_BOOL, TYPE_INT, TYPE_STRING:
+			return true
+		TYPE_ARRAY:
+			for item_variant in value as Array:
+				if not _native_json_eligible(item_variant, depth + 1):
+					return false
+			return true
+		TYPE_DICTIONARY:
+			var source := value as Dictionary
+			for key_variant in source.keys():
+				if not (key_variant is String):
+					return false
+				var key := key_variant as String
+				if key.to_utf16_buffer().size() != key.length() * 2:
+					return false
+				if not _native_json_eligible(source.get(key_variant), depth + 1):
+					return false
+			return true
+		_:
+			return false
 
 
 static func _canonical_json_unchecked(value: Variant) -> String:
@@ -59,10 +91,7 @@ static func _canonical_json_unchecked(value: Variant) -> String:
 			var keys: Array[String] = []
 			for key_variant in source.keys():
 				keys.append(str(key_variant))
-			keys.sort_custom(
-				func(left: String, right: String) -> bool:
-					return _utf16_less(left, right)
-			)
+			_sort_canonical_keys(keys)
 			var members: Array[String] = []
 			for key in keys:
 				members.append(
@@ -80,12 +109,27 @@ static func canonical_bytes(value: Variant) -> PackedByteArray:
 
 
 static func fingerprint(value: Variant, excluded_field: String = "") -> String:
+	# This fresh complete gate already rejects every non-pure native type/key.
+	# Pure integer/BMP data needs no second traversal or nested defensive copy:
+	# native JSON only reads, and only the detached top-level excluded key changes.
+	if Thread.is_main_thread() and _native_json_eligible(value):
+		var native_fingerprint_input: Variant = value
+		if value is Dictionary and not excluded_field.is_empty():
+			native_fingerprint_input = (value as Dictionary).duplicate(false)
+			(native_fingerprint_input as Dictionary).erase(excluded_field)
+		var native_encoded: String = JSON.stringify(native_fingerprint_input, "", true)
+		return native_encoded.sha256_text().to_lower() if not native_encoded.is_empty() else ""
+	# Floats, astral keys and every unknown shape keep the original full path.
 	if not is_pure_data(value):
 		return ""
 	var fingerprint_input: Variant = deep_copy(value)
 	if fingerprint_input is Dictionary and not excluded_field.is_empty():
 		(fingerprint_input as Dictionary).erase(excluded_field)
-	var encoded := _canonical_json_unchecked(fingerprint_input)
+	var encoded := (
+		JSON.stringify(fingerprint_input, "", true)
+		if _native_json_eligible(fingerprint_input)
+		else _canonical_json_unchecked(fingerprint_input)
+	)
 	return encoded.sha256_text().to_lower() if not encoded.is_empty() else ""
 
 
@@ -293,10 +337,7 @@ static func _restore_json_number_types(
 		var keys: Array[String] = []
 		for key_variant in source.keys():
 			keys.append(str(key_variant))
-		keys.sort_custom(
-			func(left: String, right: String) -> bool:
-				return _utf16_less(left, right)
-		)
+		_sort_canonical_keys(keys)
 		var restored_dictionary := {}
 		for key in keys:
 			restored_dictionary[key] = _restore_json_number_types(
@@ -304,6 +345,24 @@ static func _restore_json_number_types(
 			)
 		return restored_dictionary
 	return value
+
+
+# Godot String order is code-point order. For BMP-only dictionary keys that
+# is exactly RFC 8785 UTF-16 code-unit order, including empty/control keys.
+# Any astral key retains the original comparator for the entire dictionary.
+# This changes ordering work only; validation and serialization are unchanged.
+static func _sort_canonical_keys(keys: Array[String]) -> void:
+	if keys.size() < 2:
+		return
+	for key in keys:
+		for index in range(key.length()):
+			if key.unicode_at(index) > 0xffff:
+				keys.sort_custom(
+					func(left: String, right: String) -> bool:
+						return _utf16_less(left, right)
+				)
+				return
+	keys.sort()
 
 
 static func _utf16_less(left: String, right: String) -> bool:

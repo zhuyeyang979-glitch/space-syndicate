@@ -64,9 +64,22 @@ func _run() -> void:
 	flow.set_meta("v075_isolated_preview_flow", true)
 	root.add_child(flow)
 	var emitted: Array[Dictionary] = []
+	var synchronous_military_receipt := {"enabled": false}
 	screen.application_intent_requested.connect(
 		func(intent: Dictionary) -> void:
 			emitted.append(intent.duplicate(true))
+			if (
+				bool(synchronous_military_receipt.get("enabled", false))
+				and str(intent.get("intent_kind", "")) == "combat.mission.select"
+			):
+				screen.apply_owner_private_receipt({
+					"schema": "V076OwnerPrivateMilitaryApplicationReceiptV1",
+					"receipt_scope": "owner_private",
+					"owner_player_id": "player.local",
+					"receipt_id": str(intent.get("intent_id", "")),
+					"accepted": false,
+					"reason_code": "military_actor_or_runtime_invalid",
+				})
 	)
 	screen.bind_application_flow(
 		flow,
@@ -81,6 +94,59 @@ func _run() -> void:
 			},
 		}
 	)
+	var combat_status := screen.get_node("%Status") as Label
+	_expect(
+		combat_status != null
+		and combat_status.text == "等待战斗投影"
+		and not combat_status.text.contains("player."),
+		"bound combat status keeps the internal viewer id out of player copy"
+	)
+	_expect(
+		str(screen.call("_final_settlement_public_title", {
+			"winner_player_id": "player.secret",
+			"standings": [{
+				"player_id": "player.secret",
+				"display_name": "公开胜者",
+			}],
+		})) == "终局结算 · 公开胜者",
+		"settlement title resolves the immutable public winner name"
+	)
+	var private_title_probes: Array[Dictionary] = [
+		{
+			"winner_player_id": "player.secret",
+			"standings": [{"player_id": "player.secret", "display_name": ""}],
+		},
+		{
+			"winner_player_id": "player.secret",
+			"standings": [{"player_id": "player.secret"}],
+		},
+		{
+			"winner_player_id": "player.secret",
+			"standings": [{
+				"player_id": "player.secret",
+				"display_name": "player.secret",
+			}],
+		},
+		{
+			"winner_player_id": "player.secret",
+			"standings": [{
+				"player_id": "player.secret",
+				"display_name": "player.public_alias",
+			}],
+		},
+		{
+			"winner_player_id": "player.secret",
+			"standings": [{"player_id": "player.other", "display_name": "AI 1"}],
+		},
+	]
+	for private_title_probe in private_title_probes:
+		_expect(
+			str(screen.call(
+				"_final_settlement_public_title",
+				private_title_probe
+			)) == "终局结算",
+			"settlement title falls back without exposing a private player id"
+		)
 
 	var authority := Bench.make_authority_snapshot()
 	var projection := ProjectionAdapter.new().project_for_viewer(
@@ -107,7 +173,7 @@ func _run() -> void:
 		"RootMargin/Shell/TableArea/PlanetBoard/PlanetRows/PlanetHudRow/PlanetTitle"
 	) as Label
 	_expect(
-		planet_title.text == "V0.7.5 动态行星",
+		planet_title.text == "动态星球",
 		"production wrapper removes inherited V0.7.4 planet chrome"
 	)
 	_expect(
@@ -136,23 +202,7 @@ func _run() -> void:
 		"ruleset_id": "v0.7.5",
 		"phase": "submission",
 		"match_started": false,
-		"legal_actions": [{
-			"option_id": "option.monster.local.binding",
-			"action_domain": "monster",
-			"card_instance_id": "card.monster.local.01",
-			"card_definition_id": "monster.spore_tide_emperor.life.rank_1",
-			"monster_card_mode": "DEPLOY_NEW",
-			"target_slot_id": "combat.monster.deploy_new.region.01",
-			"target_region_id": "region.01",
-			"target_source_instance_id": "",
-			"mode_prebound": true,
-			"card_action_binding": Bench.make_card_action_binding_fixture(
-				"player.local",
-				"card.monster.local.01",
-				"monster.spore_tide_emperor.life.rank_1",
-				7
-			),
-		}],
+		"legal_actions": [_monster_mode_binding_fixture()],
 		"personal_dbg": {"facts": {"hand": []}},
 		"combat_player_projection": projection,
 	})
@@ -196,6 +246,25 @@ func _run() -> void:
 			""
 		)) == "combat.monster.deploy_new.region.01",
 		"monster mode uses the normal card queue intent without map resolution"
+	)
+	# FakeFlow emits no authority receipt. Close this exact fixture request with
+	# the same rejected presentation DTO shape used by ApplicationFlow, so the
+	# production single-flight guard is not bypassed or left artificially open.
+	screen.apply_receipt({
+		"schema": "V075ApplicationReceiptV1",
+		"accepted": false,
+		"reason_code": "wrapper_fixture_rejected",
+		"intent_id": str(monster_queue_intent.get("intent_id", "")),
+		"intent_kind": "card.queue",
+		"ruleset_id": "v0.7.5",
+	})
+	await process_frame
+	_expect(
+		not bool((screen.combat_debug_snapshot().get(
+			"human_playability",
+			{}
+		) as Dictionary).get("action_submission_pending", true)),
+		"matching card-queue fixture receipt clears pending before combat input"
 	)
 
 	var surface := screen.find_child(
@@ -313,9 +382,60 @@ func _run() -> void:
 			"target_contract": {"target_kind": "self_source"},
 		}
 	)
+	await process_frame
+	var private_submission := (
+		emitted[emitted.size() - 1]
+		if not emitted.is_empty()
+		else {}
+	) as Dictionary
+	var private_submission_id := str(private_submission.get("intent_id", ""))
+	debug = screen.combat_debug_snapshot()
+	_expect(
+		not private_submission_id.is_empty()
+		and bool(debug.get("private_skill_submission_pending", false))
+		and not str(screen.get("_private_pending_id")).is_empty(),
+		"private skill submission holds one correlated UI lease"
+	)
+	screen.apply_owner_private_receipt({
+		"schema": "V075OwnerPrivateApplicationReceiptV1",
+		"receipt_scope": "owner_private",
+		"owner_player_id": "player.local",
+		"intent_id": private_submission_id + ".wrong",
+		"intent_kind": "combat.skill.request",
+		"accepted": false,
+		"reason_code": "private_skill_actor_or_runtime_invalid",
+	})
+	await process_frame
+	debug = screen.combat_debug_snapshot()
+	_expect(
+		bool(debug.get("private_skill_submission_pending", false)),
+		"wrong owner-private intent id cannot release the skill lease"
+	)
+	screen.apply_owner_private_receipt({
+		"schema": "V075OwnerPrivateApplicationReceiptV1",
+		"receipt_scope": "owner_private",
+		"owner_player_id": "player.local",
+		"intent_id": private_submission_id,
+		"intent_kind": "combat.skill.request",
+		"accepted": false,
+		"reason_code": "private_skill_actor_or_runtime_invalid",
+	})
+	await process_frame
+	debug = screen.combat_debug_snapshot()
+	_expect(
+		not bool(debug.get("private_skill_submission_pending", true))
+		and str(screen.get("_private_pending_id")).is_empty(),
+		"matching owner-private receipt releases the skill lease"
+	)
+	var emitted_before_military := emitted.size()
+	surface.military_mission_selected.emit(region_military_option)
 	surface.military_mission_selected.emit(region_military_option)
 	await process_frame
 	debug = screen.combat_debug_snapshot()
+	_expect(
+		emitted.size() == emitted_before_military + 1,
+		"repeated military input cannot enqueue behind its pending lease"
+	)
 	var private_intent_count := 0
 	var military_intent_count := 0
 	for intent in emitted:
@@ -347,6 +467,148 @@ func _run() -> void:
 		and int(debug.get("military_intent_count", 0)) == 1,
 		"surface intents are forwarded exactly once"
 	)
+	var military_submission := emitted[emitted.size() - 1] as Dictionary
+	var military_id := str(military_submission.get("intent_id", ""))
+	_expect(
+		not military_id.is_empty()
+		and str(screen.get("_military_pending_id")) == military_id
+		and bool(debug.get("military_submission_pending", false))
+		and bool((debug.get("human_playability", {}) as Dictionary).get(
+			"action_submission_pending", false
+		)),
+		"military direct action holds one exact correlated UI lease"
+	)
+	for wrong_receipt in [
+		{
+			"owner_player_id": "player.other",
+			"receipt_id": military_id,
+			"intent_kind": "",
+		},
+		{
+			"owner_player_id": "player.local",
+			"receipt_id": military_id + ".wrong",
+			"intent_kind": "combat.mission.select",
+		},
+		{
+			"owner_player_id": "player.local",
+			"receipt_id": military_id,
+			"intent_kind": "combat.skill.request",
+		},
+	]:
+		var wrong := wrong_receipt as Dictionary
+		screen.apply_owner_private_receipt({
+			"schema": "V076OwnerPrivateMilitaryApplicationReceiptV1",
+			"receipt_scope": "owner_private",
+			"owner_player_id": str(wrong.get("owner_player_id", "")),
+			"receipt_id": str(wrong.get("receipt_id", "")),
+			"intent_kind": str(wrong.get("intent_kind", "")),
+			"accepted": false,
+			"reason_code": "military_actor_or_runtime_invalid",
+		})
+		await process_frame
+		_expect(
+			str(screen.get("_military_pending_id")) == military_id
+			and bool((screen.combat_debug_snapshot().get(
+				"human_playability", {}
+			) as Dictionary).get("action_submission_pending", false)),
+			"wrong military owner, id, or nonempty kind preserves the lease"
+		)
+	screen.apply_owner_private_receipt({
+		"schema": "V076OwnerPrivateMilitaryApplicationReceiptV1",
+		"receipt_scope": "owner_private",
+		"owner_player_id": "player.local",
+		"receipt_id": military_id,
+		"accepted": false,
+		"reason_code": "military_actor_or_runtime_invalid",
+	})
+	await process_frame
+	_expect(
+		str(screen.get("_military_pending_id")).is_empty()
+		and not bool((screen.combat_debug_snapshot().get(
+			"human_playability", {}
+		) as Dictionary).get("action_submission_pending", true)),
+		"matching legacy empty-kind military DTO releases the exact lease"
+	)
+
+	# A second surface action proves exact transport cancellation.
+	surface.military_mission_selected.emit(region_military_option)
+	await process_frame
+	var cancelled_submission := emitted[emitted.size() - 1] as Dictionary
+	var cancelled_id := str(cancelled_submission.get("intent_id", ""))
+	screen.apply_receipt({
+		"schema": "V076BufferedApplicationInputV1",
+		"authority_committed": false,
+		"intent_id": cancelled_id,
+		"intent_kind": "combat.mission.select",
+	})
+	screen.apply_receipt({
+		"schema": "V076BufferedInputCancellationV1",
+		"authority_committed": false,
+		"intent_id": cancelled_id,
+		"intent_kind": "combat.skill.request",
+		"cancelled": true,
+		"reason_code": "transport_cancelled",
+	})
+	_expect(
+		str(screen.get("_military_pending_id")) == cancelled_id
+		and (screen.get("_v076_buffered_action_context_by_intent") as Dictionary).has(
+			cancelled_id
+		),
+		"wrong cancellation kind preserves the military lease and context"
+	)
+	screen.apply_receipt({
+		"schema": "V076BufferedInputCancellationV1",
+		"authority_committed": false,
+		"intent_id": cancelled_id,
+		"intent_kind": "combat.mission.select",
+		"cancelled": true,
+		"reason_code": "transport_cancelled",
+	})
+	await process_frame
+	_expect(
+		str(screen.get("_military_pending_id")).is_empty()
+		and not (screen.get("_v076_buffered_action_context_by_intent") as Dictionary).has(
+			cancelled_id
+		)
+		and not bool((screen.combat_debug_snapshot().get(
+			"human_playability", {}
+		) as Dictionary).get("action_submission_pending", true)),
+		"matching transport cancellation releases only its military lease"
+	)
+
+	# A final action completes synchronously inside signal emission. This proves
+	# the exact id exists before ApplicationFlow can return its owner-private DTO.
+	synchronous_military_receipt["enabled"] = true
+	surface.military_mission_selected.emit(region_military_option)
+	synchronous_military_receipt["enabled"] = false
+	await process_frame
+	_expect(
+		str(screen.get("_military_pending_id")).is_empty()
+		and not bool((screen.combat_debug_snapshot().get(
+			"human_playability", {}
+		) as Dictionary).get("action_submission_pending", true)),
+		"synchronous matching military final cannot strand the UI lease"
+	)
+
+	# Scoped cleanup must not release the other private combat lease.
+	screen.call("_set_private_pending", true, "wrapper.private.lease")
+	screen.set("_military_pending_id", "wrapper.military.lease")
+	var lease_contexts := screen.get(
+		"_v076_buffered_action_context_by_intent"
+	) as Dictionary
+	lease_contexts["wrapper.private.lease"] = {}
+	lease_contexts["wrapper.military.lease"] = {}
+	screen.call("_refresh_action_submission_pending")
+	screen.call("_reset_military_pending")
+	_expect(
+		bool(screen.get("_private_pending"))
+		and str(screen.get("_military_pending_id")).is_empty()
+		and bool(screen.get("_action_submission_pending"))
+		and lease_contexts.has("wrapper.private.lease")
+		and not lease_contexts.has("wrapper.military.lease"),
+		"military reset is scoped and preserves a coexisting private lease"
+	)
+	screen.call("_reset_private_pending")
 
 	var receipt := {
 		"combat_receipt_id": "wrapper.receipt.001",
@@ -678,6 +940,66 @@ func _v2(raw_receipt: Dictionary, sequence: int) -> Dictionary:
 		"session.sample.game.screen.wrapper.test",
 		raw_receipt
 	)
+
+
+func _monster_mode_binding_fixture() -> Dictionary:
+	return {
+		"schema_version": "1.0.0",
+		"contract_id": "v075.ai.combat_action_candidate.v1",
+		"variant_type": "MonsterCardCandidate",
+		"actor_id": "player.local",
+		"actor_player_id": "player.local",
+		"card_instance_id": "card.monster.local.01",
+		"card_definition_id": "monster.spore_tide_emperor.life.rank_1",
+		"card_generation": 7,
+		"card_rank": 1,
+		"primary_color": "life",
+		"primary_asset_cost": 2,
+		"action_domain": "monster",
+		"action_kind": "monster_card",
+		"monster_card_mode": "DEPLOY_NEW",
+		"target_region_id": "region.01",
+		"target_source_instance_id": "",
+		"expected_hp_revision": -1,
+		"expected_region_revision": 1,
+		"expected_world_revision": 3,
+		"candidate_id": "candidate.monster.local.binding",
+		"option_id": "option.monster.local.binding",
+		"target_slot_id": "combat.monster.deploy_new.region.01",
+		"candidate_fingerprint": "candidate-seal",
+		"public_information_fingerprint": "public-seal",
+		"private_information_fingerprint": "private-seal",
+		"score": 0,
+		"priority_features": {"score": 0},
+		"enabled": true,
+		"legality_reason": "current_legal_action",
+		"asset_cost": {"life": 2},
+		"card_action_binding": Bench.make_card_action_binding_fixture(
+			"player.local",
+			"card.monster.local.01",
+			"monster.spore_tide_emperor.life.rank_1",
+			7
+		),
+		"target_binding": {
+			"target_region_id": "region.01",
+			"expected_region_revision": 1,
+		},
+		"mode_prebound": true,
+		"target_bound": true,
+		"runtime_reselection_allowed": false,
+		"runtime_mode_conversion_allowed": false,
+		"prebound_monster_action": {
+			"bound_state_revision": 3,
+			"action_fingerprint": "action-seal",
+			"monster_card_mode": "DEPLOY_NEW",
+			"target_region_id": "region.01",
+			"target_source_generation": 0,
+			"expected_hp_revision": -1,
+			"expected_region_revision": 1,
+			"definition_snapshot": {"rank": 1},
+			"mode_auto_conversion_allowed": false,
+		},
+	}
 
 
 func _expected_runtime_acceptance_debug() -> Dictionary:

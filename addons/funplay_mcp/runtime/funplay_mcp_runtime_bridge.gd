@@ -40,6 +40,18 @@ var _event_stream_id: String = ""
 var _next_event_sequence: int = 1
 var _event_overflow_count: int = 0
 var _release_disabled: bool = false
+# Diagnostic tree cadence only. The legacy branch supports isolated comparisons;
+# command responses, cursor state and explicit queries retain their live paths.
+var _scene_tree_coalescing_enabled: bool = OS.get_environment("V076_RUNTIME_BRIDGE_REFRESH_COALESCE") != "0"
+var _scene_tree_cache: Variant = null
+var _scene_tree_json_cache_enabled: bool = OS.get_environment("V076_RUNTIME_BRIDGE_TREE_JSON_CACHE") != "0"
+var _scene_tree_json: String = "null"
+var _scene_tree_node_count: int = 0
+var _scene_tree_truncated: bool = false
+var _scene_tree_scene_id: int = -1
+var _scene_tree_refreshed_usec: int = 0
+var _scene_tree_process_frame: int = -1
+var _scene_tree_revision: int = 0
 
 
 func _enter_tree() -> void:
@@ -68,7 +80,7 @@ func _process(delta: float) -> void:
 	if _elapsed < WRITE_INTERVAL_SEC:
 		return
 	_elapsed = 0.0
-	_write_state("running")
+	_write_state("running", true)
 
 
 func _exit_tree() -> void:
@@ -78,14 +90,27 @@ func _exit_tree() -> void:
 	_write_state("exit")
 
 
-func _write_state(status: String) -> void:
+func _write_state(status: String, periodic_tree_refresh: bool = false) -> void:
 	var tree: SceneTree = get_tree()
 	var viewport: Viewport = get_viewport()
 	var current_scene: Node = tree.current_scene if tree != null else null
-	var tree_budget: Dictionary = {
-		"remaining": MAX_TREE_NODES,
-		"truncated": false,
-	}
+	var scene_id: int = current_scene.get_instance_id() if current_scene != null else 0
+	var frame: int = Engine.get_process_frames()
+	var lifecycle_refresh: bool = status in ["ready", "exit"]
+	# Preserve command metadata freshness without traversing the world after
+	# every input/query. A scene replacement cannot inherit another scene's tree.
+	if not _scene_tree_coalescing_enabled or lifecycle_refresh or scene_id != _scene_tree_scene_id \
+			or (periodic_tree_refresh and frame != _scene_tree_process_frame):
+		var tree_budget: Dictionary = {"remaining": MAX_TREE_NODES, "truncated": false}
+		_scene_tree_node_count = _count_nodes(current_scene)
+		_scene_tree_cache = _serialize_node_tree(current_scene, 0, tree_budget)
+		if _scene_tree_json_cache_enabled:
+			_scene_tree_json = JSON.stringify(_scene_tree_cache, "\t")
+		_scene_tree_truncated = bool(tree_budget.get("truncated", false))
+		_scene_tree_scene_id = scene_id
+		_scene_tree_refreshed_usec = Time.get_ticks_usec()
+		_scene_tree_process_frame = frame
+		_scene_tree_revision += 1
 	var state: Dictionary = {
 		"status": status,
 		"timestamp": Time.get_datetime_string_from_system(true, true),
@@ -93,11 +118,16 @@ func _write_state(status: String) -> void:
 		"time_scale": Engine.time_scale,
 		"paused": tree.paused if tree != null else false,
 		"current_scene": _node_summary(current_scene),
-		"node_count": _count_nodes(current_scene),
+		"node_count": _scene_tree_node_count,
 		"root_child_count": tree.root.get_child_count() if tree != null and tree.root != null else 0,
 		"viewport_size": _vector2_to_dict(viewport.get_visible_rect().size) if viewport != null else null,
-		"scene_tree": _serialize_node_tree(current_scene, 0, tree_budget),
-		"scene_tree_truncated": bool(tree_budget.get("truncated", false)),
+		"scene_tree": _scene_tree_cache,
+		"scene_tree_truncated": _scene_tree_truncated,
+		"scene_tree_refreshed_usec": _scene_tree_refreshed_usec,
+		"scene_tree_process_frame": _scene_tree_process_frame,
+		"scene_tree_revision": _scene_tree_revision,
+		"scene_tree_coalescing_enabled": _scene_tree_coalescing_enabled,
+		"scene_tree_json_cache_enabled": _scene_tree_json_cache_enabled,
 		"scene_tree_max_depth": MAX_TREE_DEPTH,
 		"scene_tree_max_nodes": MAX_TREE_NODES,
 		"runtime_events": _runtime_events.duplicate(true),
@@ -109,8 +139,21 @@ func _write_state(status: String) -> void:
 
 	var file: FileAccess = FileAccess.open(STATE_PATH, FileAccess.WRITE)
 	if file != null:
-		file.store_string(JSON.stringify(state, "\t") + "\n")
+		file.store_string(_serialize_state_for_write(state) + "\n")
 		file = null
+
+
+func _serialize_state_for_write(state: Dictionary) -> String:
+	if not _scene_tree_json_cache_enabled:
+		return JSON.stringify(state, "\t")
+	# Cache only the diagnostic subtree. Serialize all live fields on every
+	# write, then append the already JSON-escaped tree without rewalking it.
+	var metadata: Dictionary = state.duplicate(false)
+	metadata.erase("scene_tree")
+	var metadata_text: String = JSON.stringify(metadata, "\t")
+	var prefix: String = metadata_text.left(metadata_text.length() - 1).strip_edges(false, true)
+	var separator: String = "," if not metadata.is_empty() else ""
+	return prefix + separator + "\n\t\"scene_tree\": " + _scene_tree_json + "\n}"
 
 
 func _clear_session_command_files() -> void:

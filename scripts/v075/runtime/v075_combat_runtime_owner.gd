@@ -35,6 +35,8 @@ const CombatCheckpoint := preload(
 	"res://scripts/v075/combat/v075_combat_checkpoint_v1.gd"
 )
 
+var _v076_single_card_batch_preview_count: int = 0
+const _AI_PHASE_NATIVE_SOURCE_DIGEST := "1A157235E5318D5635CE20B9A3B32EDC49680C1E9AAE1947DD65CF8BFCF8535B"
 const RULESET_ID := "v0.7.5"
 const CONSTITUTION_ID := "space_syndicate.v075.complete"
 const OWNER_ID := "v075.combat.runtime_owner.v1"
@@ -552,9 +554,12 @@ func set_phase(phase: String) -> Dictionary:
 
 
 func terminal_quiescence_report() -> Dictionary:
-	var skill_report := MonsterSkillCore.terminal_quiescence_report(
-		_skill_state
+	return _terminal_quiescence_from_skill_report(
+		MonsterSkillCore.terminal_quiescence_report(_skill_state)
 	)
+
+
+func _terminal_quiescence_from_skill_report(skill_report: Dictionary) -> Dictionary:
 	var unresolved_military_lock_count := 0
 	for mission_id_variant in _military_locks.keys():
 		if not _processed_missions.has(str(mission_id_variant)):
@@ -656,6 +661,88 @@ func preview_monster_card_action(request: Dictionary) -> Dictionary:
 		normalized_request,
 		source_definition
 	)
+
+
+## Optional native single-card preview. Default/off, derived scripts, source
+## changes, impure or mixed-definition input use the original single calls.
+func preview_monster_card_actions_same_call(requests: Array[Dictionary]) -> Array[Dictionary]:
+	var results: Array[Dictionary] = []
+	if requests.is_empty():
+		return results
+	var native: Script = load("res://scripts/v075/runtime/v075_combat_runtime_owner.gd") as Script
+	var qualified: bool = OS.get_environment("V076_MONSTER_SINGLE_CARD_PREBIND_BATCH") == "1" and Thread.is_main_thread() and get_script() == native
+	if qualified:
+		var source: String = native.source_code.replace(
+			'const _AI_PHASE_NATIVE_SOURCE_DIGEST := "%s"' % _AI_PHASE_NATIVE_SOURCE_DIGEST,
+			'const _AI_PHASE_NATIVE_SOURCE_DIGEST := ""')
+		qualified = source.sha256_text().to_upper() == _AI_PHASE_NATIVE_SOURCE_DIGEST
+	if qualified:
+		var programs: Array[Script] = [MonsterSourceCore, CardDefinitions, CombatCatalog]
+		var paths: Array[String] = [
+			"res://scripts/v075/monster/v075_monster_source_core.gd",
+			"res://scripts/v075/cards/v075_card_definition_registry.gd",
+			"res://scripts/v075/combat/v075_combat_catalog.gd",
+		]
+		var hashes: Array[String] = [
+			"D3F9F9D47AA9DEF1436F44AA88CE1BC644DE0583E2F9DA230B16D454C1038850",
+			"0A06F99A7ED010595865ED7D1C339FE15516586891E60C2C912729A745D92932",
+			"794A96F01864BAD5BFD78BBE396D585326916CD7A01CA4A2BAEACD7B17C97B19",
+		]
+		for index: int in range(programs.size()):
+			if programs[index] != load(paths[index]) or programs[index].resource_path != paths[index] or programs[index].source_code.sha256_text().to_upper() != hashes[index]:
+				qualified = false
+				break
+	if qualified:
+		for request: Dictionary in requests:
+			var primitive_fields: bool = typeof(request.get("expected_region_revision", -1)) == TYPE_INT
+			for field: String in ["request_id", "card_instance_id", "card_definition_id", "owner_player_id", "monster_card_mode", "target_region_id", "target_source_instance_id"]:
+				if typeof(request.get(field, "")) != TYPE_STRING:
+					primitive_fields = false
+					break
+			if not primitive_fields or not MonsterSourceCore._is_pure_data(request):
+				qualified = false
+				break
+	var definition_id: String = str(requests[0].get("card_definition_id", "")) if qualified else ""
+	if qualified:
+		for request: Dictionary in requests:
+			if str(request.get("card_definition_id", "")) != definition_id:
+				qualified = false
+				break
+	if not qualified:
+		for request: Dictionary in requests:
+			results.append(preview_monster_card_action(request))
+		return results
+	if not _initialized or _phase in TERMINAL_PHASES:
+		for request: Dictionary in requests:
+			results.append({"accepted": false, "reason_code": "monster_card_prebind_phase_invalid"})
+		return results
+	var card_definition: Dictionary = CardDefinitions.definition(definition_id)
+	var family_id: String = CardDefinitions.monster_family_id_from_card_type(str(card_definition.get("card_type", "")))
+	var source_definition: Dictionary = CombatCatalog.monster_source_definition(family_id)
+	if card_definition.is_empty() or source_definition.is_empty():
+		for request: Dictionary in requests:
+			results.append({"accepted": false, "reason_code": "monster_card_definition_unknown"})
+		return results
+	var normalized: Array[Dictionary] = []
+	for request: Dictionary in requests:
+		var normalized_request := {
+			"request_id": str(request.get("request_id", "")),
+			"card_instance_id": str(request.get("card_instance_id", "")),
+			"card_definition_id": definition_id,
+			"owner_player_id": str(request.get("owner_player_id", "")),
+			"card_rank": int(card_definition.get("level", 0)),
+			"monster_card_mode": str(request.get("monster_card_mode", "")),
+			"target_region_id": str(request.get("target_region_id", "")),
+			"target_source_instance_id": str(
+				request.get("target_source_instance_id", "")
+			),
+			"expected_region_revision": int(
+				request.get("expected_region_revision", -1)
+			),
+		}
+		normalized.append(normalized_request)
+	_v076_single_card_batch_preview_count += 1
+	return MonsterSourceCore.prebind_card_modes_same_call(_monster_state, normalized, source_definition)
 
 
 func validate_monster_prebound_action(action: Dictionary) -> Dictionary:
@@ -1571,7 +1658,14 @@ func apply_monster_damage_intent(intent: Dictionary) -> Dictionary:
 
 
 func public_monsters() -> Array:
-	var skill_public := MonsterSkillCore.public_projection(_skill_state)
+	return _public_monsters_from_skill_public(
+		MonsterSkillCore.public_projection(_skill_state)
+	)
+
+
+# The caller builds the validated skill projection in this synchronous request.
+# Nothing is cached across requests, viewers, authority revisions or ticks.
+func _public_monsters_from_skill_public(skill_public: Dictionary) -> Array:
 	var skill_by_source := {}
 	for row_variant in skill_public.get("sources", []) as Array:
 		var row := row_variant as Dictionary
@@ -1636,16 +1730,37 @@ func owner_private_skill_zone_for_public_facts(
 
 func _owner_private_skill_zone(
 	owner_player_id: String,
-	public_facilities: Array
+	public_facilities: Array,
+	public_monsters_snapshot: Variant = null
 ) -> Array:
-	var projection := MonsterSkillCore.owner_private_projection(
-		_skill_state,
-		owner_player_id
+	return _owner_private_skill_zone_from_projection(
+		owner_player_id,
+		public_facilities,
+		MonsterSkillCore.owner_private_projection(_skill_state, owner_player_id),
+		public_monsters_snapshot
 	)
+
+
+func _owner_private_skill_zone_from_projection(
+	owner_player_id: String,
+	public_facilities: Array,
+	projection: Dictionary,
+	public_monsters_snapshot: Variant = null
+) -> Array:
 	var result: Array = []
+	var public_rows: Array = (
+		public_monsters_snapshot as Array
+		if public_monsters_snapshot is Array
+		else []
+	)
+	var has_public_snapshot := public_monsters_snapshot is Array
 	for source_variant in projection.get("sources", []) as Array:
 		var source := source_variant as Dictionary
-		var public_source := _public_monster_by_id(
+		if not has_public_snapshot:
+			public_rows = public_monsters()
+			has_public_snapshot = true
+		var public_source := _public_monster_by_id_from_snapshot(
+			public_rows,
 			str(source.get("source_instance_id", ""))
 		)
 		var skills: Array = []
@@ -1816,12 +1931,27 @@ func projection_authority_for_viewer(
 	viewer_player_id: String,
 	private_player_facts: Dictionary = {}
 ) -> Dictionary:
+	var projected_phase := _phase
+	var skill_bundle := MonsterSkillCore.projection_bundle_for_viewer(
+		_skill_state, viewer_player_id
+	)
+	var projected_terminal := _terminal_quiescence_from_skill_report(
+		skill_bundle.get("terminal_quiescence", {}) as Dictionary
+	)
+	var projected_monsters := _public_monsters_from_skill_public(
+		skill_bundle.get("public_projection", {}) as Dictionary
+	)
 	return {
-		"phase": _phase,
-		"terminal_quiescence": terminal_quiescence_report(),
-		"public_monsters": public_monsters(),
+		"phase": projected_phase,
+		"terminal_quiescence": projected_terminal,
+		"public_monsters": projected_monsters,
 		"private_skill_zones_by_player": {
-			viewer_player_id: owner_private_skill_zone(viewer_player_id),
+			viewer_player_id: _owner_private_skill_zone_from_projection(
+				viewer_player_id,
+				[],
+				skill_bundle.get("owner_private_projection", {}) as Dictionary,
+				projected_monsters
+			),
 		},
 		"private_player_facts_by_player": {
 			viewer_player_id: private_player_facts.duplicate(true),
@@ -1868,9 +1998,95 @@ func rollback_checkpoint(checkpoint: Dictionary) -> Dictionary:
 	return rollback
 
 
+## Fresh public phase read for AI decisions. The full diagnostic snapshot remains
+## independently available; this DTO owns no gameplay state or retained snapshot.
+func ai_phase() -> Dictionary:
+	# Exact compiled identity closes inherited debug overrides. Hot source changes
+	# restore the original full producer, including any new diagnostic side effects.
+	var native: Script = load("res://scripts/v075/runtime/v075_combat_runtime_owner.gd") as Script
+	if not Thread.is_main_thread() or get_script() != native \
+			or native.resource_path != "res://scripts/v075/runtime/v075_combat_runtime_owner.gd":
+		return debug_snapshot()
+	var source: String = native.source_code.replace(
+		'const _AI_PHASE_NATIVE_SOURCE_DIGEST := "%s"' % _AI_PHASE_NATIVE_SOURCE_DIGEST,
+		'const _AI_PHASE_NATIVE_SOURCE_DIGEST := ""'
+	)
+	if source.sha256_text().to_upper() != _AI_PHASE_NATIVE_SOURCE_DIGEST:
+		return debug_snapshot()
+	# These are the two imported programs called by the discarded debug read.
+	# Both are pure local GDScript; no mutable catalog/Resource controls this read.
+	var skill_script: Script = MonsterSkillCore
+	var checkpoint_script: Script = CombatCheckpoint
+	if skill_script != load("res://scripts/v075/monster/v075_monster_private_skill_core.gd") \
+			or skill_script.resource_path != "res://scripts/v075/monster/v075_monster_private_skill_core.gd" \
+			or skill_script.source_code.sha256_text().to_upper() != "400A40EC157C0CEAAA51BA5D7B13F18FBEFAF99EA95557B608FE4669D418DF58" \
+			or checkpoint_script != load("res://scripts/v075/combat/v075_combat_checkpoint_v1.gd") \
+			or checkpoint_script.resource_path != "res://scripts/v075/combat/v075_combat_checkpoint_v1.gd" \
+			or checkpoint_script.source_code.sha256_text().to_upper() != "3572D6C8EABCCBF38AD67338DC32DF40A7BB54D94F126639FA1A9B9C9D3A4644":
+		return debug_snapshot()
+	return {
+		"schema": "V076CombatAIPhasePublicV1",
+		"ruleset_id": RULESET_ID,
+		"visibility_scope": "public",
+		"phase": _phase,
+	}
+
+## Fresh public revision at the existing legal-target/autonomy receipt boundary.
+## This read owns no gameplay state and does not stand in for a diagnostic audit.
+func public_revision() -> Dictionary:
+	if not Thread.is_main_thread():
+		return debug_snapshot()
+	var native: Script = load("res://scripts/v075/runtime/v075_combat_runtime_owner.gd") as Script
+	if native == null or get_script() != native \
+			or native.resource_path != "res://scripts/v075/runtime/v075_combat_runtime_owner.gd":
+		return debug_snapshot()
+	var source: String = native.source_code.replace(
+		'const _AI_PHASE_NATIVE_SOURCE_DIGEST := "%s"' % _AI_PHASE_NATIVE_SOURCE_DIGEST,
+		'const _AI_PHASE_NATIVE_SOURCE_DIGEST := ""'
+	)
+	if source.sha256_text().to_upper() != _AI_PHASE_NATIVE_SOURCE_DIGEST:
+		return debug_snapshot()
+	# Close all imported programs used by the discarded diagnostic producer.
+	var programs: Array[Script] = [MonsterSkillCore, CombatCheckpoint, CombatCatalog, CapabilityCatalog]
+	var paths := [
+		"res://scripts/v075/monster/v075_monster_private_skill_core.gd",
+		"res://scripts/v075/combat/v075_combat_checkpoint_v1.gd",
+		"res://scripts/v075/combat/v075_combat_catalog.gd",
+		"res://scripts/v075/combat/v075_combat_capability_catalog.gd",
+	]
+	var digests := [
+		"400A40EC157C0CEAAA51BA5D7B13F18FBEFAF99EA95557B608FE4669D418DF58",
+		"3572D6C8EABCCBF38AD67338DC32DF40A7BB54D94F126639FA1A9B9C9D3A4644",
+		"794A96F01864BAD5BFD78BBE396D585326916CD7A01CA4A2BAEACD7B17C97B19",
+		"72A77C7D3933EAD8ADE671C2EC35B8CF6985F21BA303FA1FA5FE509F8D495302",
+	]
+	for index in range(programs.size()):
+		var program := programs[index]
+		if program != load(paths[index]) or program.resource_path != paths[index] \
+				or program.source_code.sha256_text().to_upper() != digests[index]:
+			return debug_snapshot()
+	# The full producer warms this static catalog when monster rows exist.
+	# Preserve that first-read side effect before selecting the narrow result.
+	if not (_monster_state.get("sources", {}) as Dictionary).is_empty() \
+			and CombatCatalog._catalog_cache.is_empty():
+		return debug_snapshot()
+	var public_fields: Variant = (MonsterSkillCore as Script).get_script_constant_map().get(&"PUBLIC_RESULT_FIELDS")
+	if not (public_fields is Array):
+		return debug_snapshot()
+	for public_field in public_fields as Array:
+		if not (public_field is String):
+			return debug_snapshot()
+	return {
+		"schema": "V076CombatPublicRevisionV1",
+		"ruleset_id": RULESET_ID,
+		"visibility_scope": "public",
+		"revision": _revision,
+	}
+
 func debug_snapshot() -> Dictionary:
+	var skill_public := MonsterSkillCore.public_projection(_skill_state)
 	var privacy := MonsterSkillCore.public_projection_privacy_report(
-		MonsterSkillCore.public_projection(_skill_state)
+		skill_public
 	)
 	var receipt_integrity := combat_receipt_integrity_report(
 		_combat_receipt_journal
@@ -1897,7 +2113,9 @@ func debug_snapshot() -> Dictionary:
 		"combat_legacy_fallback_count": 0,
 		"connected_domain_count": CUTOVER_DOMAIN_COUNT,
 		"cutover_domain_count": CUTOVER_DOMAIN_COUNT,
-		"monster_source_count": public_monsters().size(),
+		"monster_source_count": (
+			_public_monsters_from_skill_public(skill_public).size()
+		),
 		"monster_card_mode_counts": _monster_card_mode_counts.duplicate(true),
 		"monster_autonomy_target_count": _autonomy_target_count,
 		"monster_hungry_fallback_count": _hungry_fallback_count,
@@ -1936,7 +2154,7 @@ func debug_snapshot() -> Dictionary:
 		"old_monster_controller_production_reachable_count": 0,
 		"old_military_controller_production_reachable_count": 0,
 		"checkpoint_pure_data": CombatCheckpoint.is_pure_data(
-			_checkpoint_state()
+			_checkpoint_state(false)
 		),
 		"production_save_write_count": 0,
 		"save_owner_connected": false,
@@ -2286,7 +2504,7 @@ func _build_basic_attack(
 		_batch_id,
 		str(plan.get("source_instance_id", "")),
 	]
-	return CombatDamageCore.build_facility_damage_batch(
+	var attack := CombatDamageCore.build_facility_damage_batch(
 		"effect.monster.basic_attack",
 		combat_receipt_id,
 		"monster_basic_attack",
@@ -2296,6 +2514,23 @@ func _build_basic_attack(
 			"damage_amount": damage,
 		}]
 	)
+	if bool(attack.get("accepted", false)):
+		# Public aftermath facts for the existing receipt-driven battle stage.
+		# The damage intents and their exact-once settlement stay unchanged.
+		var source := _public_monster_by_id(str(plan.get("source_instance_id", "")))
+		attack["source_instance_id"] = str(source.get("source_instance_id", ""))
+		attack["source_generation"] = int(source.get("source_generation", 0))
+		attack["source_public_name"] = str(source.get("display_name", ""))
+		attack["source_rank"] = int(plan.get("source_rank", 1))
+		attack["monster_family_id"] = str(source.get("monster_family_id", ""))
+		attack["preferred_industry_color"] = str(source.get("preferred_industry_color", ""))
+		attack["start_region_id"] = str(source.get("region_id", ""))
+		attack["target_kind"] = "facility"
+		attack["target_facility_id"] = target_id
+		attack["target_region_id"] = str(facility.get("region_id", ""))
+		attack["facility_type"] = str(facility.get("facility_type", ""))
+		attack["damage_amount"] = int(attack.get("total_damage", 0))
+	return attack
 
 
 func _synchronize_skill_sources() -> Dictionary:
@@ -2467,7 +2702,14 @@ func _skill_fizzle(reason_code: String) -> Dictionary:
 
 
 func _public_monster_by_id(source_id: String) -> Dictionary:
-	for source_variant in public_monsters():
+	return _public_monster_by_id_from_snapshot(public_monsters(), source_id)
+
+
+func _public_monster_by_id_from_snapshot(
+	public_rows: Array,
+	source_id: String
+) -> Dictionary:
+	for source_variant in public_rows:
 		var source := source_variant as Dictionary
 		if str(source.get("source_instance_id", "")) == source_id:
 			return source.duplicate(true)
@@ -2662,29 +2904,29 @@ func _record_receipt(
 	return envelope
 
 
-func _checkpoint_state() -> Dictionary:
+func _checkpoint_state(copy_containers: bool = true) -> Dictionary:
 	return {
 		"lineage_id": _lineage_id,
 		"revision": _revision,
-		"receipt_journal": _combat_receipt_journal.duplicate(true),
-		"effect_commit_witness": _effect_commit_witness.duplicate(true),
+		"receipt_journal": (_combat_receipt_journal.duplicate(true) if copy_containers else _combat_receipt_journal),
+		"effect_commit_witness": (_effect_commit_witness.duplicate(true) if copy_containers else _effect_commit_witness),
 		"initialized": _initialized,
-		"player_ids": _player_ids.duplicate(),
+		"player_ids": (_player_ids.duplicate() if copy_containers else _player_ids),
 		"phase": _phase,
 		"batch_id": _batch_id,
 		"batch_index": _batch_index,
-		"topology_snapshot": _topology_snapshot.duplicate(true),
-		"monster_state": _monster_state.duplicate(true),
-		"skill_state": _skill_state.duplicate(true),
-		"military_locks": _military_locks.duplicate(true),
-		"processed_missions": _processed_missions.duplicate(true),
-		"processed_receipt_keys": _processed_receipt_keys.duplicate(true),
-		"processed_movement_ids": _processed_movement_ids.duplicate(true),
-		"processed_autonomy_plans": _processed_autonomy_plans.duplicate(true),
-		"last_autonomy_plan": _last_autonomy_plan.duplicate(true),
-		"tracked_targets_by_source": _tracked_targets_by_source.duplicate(true),
-		"public_results": _public_results.duplicate(true),
-		"monster_card_mode_counts": _monster_card_mode_counts.duplicate(true),
+		"topology_snapshot": (_topology_snapshot.duplicate(true) if copy_containers else _topology_snapshot),
+		"monster_state": (_monster_state.duplicate(true) if copy_containers else _monster_state),
+		"skill_state": (_skill_state.duplicate(true) if copy_containers else _skill_state),
+		"military_locks": (_military_locks.duplicate(true) if copy_containers else _military_locks),
+		"processed_missions": (_processed_missions.duplicate(true) if copy_containers else _processed_missions),
+		"processed_receipt_keys": (_processed_receipt_keys.duplicate(true) if copy_containers else _processed_receipt_keys),
+		"processed_movement_ids": (_processed_movement_ids.duplicate(true) if copy_containers else _processed_movement_ids),
+		"processed_autonomy_plans": (_processed_autonomy_plans.duplicate(true) if copy_containers else _processed_autonomy_plans),
+		"last_autonomy_plan": (_last_autonomy_plan.duplicate(true) if copy_containers else _last_autonomy_plan),
+		"tracked_targets_by_source": (_tracked_targets_by_source.duplicate(true) if copy_containers else _tracked_targets_by_source),
+		"public_results": (_public_results.duplicate(true) if copy_containers else _public_results),
+		"monster_card_mode_counts": (_monster_card_mode_counts.duplicate(true) if copy_containers else _monster_card_mode_counts),
 		"autonomy_target_count": _autonomy_target_count,
 		"hungry_fallback_count": _hungry_fallback_count,
 		"movement_count": _movement_count,

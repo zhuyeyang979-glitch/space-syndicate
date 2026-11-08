@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=17 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/ui/v074/V074SampleGameScreen.tscn" id="1_base"]
 [ext_resource type="Script" path="res://scripts/ui/v075/v075_sample_game_screen.gd" id="2_wrapper"]
@@ -9,6 +9,10 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/v076/V076DeckLifecyclePresentation.tscn" id="7_deck_lifecycle"]
 [ext_resource type="Script" path="res://scripts/presentation/v076_presentation_animation_director.gd" id="8_animation_director"]
 [ext_resource type="PackedScene" path="res://scenes/runtime/presentation/CommercialAudioPresentationHost.tscn" id="9_commercial_audio"]
+
+[ext_resource type="Script" path="res://scripts/ui/v076/v076_expanded_playfield_layout.gd" id="10_planet_first"]
+[ext_resource type="PackedScene" path="res://scenes/ui/v076/v076_vertical_supply_rail_layout.tscn" id="11_vertical_supply"]
+[ext_resource type="Script" path="res://scripts/ui/v076/v076_planet_focus_zoom_controller.gd" id="12_planet_focus"]
 
 [sub_resource type="StyleBoxFlat" id="StyleCombatOverlay"]
 bg_color = Color(0.026, 0.044, 0.073, 0.985)
@@ -81,7 +85,7 @@ z_index = 60
 
 [node name="V075PacingControls" type="HBoxContainer" parent="RootMargin/Shell/Header/HeaderMargin/HeaderRows/HeaderUtilityRow"]
 unique_name_in_owner = true
-visible = false
+visible = true
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 4
@@ -102,7 +106,7 @@ text = "1×"
 unique_name_in_owner = true
 custom_minimum_size = Vector2(42, 28)
 layout_mode = 2
-tooltip_text = "Candidate 2 默认速度"
+tooltip_text = "双倍速度"
 text = "2×"
 
 [node name="Speed4xButton" type="Button" parent="RootMargin/Shell/Header/HeaderMargin/HeaderRows/HeaderUtilityRow/V075PacingControls"]
@@ -195,7 +199,7 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 14
-text = "DIRECT ACTION"
+text = "战斗行动"
 vertical_alignment = 1
 
 [node name="Status" type="Label" parent="RootMargin/Shell/TableArea/V075RightSidebar/V075CombatStackHost/V075CombatOverlay/Margin/Rows/Header"]
@@ -208,6 +212,52 @@ text = "等待战斗投影"
 text_overrun_behavior = 3
 horizontal_alignment = 2
 vertical_alignment = 1
+
+[node name="WindowControls" type="HBoxContainer" parent="RootMargin/Shell/TableArea/V075RightSidebar/V075CombatStackHost/V075CombatOverlay/Margin/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+alignment = 2
+theme_override_constants/separation = 7
+
+[node name="PreviousCombatWindow" type="Button" parent="RootMargin/Shell/TableArea/V075RightSidebar/V075CombatStackHost/V075CombatOverlay/Margin/Rows/WindowControls"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+disabled = true
+tooltip_text = "切换到上一个战斗观测窗"
+text = "‹"
+
+[node name="NextCombatWindow" type="Button" parent="RootMargin/Shell/TableArea/V075RightSidebar/V075CombatStackHost/V075CombatOverlay/Margin/Rows/WindowControls"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+disabled = true
+tooltip_text = "切换到下一个战斗观测窗"
+text = "›"
+
+[node name="PopOutCombatWindow" type="Button" parent="RootMargin/Shell/TableArea/V075RightSidebar/V075CombatStackHost/V075CombatOverlay/Margin/Rows/WindowControls"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+disabled = true
+tooltip_text = "弹出当前战斗观测窗"
+text = "↗"
+
+[node name="ReopenCombatWindow" type="Button" parent="RootMargin/Shell/TableArea/V075RightSidebar/V075CombatStackHost/V075CombatOverlay/Margin/Rows/WindowControls"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+disabled = true
+tooltip_text = "恢复最近关闭的战斗观测窗"
+text = "↺"
+
+[node name="CloseCombatWindow" type="Button" parent="RootMargin/Shell/TableArea/V075RightSidebar/V075CombatStackHost/V075CombatOverlay/Margin/Rows/WindowControls"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+disabled = true
+tooltip_text = "关闭当前战斗观测窗；战斗照常结算"
+text = "×"
 
 [node name="CollapseButton" type="Button" parent="RootMargin/Shell/TableArea/V075RightSidebar/V075CombatStackHost/V075CombatOverlay/Margin/Rows/Header"]
 unique_name_in_owner = true
@@ -255,7 +305,7 @@ theme_override_constants/separation = 4
 [node name="FeedTitle" type="Label" parent="RootMargin/Shell/TableArea/V075RightSidebar/PublicActionFeedPanel/FeedMargin/FeedRows"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
-text = "公开行动 ACTION FEED"
+text = "公开行动"
 
 [node name="CurrentActionBanner" type="Label" parent="RootMargin/Shell/TableArea/V075RightSidebar/PublicActionFeedPanel/FeedMargin/FeedRows"]
 unique_name_in_owner = true
@@ -356,13 +406,13 @@ theme_override_styles/panel = SubResource("StyleCurrentAction")
 [node name="ActionMargin" type="MarginContainer" parent="RootMargin/Shell/DockPanel/DockMargin/DockRows/DockBody/QueuePanel/QueueRows/CurrentActionPanel"]
 layout_mode = 2
 theme_override_constants/margin_left = 7
-theme_override_constants/margin_top = 5
+theme_override_constants/margin_top = 2
 theme_override_constants/margin_right = 7
-theme_override_constants/margin_bottom = 5
+theme_override_constants/margin_bottom = 2
 
 [node name="ActionRows" type="VBoxContainer" parent="RootMargin/Shell/DockPanel/DockMargin/DockRows/DockBody/QueuePanel/QueueRows/CurrentActionPanel/ActionMargin"]
 layout_mode = 2
-theme_override_constants/separation = 3
+theme_override_constants/separation = 2
 
 [node name="CurrentActionTitle" type="Label" parent="RootMargin/Shell/DockPanel/DockMargin/DockRows/DockBody/QueuePanel/QueueRows/CurrentActionPanel/ActionMargin/ActionRows"]
 unique_name_in_owner = true
@@ -371,14 +421,29 @@ theme_override_font_sizes/font_size = 12
 text = "当前行动 · 请选择卡牌"
 text_overrun_behavior = 3
 
-[node name="CurrentActionDetails" type="Label" parent="RootMargin/Shell/DockPanel/DockMargin/DockRows/DockBody/QueuePanel/QueueRows/CurrentActionPanel/ActionMargin/ActionRows"]
+[node name="CurrentActionDetailsScroll" type="ScrollContainer" parent="RootMargin/Shell/DockPanel/DockMargin/DockRows/DockBody/QueuePanel/QueueRows/CurrentActionPanel/ActionMargin/ActionRows"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 0
+mouse_filter = 1
+focus_mode = 2
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 2
+tooltip_text = "完整费用与目标；内容较长时可用滚轮继续阅读。确认按钮在下方。"
+
+[node name="CurrentActionDetails" type="Label" parent="RootMargin/Shell/DockPanel/DockMargin/DockRows/DockBody/QueuePanel/QueueRows/CurrentActionPanel/ActionMargin/ActionRows/CurrentActionDetailsScroll"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 0
+mouse_filter = 2
 theme_override_colors/font_color = Color(0.78, 0.86, 0.95, 1)
-theme_override_font_sizes/font_size = 10
+theme_override_font_sizes/font_size = 13
 text = "点击牌轨查看价格，或点击手牌选择行动。"
-text_overrun_behavior = 3
-autowrap_mode = 2
+text_overrun_behavior = 0
+autowrap_mode = 3
 
 [node name="CurrentActionReason" type="Label" parent="RootMargin/Shell/DockPanel/DockMargin/DockRows/DockBody/QueuePanel/QueueRows/CurrentActionPanel/ActionMargin/ActionRows"]
 unique_name_in_owner = true
@@ -406,3 +471,48 @@ custom_minimum_size = Vector2(92, 28)
 layout_mode = 2
 disabled = true
 text = "确认"
+
+[node name="PlanetFirstLayout" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("10_planet_first")
+
+[node name="VerticalSupplyLayout" parent="." instance=ExtResource("11_vertical_supply")]
+layout_mode = 0
+
+[node name="PlanetFocusZoom" type="Node" parent="."]
+script = ExtResource("12_planet_focus")
+
+[node name="PlanetFirstLayoutButton" type="Button" parent="RootMargin/Shell/Header/HeaderMargin/HeaderRows/HeaderUtilityRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(80, 28)
+layout_mode = 2
+tooltip_text = "切换星球优先布局；保留当前对局，随时返回原布局。"
+text = "星球优先"
+
+[node name="StandardEconomicModeRow" type="HBoxContainer" parent="OverlayLayer/StartOverlay/Center/Panel/Margin/Rows/PlayerButtons/V074SettingsStack" index="2"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="StandardEconomicModeLabel" type="Label" parent="OverlayLayer/StartOverlay/Center/Panel/Margin/Rows/PlayerButtons/V074SettingsStack/StandardEconomicModeRow"]
+layout_mode = 2
+text = "经济模式"
+
+[node name="StandardEconomicModeOption" type="OptionButton" parent="OverlayLayer/StartOverlay/Center/Panel/Margin/Rows/PlayerButtons/V074SettingsStack/StandardEconomicModeRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "候选模式只在新局显式选择；普通菜单每次回到旧标准经济。"
+
+[node name="StandardEconomicModeHint" type="Label" parent="OverlayLayer/StartOverlay/Center/Panel/Margin/Rows/PlayerButtons/V074SettingsStack" index="3"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "基础经济：设施收益受昼夜与区域完整度影响。"
+autowrap_mode = 3
+
+[node name="StartConfiguredButton" parent="OverlayLayer/StartOverlay/Center/Panel/Margin/Rows/PlayerButtons/V074SettingsStack" index="4"]

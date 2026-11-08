@@ -1,0 +1,8 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/ui/v076/V076CombatAttackStage.tscn" id="1_stage"]
+[ext_resource type="Script" path="res://scripts/presentation/candidates/v076_combat_zero_damage_stage.gd" id="2_candidate"]
+
+[node name="V076CombatZeroDamageStage" instance=ExtResource("1_stage")]
+script = ExtResource("2_candidate")
+editor_description = "Public result feedback candidate. Original receipt lifetime and animation duration preserved."
