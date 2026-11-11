@@ -1,4 +1,4 @@
-param([string]$RecoveryFixtureRoot = "")
+param([string]$RecoveryFixtureRoot = "", [string]$StorageRoot = "")
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
@@ -156,11 +156,69 @@ foreach ($field in @("worktree", "role", "port", "godot_path", "endpoint_owner_p
 $archiveAst = @($launcherAst.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq "Archive-RoleIdentityRecords" }, $true))[0]
 Assert-IdentityContract -Condition ($archiveAst.Extent.Text -notmatch "Stop-Process|CloseMainWindow|Start-Process|auth.token|funplay_mcp_settings") -Message "Metadata archival has no process, token or safety-setting operations."
 
+$identityWrites = @($launcherAst.FindAll({
+    param($node)
+    $node -is [Management.Automation.Language.InvokeMemberExpressionAst] -and
+        $node.Member -is [Management.Automation.Language.StringConstantExpressionAst] -and
+        $node.Member.Value -ceq "WriteAllText" -and
+        $node.Arguments[0] -is [Management.Automation.Language.VariableExpressionAst] -and
+        $node.Arguments[0].VariablePath.UserPath -cin @("endpointPath", "pidPath", "connectionPath")
+}, $true) | Sort-Object { $_.Extent.StartOffset })
+$readyRecord = @($launcherAst.FindAll({
+    param($node)
+    $node -is [Management.Automation.Language.AssignmentStatementAst] -and
+        $node.Left -is [Management.Automation.Language.VariableExpressionAst] -and
+        $node.Left.VariablePath.UserPath -ceq "connection"
+}, $true))
+Assert-IdentityContract -Condition (
+    $identityWrites.Count -eq 3 -and $readyRecord.Count -eq 1 -and
+    $identityWrites[0].Extent.StartOffset -gt $readyRecord[0].Extent.EndOffset -and
+    $identityWrites[0].Arguments[0].VariablePath.UserPath -ceq "endpointPath" -and
+    $identityWrites[1].Arguments[0].VariablePath.UserPath -ceq "pidPath" -and
+    $identityWrites[2].Arguments[0].VariablePath.UserPath -ceq "connectionPath"
+) -Message "Publish role identity records only after building the verified connection."
+
 if ($RecoveryFixtureRoot) {
     Import-Module (Join-Path $PSScriptRoot "local_storage_policy.psm1") -Force
-    $fixtureRoot = Assert-SpaceSyndicateOutputPath $RecoveryFixtureRoot
+    $storage = Get-SpaceSyndicateStorage -ProjectPath (Split-Path -Parent $PSScriptRoot) -StorageRoot $StorageRoot -ReadOnly
+    $fixtureRoot = Assert-SpaceSyndicateOutputPath -Path $RecoveryFixtureRoot -ApprovedRoot $storage.Root
     Assert-RoleMetadataPathChain $fixtureRoot
     if (Test-Path -LiteralPath $fixtureRoot) { throw "Recovery fixture root must be fresh." }
+
+    $busyRoot = Join-Path $fixtureRoot "busy-stop"
+    [IO.Directory]::CreateDirectory($busyRoot) | Out-Null
+    $roleOperation = Enter-RoleGodotWorkspaceOperation -ResolvedWorktree $busyRoot
+    try {
+        $stopScript = Join-Path $PSScriptRoot "stop_role_godot_mcp.ps1"
+        $stopOutput = & (Join-Path $PSHOME "pwsh.exe") -NoProfile -File $stopScript -Worktree $busyRoot 2>&1
+        $stopExit = $LASTEXITCODE
+        Assert-IdentityContract -Condition (
+            $stopExit -eq 1 -and
+            ($stopOutput -join " ").Contains("Another role operation is already active for this worktree.")
+        ) -Message "A concurrent stop must refuse while startup holds the worktree lock."
+        Assert-IdentityContract -Condition (
+            -not (Test-Path -LiteralPath (Join-Path $busyRoot ".codex-godot"))
+        ) -Message "A refused stop must leave the worktree metadata untouched."
+    } finally {
+        $roleOperation.ReleaseMutex()
+        $roleOperation.Dispose()
+    }
+
+    $partialRoot = Join-Path $fixtureRoot "partial-stop"
+    $partialMetadata = Join-Path $partialRoot ".codex-godot"
+    [IO.Directory]::CreateDirectory($partialMetadata) | Out-Null
+    $partialEndpoint = Join-Path $partialMetadata "endpoint.txt"
+    [IO.File]::WriteAllText($partialEndpoint, "http://127.0.0.1:23207/")
+    $partialHash = (Get-FileHash -LiteralPath $partialEndpoint).Hash
+    $stopOutput = & (Join-Path $PSHOME "pwsh.exe") -NoProfile -File $stopScript -Worktree $partialRoot 2>&1
+    $stopExit = $LASTEXITCODE
+    Assert-IdentityContract -Condition (
+        $stopExit -eq 1 -and ($stopOutput -join " ").Contains("Role identity records are incomplete.")
+    ) -Message "A stop with incomplete identity records must refuse."
+    Assert-IdentityContract -Condition (
+        (Test-Path -LiteralPath $partialEndpoint) -and (Get-FileHash -LiteralPath $partialEndpoint).Hash -ceq $partialHash
+    ) -Message "A refused stop must preserve incomplete identity records."
+
     foreach ($caseName in @("success", "changed", "refused")) {
         $caseRoot = Join-Path $fixtureRoot $caseName
         $metadataRoot = Join-Path $caseRoot "records"

@@ -69,7 +69,29 @@ function Test-RoleGodotProcessStartIdentity {
 }
 
 
+function Enter-RoleGodotWorkspaceOperation {
+    param([Parameter(Mandatory)][string]$ResolvedWorktree)
+
+    $worktreeBytes = [Text.Encoding]::UTF8.GetBytes($ResolvedWorktree.ToUpperInvariant())
+    $key = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($worktreeBytes)).Substring(0, 24)
+    $mutex = [Threading.Mutex]::new($false, "Local\SpaceSyndicateMcpStartup-$key")
+    try {
+        try {
+            if (-not $mutex.WaitOne(0)) {
+                throw "Another role operation is already active for this worktree."
+            }
+        } catch [Threading.AbandonedMutexException] {
+            # WaitOne acquired the abandoned mutex; callers still verify process ownership.
+        }
+        return $mutex
+    } catch {
+        $mutex.Dispose()
+        throw
+    }
+}
+
 Export-ModuleMember -Function @(
+    "Enter-RoleGodotWorkspaceOperation",
     "ConvertTo-RoleGodotProcessStartUtc",
     "Test-RoleGodotProcessStartIdentity"
 )

@@ -48,17 +48,12 @@ if (-not (Test-Path -LiteralPath $GodotPath)) {
 }
 $resolvedGodotPath = (Resolve-Path -LiteralPath $GodotPath).Path
 
-$startupLockName = "Local\SpaceSyndicateMcpStartup-" + [Convert]::ToHexString(
-    [Security.Cryptography.SHA256]::HashData([Text.UTF8Encoding]::new($false).GetBytes($root.ToUpperInvariant()))).Substring(0, 24)
-$startupMutex = [Threading.Mutex]::new($false, $startupLockName)
-$startupLockHeld = $false
+Import-Module (Join-Path $PSScriptRoot "role_godot_mcp_process_identity.psm1") -Force
+$roleOperation = Enter-RoleGodotWorkspaceOperation -ResolvedWorktree $root
 try {
-    try { $startupLockHeld = $startupMutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $startupLockHeld = $true }
-    if (-not $startupLockHeld) { throw "Another startup/recovery is already active for this worktree." }
 
 $roleSlug = $Role.ToLowerInvariant()
 Import-Module (Join-Path $PSScriptRoot "local_storage_policy.psm1") -Force
-Import-Module (Join-Path $PSScriptRoot "role_godot_mcp_process_identity.psm1") -Force
 $storage = Get-SpaceSyndicateStorage -ProjectPath $root -StorageRoot $StorageRoot -ReadOnly
 # Only small connection/token metadata stays beside the existing worktree.
 $localRoot = Join-Path $root ".codex-godot"
@@ -335,7 +330,6 @@ $settingsDirectory = Join-Path $roamingRoot "Godot\app_userdata\太空辛迪加"
 )
 
 $endpoint = "http://127.0.0.1:$Port/"
-[System.IO.File]::WriteAllText($endpointPath, $endpoint, [System.Text.UTF8Encoding]::new($false))
 $logPath = Join-Path $logRoot ("godot_{0}.log" -f (Get-Date -Format "yyyyMMdd_HHmmss"))
 $arguments = @(
     "--editor",
@@ -380,7 +374,6 @@ try {
     $processHandle = $process.Handle
     $processStartTimeUtc = $process.StartTime.ToUniversalTime().ToString("o")
     $processCimCreationUtc = Assert-LaunchedRoleProcessIdentity -OwnedProcess $process -ExpectedHandle $processHandle -ExpectedStartTimeUtc $processStartTimeUtc -ExpectedParentPid $launchParentPid -ExpectedCimCreationUtc $null
-    [System.IO.File]::WriteAllText($pidPath, [string]$process.Id, [System.Text.UTF8Encoding]::new($false))
 
     $headers = @{ "X-Funplay-MCP-Token" = $token; "MCP-Protocol-Version" = "2025-11-25" }
     $deadline = (Get-Date).AddSeconds($StartupTimeoutSeconds)
@@ -466,6 +459,9 @@ try {
     renderer = $Renderer
     resolution = ("{0}x{1}" -f $ResolutionWidth, $ResolutionHeight)
     }
+    # Publish the role records only after verifying the ready process and endpoint.
+    [System.IO.File]::WriteAllText($endpointPath, $endpoint, [System.Text.UTF8Encoding]::new($false))
+    [System.IO.File]::WriteAllText($pidPath, [string]$process.Id, [System.Text.UTF8Encoding]::new($false))
     [System.IO.File]::WriteAllText(
         $connectionPath,
         ($connection | ConvertTo-Json -Depth 5),
@@ -525,6 +521,6 @@ try {
 }
 
 } finally {
-    if ($startupLockHeld) { $startupMutex.ReleaseMutex() }
-    $startupMutex.Dispose()
+    $roleOperation.ReleaseMutex()
+    $roleOperation.Dispose()
 }

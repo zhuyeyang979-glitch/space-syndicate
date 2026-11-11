@@ -13,10 +13,16 @@ $processIdentityModule = Join-Path `
 Import-Module -Name $processIdentityModule -Force -ErrorAction Stop
 
 $root = (Resolve-Path -LiteralPath $Worktree).Path.TrimEnd("\")
+$roleOperation = Enter-RoleGodotWorkspaceOperation -ResolvedWorktree $root
+try {
 $localRoot = Join-Path $root ".codex-godot"
 $connectionPath = Join-Path $localRoot "connection.json"
 $pidPath = Join-Path $localRoot "godot.pid"
 $endpointPath = Join-Path $localRoot "endpoint.txt"
+$identityFiles = @($connectionPath, $pidPath, $endpointPath | Where-Object { Test-Path -LiteralPath $_ })
+if ($identityFiles.Count -notin @(0, 3)) {
+    throw "Role identity records are incomplete. No stop was performed."
+}
 $connection = if (Test-Path -LiteralPath $connectionPath) {
     Get-Content -LiteralPath $connectionPath -Raw | ConvertFrom-Json
 } else {
@@ -80,7 +86,16 @@ function Get-OwnedProcessCount {
     return @(Get-OwnedProcessRows).Count
 }
 
-if (-not (Test-Path -LiteralPath $pidPath)) {
+if ($identityFiles.Count -eq 0) {
+    $untrackedProcesses = @(Get-CimInstance Win32_Process -Property Name,ProcessId,CommandLine -ErrorAction Stop |
+        Where-Object {
+            [string]$_.Name -like "Godot*" -or
+                (-not [string]::IsNullOrWhiteSpace([string]$_.CommandLine) -and
+                    (Test-CommandLineWorktreeBinding -CommandLine ([string]$_.CommandLine) -ExpectedRoot $root))
+        })
+    if ($untrackedProcesses.Count -gt 0) {
+        throw "Cannot verify role stopped while Godot processes are present and the role has no identity record."
+    }
     $endpointCount = Get-EndpointCount
     $ownedCount = Get-OwnedProcessCount
     $result = [ordered]@{
@@ -191,3 +206,7 @@ $result = [ordered]@{
 }
 $result | ConvertTo-Json -Depth 5
 if (-not $result.stopped) { exit 1 }
+} finally {
+    $roleOperation.ReleaseMutex()
+    $roleOperation.Dispose()
+}
