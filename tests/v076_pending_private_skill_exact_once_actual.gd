@@ -80,6 +80,7 @@ func _run() -> void:
 
 	var owner := flow.get_node("V075RuntimeOwner")
 	var screen := main.get_node("V075GameScreen")
+	var combat_status := screen.get_node("%Status") as Label
 	var surface := main.get_node(COMBAT_SURFACE_NODE_PATH)
 	var dock := main.get_node(SKILL_DOCK_NODE_PATH)
 	var skill_cards := main.get_node(SKILL_CARDS_NODE_PATH)
@@ -169,6 +170,7 @@ func _run() -> void:
 		)),
 		"projection refresh cannot unlock an in-flight private request"
 	)
+	_expect(combat_status.text == "技能请求已提交，等待结果", "projection refresh preserves waiting text")
 	screen.call("apply_owner_private_receipt", {
 		"schema": "V075OwnerPrivateApplicationReceiptV1",
 		"receipt_scope": "owner_private",
@@ -327,6 +329,7 @@ func _run() -> void:
 		)),
 		"matching transport cancellation clears Screen and Dock"
 	)
+	_expect(combat_status.text == "已取消技能请求", "matching cancellation replaces waiting text")
 	var runtime_after_cancel := owner.call("debug_snapshot") as Dictionary
 	_expect(
 		_counter_delta(

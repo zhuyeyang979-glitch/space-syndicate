@@ -343,7 +343,8 @@ func _tooltip_text(skill: Dictionary) -> String:
 	for color_id in COLOR_IDS:
 		var amount := int(costs.get(color_id, 0))
 		if amount > 0:
-			cost_parts.append("%s%d" % [color_id, amount])
+			var industry: Dictionary = CardPlayerFacePublicTokenManifestV1.INDUSTRY_PRESENTATION[color_id]
+			cost_parts.append("%s%d" % [industry["label"], amount])
 	return "%s；状态%s；目标%s；消耗%s；冷却剩余%d批%s" % [
 		str(skill.get("display_name", "未命名技能")),
 		_state_text(skill),

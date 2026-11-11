@@ -1,4 +1,4 @@
-# V2 isolated candidate only: not yet run in Godot, no actual player input.
+# Isolated Screen fixture for private skill request and receipt text.
 extends SceneTree
 
 const ScreenScene := preload("res://scenes/ui/v075/V075SampleGameScreen.tscn")
@@ -72,6 +72,9 @@ func _case(mode: String) -> void:
 		else:
 			_expect(bool(screen.combat_debug_snapshot().get("private_skill_submission_pending", false)), "asynchronous request stays pending")
 			_expect(status.text == "技能请求已提交，等待结果", "only pending request shows waiting")
+			screen.apply_combat_projection({})
+			_expect(status.text == "技能请求已提交，等待结果", "empty projection preserves pending text")
+			screen.apply_combat_projection(projection, "monster.tech.local.01")
 			var first_id := str(observed["last_id"])
 			surface.private_target_selection_requested.emit(request)
 			_expect(int(observed["count"]) == 1, "duplicate input while pending emits no new intent")
@@ -96,6 +99,24 @@ func _case(mode: String) -> void:
 			screen.apply_owner_private_receipt({"schema": "V075OwnerPrivateApplicationReceiptV1", "receipt_scope": "owner_private", "owner_player_id": "player.local", "intent_id": second_id, "intent_kind": "other.kind", "accepted": false, "reason_code": "target_invalid"})
 			_expect(bool(screen.combat_debug_snapshot().get("private_skill_submission_pending", false)) and str(screen.get("_private_pending_id")) == second_id, "wrong kind cannot clear pending request")
 			_expect(status.text == "技能请求已提交，等待结果", "wrong kind cannot overwrite newer combat pending status")
+			var action_text_before := action_status.text
+			var private_history_before := int(screen.get("_local_feedback_sequence"))
+			for untrusted_owner in ["player.rival", ""]:
+				screen.apply_owner_private_receipt({
+					"schema": "V075OwnerPrivateApplicationReceiptV1",
+					"receipt_scope": "owner_private",
+					"owner_player_id": untrusted_owner,
+					"intent_id": second_id,
+					"intent_kind": KIND,
+					"accepted": true,
+				})
+				_expect(
+					str(screen.get("_private_pending_id")) == second_id
+					and status.text == "技能请求已提交，等待结果"
+					and action_status.text == action_text_before
+					and int(screen.get("_local_feedback_sequence")) == private_history_before,
+					"foreign and ownerless success receipts cannot affect the current request"
+				)
 			screen.apply_owner_private_receipt({"schema": "V075OwnerPrivateApplicationReceiptV1", "receipt_scope": "owner_private", "owner_player_id": "player.local", "intent_id": second_id, "intent_kind": KIND, "accepted": false, "reason_code": "available_unreserved_assets_insufficient"})
 			_expect(not bool(screen.combat_debug_snapshot().get("private_skill_submission_pending", true)), "new matching receipt releases pending")
 			_expect(status.text == "可用资产不足（已预留的资产不能重复使用），请选择其他卡牌。", "new matching failure replaces combat pending status")

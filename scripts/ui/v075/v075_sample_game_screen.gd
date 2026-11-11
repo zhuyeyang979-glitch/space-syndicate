@@ -38,6 +38,7 @@ const DEFAULT_PRIVATE_SKILL_INTENT_KIND := (
 )
 const DEFAULT_MILITARY_INTENT_KIND := "combat.military_mission.select"
 const PRIVATE_SKILL_EXECUTION_MODE := "private_instant_serial"
+const PRIVATE_SKILL_WAITING := "技能请求已提交，等待结果"
 const MILITARY_EXECUTION_MODE := "private_direct_action"
 const CapabilityCatalog := preload(
 	"res://scripts/v075/combat/v075_combat_capability_catalog.gd"
@@ -2416,6 +2417,7 @@ func _consume_v076_pending_transport_receipt(receipt: Dictionary) -> bool:
 			_v076_buffered_action_context_by_intent.erase(intent_id)
 		if private_cancelled:
 			_set_private_pending(false)
+			_combat_status.text = "已取消技能请求"
 		if military_cancelled:
 			_military_pending_id = ""
 		if remove_ctx or private_cancelled or military_cancelled:
@@ -3443,10 +3445,16 @@ func apply_owner_private_receipt(receipt: Dictionary) -> void:
 	if buffered_id.is_empty() and exact_military_dto:
 		buffered_id = str(receipt.get("receipt_id", ""))
 	var receipt_kind := str(receipt.get("intent_kind", ""))
+	var skill := receipt_kind == _private_skill_intent_kind()
+	if skill != (receipt_schema == "V075OwnerPrivateApplicationReceiptV1"):
+		return
 	var private_completed := _private_pending \
 		and not buffered_id.is_empty() \
-		and receipt_kind == _private_skill_intent_kind() \
+		and skill \
 		and buffered_id == _private_pending_id
+	if skill and (receipt_owner.is_empty() or receipt_owner != _viewer_player_id):
+		if not (private_completed and receipt_owner.is_empty() and receipt.get("accepted") == false):
+			return
 	var military_completed := (
 		not _military_pending_id.is_empty() and not buffered_id.is_empty()
 		and exact_military_dto and buffered_id == _military_pending_id
@@ -3466,8 +3474,11 @@ func apply_owner_private_receipt(receipt: Dictionary) -> void:
 	_append_owner_private_feedback(receipt)
 	if private_completed:
 		_set_private_pending(false)
+		_combat_status.text = _action_status.text
 		_refresh_action_submission_pending()
 		_update_current_action_panel()
+	elif skill and _private_pending:
+		_action_status.text = "当前技能请求处理中｜另一技能结果：" + _action_status.text
 	if military_completed:
 		_military_pending_id = ""
 		_refresh_action_submission_pending()
@@ -6647,7 +6658,8 @@ func _on_private_target_selection_requested(request: Dictionary) -> void:
 		_update_current_action_panel()
 		return
 	_combat_private_intent_count += 1
-	_combat_status.text = "私密技能请求已交给安全边界"
+	if _private_pending_id == str(intent.get("intent_id", "")).strip_edges():
+		_combat_status.text = PRIVATE_SKILL_WAITING
 	_update_acceptance_state()
 
 
@@ -7172,6 +7184,10 @@ func _first_owned_source_id(projection: Dictionary) -> String:
 
 
 func _projection_status(projection: Dictionary) -> String:
+	if _private_pending:
+		return PRIVATE_SKILL_WAITING
+	if projection.is_empty():
+		return "等待战斗投影"
 	var public_count := int(projection.get("public_monster_count", 0))
 	var own_count := int(
 		projection.get("own_private_skill_source_count", 0)
@@ -9474,7 +9490,8 @@ func _append_combat_public_feedback(cue: Dictionary) -> void:
 		"status_label": _public_status_label(event_kind, payload),
 		"result_label": _public_result_label(event_kind, payload),
 	})
-	_combat_status.text = _plain_public_action_line(_local_public_feedback.back())
+	if not _private_pending:
+		_combat_status.text = _plain_public_action_line(_local_public_feedback.back())
 
 
 func _ai_public_action_feed_entry(receipt: Dictionary) -> Dictionary:
@@ -9792,7 +9809,7 @@ func _clear_combat_projection() -> void:
 			},
 			""
 		)
-	_combat_status.text = "等待战斗投影"
+	_combat_status.text = _projection_status(_combat_projection)
 	_set_combat_surface_visibility()
 	_sync_combat_map_projection()
 
