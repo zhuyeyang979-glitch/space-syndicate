@@ -752,6 +752,15 @@ func _qa_run() -> void:
 	else:
 		_qa_expect(bool(returned.get("accepted", false)), "original synchronous finish accepted")
 	var injection: String = OS.get_environment("V076_MANUAL_MACRO_QA_FAIL")
+	var publication_fault := OS.get_environment("V076_MANUAL_MACRO_QA_MODE") == "publication_fault"
+	var buffered_skill: Dictionary = {}
+	if publication_fault:
+		_qa_expect(enabled and injection.is_empty(), "publication fault mode runs without authority injection")
+		buffered_skill = _qa_intent(flow, "combat.monster_private_skill.request",
+			{"source_instance_id": "qa-buffered-private-source", "skill_definition_id": "qa-buffered-private-skill"})
+		_qa_expect(buffered_skill.get("schema") == "V076BufferedApplicationInputV1"
+			and buffered_skill.get("pending") == true and buffered_skill.get("authority_committed") == false
+			and not buffered_skill.has("accepted"), "fresh skill is genuinely buffered by the active macro")
 	var completion_frames := 0
 	for unused: int in range(1800):
 		if _qa_fault(flow, kernel) or not _qa_pending(flow, owner):
@@ -768,7 +777,13 @@ func _qa_run() -> void:
 			"fifo": (flow.get("_v076_projection_fifo") as Array).size()})
 		_qa_expect(_qa_clock(owner, kernel) == clock, "fixed exact rule clock remainder at every boundary")
 		completion_frames += 1
-	if not injection.is_empty():
+		if publication_fault and not bool(flow.get("_v076_manual_macro_authority_pending")):
+			break
+	if publication_fault:
+		var covered := await _qa_check_publication_fault(flow, owner, kernel, intent, buffered_skill, before_batch)
+		print("V076_MANUAL_MACRO_PUBLICATION_FAULT|status=%s|covered=%s" % [
+			"PASS" if _qa_failures.is_empty() else "FAIL", str(covered)])
+	elif not injection.is_empty():
 		_qa_expect(_qa_fault(flow, kernel), "injected fault observed")
 		var failed_metrics: Dictionary = owner.call("manual_macro_boundary_metrics") as Dictionary
 		var failed_status: Dictionary = owner.call("manual_macro_boundary_snapshot") as Dictionary
@@ -811,6 +826,116 @@ func _qa_run() -> void:
 		"clock": clock, "snapshots": _qa_snapshots, "transport_count": _qa_transport.size(),
 		"native_event_count": _qa_native_events.size(), "call_usec": _qa_call_usec,
 		"metrics": owner.call("manual_macro_boundary_metrics"), "faults": _qa_faults})
+
+func _qa_check_publication_fault(
+	flow: Node, owner: Node, kernel: Node, finish_intent: Dictionary,
+	buffered_skill: Dictionary, before_batch: int
+) -> bool:
+	var finish_id := str(finish_intent.get("intent_id", ""))
+	var fifo: Array = flow.get("_v076_projection_fifo")
+	var head: Dictionary = fifo.front() if not fifo.is_empty() else {}
+	var finish_receipts: Array[Dictionary] = []
+	var captured := false
+	for entry: Dictionary in fifo:
+		captured = captured or entry.get("kind") == "captured_projection"
+		if entry.get("kind") == "receipt":
+			var payload := entry.get("payload", {}) as Dictionary
+			if payload.get("intent_id") == finish_id:
+				finish_receipts.append(payload)
+	var official: Dictionary = finish_receipts[0] if finish_receipts.size() == 1 else {}
+	var owner_status: Dictionary = owner.call("manual_macro_boundary_snapshot")
+	var post_ack: bool = not finish_id.is_empty() and bool(flow.get("_v076_manual_macro_active")) \
+		and not bool(flow.get("_v076_manual_macro_authority_pending")) and flow.get("_v076_manual_macro_intent") == finish_intent \
+		and not bool(flow.get("_v076_projection_capture_active")) and not _qa_fault(flow, kernel) \
+		and owner_status.get("status") == "complete" and owner.call("phase") == "submission" \
+		and int(owner.get("_batch_number")) == before_batch + 1
+	_qa_expect(post_ack, "UNCOVERED: real maintenance authority completed with publication pending")
+	var official_queued: bool = official.get("schema") == "V075ApplicationReceiptV1" \
+		and official.get("intent_kind") == "maintenance.finish" and official.get("accepted") == true \
+		and official.get("reason_code") == "maintenance_ended" and flow.get("_last_receipt") == official
+	_qa_expect(official_queued, "one original accepted maintenance receipt is queued after ACK")
+	var finish_emitted := false
+	for raw: PackedByteArray in _qa_native_events:
+		var event: Dictionary = bytes_to_var(raw)
+		var dto: Dictionary = event.get("dto", {})
+		finish_emitted = finish_emitted or (event.get("channel") == "receipt_ready" and dto.get("intent_id") == finish_id)
+	_qa_expect(not finish_emitted, "original accepted receipt has not been emitted")
+	var real_head: bool = captured and head.get("kind") in ["captured_projection", "snapshot", "pacing", "track"] \
+		and int(head.get("bounded_ui_sequence", 0)) == 0
+	_qa_expect(real_head, "UNCOVERED: real non-receipt presentation queue head")
+	if not post_ack or not official_queued or not real_head or finish_emitted:
+		return false
+
+	var committed_owner := _qa_known_authority({"owner": owner, "kernel": kernel})
+	var clock := _qa_clock(owner, kernel)
+	var metrics: Dictionary = owner.call("manual_macro_boundary_metrics")
+	var publication: Dictionary = flow.call("projection_publication_snapshot")
+	var private_entries: int = owner.get("_private_skill_submission_entry_count")
+	# This mutates only the admitted presentation kind after the real ACK.
+	head["kind"] = "qa_invalid_manual_publication_kind"
+	var frozen := fifo.duplicate(true)
+	var offset := _qa_events.size()
+	flow.call("_process", 0.0)
+	var covered: bool = (flow.call("projection_publication_snapshot") as Dictionary).get("fault_reason") \
+		== "projection_fifo_kind_invalid" and str(flow.get("_v076_manual_macro_fault")).is_empty() \
+		and str(flow.get("_v076_ai_pending_fault")).is_empty() and bool(flow.get("_v076_manual_macro_active"))
+	_qa_expect(covered and _qa_faults.size() == 1, "only publication fails while completed macro remains active")
+	var reason := "projection_publication_failed_requires_review"
+	var fault_events := _qa_events.slice(offset)
+	var cancelled: Dictionary = bytes_to_var(fault_events[0]) if fault_events.size() == 2 else {}
+	_qa_expect(cancelled.get("channel") == "receipt_ready" and cancelled.get("dto") == {
+		"schema": "V076BufferedInputCancellationV1", "cancelled": true, "authority_committed": false,
+		"intent_id": buffered_skill.get("intent_id"), "intent_kind": buffered_skill.get("intent_kind"),
+		"reason_code": reason,
+	}, "one buffered skill receives a scalar cancellation before the fault")
+	var diagnostic: Dictionary = (flow.get("_last_receipt") as Dictionary).duplicate(true)
+	_qa_expect(diagnostic == official, "the accepted maintenance diagnostic survives the publication failure")
+	offset = _qa_events.size()
+	var valid_replay: Dictionary = flow.call("submit_intent", finish_intent)
+	_qa_expect(valid_replay.get("schema") == "V075ApplicationReceiptV1" and valid_replay.get("accepted") == false
+		and valid_replay.get("intent_id") == finish_id and valid_replay.get("reason_code") == reason
+		and _qa_events.size() == offset and flow.get("_last_receipt") == diagnostic,
+		"exact original maintenance retry returns without replacing its accepted receipt")
+	offset = _qa_events.size()
+	var malformed := finish_intent.duplicate(true)
+	malformed["intent_id"] = " " + finish_id + " "
+	malformed["parameters"] = false
+	var invalid_replay: Dictionary = flow.call("submit_intent", malformed)
+	_qa_expect(invalid_replay.get("schema") == "V075ApplicationReceiptV1" and invalid_replay.get("accepted") == false
+		and invalid_replay.get("intent_id") == finish_id and invalid_replay.get("reason_code") == "typed_intent_identity_invalid"
+		and _qa_events.size() == offset and flow.get("_last_receipt") == diagnostic,
+		"malformed maintenance retry with a padded ID also emits no terminal")
+
+	offset = _qa_events.size()
+	var ordinary := _qa_intent(flow, "queue.remove", {"action_id": "qa_missing_action"})
+	var fresh_skill := _qa_intent(flow, "combat.monster_private_skill.request", {"skill_definition_id": "qa-fresh-skill"})
+	var repeat_cancel := _qa_intent(flow, "ui.pending_input.cancel", {"intent_id": buffered_skill.get("intent_id")})
+	var feedback := _qa_events.slice(offset)
+	var expected_feedback := [
+		var_to_bytes({"channel": "receipt_ready", "dto": ordinary}),
+		var_to_bytes({"channel": "owner_private_receipt_ready", "dto": fresh_skill}),
+	]
+	_qa_expect(ordinary.get("schema") == "V075ApplicationReceiptV1" and ordinary.get("reason_code") == reason
+		and fresh_skill.get("schema") == "V075OwnerPrivateApplicationReceiptV1" and fresh_skill.get("reason_code") == reason
+		and feedback == expected_feedback and repeat_cancel.get("reason_code") == "buffered_input_not_found",
+		"fresh ordinary and private requests immediately refuse, and cancelled input stays removed")
+	var authority_after := _qa_authority(owner, kernel, flow)
+	for unused: int in range(5):
+		await process_frame
+		flow.call("_process", 0.25)
+	_qa_expect(fifo == frozen and _qa_known_authority({"owner": owner, "kernel": kernel}) == committed_owner
+		and _qa_clock(owner, kernel) == clock and owner.call("manual_macro_boundary_snapshot") == owner_status
+		and owner.call("manual_macro_boundary_metrics") == metrics and flow.get("_v076_manual_macro_intent") == finish_intent
+		and owner.get("_private_skill_submission_entry_count") == private_entries and _qa_faults.size() == 1
+		and (flow.call("projection_publication_snapshot") as Dictionary).get("delivered_event_count") == publication.get("delivered_event_count")
+		and _qa_authority(owner, kernel, flow) == authority_after,
+		"fault and retries leave committed authority, the clock, and the original frozen FIFO unchanged")
+	_qa_write("manual-publication-fault.bin", var_to_bytes({"covered": covered, "original_receipt": official,
+		"frozen_fifo": frozen, "buffered_skill": buffered_skill, "cancelled": cancelled,
+		"valid_replay": valid_replay, "malformed_replay": invalid_replay,
+		"ordinary": ordinary, "fresh_skill": fresh_skill, "repeat_cancel": repeat_cancel}))
+	return covered
+
 
 func _qa_check_private_skill_fault(
 	flow: Node, owner: Node, kernel: Node, finish_intent: Dictionary

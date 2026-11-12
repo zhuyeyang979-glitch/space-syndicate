@@ -505,6 +505,15 @@ func _verify_bounded_projection_fault(main: Node, flow: Node, menu: Node) -> boo
 	_expect(fifo.size() == 2 and fifo.back().get("kind") == "private_receipt"
 		and fifo.back().get("payload") == held_receipt and owner_receipts.is_empty() and generic_receipts.is_empty(),
 		"existing owner-only result is retained behind the bounded Screen head")
+	# Exercise the native military publication DTO with a synthetic rejected result.
+	var military: Dictionary = flow.call("issue_intent", "combat.military_mission.select", {})
+	var held_military: Dictionary = flow.call("_publish_owner_private_military_receipt",
+		military["intent_id"], owner.call("local_player_id"), {"accepted": false, "reason_code": "qa_military_refusal"})
+	_expect(fifo.size() == 3 and fifo.back().get("kind") == "private_receipt"
+		and fifo.back().get("payload") == held_military and held_military.get("receipt_id") == military["intent_id"]
+		and held_military.get("schema") == "V076OwnerPrivateMilitaryApplicationReceiptV1"
+		and owner_receipts.is_empty() and generic_receipts.is_empty(),
+		"military publisher queues its distinct private receipt identity")
 	var authority: String = kernel.call("state_fingerprint")
 	var clock: int = owner.get("_clock_msec")
 	var publication: Dictionary = flow.call("projection_publication_snapshot")
@@ -540,6 +549,27 @@ func _verify_bounded_projection_fault(main: Node, flow: Node, menu: Node) -> boo
 		and replay.get("schema") == "V075ApplicationReceiptV1" and replay.get("reason_code") == reason
 		and owner_receipts.size() == 1 and generic_receipts.size() == 1 and flow.get("_last_receipt") == diagnostic,
 		"replays cannot replace the already queued owner-only result")
+	held["intent_kind"] = "queue.remove"
+	var cross_kind: Dictionary = flow.call("submit_intent", held)
+	held["parameters"] = false
+	var invalid_cross_kind: Dictionary = flow.call("submit_intent", held)
+	_expect(cross_kind.get("schema") == "V075ApplicationReceiptV1" and cross_kind.get("reason_code") == reason
+		and invalid_cross_kind.get("schema") == "V075ApplicationReceiptV1"
+		and invalid_cross_kind.get("reason_code") == "typed_intent_identity_invalid"
+		and owner_receipts.size() == 1 and generic_receipts.size() == 1 and flow.get("_last_receipt") == diagnostic,
+		"cross-kind retries cannot publish over the retained owner-only application result")
+	var generic_count := generic_receipts.size()
+	var owner_count := owner_receipts.size()
+	var prior_diagnostic: Dictionary = (flow.get("_last_receipt") as Dictionary).duplicate(true)
+	var military_replay: Dictionary = flow.call("submit_intent", military)
+	military["parameters"] = false
+	var invalid_military: Dictionary = flow.call("submit_intent", military)
+	_expect(military_replay.get("schema") == "V075ApplicationReceiptV1"
+		and military_replay.get("reason_code") == reason
+		and invalid_military.get("reason_code") == "typed_intent_identity_invalid"
+		and generic_receipts.size() == generic_count and owner_receipts.size() == owner_count
+		and flow.get("_last_receipt") == prior_diagnostic,
+		"military retries preserve the queued receipt_id without public or owner replacement")
 	var menu_button := screen.find_child("CommercialMenuButton", true, false) as Button
 	var click := await _root_click(menu_button, null)
 	var menu_state: Dictionary = menu.call("debug_snapshot")

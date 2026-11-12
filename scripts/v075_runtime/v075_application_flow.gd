@@ -273,6 +273,9 @@ func submit_intent(intent: Dictionary) -> Dictionary:
 		and _v076_ai_pending_fault.is_empty() and not manual_macro_failed
 	var repeats_retained_macro := (manual_macro_failed or projection_only_failed) \
 		and incoming_id == str(_v076_manual_macro_intent.get("intent_id", "")).strip_edges()
+	# A publication fault must not replace a terminal receipt still in the FIFO.
+	var repeats_frozen_intent := projection_only_failed and not incoming_id.is_empty() \
+		and (repeats_retained_macro or _v076_has_queued_receipt_for_intent(incoming_id, false))
 	var incoming_parameters_variant: Variant = intent.get("parameters", {})
 	var incoming_parameters: Dictionary = (
 		incoming_parameters_variant as Dictionary
@@ -286,7 +289,7 @@ func submit_intent(intent: Dictionary) -> Dictionary:
 	):
 		if (manual_macro_failed or projection_only_failed) and private_skill:
 			incoming_kind = PRIVATE_SKILL_INTENT_KIND
-		if (
+		if repeats_frozen_intent or (
 			incoming_kind == PRIVATE_SKILL_INTENT_KIND and not incoming_id.is_empty()
 			and (repeats_retained_macro or _v076_has_pending_private_skill_intent(incoming_id))
 		):
@@ -311,6 +314,8 @@ func submit_intent(intent: Dictionary) -> Dictionary:
 		return _cancel_v076_buffered_input(str((intent.get("parameters", {}) as Dictionary).get("intent_id", "")), "mode_cancel")
 	if manual_macro_failed or projection_only_failed:
 		var reason := "manual_macro_failed_requires_review" if manual_macro_failed else PROJECTION_FAULT_INPUT_REASON
+		if repeats_frozen_intent:
+			return _reject(incoming_id, incoming_kind.strip_edges(), reason)
 		if private_skill:
 			if repeats_retained_macro or _v076_has_pending_private_skill_intent(incoming_id):
 				return _reject(incoming_id, PRIVATE_SKILL_INTENT_KIND, reason)
@@ -3086,10 +3091,21 @@ func _v076_has_pending_private_skill_intent(intent_id: String) -> bool:
 	for buffered in _v076_ai_buffered_inputs:
 		if str(buffered.get("intent_id", "")).strip_edges() == intent_id:
 			return true
+	return _v076_has_queued_receipt_for_intent(intent_id, true)
+
+
+func _v076_has_queued_receipt_for_intent(intent_id: String, private_only: bool) -> bool:
 	for event in _v076_projection_fifo:
-		if event.get("kind", "") == "private_receipt":
-			var receipt := event.get("payload", {}) as Dictionary
-			if str(receipt.get("intent_id", "")).strip_edges() == intent_id:
+		var kind := str(event.get("kind", ""))
+		if kind == "private_receipt" or (kind == "receipt" and not private_only):
+			var receipt: Variant = event.get("payload")
+			if not receipt is Dictionary:
+				continue
+			var id_field := "intent_id"
+			if not private_only and kind == "private_receipt" \
+					and receipt.get("schema") == V076_PRODUCTION_MILITARY_RECEIPT_SCHEMA:
+				id_field = "receipt_id"
+			if str(receipt.get(id_field, "")).strip_edges() == intent_id:
 				return true
 	return false
 
