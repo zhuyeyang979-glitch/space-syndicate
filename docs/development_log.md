@@ -10757,3 +10757,10 @@ Evidence: E:/SpaceSyndicateData/evidence/ae850e00e6a28132/intent-sequence-compon
 - 生产屏幕与专项测试均经 Godot 4.7 Funplay MCP 写入、完整读回且 validate 0 diagnostics。最终 SHA256：screen `EE7C4A490C2A3C8D9C41C4ACF782B0D18680EEE6357DF898B7E17FC660CB97A5`；affordability test `3BCB903D89125619B373218DAC23DF739C9DB96F2CBF3DF3BC4944135A8F344E`。
 - 实际 `CardFace._gui_input` 专项 `20261027-115121-973-v076_card_submission_affordability_ui_test-55c32253` PASS 29/29；三分辨率组件 `20261027-115233-147-v076_commodity_loaded_viewport_test-237af41e` PASS 2968/2968；wrapper `20261027-115338-150-v075_sample_game_screen_wrapper_test-3274c389` PASS 37/37；military no-retarget `20261027-115354-028-v075_military_no_retarget_test-a16288a3` PASS。全部 exit/runner 0、脚本错误和 diagnostics 0、runner 残留项目 PID 为空。
 - MCP 正式 Main 加载三秒且 error 控制台为空，随后正常退出。未重跑已耗尽授权的正式自然局，未调用 CUA；上述为程序化真实输入/运行证据，不是 Human Green、人工视觉验收或发布结果。完整证据见工作区根 `migration_reports/SPACE_SAME_CARD_TARGET_RETENTION_ACCEPTANCE_20261027.md`。
+
+## 2026-11-13 — V0.7.6 紧凑桌面布局
+
+- 短屏命令栏在加载和禁用状态下保留 39 px。牌轨的实际最小高度超过预算时，重新分配桌面空间。桌面预算变化时合并一次战斗栏重测。
+- 1366×768 的就绪布局中，桌面为 230 px，战斗滚动区域为 137 px，公开行动栏为 88 px，底部区域为 225 px。加载阶段的底部区域同样在可用高度以内。
+- 正式 Main 的实载视口测试在完整启动配置和无参数对照下各通过 2977/2977。1366×768、1600×960、1920×1080 各经真实指针领取一张商品，收到一次匹配回执，并验证库存实例。1366×768 实机截图已检查。
+- 私有开发证据保存在 E: 的 20261113-commodity-viewport-readiness 目录。正式续接状态以当前只读守卫为准。

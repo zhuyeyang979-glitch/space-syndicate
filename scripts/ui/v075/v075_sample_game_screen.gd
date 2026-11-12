@@ -118,6 +118,7 @@ const COMBAT_LAYOUT_HORIZONTAL_GUTTER := 12.0
 const COMBAT_LAYOUT_MIN_HEIGHT := 132.0
 const COMBAT_LAYOUT_MAX_HEIGHT := 500.0
 const SINGLE_TABLE_MIN_PLANET_HEIGHT := 220.0
+const SHORT_VIEWPORT_COMMAND_ROW_MIN_HEIGHT := 39.0
 const SINGLE_TABLE_COMPACT_SIDEBAR_WIDTH := 292.0
 const SINGLE_TABLE_REGULAR_SIDEBAR_WIDTH := 328.0
 const ACTION_FEEDBACK_SAMPLE_LIMIT := 128
@@ -670,6 +671,7 @@ func _ready() -> void:
 	if OS.get_environment("V076_PARALLEL_PUBLIC_LANES_EXPERIMENT") == "1" and is_instance_valid(_central_public_action_arrangement) and _central_public_action_arrangement.has_method("configure_parallel_public_scoped_resource_guard"):
 		_central_public_action_arrangement.call("configure_parallel_public_scoped_resource_guard", Callable(self, "_parallel_public_resolution_scoped_resources_clear"), _parallel_public_region_scope_program)
 	_configure_commodity_preview_dock()
+	($RootMargin/Shell/TrackPanel as Control).minimum_size_changed.connect(_on_short_viewport_track_minimum_changed)
 	if is_instance_valid(_combat_surface):
 		_combat_surface.connect(
 			"private_target_selection_requested",
@@ -7438,6 +7440,20 @@ func _refresh_hand() -> void:
 	))
 	_apply_planet_first_card_readability(_planet_first_candidate_enabled())
 	_update_current_action_panel()
+	_schedule_hand_layout_refresh()
+
+
+func _on_short_viewport_track_minimum_changed() -> void:
+	if not is_inside_tree() or get_viewport_rect().size.y >= 820.0 or _planet_first_candidate_enabled():
+		return
+	# The first Track projection may grow after the compact table is measured.
+	var planned := float(_single_viewport_layout_snapshot.get("track_height", 0.0))
+	var track_panel := $RootMargin/Shell/TrackPanel as Control
+	if planned > 0.0 and track_panel.get_minimum_size().y > planned:
+		_schedule_hand_layout_refresh()
+
+
+func _schedule_hand_layout_refresh() -> void:
 	if not _hand_layout_refresh_pending:
 		_hand_layout_refresh_pending = true
 		call_deferred("_refresh_hand_layout_budget")
@@ -8216,6 +8232,11 @@ func _apply_v076_short_viewport_dock_density(viewport_size: Vector2) -> void:
 	var dock_rows := (
 		$RootMargin/Shell/DockPanel/DockMargin/DockRows as VBoxContainer
 	)
+	var command_row := dock_rows.get_node("CommandRow") as HBoxContainer
+	var command_minimum := SHORT_VIEWPORT_COMMAND_ROW_MIN_HEIGHT if short_view else 0.0
+	var command_minimum_changed := not is_equal_approx(command_row.custom_minimum_size.y, command_minimum)
+	if command_minimum_changed:
+		command_row.custom_minimum_size.y = command_minimum
 	var dock_body := dock_rows.get_node_or_null("DockBody") as HBoxContainer
 	var queue_title := dock_body.get_node_or_null(
 		"QueuePanel/QueueRows/QueueTitle"
@@ -8254,7 +8275,7 @@ func _apply_v076_short_viewport_dock_density(viewport_size: Vector2) -> void:
 			and queue_title.visible == short_view
 		)
 		var minimum_layout_changed := (
-			density_changed or preview_layout_changed or queue_title_changed
+			density_changed or preview_layout_changed or queue_title_changed or command_minimum_changed
 		)
 		if density_changed:
 			dock_margin.add_theme_constant_override("margin_top", desired_margin)
@@ -10025,6 +10046,10 @@ func _on_combat_viewport_size_changed() -> void:
 
 func _on_combat_surface_minimum_resolved(preferred_height: float) -> void:
 	_combat_surface_preferred_height = maxf(410.0, preferred_height)
+	_schedule_combat_layout_remeasure()
+
+
+func _schedule_combat_layout_remeasure() -> void:
 	if _combat_layout_remeasure_scheduled:
 		return
 	_combat_layout_remeasure_scheduled = true
@@ -10033,7 +10058,8 @@ func _on_combat_surface_minimum_resolved(preferred_height: float) -> void:
 
 func _remeasure_combat_layout_from_surface() -> void:
 	_combat_layout_remeasure_scheduled = false
-	_resolve_combat_layout()
+	if is_inside_tree():
+		_resolve_combat_layout()
 
 
 func _resolve_combat_layout() -> void:
@@ -10754,6 +10780,7 @@ func _apply_single_viewport_layout() -> void:
 	%SpecialLabel.visible = false
 	%CommodityLabel.visible = false
 	%HistoryLabel.visible = false
+	var previous_table_height := float(_single_viewport_layout_snapshot.get("table_height", -1.0))
 	_single_viewport_layout_snapshot = {
 		"schema": "V076HumanPlayableSingleTableLayoutV1",
 		"viewport_size": viewport_size,
@@ -10768,6 +10795,9 @@ func _apply_single_viewport_layout() -> void:
 		"dock_height": dock_height,
 		"sidebar_width": _right_sidebar.custom_minimum_size.x,
 	}
+	# The combat scroll viewport shares this budget with the public feed.
+	if not is_equal_approx(previous_table_height, table_height):
+		_schedule_combat_layout_remeasure()
 	planet_stage.update_minimum_size()
 	_planet_board.update_minimum_size()
 	table_area.queue_sort()
