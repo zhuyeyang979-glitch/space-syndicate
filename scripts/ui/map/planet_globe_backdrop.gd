@@ -6,6 +6,7 @@ const SURFACE_PADDING_PX := 2.0
 const TERRAIN_MASK_SIZE := Vector2i(256, 128)
 const TERRAIN_BIN_SIZE := Vector2i(64, 32)
 const TERRAIN_SEARCH_RING := 4
+const TERRAIN_MASK_TIMING_LIMIT := 96
 
 @onready var _surface_rect: ColorRect = %GlobeSurface
 
@@ -15,6 +16,8 @@ var _terrain_mask_fingerprint := ""
 var _terrain_mask_rebuild_count := 0
 var _terrain_mask_ready := false
 var _terrain_sample_count := 0
+var _terrain_mask_timing_enabled := OS.get_environment("V076_TERRAIN_MASK_CPU_PROFILE") == "1"
+var _terrain_mask_timing_rows: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -92,20 +95,50 @@ func _update_authoritative_terrain_mask() -> void:
 	if fingerprint == _terrain_mask_fingerprint and _terrain_texture != null:
 		_terrain_mask_ready = true
 		return
+	var capture_timing := _terrain_mask_timing_enabled and _terrain_mask_timing_rows.size() < TERRAIN_MASK_TIMING_LIMIT
+	var previous_fingerprint := _terrain_mask_fingerprint if capture_timing else ""
+	var had_texture := capture_timing and _terrain_texture != null
+	var began_usec := Time.get_ticks_usec() if capture_timing else 0
 	var normalized_samples := _normalized_terrain_samples(samples)
+	var normalized_usec := Time.get_ticks_usec() if capture_timing else 0
 	if normalized_samples.is_empty():
 		_terrain_mask_ready = false
 		_terrain_sample_count = 0
 		return
 	var image := _rasterize_terrain_mask(normalized_samples)
+	var rasterized_usec := Time.get_ticks_usec() if capture_timing else 0
 	if image == null or image.is_empty():
 		_terrain_mask_ready = false
 		return
 	_terrain_texture = ImageTexture.create_from_image(image)
+	var finished_usec := Time.get_ticks_usec() if capture_timing else 0
 	_terrain_mask_fingerprint = fingerprint
 	_terrain_mask_rebuild_count += 1
 	_terrain_sample_count = normalized_samples.size()
 	_terrain_mask_ready = true
+	if capture_timing:
+		_terrain_mask_timing_rows.append({
+			"began_usec": began_usec,
+			"finished_usec": finished_usec,
+			"previous_fingerprint": previous_fingerprint,
+			"requested_fingerprint": fingerprint,
+			"had_texture": had_texture,
+			"sample_count": samples.size(),
+			"normalized_sample_count": normalized_samples.size(),
+			"normalize_usec": normalized_usec - began_usec,
+			"rasterize_usec": rasterized_usec - normalized_usec,
+			"upload_usec": finished_usec - rasterized_usec,
+			"terrain_input_digest": _terrain_mask_timing_digest(var_to_bytes(normalized_samples)),
+			"terrain_mask_digest": _terrain_mask_timing_digest(image.get_data()),
+			"outcome": "rebuilt",
+		})
+
+
+func _terrain_mask_timing_digest(bytes: PackedByteArray) -> String:
+	var hash := HashingContext.new()
+	hash.start(HashingContext.HASH_SHA256)
+	hash.update(bytes)
+	return hash.finish().hex_encode()
 
 
 func _normalized_terrain_samples(samples: Array) -> Array:
@@ -132,16 +165,23 @@ func _normalized_terrain_samples(samples: Array) -> Array:
 
 func _rasterize_terrain_mask(samples: Array) -> Image:
 	var bins := _build_sample_bins(samples)
+	var candidates_by_bin: Array[Array] = []
+	for bin_y in range(TERRAIN_BIN_SIZE.y):
+		for bin_x in range(TERRAIN_BIN_SIZE.x):
+			candidates_by_bin.append(_terrain_candidates_for_bin(bin_x, bin_y, bins, samples))
 	var image := Image.create(TERRAIN_MASK_SIZE.x, TERRAIN_MASK_SIZE.y, false, Image.FORMAT_RGBA8)
 	for y in range(TERRAIN_MASK_SIZE.y):
+		var bin_y := clampi(int(floor(float(y) / float(TERRAIN_MASK_SIZE.y) * float(TERRAIN_BIN_SIZE.y))), 0, TERRAIN_BIN_SIZE.y - 1)
 		var v := (float(y) + 0.5) / float(TERRAIN_MASK_SIZE.y)
 		var lat := PI * 0.5 - v * PI
 		var cos_lat := cos(lat)
 		for x in range(TERRAIN_MASK_SIZE.x):
+			var bin_x := clampi(int(floor(float(x) / float(TERRAIN_MASK_SIZE.x) * float(TERRAIN_BIN_SIZE.x))), 0, TERRAIN_BIN_SIZE.x - 1)
 			var u := (float(x) + 0.5) / float(TERRAIN_MASK_SIZE.x)
 			var lon := u * TAU
 			var unit := Vector3(cos_lat * cos(lon), sin(lat), cos_lat * sin(lon))
-			var terrain_value := _nearest_sample_terrain(unit, x, y, bins, samples)
+			var candidates := candidates_by_bin[bin_y * TERRAIN_BIN_SIZE.x + bin_x]
+			var terrain_value := _nearest_sample_terrain(unit, candidates)
 			image.set_pixel(x, y, Color(terrain_value, terrain_value, terrain_value, 1.0))
 	return image
 
@@ -157,9 +197,7 @@ func _build_sample_bins(samples: Array) -> Dictionary:
 	return bins
 
 
-func _nearest_sample_terrain(unit: Vector3, pixel_x: int, pixel_y: int, bins: Dictionary, all_samples: Array) -> float:
-	var bin_x := clampi(int(floor(float(pixel_x) / float(TERRAIN_MASK_SIZE.x) * float(TERRAIN_BIN_SIZE.x))), 0, TERRAIN_BIN_SIZE.x - 1)
-	var bin_y := clampi(int(floor(float(pixel_y) / float(TERRAIN_MASK_SIZE.y) * float(TERRAIN_BIN_SIZE.y))), 0, TERRAIN_BIN_SIZE.y - 1)
+func _terrain_candidates_for_bin(bin_x: int, bin_y: int, bins: Dictionary, all_samples: Array) -> Array:
 	var candidates: Array = []
 	for ring in range(TERRAIN_SEARCH_RING + 1):
 		for offset_y in range(-ring, ring + 1):
@@ -175,8 +213,10 @@ func _nearest_sample_terrain(unit: Vector3, pixel_x: int, pixel_y: int, bins: Di
 					candidates.append_array(bins[key] as Array)
 		if not candidates.is_empty() and ring >= 1:
 			break
-	if candidates.is_empty():
-		candidates = all_samples
+	return all_samples if candidates.is_empty() else candidates
+
+
+func _nearest_sample_terrain(unit: Vector3, candidates: Array) -> float:
 	var best_dot := -INF
 	var terrain := 0.0
 	for sample_variant in candidates:

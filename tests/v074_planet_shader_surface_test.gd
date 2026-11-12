@@ -16,6 +16,7 @@ func _run() -> void:
 	var payload := Adapter.new().build_map_view_payload(receipt, Support.public_projection(receipt))
 	var view := PlanetScene.instantiate() as Control
 	root.add_child(view)
+	view.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	view.size = Vector2(1100.0, 720.0)
 	view.call("apply_v074_map_view_payload", payload)
 	await process_frame
