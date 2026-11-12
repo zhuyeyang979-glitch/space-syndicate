@@ -289,7 +289,14 @@ func submit_intent(intent: Dictionary) -> Dictionary:
 			"typed_intent_identity_invalid"
 		)
 	if not _v076_ai_pending_fault.is_empty() and incoming_kind not in ["ui.pending_input.cancel", "ui.pacing.set"]:
-		return _publish_receipt(_reject(str(intent.get("intent_id", "")), incoming_kind, "pending_tick_failed_requires_review"))
+		var reason := "pending_tick_failed_requires_review"
+		if incoming_kind.strip_edges() == PRIVATE_SKILL_INTENT_KIND:
+			if _v076_has_pending_private_skill_intent(incoming_id):
+				return _reject(incoming_id, PRIVATE_SKILL_INTENT_KIND, reason)
+			return _publish_intent_rejection(
+				incoming_id, PRIVATE_SKILL_INTENT_KIND, incoming_parameters, reason, true
+			)
+		return _publish_receipt(_reject(str(intent.get("intent_id", "")), incoming_kind, reason))
 	if incoming_kind == "ui.pending_input.cancel":
 		return _cancel_v076_buffered_input(str((intent.get("parameters", {}) as Dictionary).get("intent_id", "")), "mode_cancel")
 	if not _v076_manual_macro_fault.is_empty():

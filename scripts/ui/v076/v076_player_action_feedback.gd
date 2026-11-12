@@ -78,11 +78,12 @@ static func text_for_reason(reason_code: String, accepted: bool, intent_kind: St
 			"merge.normal": "合成已完成，请查看手牌。",
 			"new_game.start": "对局已开始，请选择行动。",
 		}.get(intent_kind, "操作已受理。") as String
-	if (
-		intent_kind == "combat.monster_private_skill.request"
-		and reason_code == "available_unreserved_assets_insufficient"
-	):
-		return "可用资产不足，已预留的资产不能重复使用。"
+	if intent_kind == "combat.monster_private_skill.request":
+		match reason_code:
+			"available_unreserved_assets_insufficient":
+				return "可用资产不足，已预留的资产不能重复使用。"
+			"pending_tick_failed_requires_review":
+				return "对局运行遇到问题，请重新打开试玩后重试。"
 	if REJECTED_TEXT.has(reason_code):
 		return REJECTED_TEXT.get(reason_code) as String
 	return {
