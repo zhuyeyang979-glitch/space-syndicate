@@ -4,6 +4,9 @@ class_name V074TrackCardButton
 const TRACK_HOVER_SCALE := Vector2(1.025, 1.025)
 
 var _track_hover_tween: Tween
+var _acquisition_publication_pending := false
+var _badge_before_publication := ""
+var _claimability_label_before_publication := ""
 
 
 func _init() -> void:
@@ -21,6 +24,7 @@ func configure(
 	accent_color: Color,
 	badge_text: String = ""
 ) -> void:
+	set_acquisition_publication_pending(false)
 	super.configure(
 		payload,
 		title_text,
@@ -88,6 +92,30 @@ func configure(
 		}.get(reason_code, "等待合法窗口") as String
 		affordance += "\n当前不可取得 · %s" % reason_text
 	tooltip_text = "%s\n%s\n%s" % [title_text, _meta.text, affordance]
+
+
+func set_acquisition_publication_pending(pending: bool) -> void:
+	var blocked := pending and bool(_payload.get("claimable", false))
+	if blocked == _acquisition_publication_pending:
+		return
+	_acquisition_publication_pending = blocked
+	if blocked:
+		_badge_before_publication = _badge.text
+		_claimability_label_before_publication = str(get_meta("human_claimability_label", ""))
+		_badge.text = "COMMODITY · 同步中" if _payload.get("card_kind") == "commodity_card" else "NORMAL · 同步中"
+		set_meta("human_claimability_label", "同步中")
+		mouse_default_cursor_shape = Control.CURSOR_ARROW
+	else:
+		_badge.text = _badge_before_publication
+		set_meta("human_claimability_label", _claimability_label_before_publication)
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+
+func _get_tooltip(_position: Vector2) -> String:
+	if not _acquisition_publication_pending:
+		return tooltip_text
+	var detail_hint := "\n右键查看完整详情" if tooltip_text.ends_with("\n右键查看完整详情") else ""
+	return "%s\n%s\n正在同步已结算行动，请稍候再取得。%s" % [_title.text, _meta.text, detail_hint]
 
 
 func _animate_scale(target: Vector2) -> void:

@@ -2040,6 +2040,8 @@ func _process(delta: float) -> void:
 	# This getter reads only the Flow publication counters; no player snapshot.
 	if _v076_facility_publication_busy() != _v076_publication_controls_pending:
 		_refresh_phase()
+		if _current_action_mode == "purchase":
+			_update_current_action_panel()
 	_poll_v076_facility_target_context()
 	if _v076_ui_process_cpu_profile_enabled:
 		_record_v076_projection_section("frame_screen_publication_target_gate", Time.get_ticks_usec() - process_section_started_usec)
@@ -7292,6 +7294,16 @@ func _refresh_track() -> void:
 	super._refresh_track()
 	if _planet_first_candidate_enabled():
 		_bind_planet_first_supply_details()
+	_set_track_acquisition_publication_pending(_v076_facility_publication_busy())
+
+
+func _set_track_acquisition_publication_pending(pending: bool) -> void:
+	if not is_instance_valid(_track_rail):
+		return
+	for child in _track_rail.get_children():
+		var card := child as V074TrackCardButton
+		if is_instance_valid(card):
+			card.set_acquisition_publication_pending(pending)
 
 
 func _apply_planet_first_card_readability(enabled: bool) -> void:
@@ -8906,6 +8918,8 @@ func _gate_v076_publication_controls(pending: bool) -> void:
 			button.tooltip_text = str(_v076_publication_control_tooltips[control_id])
 	if not pending:
 		_v076_publication_control_tooltips.clear()
+	if pending != _v076_publication_controls_pending:
+		_set_track_acquisition_publication_pending(pending)
 	_v076_publication_controls_pending = pending
 
 
@@ -10908,7 +10922,7 @@ func _on_track_purchase_hover_exited(source_id: String) -> void:
 
 
 func _on_track_card_activated(payload: Dictionary) -> void:
-	if _v076_screen_steps_blocks_input():
+	if _v076_screen_steps_blocks_input() or _v076_facility_publication_busy():
 		return
 	if _action_submission_pending or payload.is_empty():
 		return
@@ -12429,6 +12443,8 @@ func _track_acquisition_rejection_reason(item: Dictionary) -> String:
 	if item.is_empty():
 		return "track_item_not_claimable"
 	if bool(item.get("claimable", false)):
+		if _v076_facility_publication_busy():
+			return "projection_publication_pending"
 		var quote := _own_track_cash_quote(item)
 		if not quote.is_empty() and not bool(quote.get("credits_affordable", false)):
 			return str(quote.get("disabled_reason", "fixed_purchase_credit_unavailable"))
