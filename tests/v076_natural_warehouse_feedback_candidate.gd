@@ -153,6 +153,20 @@ func _feedback_progress_unchanged(stage: String) -> bool:
 
 
 func _cmp_prepare_segmented_reading(stage: String, deadline: int) -> bool:
+	# The first paused repaint can still show a newly observed sale window.
+	# Wait for its ordinary historical presentation before measuring the exact Label text.
+	var ready := false
+	while Time.get_ticks_msec() < deadline:
+		var snapshot := _overlay_snapshot()
+		var current := snapshot.get("current", {}) as Dictionary
+		var sale_window := snapshot.get("own_observed_warehouse_sale", {}) as Dictionary
+		ready = current.get("available") == true and int(current.get("world_tick", -1)) == _cmp_tick() \
+			and current.get("observed_production_rate_known") == false and sale_window.get("fresh_sample") == false
+		if ready:
+			break
+		await process_frame
+	if not ready:
+		return _goods_fail("ordinary paused Timer did not settle the warehouse sale-window text before scrolling")
 	if not await super._cmp_prepare_segmented_reading(stage, deadline):
 		return false
 	if not _feedback_first_screen_check(stage):
@@ -405,6 +419,39 @@ func _pressure_bounded_report(raw: Dictionary) -> Dictionary:
 	var report: Dictionary = super._pressure_bounded_report(corrected)
 	report["main_scene"] = FEEDBACK_MAIN
 	return report
+
+
+func _cmp_save_complete_sidecar(key: String, payload: Variant, row_count: int) -> Dictionary:
+	if key != "pointer-trace":
+		return super._cmp_save_complete_sidecar(key, payload, row_count)
+	# Long natural runs retain every pointer row within the inherited file budgets.
+	var original := JSON.stringify(_json_safe(payload))
+	var original_bytes := original.to_utf8_buffer()
+	var sequence_sha := original.sha256_text().to_upper()
+	var encoded := original_bytes.compress(FileAccess.COMPRESSION_DEFLATE)
+	var envelope := {
+		"schema": "v076.warehouse_pointer_trace_deflate.v1",
+		"codec": "deflate+base64",
+		"uncompressed_utf8_bytes": original_bytes.size(),
+		"decoded_sequence_sha256": sequence_sha,
+		"data_base64": Marshalls.raw_to_base64(encoded),
+	}
+	var reference := super._cmp_save_complete_sidecar(key, envelope, row_count)
+	if reference.is_empty():
+		return {}
+	var document := JSON.parse_string(FileAccess.get_file_as_string(str(reference.path))) as Dictionary
+	var stored := document.get("payload", {}) as Dictionary
+	var restored := Marshalls.base64_to_raw(str(stored.get("data_base64", ""))).decompress(
+		original_bytes.size(), FileAccess.COMPRESSION_DEFLATE)
+	var rows: Variant = JSON.parse_string(restored.get_string_from_utf8())
+	if restored != original_bytes or not rows is Array or rows.size() != row_count:
+		_goods_fail("complete warehouse pointer trace lost original bytes, count or order after decompression")
+		return {}
+	reference["payload_codec"] = envelope.codec
+	reference["uncompressed_utf8_bytes"] = original_bytes.size()
+	reference["decoded_sequence_sha256"] = sequence_sha
+	reference["decoded_payload_matches_original"] = true
+	return reference
 
 
 func _finish() -> void:
