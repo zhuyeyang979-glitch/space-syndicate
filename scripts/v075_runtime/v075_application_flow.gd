@@ -266,6 +266,11 @@ func _ready() -> void:
 func submit_intent(intent: Dictionary) -> Dictionary:
 	var incoming_id := str(intent.get("intent_id", "")).strip_edges()
 	var incoming_kind := str(intent.get("intent_kind", ""))
+	var private_skill := incoming_kind.strip_edges() == PRIVATE_SKILL_INTENT_KIND
+	var manual_macro_failed := not _v076_manual_macro_fault.is_empty()
+	var repeats_failed_macro := manual_macro_failed and incoming_id == str(
+		_v076_manual_macro_intent.get("intent_id", "")
+	).strip_edges()
 	var incoming_parameters_variant: Variant = intent.get("parameters", {})
 	var incoming_parameters: Dictionary = (
 		incoming_parameters_variant as Dictionary
@@ -277,20 +282,23 @@ func submit_intent(intent: Dictionary) -> Dictionary:
 		or incoming_kind.strip_edges().is_empty()
 		or not incoming_parameters_variant is Dictionary
 	):
+		if manual_macro_failed and private_skill:
+			incoming_kind = PRIVATE_SKILL_INTENT_KIND
 		if (
 			incoming_kind == PRIVATE_SKILL_INTENT_KIND and not incoming_id.is_empty()
-			and _v076_has_pending_private_skill_intent(incoming_id)
+			and (repeats_failed_macro or _v076_has_pending_private_skill_intent(incoming_id))
 		):
 			return _reject(incoming_id, incoming_kind, "typed_intent_identity_invalid")
 		return _publish_intent_rejection(
 			str(intent.get("intent_id", "")),
 			incoming_kind,
 			incoming_parameters,
-			"typed_intent_identity_invalid"
+			"typed_intent_identity_invalid",
+			manual_macro_failed
 		)
 	if not _v076_ai_pending_fault.is_empty() and incoming_kind not in ["ui.pending_input.cancel", "ui.pacing.set"]:
 		var reason := "pending_tick_failed_requires_review"
-		if incoming_kind.strip_edges() == PRIVATE_SKILL_INTENT_KIND:
+		if private_skill:
 			if _v076_has_pending_private_skill_intent(incoming_id):
 				return _reject(incoming_id, PRIVATE_SKILL_INTENT_KIND, reason)
 			return _publish_intent_rejection(
@@ -299,8 +307,15 @@ func submit_intent(intent: Dictionary) -> Dictionary:
 		return _publish_receipt(_reject(str(intent.get("intent_id", "")), incoming_kind, reason))
 	if incoming_kind == "ui.pending_input.cancel":
 		return _cancel_v076_buffered_input(str((intent.get("parameters", {}) as Dictionary).get("intent_id", "")), "mode_cancel")
-	if not _v076_manual_macro_fault.is_empty():
-		return _publish_receipt(_reject(str(intent.get("intent_id", "")), incoming_kind, "manual_macro_failed_requires_review"))
+	if manual_macro_failed:
+		var reason := "manual_macro_failed_requires_review"
+		if private_skill:
+			if repeats_failed_macro or _v076_has_pending_private_skill_intent(incoming_id):
+				return _reject(incoming_id, PRIVATE_SKILL_INTENT_KIND, reason)
+			return _publish_intent_rejection(
+				incoming_id, PRIVATE_SKILL_INTENT_KIND, incoming_parameters, reason, true
+			)
+		return _publish_receipt(_reject(str(intent.get("intent_id", "")), incoming_kind, reason))
 	if _v076_manual_macro_active:
 		if incoming_kind in ["persistence.save", "persistence.continue", "new_game.start"]:
 			return _publish_receipt(_reject(str(intent.get("intent_id", "")), incoming_kind, "manual_macro_publication_pending"))

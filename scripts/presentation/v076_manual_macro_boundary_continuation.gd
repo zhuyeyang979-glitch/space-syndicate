@@ -781,6 +781,8 @@ func _qa_run() -> void:
 		_qa_expect(failed_status == owner.call("manual_macro_boundary_snapshot"), "failed cursor retained")
 		_qa_expect(before_fault_count == 1 and _qa_faults.size() == 1, "fault emitted exactly once")
 		_qa_expect(failed_authority == _qa_authority(owner, kernel, flow), "failed frames preserve committed authority")
+		if OS.get_environment("V076_MANUAL_MACRO_QA_PRIVATE_FAULT") == "1":
+			_qa_check_private_skill_fault(flow, owner, kernel, intent)
 	else:
 		_qa_expect(not _qa_fault(flow, kernel) and not _qa_pending(flow, owner), "original complete FIFO drained")
 		_qa_expect(_qa_snapshots == count + 1, "all individual original stance and finish publications")
@@ -809,6 +811,90 @@ func _qa_run() -> void:
 		"clock": clock, "snapshots": _qa_snapshots, "transport_count": _qa_transport.size(),
 		"native_event_count": _qa_native_events.size(), "call_usec": _qa_call_usec,
 		"metrics": owner.call("manual_macro_boundary_metrics"), "faults": _qa_faults})
+
+func _qa_check_private_skill_fault(
+	flow: Node, owner: Node, kernel: Node, finish_intent: Dictionary
+) -> void:
+	var start_failures := _qa_failures.size()
+	var reason := "manual_macro_failed_requires_review"
+	var kind := "combat.monster_private_skill.request"
+	var retained: Dictionary = (flow.get("_v076_manual_macro_intent") as Dictionary).duplicate(true)
+	var covered: bool = flow.get("_v076_manual_macro_fault") == "manual_qa_before_original_finish" \
+		and str(flow.get("_v076_ai_pending_fault")).is_empty() and retained == finish_intent
+	_qa_expect(covered, "exact manual fault with original maintenance intent retained")
+	var frozen_flow := _qa_flow_state(flow)
+	frozen_flow.erase("_intent_sequence")
+	frozen_flow.erase("_last_receipt")
+	var frozen_owner: PackedByteArray = _qa_known_authority({"owner": owner, "kernel": kernel})
+	var clock := _qa_clock(owner, kernel)
+	var flow_entries: int = flow.get("_private_skill_submit_count")
+	var owner_entries: int = owner.get("_private_skill_submission_entry_count")
+	var parameters := {"source_instance_id": "qa-private-source", "skill_definition_id": "qa-private-skill"}
+	var request: Dictionary = flow.call("issue_intent", kind, parameters)
+	var event_offset := _qa_events.size()
+	var returned: Dictionary = flow.call("submit_intent", request)
+	var events := _qa_events.slice(event_offset)
+	var event: Dictionary = bytes_to_var(events[0]) if events.size() == 1 else {}
+	_qa_expect(events.size() == 1 and event.get("channel") == "owner_private_receipt_ready"
+		and event.get("dto") == returned and returned.get("schema") == "V075OwnerPrivateApplicationReceiptV1"
+		and returned.get("receipt_scope") == "owner_private" and returned.get("accepted") == false
+		and returned.get("intent_id") == request.get("intent_id") and returned.get("intent_kind") == kind
+		and returned.get("reason_code") == reason and returned.get("source_instance_id") == parameters["source_instance_id"]
+		and returned.get("skill_definition_id") == parameters["skill_definition_id"],
+		"fresh skill gets one immediate correlated owner-only fault receipt")
+	var diagnostic: Dictionary = (flow.get("_last_receipt") as Dictionary).duplicate(true)
+	_qa_expect(diagnostic == {"schema": "V075ApplicationReceiptRedactionV1", "accepted": false,
+		"receipt_scope": "owner_private_redacted", "ruleset_id": "v0.7.5"},
+		"manual fault leaves only redacted private diagnostics")
+	var replay := request.duplicate(true)
+	replay["intent_id"] = " " + str(finish_intent["intent_id"]) + " "
+	event_offset = _qa_events.size()
+	var replay_result: Dictionary = flow.call("submit_intent", replay)
+	replay["intent_kind"] = " " + kind + " "
+	replay["parameters"] = false
+	var malformed_result: Dictionary = flow.call("submit_intent", replay)
+	_qa_expect(replay_result.get("schema") == "V075ApplicationReceiptV1"
+		and replay_result.get("accepted") == false and replay_result.get("reason_code") == reason
+		and malformed_result.get("schema") == "V075ApplicationReceiptV1"
+		and malformed_result.get("accepted") == false
+		and malformed_result.get("reason_code") == "typed_intent_identity_invalid"
+		and _qa_events.size() == event_offset and flow.get("_last_receipt") == diagnostic,
+		"valid and malformed replays of the retained maintenance ID publish nothing")
+	var malformed: Dictionary = flow.call("issue_intent", kind, {})
+	malformed["parameters"] = false
+	malformed["intent_kind"] = replay["intent_kind"]
+	event_offset = _qa_events.size()
+	var invalid: Dictionary = flow.call("submit_intent", malformed)
+	events = _qa_events.slice(event_offset)
+	event = bytes_to_var(events[0]) if events.size() == 1 else {}
+	_qa_expect(event.get("channel") == "owner_private_receipt_ready" and event.get("dto") == invalid
+		and invalid.get("schema") == "V075OwnerPrivateApplicationReceiptV1" and invalid.get("accepted") == false
+		and invalid.get("intent_kind") == kind and invalid.get("intent_id") == malformed.get("intent_id")
+		and invalid.get("reason_code") == "typed_intent_identity_invalid" and flow.get("_last_receipt") == diagnostic,
+		"fresh malformed private intent receives immediate private validation feedback")
+	var current_flow := _qa_flow_state(flow)
+	current_flow.erase("_intent_sequence")
+	current_flow.erase("_last_receipt")
+	_qa_expect(current_flow == frozen_flow and flow.get("_v076_manual_macro_intent") == retained
+		and _qa_known_authority({"owner": owner, "kernel": kernel}) == frozen_owner
+		and _qa_clock(owner, kernel) == clock and flow.get("_private_skill_submit_count") == flow_entries
+		and owner.get("_private_skill_submission_entry_count") == owner_entries,
+		"private refusals preserve FIFO, frozen authority, clock, and retained maintenance")
+	var feedback := preload("res://scripts/ui/v076/v076_player_action_feedback.gd")
+	_qa_expect(feedback.text_for_reason(reason, false, kind) == "对局运行遇到问题，请重新打开试玩后重试。",
+		"private manual fault feedback tells the player how to recover")
+	var pacing := _qa_intent(flow, "ui.pacing.set", {"multiplier": 1})
+	var cancel := _qa_intent(flow, "ui.pending_input.cancel", {"intent_id": request["intent_id"]})
+	_qa_expect(pacing.get("schema") == "V075ApplicationReceiptV1" and pacing.get("reason_code") == reason
+		and cancel.get("schema") == "V076BufferedInputCancellationV1" and cancel.get("cancelled") == false
+		and cancel.get("reason_code") == "buffered_input_not_found",
+		"manual fault still refuses pacing and routes cancellation")
+	_qa_write("private-skill-fault.bin", var_to_bytes({"covered": covered, "request": request,
+		"return": returned, "replay": replay_result, "malformed_replay": malformed_result,
+		"malformed_fresh": invalid, "pacing": pacing, "cancel": cancel, "diagnostic": diagnostic}))
+	print("V076_MANUAL_MACRO_PRIVATE_SKILL_FAULT|status=%s|covered=%s" % [
+		"PASS" if _qa_failures.size() == start_failures else "FAIL", str(covered)])
+
 
 func _qa_map_producer_run(flow: Node, owner: Node, kernel: Node) -> void:
 	var viewer: String = str(owner.call("local_player_id"))
