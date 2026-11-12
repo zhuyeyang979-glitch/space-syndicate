@@ -19,13 +19,13 @@ $storage = Get-SpaceSyndicateStorage -ProjectPath $projectRoot -ExpectedWriteGiB
 
 function New-GuardedDirectory {
     param([Parameter(Mandatory)][string]$Path)
-    $checked = Assert-SpaceSyndicateOutputPath $Path
+    $checked = Assert-SpaceSyndicateOutputPath -Path $Path -ApprovedRoot $storage.Root
     if ((Test-Path -LiteralPath $checked) -and
         -not (Test-Path -LiteralPath $checked -PathType Container)) {
         throw "Playtest destination is not a directory: $checked"
     }
     [IO.Directory]::CreateDirectory($checked) | Out-Null
-    Assert-SpaceSyndicateOutputPath $checked
+    Assert-SpaceSyndicateOutputPath -Path $checked -ApprovedRoot $storage.Root
 }
 
 # Saves/preferences persist in this dedicated local profile across launches.
@@ -36,8 +36,8 @@ $roamingPath = New-GuardedDirectory (Join-Path $profileRoot 'roaming')
 $localPath = New-GuardedDirectory (Join-Path $profileRoot 'local')
 $tempPath = New-GuardedDirectory (Join-Path $storage.Temp ('local-playtest\' + $runId))
 $evidencePath = New-GuardedDirectory (Join-Path $storage.Evidence ('local-playtest\' + $runId))
-$logPath = Assert-SpaceSyndicateOutputPath (Join-Path $evidencePath 'godot.log')
-$manifestPath = Assert-SpaceSyndicateOutputPath (Join-Path $evidencePath 'launch.json')
+$logPath = Assert-SpaceSyndicateOutputPath -Path (Join-Path $evidencePath 'godot.log') -ApprovedRoot $storage.Root
+$manifestPath = Assert-SpaceSyndicateOutputPath -Path (Join-Path $evidencePath 'launch.json') -ApprovedRoot $storage.Root
 
 function Get-Godot47GuiPath {
     param([string]$ExplicitPath)
@@ -94,7 +94,8 @@ $executionFlags = [ordered]@{
     SPACE_SYNDICATE_EXPERIMENTAL_MAP_WORKER = $candidateValue
     SPACE_SYNDICATE_EXPERIMENTAL_AI_TICK_PENDING = $candidateValue
     SPACE_SYNDICATE_EXPERIMENTAL_PRIVATE_DAMAGE_PENDING = $candidateValue
-    V076_PARALLEL_PUBLIC_LANES_EXPERIMENT = $candidateValue
+    # Standard uses the stock scheduler while scoped region lanes await requalification.
+    V076_PARALLEL_PUBLIC_LANES_EXPERIMENT = '0'
     SPACE_SYNDICATE_EXPERIMENTAL_BATCH_MAINTENANCE_PENDING = $candidateValue
     V076_SCREEN_PROJECTION_STEPS = $candidateValue
     V076_MILITARY_CLAIM_SCOPED_WITHDRAWAL = $candidateValue

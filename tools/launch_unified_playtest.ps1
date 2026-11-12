@@ -29,13 +29,13 @@ $storage = Get-SpaceSyndicateStorage -ProjectPath $projectRoot -ExpectedWriteGiB
 
 function New-GuardedDirectory {
     param([Parameter(Mandatory)][string]$Path)
-    $checked = Assert-SpaceSyndicateOutputPath $Path
+    $checked = Assert-SpaceSyndicateOutputPath -Path $Path -ApprovedRoot $storage.Root
     if ((Test-Path -LiteralPath $checked) -and
         -not (Test-Path -LiteralPath $checked -PathType Container)) {
         throw "Playtest destination is not a directory: $checked"
     }
     [IO.Directory]::CreateDirectory($checked) | Out-Null
-    Assert-SpaceSyndicateOutputPath $checked
+    Assert-SpaceSyndicateOutputPath -Path $checked -ApprovedRoot $storage.Root
 }
 
 # Existing game-route profiles stay exact; only the selector receives a new one.
@@ -61,7 +61,7 @@ if ($ValidationProfilesRoot) {
     if (-not [IO.Path]::IsPathFullyQualified($ValidationProfilesRoot)) {
         throw 'ValidationProfilesRoot must be absolute.'
     }
-    $checkedValidation = Assert-SpaceSyndicateOutputPath $ValidationProfilesRoot
+    $checkedValidation = Assert-SpaceSyndicateOutputPath -Path $ValidationProfilesRoot -ApprovedRoot $storage.Root
     $validationNamespace = [IO.Path]::GetFullPath((Join-Path $storage.Profile 'validation')).TrimEnd([IO.Path]::DirectorySeparatorChar)
     $checkedValidation = [IO.Path]::GetFullPath($checkedValidation).TrimEnd([IO.Path]::DirectorySeparatorChar)
     if (-not $checkedValidation.Equals($validationNamespace, [StringComparison]::OrdinalIgnoreCase) -and
@@ -76,14 +76,14 @@ $roamingPath = New-GuardedDirectory (Join-Path $profileRoot 'roaming')
 $localPath = New-GuardedDirectory (Join-Path $profileRoot 'local')
 $tempPath = New-GuardedDirectory (Join-Path $storage.Temp ('unified-playtest\' + $Route + '\' + $runId))
 $evidencePath = New-GuardedDirectory (Join-Path $storage.Evidence ('unified-playtest\' + $Route + '\' + $runId))
-$logPath = Assert-SpaceSyndicateOutputPath (Join-Path $evidencePath 'godot.log')
-$manifestPath = Assert-SpaceSyndicateOutputPath (Join-Path $evidencePath 'launch.json')
+$logPath = Assert-SpaceSyndicateOutputPath -Path (Join-Path $evidencePath 'godot.log') -ApprovedRoot $storage.Root
+$manifestPath = Assert-SpaceSyndicateOutputPath -Path (Join-Path $evidencePath 'launch.json') -ApprovedRoot $storage.Root
 # This project has no custom user-dir override; actual engine QA must confirm it.
 $userDataRoot = Join-Path $roamingPath 'Godot\app_userdata\太空辛迪加'
 $ticketPath = ''
 if ($ReturnTicket) {
     if (-not [IO.Path]::IsPathFullyQualified($ReturnTicket)) { throw 'ReturnTicket must be absolute.' }
-    $ticketPath = [IO.Path]::GetFullPath((Assert-SpaceSyndicateOutputPath $ReturnTicket))
+    $ticketPath = [IO.Path]::GetFullPath((Assert-SpaceSyndicateOutputPath -Path $ReturnTicket -ApprovedRoot $storage.Root))
     $evidenceNamespace = [IO.Path]::GetFullPath($storage.Evidence).TrimEnd([IO.Path]::DirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
     if (-not $ticketPath.StartsWith($evidenceNamespace, [StringComparison]::OrdinalIgnoreCase) -or
         [IO.Path]::GetExtension($ticketPath) -ne '.json' -or (Test-Path -LiteralPath $ticketPath)) {
@@ -126,7 +126,7 @@ function Write-OwnedReturnTicket {
     $bytes = [Text.UTF8Encoding]::new($false).GetBytes(($record | ConvertTo-Json -Depth 8))
     if ($bytes.Length -gt 16384) { throw 'Return ticket exceeded its bounded public schema.' }
     $temporary = $ticketPath + '.pending-' + $runId + '.tmp'
-    Assert-SpaceSyndicateOutputPath $temporary | Out-Null
+    Assert-SpaceSyndicateOutputPath -Path $temporary -ApprovedRoot $storage.Root | Out-Null
     $stream = [IO.FileStream]::new($temporary, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
     try { $stream.Write($bytes, 0, $bytes.Length); $stream.Flush($true) } finally { $stream.Dispose() }
     if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($temporary)) -cne [Convert]::ToBase64String($bytes)) {
@@ -198,7 +198,8 @@ $executionFlags = [ordered]@{
     SPACE_SYNDICATE_EXPERIMENTAL_MAP_WORKER = $candidateValue
     SPACE_SYNDICATE_EXPERIMENTAL_AI_TICK_PENDING = $candidateValue
     SPACE_SYNDICATE_EXPERIMENTAL_PRIVATE_DAMAGE_PENDING = $candidateValue
-    V076_PARALLEL_PUBLIC_LANES_EXPERIMENT = $candidateValue
+    # Standard uses the stock scheduler while scoped region lanes await requalification.
+    V076_PARALLEL_PUBLIC_LANES_EXPERIMENT = if ($Route -eq 'standard') { '0' } else { $candidateValue }
     SPACE_SYNDICATE_EXPERIMENTAL_BATCH_MAINTENANCE_PENDING = $candidateValue
     V076_SCREEN_PROJECTION_STEPS = $candidateValue
     V076_MILITARY_CLAIM_SCOPED_WITHDRAWAL = $candidateValue
