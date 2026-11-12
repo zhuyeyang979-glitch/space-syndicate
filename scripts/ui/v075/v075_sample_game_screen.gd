@@ -8887,6 +8887,7 @@ func _request_merge() -> void:
 
 func _refresh_phase() -> void:
 	super._refresh_phase()
+	_finish_button.disabled = _finish_button.disabled or bool(_snapshot.get("maintenance_done", false))
 	if _active_hand_category == "commodity":
 		var phase := str(_v075_snapshot.get("phase", ""))
 		_merge_button.disabled = (
