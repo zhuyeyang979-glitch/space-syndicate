@@ -62,6 +62,9 @@ func _fifo_trace_draw() -> void:
 	var apply_counter := screen_timings.get("v075_apply_snapshot_total", {}) as Dictionary
 	var flow_timings := _flow.get("_combat_frame_performance") as Dictionary
 	var observer_counter := flow_timings.get("projection_observers", {}) as Dictionary
+	var fifo_tail_counter := flow_timings.get("projection_fifo_tail", {}) as Dictionary
+	var screen_gate_counter := screen_timings.get("frame_screen_publication_target_gate", {}) as Dictionary
+	var screen_frame_counter := screen_timings.get("frame_screen_process_total", {}) as Dictionary
 	var endpoint := {
 		"elapsed_usec": began - int(_finish_sample["pointer_release_dispatch_usec"]),
 		"drawn_frame": drawn,
@@ -88,6 +91,9 @@ func _fifo_trace_draw() -> void:
 		"screen_apply_total_usec": int(apply_counter.get("total_usec", 0)),
 		"flow_observer_count": int(observer_counter.get("count", 0)),
 		"flow_observer_total_usec": int(observer_counter.get("total_usec", 0)),
+		"flow_fifo_tail_cpu": _fifo_counter_sample(fifo_tail_counter),
+		"screen_publication_gate_cpu": _fifo_counter_sample(screen_gate_counter),
+		"screen_process_frame_cpu": _fifo_counter_sample(screen_frame_counter),
 	}
 	trace["last_draw"] = endpoint
 	var changed := previous.is_empty()
@@ -105,6 +111,10 @@ func _fifo_trace_draw() -> void:
 	_fifo_trace_reads += 1
 	_fifo_trace_total_usec += cost
 	_fifo_trace_max_usec = maxi(_fifo_trace_max_usec, cost)
+
+
+func _fifo_counter_sample(counter: Dictionary) -> Array[int]:
+	return [int(counter.get("count", 0)), int(counter.get("total_usec", 0))]
 
 
 func _fifo_trace_on_projection(snapshot: Dictionary) -> void:
@@ -173,6 +183,9 @@ func _finish() -> void:
 			"manual_macro_env": OS.get_environment("V076_MANUAL_MACRO_CONTINUATION"),
 			"screen_steps_env": OS.get_environment("V076_SCREEN_PROJECTION_STEPS"),
 			"bounded_public_rail_env": OS.get_environment("V076_BOUNDED_PUBLIC_RAIL_RENDER"),
+			"map_motion_cpu_profile_env": OS.get_environment("V076_MAP_MOTION_CPU_PROFILE"),
+			"boundary_cpu_profile_env": OS.get_environment("SPACE_SYNDICATE_DIAGNOSTIC_BOUNDARY_PROFILE"),
+			"cpu_counter_order": ["cumulative_count", "cumulative_usec"],
 			"traces": traces,
 			"draw_reads": _fifo_trace_reads,
 			"draw_observer_total_usec": _fifo_trace_total_usec,
