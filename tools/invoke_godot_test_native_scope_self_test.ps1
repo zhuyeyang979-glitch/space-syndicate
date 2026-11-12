@@ -21,10 +21,15 @@ foreach ($name in @("Get-NoForceRuntimeObservation", "New-V076IdentityRejectSnap
 }
 
 # Only CIM rows are simulated. The retained Process, handle, and exit are native.
+$script:scopeReleaseOnQuery = $null
 function Get-CimInstance {
     [CmdletBinding()]
     param([string]$ClassName, [string[]]$Property)
     if ($ClassName -cne "Win32_Process") { throw "Unexpected process query: $ClassName" }
+    if ($null -ne $script:scopeReleaseOnQuery) {
+        [void]$script:scopeReleaseOnQuery.Set()
+        $script:scopeReleaseOnQuery = $null
+    }
     $script:scopeRows
 }
 
@@ -63,10 +68,22 @@ function Test-Observation {
 
 $results = [Collections.Generic.List[object]]::new()
 $executable = (Get-Process -Id $PID).Path
+$eventId = [Guid]::NewGuid().ToString("N")
+$readyName = "SpaceSyndicateScopeReady-$eventId"
+$releaseName = "SpaceSyndicateScopeRelease-$eventId"
+$ready = [Threading.EventWaitHandle]::new($false, [Threading.EventResetMode]::ManualReset, $readyName)
+$release = [Threading.EventWaitHandle]::new($false, [Threading.EventResetMode]::ManualReset, $releaseName)
+$fixtureScript = @"
+[void][Threading.EventWaitHandle]::OpenExisting('$readyName').Set()
+if (-not [Threading.EventWaitHandle]::OpenExisting('$releaseName').WaitOne(15000)) { exit 2 }
+[Threading.Thread]::Sleep(100)
+"@
+$encodedFixture = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($fixtureScript))
 $native = Start-Process -FilePath $executable -ArgumentList @(
-    "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "[Threading.Thread]::Sleep(3500)"
+    "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", $encodedFixture
 ) -WindowStyle Hidden -PassThru
 try {
+    if (-not $ready.WaitOne(15000)) { throw "Native fixture did not reach its release event." }
     $rootId = $native.Id
     $start = $native.StartTime
     $rootIdentity = [ordered]@{
@@ -97,6 +114,8 @@ try {
     $missingPath.ExecutablePath = $null
     Test-Observation "bind a fully identified live root" "confirmed" @([pscustomobject]$rootRow)
     Test-Observation "live root with absent executable" "rejected" @($missingPath)
+    $script:scopeReleaseOnQuery = $release
+    Test-Observation "bound root exits while the incomplete query is being checked" "deferred" @($missingPath)
     if (-not $native.WaitForExit(15000) -or $native.ExitCode -ne 0) {
         throw "Native fixture did not exit cooperatively."
     }
@@ -137,8 +156,14 @@ try {
     $tracked.Remove($rootId)
     Test-Observation "exited PID without a prior bound row" "rejected" @($missingPath)
 } finally {
-    if (-not $native.WaitForExit(15000)) { throw "Native fixture remains active." }
-    $native.Dispose()
+    [void]$release.Set()
+    try {
+        if (-not $native.WaitForExit(15000)) { throw "Native fixture remains active." }
+    } finally {
+        $native.Dispose()
+        $ready.Dispose()
+        $release.Dispose()
+    }
 }
 
 $failed = @($results | Where-Object { -not $_.passed })

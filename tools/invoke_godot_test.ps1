@@ -336,8 +336,9 @@ function Get-NoForceRuntimeObservation {
             $null -eq $row.ExecutablePath -and [int]$old.process_id -eq $RootProcessId -and
             $old.root_launch_arguments_verified -eq $true -and
             [string]::Equals([string]$old.executable_path, $ResolvedGodotPath,
-                [StringComparison]::OrdinalIgnoreCase) -and $RootProcess.WaitForExit(0)) {
-            # CIM can retain the exited root row with its path already gone.
+                [StringComparison]::OrdinalIgnoreCase) -and $RootProcess.WaitForExit(250)) {
+            # CIM can drop the root path before the retained handle signals.
+            # Allow one observation interval for positive exit confirmation.
             # Keep checking descendants and require a later complete query.
             $rootExitCimPending = $true
             continue
