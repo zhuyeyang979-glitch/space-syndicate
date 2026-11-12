@@ -8120,6 +8120,8 @@ func _presentation_actions_for_card(
 
 
 func _fit_hand_cards_to_single_row() -> void:
+	if not is_inside_tree():
+		return
 	var hand_scroll := (
 		$RootMargin/Shell/DockPanel/DockMargin/DockRows/DockBody/HandScroll
 		as ScrollContainer
@@ -10141,6 +10143,8 @@ func _single_table_available_height() -> float:
 
 
 func _refit_root_viewport_height() -> void:
+	if not is_inside_tree():
+		return
 	if _planet_first_candidate_enabled():
 		_planet_first_layout.call("request_layout")
 		return

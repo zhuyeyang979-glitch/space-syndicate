@@ -838,7 +838,27 @@ func _run() -> void:
 		var player := node as AudioStreamPlayer
 		player.stop()
 		player.stream = null
-	screen.queue_free()
+	var root_scroll := screen.get_node("RootMargin") as ScrollContainer
+	var hand_scroll := root_scroll.get_node(
+		"Shell/DockPanel/DockMargin/DockRows/DockBody/HandScroll"
+	) as ScrollContainer
+	# Scene replacement can detach the old Screen before deferred calls drain.
+	screen.call_deferred("_refit_root_viewport_height")
+	screen.call_deferred("_fit_hand_cards_to_single_row")
+	root.remove_child(screen)
+	var detached_y := 12345.0
+	root_scroll.position.y = detached_y
+	hand_scroll.follow_focus = true
+	await process_frame
+	_expect(
+		root_scroll.position.y == detached_y,
+		"deferred viewport refit leaves detached Screen geometry alone"
+	)
+	_expect(
+		hand_scroll.follow_focus,
+		"deferred hand refit leaves detached Screen scroll state alone"
+	)
+	screen.free()
 	flow.queue_free()
 	await process_frame
 	await process_frame
