@@ -1470,7 +1470,7 @@ func apply_receipt(receipt: Dictionary) -> void:
 			""
 		))),
 	]
-	_apply_preview_planet()
+		_apply_preview_planet()
 
 
 func _connect_static_controls() -> void:
