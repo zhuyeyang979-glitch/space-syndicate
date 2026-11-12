@@ -1,5 +1,5 @@
 extends "res://tests/v076_pending_private_skill_exact_once_actual.gd"
-# Isolated, not run. Reuses the existing actual-Main/pointer helpers. The UI
+# Reuses the actual Main and pointer helpers. The UI
 # combat projection is synthetic and does not create an owned monster. A real
 # Flow/Kernel tick must produce the barrier and Flow must produce the rejection;
 # no receipt, barrier flag, game authority or outcome is injected.
@@ -58,14 +58,18 @@ func _run() -> void:
 	var button := _skill_button(cards)
 	_expect(button != null and not button.disabled, "synthetic presentation gives an enabled real skill control")
 	var accepted_intents: Array[Dictionary] = []
-	var emitted_receipts: Array[Dictionary] = []
+	var public_receipts: Array[Dictionary] = []
+	var private_receipts: Array[Dictionary] = []
 	screen.connect("application_intent_requested", func(row: Dictionary) -> void:
 		if str(row.get("intent_kind", "")) == PRIVATE_SKILL_KIND:
 			accepted_intents.append(row.duplicate(true))
 	)
 	flow.connect("receipt_ready", func(row: Dictionary) -> void:
+		public_receipts.append(row.duplicate(true))
+	)
+	flow.connect("owner_private_receipt_ready", func(row: Dictionary) -> void:
 		if str(row.get("intent_kind", "")) == PRIVATE_SKILL_KIND:
-			emitted_receipts.append(row.duplicate(true))
+			private_receipts.append(row.duplicate(true))
 	)
 	var next_us := int(kernel.call("next_tick_elapsed_input_us"))
 	_expect(next_us > 0, "real kernel has an elapsed quantum")
@@ -83,17 +87,77 @@ func _run() -> void:
 		_expect(justified, "disabled skill control reflects its existing dock guard")
 		_expect(false, "UNCOVERED: skill control disabled during barrier; no forced click")
 	elif barrier:
+		var fifo_before := flow.call("projection_publication_snapshot") as Dictionary
+		var runtime_before := owner.call("debug_snapshot") as Dictionary
+		var flow_before := flow.call("debug_snapshot") as Dictionary
 		var click := await _root_click(button, surface)
-		_expect(int(click.get("down", 0)) == 1 and int(click.get("up", 0)) == 1 and int(click.get("activation", 0)) == 1, "root pointer activated real skill control")
-		_expect(accepted_intents.size() == 1 and emitted_receipts.size() == 1, "one real intent and generic flow receipt observed")
-		if accepted_intents.size() == 1 and emitted_receipts.size() == 1:
-			var receipt := emitted_receipts[0]
-			barrier_click_covered = int(click.get("activation", 0)) == 1 and str(receipt.get("schema", "")) == "V075ApplicationReceiptV1" and receipt.get("accepted") == false and str(receipt.get("reason_code", "")) == "projection_publication_pending" and str(receipt.get("intent_id", "")) == str(accepted_intents[0].get("intent_id", ""))
+		_expect(
+			int(click.get("down", 0)) == 1 and int(click.get("up", 0)) == 1
+			and int(click.get("activation", 0)) == 1,
+			"root pointer activated real skill control"
+		)
+		var public_skill := public_receipts.any(func(row: Dictionary) -> bool:
+			return str(row.get("intent_kind", "")) == PRIVATE_SKILL_KIND
+		)
+		_expect(
+			accepted_intents.size() == 1 and private_receipts.size() == 1 and not public_skill,
+			"one skill input receives exactly one owner-private receipt and no public receipt"
+		)
+		if accepted_intents.size() == 1 and private_receipts.size() == 1:
+			var receipt := private_receipts[0]
+			barrier_click_covered = (
+				int(click.get("activation", 0)) == 1
+				and str(receipt.get("schema", "")) == "V075OwnerPrivateApplicationReceiptV1"
+				and str(receipt.get("receipt_scope", "")) == "owner_private"
+				and receipt.get("accepted") == false
+				and str(receipt.get("reason_code", "")) == "projection_publication_pending"
+				and str(receipt.get("intent_id", "")) == str(accepted_intents[0].get("intent_id", ""))
+			)
 			_expect(barrier_click_covered, "real Flow creates matching barrier rejection")
-			_expect(not bool((screen.call("combat_debug_snapshot") as Dictionary).get("private_skill_submission_pending", true)), "matching real rejection clears screen pending")
+			var pending := screen.call("combat_debug_snapshot") as Dictionary
+			var dock := main.get_node(SKILL_DOCK_NODE_PATH)
+			_expect(
+				not bool(pending.get("private_skill_submission_pending", true))
+				and not bool((dock.call("debug_snapshot") as Dictionary).get("submission_pending", true)),
+				"matching real rejection clears Screen and Dock pending"
+			)
 			var status := screen.get_node("%Status") as Label
 			var action := screen.get_node("%ActionStatus") as Label
-			_expect(status.text == "正在呈现已结算的行动，请稍候再操作" and action.text == status.text, "both labels explain real barrier rejection")
+			_expect(
+				status.text == "正在呈现已结算的行动，请稍候再操作" and action.text == status.text,
+				"both labels explain real barrier rejection"
+			)
+		var flow_after := flow.call("debug_snapshot") as Dictionary
+		var last := flow_after.get("last_receipt", {}) as Dictionary
+		_expect(
+			last == {
+				"schema": "V075ApplicationReceiptRedactionV1", "accepted": false,
+				"receipt_scope": "owner_private_redacted", "ruleset_id": "v0.7.5",
+			},
+			"public Flow diagnostics redact private intent and source identity"
+		)
+		var fifo_after := flow.call("projection_publication_snapshot") as Dictionary
+		var runtime_after := owner.call("debug_snapshot") as Dictionary
+		_expect(
+			_counter_delta(fifo_before, fifo_after, "pending_event_count") == 0
+			and _counter_delta(fifo_before, fifo_after, "delivered_event_count") == 0,
+			"immediate rejection neither extends nor drains the publication FIFO"
+		)
+		_expect(
+			_counter_delta(flow_before, flow_after, "private_skill_submit_count") == 0
+			and _counter_delta(runtime_before, runtime_after, "private_skill_submission_entry_count") == 0,
+			"barrier rejection never enters private skill authority"
+		)
+		var public_before := public_receipts.size()
+		var ordinary := _intent(flow, "track.acquire", {"source_instance_id": "barrier-probe"})
+		_expect(
+			str(ordinary.get("schema", "")) == "V075ApplicationReceiptV1"
+			and ordinary.get("accepted") == false
+			and str(ordinary.get("reason_code", "")) == "projection_publication_pending"
+			and str(ordinary.get("player_message", "")) == "正在呈现已结算的行动，请稍候再操作"
+			and public_receipts.size() == public_before + 1 and public_receipts.back() == ordinary,
+			"ordinary action still receives the immediate generic barrier rejection"
+		)
 	await _barrier_finish(main, flow, old_worker, old_ai)
 
 func _barrier_finish(main: Node, flow: Node, old_worker: String, old_ai: String) -> void:

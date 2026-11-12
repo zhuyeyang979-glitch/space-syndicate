@@ -264,6 +264,7 @@ func _ready() -> void:
 
 
 func submit_intent(intent: Dictionary) -> Dictionary:
+	var incoming_id := str(intent.get("intent_id", "")).strip_edges()
 	var incoming_kind := str(intent.get("intent_kind", ""))
 	var incoming_parameters_variant: Variant = intent.get("parameters", {})
 	var incoming_parameters: Dictionary = (
@@ -272,10 +273,15 @@ func submit_intent(intent: Dictionary) -> Dictionary:
 		else {}
 	)
 	if (
-		str(intent.get("intent_id", "")).strip_edges().is_empty()
+		incoming_id.is_empty()
 		or incoming_kind.strip_edges().is_empty()
 		or not incoming_parameters_variant is Dictionary
 	):
+		if (
+			incoming_kind == PRIVATE_SKILL_INTENT_KIND and not incoming_id.is_empty()
+			and _v076_has_pending_private_skill_intent(incoming_id)
+		):
+			return _reject(incoming_id, incoming_kind, "typed_intent_identity_invalid")
 		return _publish_intent_rejection(
 			str(intent.get("intent_id", "")),
 			incoming_kind,
@@ -306,7 +312,7 @@ func submit_intent(intent: Dictionary) -> Dictionary:
 		return _buffer_v076_pending_tick_input(intent) # Capture this event before applying later pacing.
 	if _v076_ai_pending_tick > 0 and str(intent.get("intent_kind", "")) != "ui.pacing.set":
 		return _buffer_v076_pending_tick_input(intent)
-	var intent_id := str(intent.get("intent_id", "")).strip_edges()
+	var intent_id := incoming_id
 	var intent_kind := str(intent.get("intent_kind", "")).strip_edges()
 	var parameters := intent.get("parameters", {}) as Dictionary
 	if intent_id.is_empty() or intent_kind.is_empty():
@@ -319,8 +325,14 @@ func submit_intent(intent: Dictionary) -> Dictionary:
 	if _v076_projection_barrier_active() and intent_kind != "ui.pacing.set":
 		var rejection := _reject(intent_id, intent_kind, "projection_publication_pending")
 		rejection["player_message"] = "正在呈现已结算的行动，请稍候再操作"
-		# This input rejection changes no authority and is immediate feedback,
-		# not another queued gameplay result. Repeated clicks cannot grow FIFO.
+		# This input rejection changes no authority and cannot extend the FIFO.
+		if intent_kind == PRIVATE_SKILL_INTENT_KIND:
+			if _v076_has_pending_private_skill_intent(intent_id):
+				# A replay cannot replace the original queued input or result.
+				return rejection
+			return _publish_intent_rejection(
+				intent_id, intent_kind, parameters, "projection_publication_pending", true
+			)
 		return _publish_receipt(rejection)
 	if not _v076_failed_genesis_hold_reason.is_empty() or (_new_game_transaction_in_progress and intent_kind != "new_game.start"):
 		return _publish_intent_rejection(intent_id, intent_kind, parameters, "v076_failed_genesis_requires_review" if not _v076_failed_genesis_hold_reason.is_empty() else "v075_new_game_transaction_in_progress")
@@ -2797,7 +2809,8 @@ func _publish_intent_rejection(
 	intent_id: String,
 	intent_kind: String,
 	parameters: Dictionary,
-	reason_code: String
+	reason_code: String,
+	immediate := false
 ) -> Dictionary:
 	var rejection := _reject(intent_id, intent_kind, reason_code)
 	if intent_kind == PRIVATE_SKILL_INTENT_KIND:
@@ -2808,7 +2821,8 @@ func _publish_intent_rejection(
 				"",
 				parameters,
 				rejection
-			)
+			),
+			immediate
 		)
 	return _publish_receipt(rejection)
 
@@ -2851,7 +2865,7 @@ func _bind_owner_private_skill_receipt(
 	}
 
 
-func _publish_owner_private_receipt(receipt: Dictionary) -> Dictionary:
+func _publish_owner_private_receipt(receipt: Dictionary, immediate := false) -> Dictionary:
 	_private_skill_owner_receipt_count += 1
 	_last_receipt = {
 		"schema": "V075ApplicationReceiptRedactionV1",
@@ -2859,7 +2873,10 @@ func _publish_owner_private_receipt(receipt: Dictionary) -> Dictionary:
 		"receipt_scope": "owner_private_redacted",
 		"ruleset_id": RULESET_ID,
 	}
-	if not _v076_bounded_ui_port_valid() or not _queue_v076_projection_event("private_receipt", receipt):
+	if (
+		immediate or not _v076_bounded_ui_port_valid()
+		or not _queue_v076_projection_event("private_receipt", receipt)
+	):
 		owner_private_receipt_ready.emit(receipt.duplicate(true))
 	return receipt
 
@@ -3022,6 +3039,18 @@ func _on_track_presentation_receipt_ready(receipt: Dictionary) -> void:
 
 func _v076_projection_barrier_active() -> bool:
 	return _v076_manual_macro_active or _v076_projection_capture_active or not _v076_projection_fifo.is_empty() or not _v076_projection_barrier_fault.is_empty()
+
+
+func _v076_has_pending_private_skill_intent(intent_id: String) -> bool:
+	for buffered in _v076_ai_buffered_inputs:
+		if str(buffered.get("intent_id", "")).strip_edges() == intent_id:
+			return true
+	for event in _v076_projection_fifo:
+		if event.get("kind", "") == "private_receipt":
+			var receipt := event.get("payload", {}) as Dictionary
+			if str(receipt.get("intent_id", "")).strip_edges() == intent_id:
+				return true
+	return false
 
 
 func _on_v076_projection_capture_ready(sequence: int) -> void:

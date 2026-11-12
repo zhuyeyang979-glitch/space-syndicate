@@ -157,6 +157,47 @@ func _run() -> void:
 		and generic_receipts.size() == 1,
 		"generic preflight rejection remains on the generic signal"
 	)
+	# Simulate the interval after the pending tick finishes but before the
+	# publication FIFO drains. This tests replay routing, not tick reachability.
+	var parameters := {"source_instance_id": "monster.owner.application"}
+	var pending_input := flow.issue_intent("combat.monster_private_skill.request", parameters)
+	var pending_result := flow.issue_intent("combat.monster_private_skill.request", parameters)
+	var result_payload := result.duplicate(true)
+	result_payload["intent_id"] = pending_result.get("intent_id")
+	var inputs: Array[Dictionary] = [pending_input.duplicate(true)]
+	var fifo: Array[Dictionary] = [{"kind": "private_receipt", "payload": result_payload}]
+	var input_before := inputs.duplicate(true)
+	var fifo_before := fifo.duplicate(true)
+	var last_before := (flow.get("_last_receipt") as Dictionary).duplicate(true)
+	flow.set("_v076_ai_buffered_inputs", inputs)
+	flow.set("_v076_projection_fifo", fifo)
+	for replay in [pending_input, pending_result]:
+		var blocked := flow.submit_intent(replay)
+		_expect(
+			blocked.get("accepted") == false
+			and blocked.get("schema") == "V075ApplicationReceiptV1"
+			and blocked.get("reason_code") == "projection_publication_pending"
+			and blocked.get("intent_id") == replay.get("intent_id")
+			and owner_receipts.size() == 3 and generic_receipts.size() == 1,
+			"replayed buffered input or queued result cannot publish a new rejection"
+		)
+		var malformed := (replay as Dictionary).duplicate(true)
+		malformed["parameters"] = "not-a-dictionary"
+		var malformed_result := flow.submit_intent(malformed)
+		_expect(
+			malformed_result.get("accepted") == false
+			and malformed_result.get("schema") == "V075ApplicationReceiptV1"
+			and malformed_result.get("reason_code") == "typed_intent_identity_invalid"
+			and malformed_result.get("intent_id") == replay.get("intent_id")
+			and owner_receipts.size() == 3 and generic_receipts.size() == 1,
+			"malformed replay cannot publish a terminal receipt for an outstanding skill"
+		)
+	_expect(
+		flow.get("_v076_ai_buffered_inputs") == input_before
+		and flow.get("_v076_projection_fifo") == fifo_before
+		and flow.get("_last_receipt") == last_before,
+		"replays preserve the pending input, original result and existing diagnostics"
+	)
 	flow.free()
 	runtime.free()
 	_finish()

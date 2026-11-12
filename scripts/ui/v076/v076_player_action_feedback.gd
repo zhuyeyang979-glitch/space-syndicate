@@ -57,6 +57,7 @@ const REJECTED_TEXT := {
 	"submission_card_identity_invalid": "卡牌状态已变化，请重新选择。",
 	"merge_outside_maintenance": "请在维护阶段合成卡牌。",
 	"maintenance_not_active": "当前不在维护阶段，请等待下一阶段。",
+	"projection_publication_pending": "正在呈现已结算的行动，请稍候再操作",
 	"v075_runtime_composition_not_ready": "对局尚未准备完成，请稍候。",
 	"v075_new_game_transaction_in_progress": "正在准备对局，请稍候。",
 }
