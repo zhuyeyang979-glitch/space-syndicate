@@ -963,6 +963,14 @@ func _sync_combat_observatory_popup_geometry(receipt_id: String) -> void:
 		popup.size = Vector2i(maxi(retained_size.x, int(ceilf(minimum.x))), maxi(380, maxi(retained_size.y, int(ceilf(minimum.y)))))
 		if record.has("expanded_popup_position"):
 			popup.position = record.get("expanded_popup_position")
+		elif bool(record.get("automatic_summary_collapsed", false)) and bool(record.get("manual_expansion_requested", false)):
+			# The first explicit expansion starts from the smaller summary's position.
+			var viewport := get_viewport_rect()
+			var inset := maxi(0, popup.get_theme_constant("resize_margin")) + 8
+			var title_inset := maxi(0, popup.get_theme_constant("title_height")) + inset
+			var top_left := Vector2i(ceili(viewport.position.x) + inset, ceili(viewport.position.y) + title_inset)
+			var bottom_right := Vector2i(floori(viewport.end.x) - inset, floori(viewport.end.y) - inset) - popup.size
+			popup.position = popup.position.clamp(top_left, bottom_right.max(top_left))
 		return
 	popup.min_size = Vector2i(320, maxi(48, int(ceilf(minimum.y))))
 	popup.size = Vector2i(maxi(popup.size.x, int(ceilf(minimum.x))), popup.min_size.y)
