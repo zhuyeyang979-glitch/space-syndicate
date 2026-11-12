@@ -15,6 +15,10 @@ var _fifo_trace_groups: Dictionary = {}
 var _fifo_trace_reads := 0
 var _fifo_trace_total_usec := 0
 var _fifo_trace_max_usec := 0
+var _fifo_process_begin_usec := 0
+var _fifo_process_begin_frame := -1
+var _fifo_pre_draw_usec := 0
+var _fifo_pre_draw_process_frame := -1
 
 
 func _chapter_start_selected() -> bool:
@@ -24,7 +28,47 @@ func _chapter_start_selected() -> bool:
 		_fifo_trace_screen = _screen
 		_fifo_trace_flow.connect(&"projection_changed", _fifo_trace_on_projection)
 		_fifo_trace_screen.connect(&"track_handoff_animation_finished", _fifo_trace_on_handoff)
+		process_frame.connect(_fifo_trace_on_process_frame)
+		RenderingServer.frame_pre_draw.connect(_fifo_trace_on_pre_draw)
 	return started
+
+
+func _fifo_trace_on_process_frame() -> void:
+	if _finish_scope and not _finish_sample.is_empty():
+		_fifo_process_begin_usec = Time.get_ticks_usec()
+		_fifo_process_begin_frame = Engine.get_process_frames()
+
+
+func _fifo_trace_on_pre_draw() -> void:
+	if _finish_scope and not _finish_sample.is_empty():
+		_fifo_pre_draw_usec = Time.get_ticks_usec()
+		_fifo_pre_draw_process_frame = Engine.get_process_frames()
+
+
+func _finish_probe_end() -> void:
+	if process_frame.is_connected(_fifo_trace_on_process_frame):
+		process_frame.disconnect(_fifo_trace_on_process_frame)
+	if RenderingServer.frame_pre_draw.is_connected(_fifo_trace_on_pre_draw):
+		RenderingServer.frame_pre_draw.disconnect(_fifo_trace_on_pre_draw)
+	super._finish_probe_end()
+
+
+func _loop_on_receipt(receipt: Dictionary) -> void:
+	if not _finish_scope or _finish_sample.is_empty() or receipt.get("intent_kind") != FINISH_KIND \
+			or receipt.get("schema") != "V075ApplicationReceiptV1" or receipt.get("accepted") != true:
+		super._loop_on_receipt(receipt)
+		return
+	var began := Time.get_ticks_usec()
+	var dispatch := int(_finish_sample["pointer_release_dispatch_usec"])
+	var trace := _fifo_trace_group()
+	super._loop_on_receipt(receipt)
+	trace["official_receipt_observer"] = {
+		"intent_id": str(receipt.get("intent_id", "")),
+		"entry_elapsed_usec": began - dispatch,
+		"exit_elapsed_usec": Time.get_ticks_usec() - dispatch,
+		"process_frame": Engine.get_process_frames(),
+		"drawn_frame": Engine.get_frames_drawn(),
+	}
 
 
 func _profile_on_post_draw() -> void:
@@ -65,10 +109,14 @@ func _fifo_trace_draw() -> void:
 	var fifo_tail_counter := flow_timings.get("projection_fifo_tail", {}) as Dictionary
 	var screen_gate_counter := screen_timings.get("frame_screen_publication_target_gate", {}) as Dictionary
 	var screen_frame_counter := screen_timings.get("frame_screen_process_total", {}) as Dictionary
+	var dispatch := int(_finish_sample["pointer_release_dispatch_usec"])
+	var frame := Engine.get_process_frames()
 	var endpoint := {
-		"elapsed_usec": began - int(_finish_sample["pointer_release_dispatch_usec"]),
+		"elapsed_usec": began - dispatch,
 		"drawn_frame": drawn,
-		"process_frame": Engine.get_process_frames(),
+		"process_frame": frame,
+		"process_begin_elapsed_usec": _fifo_process_begin_usec - dispatch if _fifo_process_begin_frame == frame else null,
+		"pre_draw_elapsed_usec": _fifo_pre_draw_usec - dispatch if _fifo_pre_draw_process_frame == frame else null,
 		"owner_phase": str(_runtime.get("_phase")),
 		"owner_batch": int(_runtime.get("_batch_number")),
 		"owner_committed_tick": int(_runtime.get("_v076_last_committed_tick")),
@@ -94,6 +142,12 @@ func _fifo_trace_draw() -> void:
 		"flow_fifo_tail_cpu": _fifo_counter_sample(fifo_tail_counter),
 		"screen_publication_gate_cpu": _fifo_counter_sample(screen_gate_counter),
 		"screen_process_frame_cpu": _fifo_counter_sample(screen_frame_counter),
+		"hand_layout_pending": bool(_screen.get("_hand_layout_refresh_pending")),
+		"dock_settle_scheduled": bool(_screen.get("_v076_dock_minimum_settle_scheduled")),
+		"dock_settle_in_progress": bool(_screen.get("_v076_dock_minimum_settle_in_progress")),
+		"dock_settle_completed": int(_screen.get("_v076_dock_minimum_settle_completed_count")),
+		"full_snapshot_scheduled": bool(_screen.get("_v076_full_snapshot_scheduled")),
+		"acceptance_audits": int(_screen.get("_combat_ui_acceptance_call_count")),
 	}
 	trace["last_draw"] = endpoint
 	var changed := previous.is_empty()
