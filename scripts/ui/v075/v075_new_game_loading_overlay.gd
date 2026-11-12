@@ -112,19 +112,28 @@ func _new_game_submission_is_current(sequence: int) -> bool:
 
 
 func _on_projection_changed(snapshot: Dictionary) -> void:
-	var first_playable := (
-		not _pending_new_game_intent.is_empty()
-		and _is_first_playable_snapshot(snapshot)
-	)
-	if first_playable:
-		mark_projection_received()
-	if first_playable and not _first_playable_scheduled:
-		_first_playable_scheduled = true
+	if _pending_new_game_intent.is_empty() or not _is_first_playable_snapshot(snapshot):
+		return
+	if _first_playable_snapshot.is_empty():
 		_first_playable_snapshot = snapshot.duplicate(true)
-		call_deferred(
-			"_complete_new_game_loading_after_presented_frame",
-			_loading_sequence
-		)
+		mark_projection_received()
+	_schedule_first_playable_if_ready()
+
+
+func _schedule_first_playable_if_ready() -> void:
+	# Bounded publication can deliver the first playable projection and receipt on separate frames.
+	if (
+		not _active
+		or not _receipt_accepted
+		or _first_playable_snapshot.is_empty()
+		or _first_playable_scheduled
+	):
+		return
+	_first_playable_scheduled = true
+	call_deferred(
+		"_complete_new_game_loading_after_presented_frame",
+		_loading_sequence
+	)
 
 
 func _is_first_playable_snapshot(snapshot: Dictionary) -> bool:
@@ -139,11 +148,14 @@ func _is_first_playable_snapshot(snapshot: Dictionary) -> bool:
 
 func _complete_new_game_loading_after_presented_frame(sequence: int) -> void:
 	await get_tree().process_frame
+	if sequence != _loading_sequence:
+		return
 	if not _new_game_submission_is_current(sequence) or not _receipt_accepted:
 		_first_playable_scheduled = false
 		return
 	var timing := mark_first_playable()
 	if timing.is_empty():
+		_first_playable_scheduled = false
 		return
 	var recorded := false
 	if is_instance_valid(_playtest_telemetry):
@@ -176,8 +188,8 @@ func _on_receipt_ready(receipt: Dictionary) -> void:
 	):
 		return
 	if bool(receipt.get("accepted", false)):
-		_receipt_accepted = true
 		mark_receipt_accepted()
+		_schedule_first_playable_if_ready()
 		return
 	mark_failed(str(receipt.get("reason_code", "new_game_start_rejected")))
 	_pending_new_game_intent = {}
@@ -310,6 +322,8 @@ func mark_first_playable() -> Dictionary:
 		_first_playable_msec - _started_msec
 	)
 	_first_playable_count += 1
+	_active = false
+	visible = false
 	_set_stage(
 		"first_playable",
 		STAGE_COUNT,
@@ -317,8 +331,6 @@ func mark_first_playable() -> Dictionary:
 		"可以开始行动。",
 		3.0
 	)
-	_active = false
-	visible = false
 	return timing_snapshot()
 
 

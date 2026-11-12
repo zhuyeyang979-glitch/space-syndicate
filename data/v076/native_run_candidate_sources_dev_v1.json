@@ -145,7 +145,7 @@
   },
   {
     "path": "scripts/ui/v075/v075_new_game_loading_overlay.gd",
-    "sha256": "00b4816eb8a82447bdaa9e8dbebcd9b075412c43c97259926cf547cd29762e44"
+    "sha256": "1c6ce8069266e2d8230ad969d6074fc208c8885e3b3dd88a8e77cd6140359d87"
   },
   {
     "path": "scripts/ui/v075/v075_public_action_arrangement.gd",
