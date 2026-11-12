@@ -10205,12 +10205,12 @@ func _refit_root_viewport_height() -> void:
 	var content := _layout_profile.get("content_rect", Rect2()) as Rect2
 	var top := content.position.y
 	var available := _single_table_available_height()
-	# Control minimums can shrink without shrinking a previously expanded
-	# anchored Control. Restore the existing safe-area height after negotiation.
-	# Keep the actual minimum: an oversized child must still fail geometry QA.
-	root_scroll.size.y = maxf(available, root_scroll.get_combined_minimum_size().y)
-	# Preserve the inherited centered oversized shell on narrow viewports;
-	# set_size can otherwise discard its horizontal grow-center offset.
+	var nominal_width := content.size.x if content.size.x > 0.0 else root_scroll.size.x
+	var minimum := root_scroll.get_combined_minimum_size()
+	# After a resize, the old anchored size can outlive both child minimums.
+	# Fit the current logical safe area without squeezing its intrinsic content.
+	root_scroll.size = Vector2(maxf(nominal_width, minimum.x), maxf(available, minimum.y))
+	# Keep the shell centered when its minimum is wider than the safe area.
 	root_scroll.position.x = (get_viewport_rect().size.x - root_scroll.size.x) * 0.5
 	root_scroll.position.y = top
 	root_scroll.queue_sort()
