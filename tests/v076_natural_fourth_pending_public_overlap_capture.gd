@@ -5,6 +5,7 @@ extends "res://tests/v076_natural_fourth_chapter_capture.gd"
 # the accepted private military reservation and unit are still genuinely live.
 # No clock/resource/card injection, direct gameplay call, or manual settlement.
 const MilitaryWithdrawalIdentity := preload("res://scripts/v076/direct_action/v076_military_withdrawal_identity.gd")
+const ChapterPublicationReady := preload("res://tests/v076_natural_chapter_publication_ready_helper.gd")
 const OVERLAP_PRIVATE_DOMAIN := "future.private_direct_action_input"
 
 var _overlap_active := false
@@ -27,6 +28,90 @@ var _overlap_samples: Array[Dictionary] = []
 var _overlap_discard_events: Array[Dictionary] = []
 var _overlap_result: Dictionary = {}
 var _overlap_guard_failure := ""
+
+
+var _overlap_startup_readiness: Array[Dictionary] = []
+var _overlap_post_goal_target_readiness: Array[Dictionary] = []
+
+
+func _loop_set_speed(name: String, multiplier: int) -> bool:
+	if name == "PauseButton" and multiplier == 0 and is_instance_valid(_application):
+		var loading := _application.get_node_or_null("V075NewGameLoadingOverlay") as Control
+		if is_instance_valid(loading) and loading.is_visible_in_tree():
+			var context := _loop_pause_context()
+			var phase := str(context.get("phase", ""))
+			var started := Time.get_ticks_msec()
+			var deadline := mini(_deadline_msec, started + mini(_loop_phase_budget_ms, 20000))
+			var before := _overlap_loading_readiness_snapshot(loading, phase, deadline)
+			var ready := await _loop_wait_first_pause_ready(deadline, context)
+			_overlap_startup_readiness.append({
+				"before": before,
+				"after": _overlap_loading_readiness_snapshot(loading, phase, deadline),
+				"wait_msec": Time.get_ticks_msec() - started,
+				"ready": is_instance_valid(ready),
+			})
+			if not is_instance_valid(ready):
+				_fail("fourth Pause remained blocked by startup readiness within its existing deadline")
+				return false
+	return await super._loop_set_speed(name, multiplier)
+
+
+func _overlap_loading_readiness_snapshot(loading: Control, phase: String, deadline: int) -> Dictionary:
+	var present := is_instance_valid(loading)
+	return {
+		"loader": loading.call("debug_snapshot") if present else {},
+		"first_playable_scheduled": loading.get("_first_playable_scheduled") if present else false,
+		"stored_first_playable_snapshot": present and not (loading.get("_first_playable_snapshot") as Dictionary).is_empty(),
+		"pending_new_game_intent": present and not (loading.get("_pending_new_game_intent") as Dictionary).is_empty(),
+		"publication": ChapterPublicationReady.observe(self, phase, deadline),
+	}
+
+
+func _loop_click(control: Control, purpose: String, require_pressed: bool = true, card_id: String = "", target: Dictionary = {}, purchase_source: Dictionary = {}, purchase_receipt_start: int = -1) -> bool:
+	var clicked := await super._loop_click(control, purpose, require_pressed, card_id, target, purchase_source, purchase_receipt_start)
+	if not clicked or purpose != "normal_facility_target" or str(_chapter_coordinator.get("_status")) != "completed_continuing":
+		return clicked
+	var before := _overlap_target_readiness_snapshot(card_id, target)
+	var batch := _loop_batch()
+	var started := Time.get_ticks_msec()
+	var deadline := mini(_deadline_msec, started + mini(_loop_phase_budget_ms, 10000))
+	# Let the Screen finish publishing the existing target lease before the
+	# parent checks Confirm. The parent still owns the gesture and receipt.
+	while Time.get_ticks_msec() < deadline:
+		if _loop_card_lease(card_id, target, true) and _visible_button("CurrentActionConfirmButton") != null:
+			break
+		if _loop_phase() != "submission" or _loop_batch() != batch or str(_screen.get("_selected_card_id")) != card_id or not _fourth_runtime_faults.is_empty():
+			break
+		var held := _screen.get("_v076_facility_target_context") as Dictionary
+		if held.is_empty() and not bool(_screen.call("_v076_facility_publication_busy")):
+			break
+		await process_frame
+	_overlap_post_goal_target_readiness.append({
+		"before": before,
+		"after": _overlap_target_readiness_snapshot(card_id, target),
+		"wait_msec": Time.get_ticks_msec() - started,
+	})
+	return clicked
+
+
+func _overlap_target_readiness_snapshot(card_id: String, target: Dictionary) -> Dictionary:
+	var confirm := _screen.find_child("CurrentActionConfirmButton", true, false) as Button
+	var reason := _screen.get("_current_action_reason") as Label
+	var publication := _flow.call("projection_publication_snapshot") as Dictionary
+	var steps := _screen.call("screen_projection_steps_snapshot") as Dictionary
+	return {
+		"selected_card_id": str(_screen.get("_selected_card_id")),
+		"expected_card_id": card_id,
+		"target_slot_id": str(target.get("target_slot_id", "")),
+		"held_target": (_screen.get("_v076_facility_target_context") as Dictionary).duplicate(true),
+		"publication_busy": bool(_screen.call("_v076_facility_publication_busy")),
+		"publication_fault": str(publication.get("fault_reason", "")),
+		"screen_input_hold": bool(steps.get("input_hold", false)),
+		"resume_scheduled": bool(_screen.get("_v076_facility_target_resume_scheduled")),
+		"exact_lease_matches": _loop_card_lease(card_id, target, true),
+		"confirm_enabled": is_instance_valid(confirm) and confirm.is_visible_in_tree() and not confirm.disabled,
+		"disabled_reason": reason.text if is_instance_valid(reason) else "",
+	}
 
 
 func _chapter_bind_main() -> bool:
@@ -233,7 +318,7 @@ func _finish() -> void:
 	if _chapter_status == "PASS" and not _overlap_validated:
 		_fail("natural overlap driver cannot pass without real pending-private/public-boundary proof")
 	if not _capture_root.is_empty():
-		var report := {"schema": "V076NaturalFourthPendingPublicOverlapCaptureV1", "status": "PASS" if _chapter_status == "PASS" and _overlap_validated and _failures.is_empty() else "FAIL", "evidence_class": "PRODUCTION_MAIN_PENDING_PRIVATE_NONEMPTY_PUBLIC_OVERLAP_NORMAL_POINTER_AUTOMATION", "base_driver": "res://tests/v076_natural_fourth_chapter_capture.gd", "natural_gameplay_automation": true, "direct_gameplay_command_count": 0, "direct_authority_state_write_count": 0, "clock_resource_card_injection_count": 0, "manual_native_settlement_count": 0, "human_green": false, "production_green": false, "actual_overlap_result": _overlap_result, "actual_dispatch_pending_snapshot": _overlap_dispatch_snapshot, "actual_public_exhausted_with_hold_snapshot": _overlap_public_exhausted_snapshot, "actual_withdrawn_hold_absent_snapshot": _overlap_withdrawn_snapshot, "actual_authority_samples": _overlap_samples, "actual_owner_private_source_discard_events": _overlap_discard_events, "same_world_post_withdrawal_operation": _fourth_post_goal_public_step, "failures": _failures}
+		var report := {"schema": "V076NaturalFourthPendingPublicOverlapCaptureV1", "status": "PASS" if _chapter_status == "PASS" and _overlap_validated and _failures.is_empty() else "FAIL", "evidence_class": "PRODUCTION_MAIN_PENDING_PRIVATE_NONEMPTY_PUBLIC_OVERLAP_NORMAL_POINTER_AUTOMATION", "base_driver": "res://tests/v076_natural_fourth_chapter_capture.gd", "natural_gameplay_automation": true, "direct_gameplay_command_count": 0, "direct_authority_state_write_count": 0, "clock_resource_card_injection_count": 0, "manual_native_settlement_count": 0, "human_green": false, "production_green": false, "actual_overlap_result": _overlap_result, "startup_readiness": _overlap_startup_readiness, "post_goal_target_readiness": _overlap_post_goal_target_readiness, "actual_dispatch_pending_snapshot": _overlap_dispatch_snapshot, "actual_public_exhausted_with_hold_snapshot": _overlap_public_exhausted_snapshot, "actual_withdrawn_hold_absent_snapshot": _overlap_withdrawn_snapshot, "actual_authority_samples": _overlap_samples, "actual_owner_private_source_discard_events": _overlap_discard_events, "same_world_post_withdrawal_operation": _fourth_post_goal_public_step, "failures": _failures}
 		var path := _capture_root.path_join("pending-private-public-overlap-manifest.json")
 		if FileAccess.file_exists(path):
 			_fail("refusing to overwrite natural overlap manifest")
