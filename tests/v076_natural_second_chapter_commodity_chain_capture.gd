@@ -233,6 +233,8 @@ func _chapter_drive_goal(attempt: int) -> bool:
 		# create actual draw spaces. Keep only the matching sale colour, and
 		# avoid every later purchase. No card/asset/supply state is written.
 		if _second_purchase.is_empty() and not _goods_color.is_empty():
+			if not await _goods_wait_for_input_publication("ordinary Track purchase"):
+				return false
 			await super._loop_try_purchase(batch)
 			if not _failures.is_empty():
 				return false
@@ -316,6 +318,8 @@ func _chapter_drive_goal(attempt: int) -> bool:
 	return await super._chapter_drive_goal(attempt)
 
 func _goods_try_preparation_play(batch: int) -> bool:
+	if not await _goods_wait_for_input_publication("preparation card play"):
+		return false
 	# This is a bounded strategy choice, not a disabled product action: hold
 	# the one bought goal until the genuine sale/asset observation completes.
 	# Other legal Starter cards still use the original live controls/receipts.
@@ -542,8 +546,23 @@ func _goods_record_track_pointer(stage: String, card: Control) -> void:
 	_goods_track_pointer_diagnostics.append(geometry)
 
 
+func _goods_wait_for_input_publication(action: String) -> bool:
+	# Pausing or committing an action can leave an earlier projection queued.
+	# Check the input fence before taking a lease on rendered controls.
+	var deadline := mini(_deadline_msec, Time.get_ticks_msec() + _loop_phase_budget_ms)
+	while Time.get_ticks_msec() < deadline:
+		var publication := _flow.call("projection_publication_snapshot") as Dictionary
+		if not str(publication.get("fault_reason", "")).is_empty():
+			return _goods_fail("%s encountered a failed publication" % action)
+		var steps := _screen.call("screen_projection_steps_snapshot") as Dictionary
+		if not bool(publication.get("pending", false)) and not bool(steps.get("input_hold", false)):
+			return true
+		await process_frame
+	return _goods_fail("%s stayed behind the publication fence" % action)
+
+
 func _goods_claim_visible() -> bool:
-	if _goods_claims.size() >= 2:
+	if _goods_claims.size() >= 2 or not await _goods_wait_for_input_publication("own-visible commodity claim"):
 		return false
 	var rail := _screen.find_child("TrackRail", true, false) as Control
 	if rail == null:
@@ -628,6 +647,8 @@ func _goods_has_install(mode: String) -> bool:
 
 
 func _goods_install_visible(mode: String) -> bool:
+	if not await _goods_wait_for_input_publication("commodity installation"):
+		return false
 	var expected: Dictionary = {}
 	for option in (_screen.get("_v075_snapshot") as Dictionary).get("commodity_install_actions", []) as Array:
 		if str(option.get("commodity_id", "")) == _goods_product and str(option.get("commodity_mode", "")) == mode and str(option.get("target_region_id", "")) == _goods_region:
@@ -639,6 +660,8 @@ func _goods_install_visible(mode: String) -> bool:
 	if tab == null or (not tab.button_pressed and not await _loop_click(tab, "normal_goods_inventory_tab")):
 		return _goods_fail("commodity inventory tab is not a usable actual control")
 	await _frames(3)
+	if not await _goods_wait_for_input_publication("owned commodity selection"):
+		return false
 	var rail := _screen.find_child("HandRail", true, false) as Control
 	var face: Control
 	var commodity_control: Control
@@ -747,7 +770,37 @@ func _goods_select_owned_card(widget: Control, face: Control, expected: Dictiona
 	return verified
 
 
+func _loop_wait_receipt(start: int, kind: String, id: String = "") -> bool:
+	var accepted := await super._loop_wait_receipt(start, kind, id)
+	if not accepted or kind != "maintenance.finish":
+		return accepted
+	# A local Finish can be accepted while the other seats still need maintenance
+	# ticks. Wait for publication here so the outer loop cannot submit it again.
+	var deadline := mini(_deadline_msec, Time.get_ticks_msec() + _loop_phase_budget_ms)
+	var resumed := false
+	while Time.get_ticks_msec() < deadline:
+		var phase := _loop_phase()
+		var publication := _flow.call("projection_publication_snapshot") as Dictionary
+		if phase == "failed" or not str(publication.get("fault_reason", "")).is_empty():
+			return _goods_fail("accepted maintenance Finish encountered a failed publication")
+		var steps := _screen.call("screen_projection_steps_snapshot") as Dictionary
+		var ready: bool = not bool(publication.get("pending", false)) and not bool(steps.get("input_hold", false))
+		if ready and phase in ["submission", "settled"]:
+			return true
+		if ready and not resumed and str(_runtime.call("phase")) == "maintenance" \
+				and int(_flow.get("_effective_playtest_pace_multiplier")) == 0:
+			var pace := _screen.get("_pacing_state") as Dictionary
+			if int(pace.get("effective_multiplier", -1)) == 0:
+				if not await _loop_set_speed("Speed1xButton", 1):
+					return _goods_fail("normal 1x input could not resume remaining maintenance")
+				resumed = true
+		await process_frame
+	return _goods_fail("accepted maintenance Finish did not reach the next published phase")
+
+
 func _goods_lock_and_resolve(purpose: String, require_income: bool) -> bool:
+	if not await _goods_wait_for_input_publication("submission lock"):
+		return false
 	var actor := str(_runtime.call("local_player_id"))
 	var batch := _loop_batch()
 	var before := (_runtime.get("_asset_state") as Dictionary).duplicate(true)
@@ -890,6 +943,8 @@ func _goods_verify_fresh_reopen() -> bool:
 	if not await _chapter_open_from_root_menu():
 		return false
 	_goods_observe_reset_genesis = true
+	# The replay creates a new Main and must wait for its first playable input.
+	_loop_first_pause_pending = true
 	var started := await _chapter_start_selected()
 	_goods_observe_reset_genesis = false
 	if not started:
