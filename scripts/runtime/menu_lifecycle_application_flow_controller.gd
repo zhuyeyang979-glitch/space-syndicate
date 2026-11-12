@@ -339,9 +339,9 @@ func _pause_for_application_surface() -> void:
 	var coordinator := _coordinator()
 	if coordinator != null:
 		coordinator.pause_session()
-	else:
-		if _v075_pause_depth == 0:
-			_pause_v075_pacing()
+	elif _v075_pause_depth == 0 and not _session_finished():
+		# A terminal pacing receipt would put the root lobby into a temporary publication barrier.
+		_pause_v075_pacing()
 	var navigation := _codex_navigation_owner()
 	if navigation != null:
 		navigation.set_catalog_mode("")
