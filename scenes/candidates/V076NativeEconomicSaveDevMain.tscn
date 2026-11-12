@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/candidates/V076NativeEconomicSaveMain.tscn" id="1_main"]
+
+[node name="Main" instance=ExtResource("1_main")]
+
+[node name="NativeRunSaveCandidate" parent="."]
+source_manifest_path = "res://data/v076/native_run_candidate_sources_dev_v1.json"

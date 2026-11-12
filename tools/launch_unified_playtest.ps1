@@ -6,7 +6,7 @@ param(
     [ValidateRange(0, 60)][int]$StartupProbeSeconds = 0,
     [ValidateSet('opengl3', 'opengl3_angle')][string]$RenderingDriver = 'opengl3',
     [switch]$SynchronousFallback,
-    [ValidateSet('hub', 'standard', 'economic_save', 'economic_save_gui_successor', 'warehouse_practice', 'combat_feedback')][string]$Route = 'hub',
+    [ValidateSet('hub', 'standard', 'economic_save', 'economic_save_gui_successor', 'warehouse_practice', 'combat_feedback', 'economic_save_dev')][string]$Route = 'hub',
     [ValidateSet('Normal', 'Hidden')][string]$WindowMode = 'Normal',
     [ValidateSet('1600x960', '1280x800')][string]$WindowSize = '1600x960',
     [string]$ValidationProfilesRoot = '',
@@ -25,7 +25,43 @@ if ($WindowMode -eq 'Hidden' -and -not $ValidationProfilesRoot) {
 }
 $projectRoot = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
 Import-Module (Join-Path $PSScriptRoot 'local_storage_policy.psm1') -Force -ErrorAction Stop
-$storage = Get-SpaceSyndicateStorage -ProjectPath $projectRoot -ExpectedWriteGiB $ExpectedWriteGiB
+$storageOptions = @{}
+$devProfileName = ''
+if ($Route -eq 'economic_save_dev') {
+    $requiredRoot = 'E:\SpaceSyndicateData'
+    if ([string]::IsNullOrWhiteSpace($env:SPACE_SYNDICATE_STORAGE_ROOT)) {
+        throw 'Current Economic Save requires E:\SpaceSyndicateData. Use Launch Current Economic Save.cmd.'
+    }
+    $approvedRoot = Assert-SpaceSyndicateOutputPath -Path $env:SPACE_SYNDICATE_STORAGE_ROOT -ApprovedRoot $requiredRoot
+    if ($approvedRoot -ine $requiredRoot) {
+        throw 'Current Economic Save requires the E:\SpaceSyndicateData root.'
+    }
+    $devManifestPath = Join-Path $projectRoot 'data\v076\native_run_candidate_sources_dev_v1.json'
+    if (-not (Test-Path -LiteralPath $devManifestPath -PathType Leaf)) {
+        throw 'Current Economic Save source manifest is missing.'
+    }
+    $devSourceFingerprint = (Get-FileHash -LiteralPath $devManifestPath -Algorithm SHA256).Hash
+    # Lowercase unpadded Base32 keeps all 256 bits and leaves room for Godot's shader cache directories.
+    $alphabet = 'abcdefghijklmnopqrstuvwxyz234567'
+    $profileBuilder = [Text.StringBuilder]::new('s-', 54)
+    $value = 0
+    $bits = 0
+    foreach ($byte in [Convert]::FromHexString($devSourceFingerprint)) {
+        $value = ($value -shl 8) -bor $byte
+        $bits += 8
+        while ($bits -ge 5) {
+            $bits -= 5
+            [void]$profileBuilder.Append($alphabet[($value -shr $bits) -band 31])
+        }
+        $value = $value -band ((1 -shl $bits) - 1)
+    }
+    if ($bits -gt 0) {
+        [void]$profileBuilder.Append($alphabet[($value -shl (5 - $bits)) -band 31])
+    }
+    $devProfileName = $profileBuilder.ToString()
+    $storageOptions.StorageRoot = $requiredRoot
+}
+$storage = Get-SpaceSyndicateStorage -ProjectPath $projectRoot -ExpectedWriteGiB $ExpectedWriteGiB @storageOptions
 
 function New-GuardedDirectory {
     param([Parameter(Mandatory)][string]$Path)
@@ -38,7 +74,7 @@ function New-GuardedDirectory {
     Assert-SpaceSyndicateOutputPath -Path $checked -ApprovedRoot $storage.Root
 }
 
-# Existing game-route profiles stay exact; only the selector receives a new one.
+# Current Economic Save uses a profile keyed by its complete source manifest digest.
 $routeProfiles = @{
     hub = 'hub-playtest-selector'
     standard = 'local-playtest'
@@ -47,11 +83,15 @@ $routeProfiles = @{
     warehouse_practice = 'local-playtest'
     combat_feedback = 'local-playtest'
 }
+if ($Route -eq 'economic_save_dev') {
+    $routeProfiles.economic_save_dev = $devProfileName
+}
 $routeEntries = @{
     hub = 'res://scenes/candidates/V076PlaytestHub.tscn'
     standard = 'res://scenes/main.tscn'
     economic_save = 'res://scenes/candidates/V076NativeEconomicSaveMain.tscn'
     economic_save_gui_successor = 'res://scenes/candidates/V076NativeEconomicSaveGuiSuccessorMain.tscn'
+    economic_save_dev = 'res://scenes/candidates/V076NativeEconomicSaveDevMain.tscn'
     warehouse_practice = 'res://scenes/candidates/V076WarehouseFeedbackMain.tscn'
     combat_feedback = 'res://scenes/candidates/V076CombatFeedbackMain.tscn'
 }
@@ -68,11 +108,18 @@ if ($ValidationProfilesRoot) {
         -not $checkedValidation.StartsWith($validationNamespace + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
         throw 'ValidationProfilesRoot must remain under this project E profiles/validation namespace.'
     }
+    if ($Route -eq 'economic_save_dev') {
+        $checkedValidation = $validationNamespace + $checkedValidation.Substring($validationNamespace.Length)
+    }
     $profileBase = New-GuardedDirectory $checkedValidation
 }
 $runId = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss-fff') + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
 $profileRoot = New-GuardedDirectory (Join-Path $profileBase $routeProfiles[$Route])
-$roamingPath = New-GuardedDirectory (Join-Path $profileRoot 'roaming')
+$roamingPath = if ($Route -eq 'economic_save_dev') {
+    $profileRoot
+} else {
+    New-GuardedDirectory (Join-Path $profileRoot 'roaming')
+}
 $localPath = New-GuardedDirectory (Join-Path $profileRoot 'local')
 $tempPath = New-GuardedDirectory (Join-Path $storage.Temp ('unified-playtest\' + $Route + '\' + $runId))
 $evidencePath = New-GuardedDirectory (Join-Path $storage.Evidence ('unified-playtest\' + $Route + '\' + $runId))

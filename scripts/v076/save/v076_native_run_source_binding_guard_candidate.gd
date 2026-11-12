@@ -30,6 +30,22 @@ const REQUIRED_PATHS := ["scenes/main.tscn",
 
 const GUI_MAIN := "res://scenes/candidates/V076NativeEconomicSaveGuiSuccessorMain.tscn"
 const GUI_MANIFEST := "res://data/v076/native_run_candidate_sources_gui_successor_v1.json"
+const DEV_MAIN := "res://scenes/candidates/V076NativeEconomicSaveDevMain.tscn"
+const DEV_MANIFEST := "res://data/v076/native_run_candidate_sources_dev_v1.json"
+const DEV_REQUIRED_PATHS := [
+	"scenes/candidates/V076NativeEconomicSaveDevMain.tscn",
+	"Launch Current Economic Save.cmd",
+	"Launch Local Playtest.cmd",
+	"tools/launch_unified_playtest.ps1",
+	"scenes/ui/map/PlanetGlobeBackdrop.tscn",
+	"scripts/ui/map/planet_globe_backdrop.gd",
+	"shaders/v074_planet_surface.gdshader",
+	"tools/local_storage_policy.psm1",
+]
+const DEV_ADDITIONAL_SOURCE_PATHS := [
+	"shaders/v074_planet_surface.gdshader",
+	"tools/local_storage_policy.psm1",
+]
 const ORIGINAL_CONTROLLER := "res://scripts/v076/save/v076_native_run_save_candidate_controller.gd"
 
 static func native_save_main_identity_valid(root: Node) -> bool:
@@ -37,15 +53,16 @@ static func native_save_main_identity_valid(root: Node) -> bool:
 		return false
 	if root.scene_file_path == "res://scenes/candidates/V076NativeEconomicSaveMain.tscn":
 		return true
-	if root.scene_file_path != GUI_MAIN:
+	if root.scene_file_path not in [GUI_MAIN, DEV_MAIN]:
 		return false
+	var expected_manifest := GUI_MANIFEST if root.scene_file_path == GUI_MAIN else DEV_MANIFEST
 	var controller: Node = root.get_node_or_null("NativeRunSaveCandidate")
 	if not is_instance_valid(controller):
 		return false
 	var controller_script: Script = controller.get_script() as Script
 	return controller_script != null \
 		and controller_script.resource_path == ORIGINAL_CONTROLLER \
-		and controller.get("source_manifest_path") == GUI_MANIFEST
+		and controller.get("source_manifest_path") == expected_manifest
 
 
 static func inspect_manifest(path: String) -> Dictionary:
@@ -65,6 +82,7 @@ static func inspect_manifest(path: String) -> Dictionary:
 	if parser.parse(text) != OK or not parser.data is Array:
 		return _fail("candidate_source_manifest_shape_invalid")
 	var rows := parser.data as Array
+	var dev_manifest := path == DEV_MANIFEST
 	if rows.size() < 100 or rows.size() > 256:
 		return _fail("candidate_source_manifest_count_invalid")
 	var seen: Dictionary = {}
@@ -78,7 +96,8 @@ static func inspect_manifest(path: String) -> Dictionary:
 			return _fail("candidate_source_manifest_row_invalid")
 		if relative.is_empty() or relative.begins_with("/") or relative.contains("..") or relative.contains("\\") or relative.contains(":") or relative.contains("//") or seen.has(relative):
 			return _fail("candidate_source_manifest_path_invalid")
-		if not relative.get_extension() in ["gd", "tscn", "tres", "json", "godot", "ps1", "cmd"]:
+		if relative.get_extension() not in ["gd", "tscn", "tres", "json", "godot", "ps1", "cmd"] \
+				and (not dev_manifest or relative not in DEV_ADDITIONAL_SOURCE_PATHS):
 			return _fail("candidate_source_manifest_extension_invalid")
 		seen[relative] = true
 		var resource_path: String = "res://" + relative
@@ -90,11 +109,36 @@ static func inspect_manifest(path: String) -> Dictionary:
 		total_bytes += source_bytes.size()
 		if total_bytes > SOURCE_TOTAL_LIMIT or _sha(source_bytes) != digest.to_lower():
 			return _fail("candidate_source_file_hash_mismatch")
-	for required in REQUIRED_PATHS:
+	var required_paths := REQUIRED_PATHS + DEV_REQUIRED_PATHS if dev_manifest else REQUIRED_PATHS
+	for required in required_paths:
 		if not seen.has(required):
 			return _fail("candidate_source_required_binding_missing")
+	var fingerprint := _sha(bytes)
+	if dev_manifest:
+		var user_path := ProjectSettings.globalize_path("user://").replace("\\", "/").trim_suffix("/").to_lower()
+		var profile_suffix := "/%s/godot/app_userdata/太空辛迪加" % _dev_profile_name(fingerprint)
+		if not user_path.begins_with("e:/spacesyndicatedata/profiles/") or not user_path.ends_with(profile_suffix):
+			return _fail("candidate_source_dev_profile_mismatch")
 	return {"accepted": true, "reason_code": "candidate_source_closure_verified",
-		"source_fingerprint": _sha(bytes), "source_count": rows.size(), "source_bytes": total_bytes}
+		"source_fingerprint": fingerprint, "source_count": rows.size(), "source_bytes": total_bytes}
+
+
+static func _dev_profile_name(fingerprint: String) -> String:
+	# Lowercase unpadded Base32 matches the Windows launcher and preserves all 256 bits.
+	const ALPHABET := "abcdefghijklmnopqrstuvwxyz234567"
+	var profile_name := "s-"
+	var value := 0
+	var bits := 0
+	for byte in fingerprint.hex_decode():
+		value = (value << 8) | byte
+		bits += 8
+		while bits >= 5:
+			bits -= 5
+			profile_name += ALPHABET[(value >> bits) & 31]
+		value &= (1 << bits) - 1
+	if bits > 0:
+		profile_name += ALPHABET[(value << (5 - bits)) & 31]
+	return profile_name
 
 
 static func _sha(bytes: PackedByteArray) -> String:
