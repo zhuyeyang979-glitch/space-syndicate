@@ -44,7 +44,8 @@ func _run() -> void:
 		"SPACE_SYNDICATE_EXPERIMENTAL_MAP_WORKER"
 	)
 	OS.set_environment("SPACE_SYNDICATE_EXPERIMENTAL_AI_TICK_PENDING", "1")
-	OS.set_environment("SPACE_SYNDICATE_EXPERIMENTAL_MAP_WORKER", "")
+	var projection_fault_probe := OS.get_cmdline_user_args().has("projection-fault")
+	OS.set_environment("SPACE_SYNDICATE_EXPERIMENTAL_MAP_WORKER", "1" if projection_fault_probe else "")
 	var main := MainScene.instantiate()
 	var flow := main.get_node("V075RuntimeComposition")
 	flow.process_mode = Node.PROCESS_MODE_DISABLED
@@ -142,6 +143,13 @@ func _run() -> void:
 		bool(dock_debug.get("submission_pending", false)),
 		"dock exposes only the pending boolean"
 	)
+	if projection_fault_probe:
+		var covered := await _verify_projection_fault(main, first_id, screen_intents, owner_receipts)
+		await _finish_main(
+			main, pending_saved, worker_saved,
+			"V076_PRIVATE_SKILL_PROJECTION_FAULT", "|covered=" + str(covered)
+		)
+		return
 	var pending_button := _skill_button(skill_cards)
 	_expect(
 		pending_button != null
@@ -416,6 +424,112 @@ func _finish_main(
 		]
 	)
 	quit(0 if _failures.is_empty() else 1)
+
+
+func _verify_projection_fault(
+	main: Node, first_id: String, skill_intents: Array[Dictionary], owner_receipts: Array[Dictionary]
+) -> bool:
+	var flow := main.get_node("V075RuntimeComposition")
+	var owner := flow.get_node("V075RuntimeOwner")
+	var kernel := flow.get_node("V076DeterministicKernel")
+	var screen := main.get_node("V075GameScreen")
+	var dock := main.get_node(SKILL_DOCK_NODE_PATH)
+	var combat_status := screen.get_node("%Status") as Label
+	var action_status := screen.get_node("%ActionStatus") as Label
+	var generic_receipts: Array[Dictionary] = []
+	var faults: Array[Dictionary] = []
+	flow.connect(&"receipt_ready", func(row: Dictionary) -> void:
+		generic_receipts.append(row.duplicate(true))
+	)
+	flow.connect(&"runtime_fault_presented", func(row: Dictionary) -> void:
+		faults.append(row.duplicate(true))
+	)
+	var pending_tick: int = kernel.call("current_tick")
+	await _drain_consumer_tick(flow)
+	var pending: Dictionary = flow.call("pending_submission_tick_snapshot")
+	var publication: Dictionary = flow.call("projection_publication_snapshot")
+	var fifo: Array = flow.get("_v076_projection_fifo")
+	var ready: bool = not first_id.is_empty() and pending.get("buffered_input_count") == 1 \
+		and pending.get("consumer_pending") == false and pending.get("fault_reason") == "" \
+		and publication.get("fault_reason") == "" and publication.get("capture_active") == false \
+		and bool(kernel.get("_tick_consumer_acknowledged")) and kernel.call("current_tick") == pending_tick \
+		and owner.get("_v076_last_committed_tick") == pending_tick and not fifo.is_empty() \
+		and not bool(flow.call("_v076_bounded_ui_port_valid"))
+	_expect(ready, "UNCOVERED: real post-ACK FIFO head and one buffered pointer request required")
+	if not ready:
+		return false
+	var head: Dictionary = fifo.front()
+	_expect(head.get("kind") == "captured_projection", "FIFO head is a real captured Owner projection")
+	if head.get("kind") != "captured_projection":
+		return false
+
+	var authority: String = kernel.call("state_fingerprint")
+	var clock: int = owner.get("_clock_msec")
+	var assets := JSON.stringify(owner.get("_asset_state"), "", true)
+	var runtime_before: Dictionary = owner.call("debug_snapshot")
+	var flow_before: Dictionary = flow.call("debug_snapshot")
+	# Controlled presentation-only corruption after the real Tick ACK.
+	head["kind"] = "qa_invalid_projection_fifo_kind"
+	var frozen_fifo := fifo.duplicate(true)
+	flow.call("_process", 0.0)
+	var covered: bool = (flow.call("projection_publication_snapshot") as Dictionary).get("fault_reason") \
+		== "projection_fifo_kind_invalid"
+	_expect(covered and faults.size() == 1, "real FIFO drain detects injected invalid kind exactly once")
+	var reason := "projection_publication_failed_requires_review"
+	var recovery := "对局运行遇到问题，请重新打开试玩后重试。"
+	var cancelled := _receipt_for_id(generic_receipts, first_id)
+	_expect(generic_receipts.size() == 1 and cancelled == {
+		"schema": "V076BufferedInputCancellationV1", "cancelled": true,
+		"authority_committed": false, "intent_id": first_id,
+		"intent_kind": PRIVATE_SKILL_KIND, "reason_code": reason,
+	} and owner_receipts.is_empty(), "unaccepted private request receives one scalar cancellation")
+	var dock_state: Dictionary = dock.call("debug_snapshot")
+	_expect(not bool(screen.get("_private_pending")) and not bool(screen.get("_action_submission_pending"))
+		and not bool(dock_state.get("submission_pending", true))
+		and combat_status.text == recovery and action_status.text == recovery,
+		"projection fault releases Screen and Dock with restart feedback")
+	var count_after_fault := generic_receipts.size()
+	var repeat_cancel := _intent(flow, "ui.pending_input.cancel", {"intent_id": first_id})
+	_expect(repeat_cancel.get("reason_code") == "buffered_input_not_found"
+		and generic_receipts.size() == count_after_fault,
+		"repeat cancellation cannot publish a second terminal event")
+	# On the failing baseline the explicit cancel above releases the stale lease
+	# after its failure is recorded, so the second real pointer can still run.
+	var local_id: String = owner.call("local_player_id")
+	screen.call("apply_combat_projection", _projection(local_id), SOURCE_ID)
+	await process_frame
+	var button := _skill_button(main.get_node(SKILL_CARDS_NODE_PATH))
+	var click := await _root_click(button, main.get_node(COMBAT_SURFACE_NODE_PATH))
+	var fresh_id := str(skill_intents[1].get("intent_id", "")) if skill_intents.size() == 2 else ""
+	var refused := _receipt_for_id(owner_receipts, fresh_id)
+	_expect(not fresh_id.is_empty() and fresh_id != first_id and click.get("activation") == 1
+		and owner_receipts.size() == 1 and refused.get("schema") == "V075OwnerPrivateApplicationReceiptV1"
+		and refused.get("receipt_scope") == "owner_private" and refused.get("accepted") == false
+		and refused.get("reason_code") == reason and _receipt_for_id(generic_receipts, fresh_id).is_empty(),
+		"fresh pointer gets one owner-only projection fault refusal")
+	dock_state = dock.call("debug_snapshot")
+	_expect(not bool(screen.get("_private_pending")) and not bool(dock_state.get("submission_pending", true))
+		and combat_status.text == recovery and action_status.text == recovery,
+		"fresh rejected skill clears the lease and explains how to recover")
+	var ordinary := _intent(flow, "queue.remove", {"action_id": "qa_missing_action"})
+	_expect(ordinary.get("schema") == "V075ApplicationReceiptV1" and ordinary.get("accepted") == false
+		and ordinary.get("reason_code") == reason and _receipt_for_id(generic_receipts, ordinary.get("intent_id")) == ordinary,
+		"ordinary input receives immediate generic failure instead of a wait acknowledgement")
+	for unused in range(3):
+		flow.call("_process", 0.25)
+		await process_frame
+	var flow_after: Dictionary = flow.call("debug_snapshot")
+	var runtime_after: Dictionary = owner.call("debug_snapshot")
+	var publication_after: Dictionary = flow.call("projection_publication_snapshot")
+	_expect(faults.size() == 1 and fifo == frozen_fifo
+		and publication_after.get("delivered_event_count") == publication.get("delivered_event_count")
+		and (flow.call("pending_submission_tick_snapshot") as Dictionary).get("buffered_input_count") == 0
+		and kernel.call("state_fingerprint") == authority and kernel.call("current_tick") == pending_tick
+		and owner.get("_clock_msec") == clock and JSON.stringify(owner.get("_asset_state"), "", true) == assets
+		and _counter_delta(flow_before, flow_after, "private_skill_submit_count") == 0
+		and _counter_delta(runtime_before, runtime_after, "private_skill_submission_entry_count") == 0,
+		"faulted frames and new refusals preserve the committed authority and frozen FIFO")
+	return covered
 
 
 func _verify_capacity_rejection(

@@ -2417,7 +2417,9 @@ func _consume_v076_pending_transport_receipt(receipt: Dictionary) -> bool:
 			_v076_buffered_action_context_by_intent.erase(intent_id)
 		if private_cancelled:
 			_set_private_pending(false)
-			_combat_status.text = "已取消技能请求"
+			_combat_status.text = PlayerActionFeedback.REJECTED_TEXT.get(
+				str(receipt.get("reason_code", "")), "已取消技能请求"
+			)
 		if military_cancelled:
 			_military_pending_id = ""
 		if remove_ctx or private_cancelled or military_cancelled:

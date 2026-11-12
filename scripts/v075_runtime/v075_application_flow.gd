@@ -23,6 +23,7 @@ const SAMPLE_MODE_ID := "NEW_V075_GAME"
 const DEFAULT_SEED := 900626424
 const CUTOVER_DOMAIN_COUNT := 29
 const PRIVATE_SKILL_INTENT_KIND := "combat.monster_private_skill.request"
+const PROJECTION_FAULT_INPUT_REASON := "projection_publication_failed_requires_review"
 const V076_PRODUCTION_MILITARY_INTENT_KIND := "combat.military_mission.select"
 const V076_PRODUCTION_MILITARY_RECEIPT_SCHEMA := (
 	"V076OwnerPrivateMilitaryApplicationReceiptV1"
@@ -268,9 +269,10 @@ func submit_intent(intent: Dictionary) -> Dictionary:
 	var incoming_kind := str(intent.get("intent_kind", ""))
 	var private_skill := incoming_kind.strip_edges() == PRIVATE_SKILL_INTENT_KIND
 	var manual_macro_failed := not _v076_manual_macro_fault.is_empty()
-	var repeats_failed_macro := manual_macro_failed and incoming_id == str(
-		_v076_manual_macro_intent.get("intent_id", "")
-	).strip_edges()
+	var projection_only_failed := not _v076_projection_barrier_fault.is_empty() \
+		and _v076_ai_pending_fault.is_empty() and not manual_macro_failed
+	var repeats_retained_macro := (manual_macro_failed or projection_only_failed) \
+		and incoming_id == str(_v076_manual_macro_intent.get("intent_id", "")).strip_edges()
 	var incoming_parameters_variant: Variant = intent.get("parameters", {})
 	var incoming_parameters: Dictionary = (
 		incoming_parameters_variant as Dictionary
@@ -282,11 +284,11 @@ func submit_intent(intent: Dictionary) -> Dictionary:
 		or incoming_kind.strip_edges().is_empty()
 		or not incoming_parameters_variant is Dictionary
 	):
-		if manual_macro_failed and private_skill:
+		if (manual_macro_failed or projection_only_failed) and private_skill:
 			incoming_kind = PRIVATE_SKILL_INTENT_KIND
 		if (
 			incoming_kind == PRIVATE_SKILL_INTENT_KIND and not incoming_id.is_empty()
-			and (repeats_failed_macro or _v076_has_pending_private_skill_intent(incoming_id))
+			and (repeats_retained_macro or _v076_has_pending_private_skill_intent(incoming_id))
 		):
 			return _reject(incoming_id, incoming_kind, "typed_intent_identity_invalid")
 		return _publish_intent_rejection(
@@ -294,7 +296,7 @@ func submit_intent(intent: Dictionary) -> Dictionary:
 			incoming_kind,
 			incoming_parameters,
 			"typed_intent_identity_invalid",
-			manual_macro_failed
+			projection_only_failed or (manual_macro_failed and private_skill)
 		)
 	if not _v076_ai_pending_fault.is_empty() and incoming_kind not in ["ui.pending_input.cancel", "ui.pacing.set"]:
 		var reason := "pending_tick_failed_requires_review"
@@ -307,15 +309,17 @@ func submit_intent(intent: Dictionary) -> Dictionary:
 		return _publish_receipt(_reject(str(intent.get("intent_id", "")), incoming_kind, reason))
 	if incoming_kind == "ui.pending_input.cancel":
 		return _cancel_v076_buffered_input(str((intent.get("parameters", {}) as Dictionary).get("intent_id", "")), "mode_cancel")
-	if manual_macro_failed:
-		var reason := "manual_macro_failed_requires_review"
+	if manual_macro_failed or projection_only_failed:
+		var reason := "manual_macro_failed_requires_review" if manual_macro_failed else PROJECTION_FAULT_INPUT_REASON
 		if private_skill:
-			if repeats_failed_macro or _v076_has_pending_private_skill_intent(incoming_id):
+			if repeats_retained_macro or _v076_has_pending_private_skill_intent(incoming_id):
 				return _reject(incoming_id, PRIVATE_SKILL_INTENT_KIND, reason)
 			return _publish_intent_rejection(
 				incoming_id, PRIVATE_SKILL_INTENT_KIND, incoming_parameters, reason, true
 			)
-		return _publish_receipt(_reject(str(intent.get("intent_id", "")), incoming_kind, reason))
+		return _publish_receipt(
+			_reject(str(intent.get("intent_id", "")), incoming_kind, reason), projection_only_failed
+		)
 	if _v076_manual_macro_active:
 		if incoming_kind in ["persistence.save", "persistence.continue", "new_game.start"]:
 			return _publish_receipt(_reject(str(intent.get("intent_id", "")), incoming_kind, "manual_macro_publication_pending"))
@@ -2836,9 +2840,9 @@ func _bind_receipt(
 	return receipt
 
 
-func _publish_receipt(receipt: Dictionary) -> Dictionary:
+func _publish_receipt(receipt: Dictionary, immediate := false) -> Dictionary:
 	_last_receipt = receipt.duplicate(true)
-	_emit_or_queue_v076_receipt(receipt.duplicate(true))
+	_emit_or_queue_v076_receipt(receipt.duplicate(true), immediate)
 	return receipt
 
 
@@ -2861,7 +2865,7 @@ func _publish_intent_rejection(
 			),
 			immediate
 		)
-	return _publish_receipt(rejection)
+	return _publish_receipt(rejection, immediate)
 
 
 func _bind_owner_private_skill_receipt(
@@ -3212,10 +3216,14 @@ func _finish_v076_projection_event() -> void:
 
 
 func _fail_v076_projection_barrier(reason: String) -> void:
+	if not _v076_projection_barrier_fault.is_empty():
+		return
 	_v076_bounded_ui_emission_open = false
-	_v076_projection_barrier_fault = reason
+	_v076_projection_barrier_fault = reason if not reason.is_empty() else "projection_publication_failed"
+	# Latch before notifying input observers. Leave committed presentation in the FIFO.
+	_cancel_all_v076_buffered_inputs(PROJECTION_FAULT_INPUT_REASON)
 	runtime_fault_presented.emit({
-		"accepted": false, "reason_code": reason,
+		"accepted": false, "reason_code": _v076_projection_barrier_fault,
 		"player_message": "行动画面暂时无法完成，请重新启动试玩",
 	})
 
@@ -3270,12 +3278,14 @@ func _exit_tree() -> void:
 		_runtime_owner.call("set_playtest_pace_multiplier", 1)
 
 
-func _emit_or_queue_v076_receipt(receipt: Dictionary) -> void:
+func _emit_or_queue_v076_receipt(receipt: Dictionary, immediate: bool) -> void:
 	# Transport/rejected input feedback changes no authority and cannot extend
 	# the publication FIFO. OFF retains the original immediate receipt path.
-	var immediate: bool = not bool(receipt.get("accepted", false)) and str(receipt.get("reason_code", "")) == "projection_publication_pending"
+	var publication_feedback: bool = not bool(receipt.get("accepted", false)) and str(receipt.get("reason_code", "")) == "projection_publication_pending"
 	var manual_feedback: bool = _v076_manual_macro_active and not _v076_manual_macro_official_ack and not bool(receipt.get("accepted", false))
-	if (not _v076_bounded_ui_port_valid() and not _v076_manual_macro_active) or immediate or manual_feedback or not _queue_v076_projection_event("receipt", receipt):
+	if immediate or publication_feedback or manual_feedback \
+			or (not _v076_bounded_ui_port_valid() and not _v076_manual_macro_active) \
+			or not _queue_v076_projection_event("receipt", receipt):
 		receipt_ready.emit(receipt)
 
 
