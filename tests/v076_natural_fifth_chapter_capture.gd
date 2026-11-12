@@ -37,6 +37,7 @@ var _fifth_execution_evidence: Dictionary = {}
 var _fifth_post_goal_action_attempts: Array[Dictionary] = []
 var _fifth_post_goal_target_waits: Array[Dictionary] = []
 var _fifth_failed_confirm_coverage: Array[Dictionary] = []
+var _fifth_confirm_window_docks: Array[Dictionary] = []
 
 
 func _run() -> void:
@@ -700,6 +701,7 @@ func _finish() -> void:
 		inputs.append({"purpose": row.get("purpose"), "route": row.get("route"), "mouse_down": row.get("mouse_down"), "mouse_up": row.get("mouse_up"), "pressed": row.get("pressed"), "ok": row.get("ok"), "wall_msec": row.get("wall_msec")})
 	var manifest := {"schema": "V076NaturalFifthChapterCaptureV1", "status": _chapter_status, "evidence_class": "PRODUCTION_MAIN_FIFTH_CHAPTER_NORMAL_POINTER_AUTOMATION", "main_scene": MAIN_SCENE, "chapter_id": FIFTH_ID, "scope": "fifth_saved_progress_readback_only" if _chapter_saved_only else "fifth_cross_region_facilities_one_same_color_paid_active_monster_and_continue_retry_standard_isolation", "saved_only": _chapter_saved_only, "saved_only_readback": _chapter_saved_only_readback, "process_id": OS.get_process_id(), "actual_execution": _fifth_execution_evidence, "window_size": _chapter_visual_size, "natural_gameplay_automation": not _chapter_saved_only, "human_green": false, "human_fun_proven": false, "visual_acceptance": false, "production_green": false, "fixture_progress_count": 0, "direct_gameplay_command_count": 0, "direct_authority_state_write_count": 0, "OS_input_count": 0, "video_count": 0, "native_diagnostic_capture_count": 0, "small_viewport_stills": _chapter_stills, "maximum_PNG_count": 3, "maximum_report_bytes": MAX_REPORT_BYTES, "checks": _chapter_checks, "passed_checks": _chapter_passed_checks, "elapsed_wall_msec": Time.get_ticks_msec() - _started_msec, "maximum_nonempty_batches_per_attempt": FIFTH_MAX_NONEMPTY_BATCHES_PER_ATTEMPT, "maximum_nonempty_batches_total": FIFTH_MAX_NONEMPTY_BATCHES_TOTAL, "resolved_nonempty_batches_total": _fifth_batch_count, "prerequisite_actual_loaded_progress_summary": _fifth_progress_summary(_chapter_baseline_progress), "saved_progress_after_goal_summary": _fifth_progress_summary(_chapter_first_progress), "fresh_main_reloads": _fifth_compact_reloads(), "same_world_post_goal_public_step": _fifth_post_goal_public_step, "retry_genesis_verified": _fifth_retry_genesis_verified, "natural_goal_replay_verified": _fifth_goal_replay_verified, "standard_mode_reset_verified": _fifth_standard_reset_verified, "attempts": _fifth_compact_attempts(), "actual_full_native_completions": _fifth_completions, "actual_capacity_evidence": _fifth_capacity_evidence, "actual_target_source_evidence": _fifth_source_evidence, "timeline": _chapter_timeline, "free_new_run_evidence": _fifth_free_start_evidence, "input_failure_diagnostics": _fifth_input_diagnostics, "post_goal_normal_action_attempts": _fifth_post_goal_action_attempts, "post_goal_normal_target_waits": _fifth_post_goal_target_waits, "decision_policy_catalog": _fifth_decision_policy_catalog(), "decisions": _fifth_compact_decisions(), "actual_target_card_lifecycle": _fifth_lifecycle, "normal_pointer_input_trace": inputs, "full_progress_states_in_report": false, "limitations": ["mirror technology is a strategy preference; only current visible claimable cards can be purchased", "18-region topology, AI contention, sun production and actual DBG draw require engine verification", "default Retry verifies genesis/reload; --loop-fifth-replay=true requires a second full natural goal", "static PNGs do not establish motion or fluency"], "failures": _failures}
 	manifest["post_goal_failed_confirm_coverage"] = _fifth_failed_confirm_coverage
+	manifest["post_goal_covering_window_docks"] = _fifth_confirm_window_docks
 	var encoded := JSON.stringify(_json_safe(manifest), "\t") + "\n"
 	if encoded.to_utf8_buffer().size() > MAX_REPORT_BYTES:
 		var references := _fifth_write_auxiliary_sidecars()
@@ -1120,7 +1122,46 @@ func _fifth_record_failed_confirm_coverage(control: Control, trace_start: int, c
 		_fifth_failed_confirm_coverage[1] = row
 
 
+func _fifth_dock_combat_window_covering_confirm(control: Control, card_id: String, target: Dictionary) -> bool:
+	var pointer := _loop_pointer_context(control)
+	if pointer.get("viewport") != root or not is_instance_valid(_surface):
+		return true
+	var center := (pointer.get("event_rect", Rect2()) as Rect2).get_center()
+	var records := _surface.get("_combat_observatory_windows") as Dictionary
+	for receipt_id in records:
+		var record := records[receipt_id] as Dictionary
+		var popup := record.get("popup_window") as Window
+		if not is_instance_valid(popup) or not popup.visible or not popup.is_embedded():
+			continue
+		var bounds := Rect2(Vector2(popup.position), Vector2(popup.size))
+		if not bounds.has_point(center):
+			continue
+		# The native hover check distinguishes real obstruction from overlapping bounds.
+		if await _loop_wait_pointer_ready(control, 160):
+			return true
+		var panel := record.get("panel") as Control
+		var dock := panel.find_child("PopOutWindow", true, false) as Button if is_instance_valid(panel) else null
+		var lease_before := _loop_card_lease(card_id, target, true)
+		var docked := lease_before and is_instance_valid(dock) and await _loop_wait_pointer_ready(dock, 750)
+		if docked:
+			docked = await super._loop_click(dock, "normal_fifth_dock_covering_combat_window")
+			await _frames(3)
+		var hidden := not is_instance_valid(popup) or not popup.visible
+		var lease_after := _loop_card_lease(card_id, target, true)
+		var ready := docked and hidden and lease_after and await _loop_wait_pointer_ready(control, 750)
+		_fifth_confirm_window_docks.append({
+			"batch": _loop_batch(), "receipt_id": str(receipt_id), "covering_window_rect": _fifth_rect_data(bounds),
+			"confirm_center": str(center), "card_id": card_id, "same_target_before": lease_before,
+			"normal_dock_pressed": docked, "covering_window_hidden": hidden, "same_target_after": lease_after,
+			"real_confirm_hover_after_dock": ready,
+		})
+		return ready
+	return true
+
+
 func _loop_click(control: Control, purpose: String, require_pressed: bool = true, card_id: String = "", target: Dictionary = {}, purchase_source: Dictionary = {}, purchase_receipt_start: int = -1) -> bool:
+	if _fifth_post_goal and purpose == "normal_facility_fixed_confirm" and not await _fifth_dock_combat_window_covering_confirm(control, card_id, target):
+		return false
 	var trace_start := _input_trace.size()
 	var clicked := await super._loop_click(control, purpose, require_pressed, card_id, target, purchase_source, purchase_receipt_start)
 	if _fifth_post_goal and purpose == "normal_facility_fixed_confirm" and not clicked:
