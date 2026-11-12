@@ -235,6 +235,8 @@ $childEnvironment = @{
 }
 foreach ($flagName in $executionFlags.Keys) { $childEnvironment[$flagName] = $executionFlags[$flagName] }
 if ($Route -eq 'hub') {
+    $childEnvironment.SPACE_SYNDICATE_STORAGE_ROOT = $storage.Root
+    $childEnvironment.V076_UNIFIED_HUB_EVIDENCE_ROOT = $storage.Evidence
     $childEnvironment.V076_UNIFIED_HUB_EVIDENCE = $evidencePath
     $childEnvironment.V076_UNIFIED_HUB_PWSH = (Get-Process -Id $PID -ErrorAction Stop).Path
     $childEnvironment.V076_UNIFIED_HUB_VALIDATION_ROOT = if ($ValidationProfilesRoot) { $profileBase } else { '' }

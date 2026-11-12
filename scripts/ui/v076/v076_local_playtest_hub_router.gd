@@ -33,9 +33,13 @@ func _open_route(route: String) -> void:
 	if not _route.is_empty() or (not ROUTES.has(route) and not successor_enabled):
 		return
 	var evidence: String = OS.get_environment("V076_UNIFIED_HUB_EVIDENCE").replace("\\", "/").trim_suffix("/")
+	var evidence_root: String = OS.get_environment("V076_UNIFIED_HUB_EVIDENCE_ROOT").replace("\\", "/").trim_suffix("/")
+	var hub_namespace := evidence_root.path_join("unified-playtest/hub")
 	var pwsh: String = OS.get_environment("V076_UNIFIED_HUB_PWSH")
 	var launcher: String = ProjectSettings.globalize_path("res://tools/launch_unified_playtest.ps1")
-	if not evidence.to_lower().begins_with("e:/spacesyndicatedata/evidence/") or evidence.contains("..") \
+	if not evidence_root.is_absolute_path() or evidence_root.simplify_path() != evidence_root \
+			or evidence.simplify_path() != evidence or evidence.get_base_dir().to_lower() != hub_namespace.to_lower() \
+			or not DirAccess.dir_exists_absolute(evidence) \
 			or not pwsh.is_absolute_path() or not FileAccess.file_exists(pwsh) or not FileAccess.file_exists(launcher):
 		_surface.call("finish_route_request", "请通过桌面“太空辛迪加·试玩”打开统一选择页；启动路径尚未就绪。")
 		return
