@@ -322,17 +322,29 @@ function Get-NoForceRuntimeObservation {
     }
     $lineage = [Collections.Generic.HashSet[int]]::new()
     [void]$lineage.Add($RootProcessId)
+    $rootExitCimPending = $false
     foreach ($trackedId in @($TrackedProcesses.Keys)) {
         if (-not $byId.ContainsKey([int]$trackedId)) { continue }
         $row = $byId[[int]$trackedId]
         $old = $TrackedProcesses[$trackedId]
-        if ($null -eq $row.CreationDate -or
+        $sameGeneration = $null -ne $row.CreationDate -and
+            ([DateTime]$row.CreationDate).ToUniversalTime().ToString("o") -ceq [string]$old.creation_token -and
+            [int]$row.ParentProcessId -eq [int]$old.parent_process_id -and
+            [int]$old.root_process_id -eq $RootProcessId -and
+            [string]$old.root_native_start_utc -ceq [string]$RootIdentity.native_start_utc
+        if ([int]$trackedId -eq $RootProcessId -and $sameGeneration -and
+            $null -eq $row.ExecutablePath -and [int]$old.process_id -eq $RootProcessId -and
+            $old.root_launch_arguments_verified -eq $true -and
+            [string]::Equals([string]$old.executable_path, $ResolvedGodotPath,
+                [StringComparison]::OrdinalIgnoreCase) -and $RootProcess.WaitForExit(0)) {
+            # CIM can retain the exited root row with its path already gone.
+            # Keep checking descendants and require a later complete query.
+            $rootExitCimPending = $true
+            continue
+        }
+        if (-not $sameGeneration -or
             [string]::IsNullOrWhiteSpace([string]$row.ExecutablePath) -or
-            ([DateTime]$row.CreationDate).ToUniversalTime().ToString("o") -cne [string]$old.creation_token -or
-            [string]$row.ExecutablePath -cne [string]$old.executable_path -or
-            [int]$row.ParentProcessId -ne [int]$old.parent_process_id -or
-            [int]$old.root_process_id -ne $RootProcessId -or
-            [string]$old.root_native_start_utc -cne [string]$RootIdentity.native_start_utc) {
+            [string]$row.ExecutablePath -cne [string]$old.executable_path) {
             try {
                 if (-not $script:V076IdentityDiagnosticAttempted) {
                     $script:V076IdentityDiagnosticAttempted = $true
@@ -366,6 +378,7 @@ function Get-NoForceRuntimeObservation {
     foreach ($row in $rows) {
         $rowId = [int]$row.ProcessId
         if (-not $lineage.Contains($rowId)) { continue }
+        if ($rootExitCimPending -and $rowId -eq $RootProcessId) { continue }
         $knownExecutable = -not [string]::IsNullOrWhiteSpace([string]$row.ExecutablePath)
         if (-not $knownExecutable -or $null -eq $row.CreationDate -or
             ($rowId -eq $RootProcessId -and -not [string]::Equals(
@@ -411,7 +424,7 @@ function Get-NoForceRuntimeObservation {
         }
     }
     return [pscustomobject][ordered]@{
-        query_confirmed = $true
+        query_confirmed = -not $rootExitCimPending
         processes = $remaining.ToArray()
         tracked_process_identities = @($TrackedProcesses.Values)
     }
