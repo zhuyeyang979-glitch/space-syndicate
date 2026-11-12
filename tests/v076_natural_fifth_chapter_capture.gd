@@ -36,6 +36,7 @@ var _fifth_attempt_identity: Dictionary = {}
 var _fifth_execution_evidence: Dictionary = {}
 var _fifth_post_goal_action_attempts: Array[Dictionary] = []
 var _fifth_post_goal_target_waits: Array[Dictionary] = []
+var _fifth_failed_confirm_coverage: Array[Dictionary] = []
 
 
 func _run() -> void:
@@ -143,7 +144,7 @@ func _run() -> void:
 		await _finish()
 		return
 	var close := selector.find_child("ChapterCloseButton", true, false) as Button
-	if close == null or not await _loop_click(close, "normal_fifth_selector_close_to_root") or not await _fifth_start_free_game() or not await _loop_set_speed("PauseButton", 0) or not _fifth_check_capacity("standard_after_fifth", 1):
+	if close == null or not await _loop_click(close, "normal_fifth_selector_close_to_root") or not await _fifth_start_free_game() or not await _fifth_pause_new_run("standard_genesis_pause_failed") or not _fifth_check_capacity("standard_after_fifth", 1):
 		_fail("normal independent free New Run was not verified after fifth")
 		await _finish()
 		return
@@ -207,7 +208,7 @@ func _chapter_start_selected() -> bool:
 	if coach != null and not await _loop_click(coach, "normal_fifth_optional_legacy_coach_skip"):
 		return false
 	await _frames(3)
-	if not await _loop_set_speed("PauseButton", 0):
+	if not await _fifth_pause_new_run("chapter_genesis_pause_failed"):
 		return false
 	var contract := ChapterCatalog.start_contract(FIFTH_ID)
 	var parameters := contract.get("game_parameters", {}) as Dictionary
@@ -698,6 +699,7 @@ func _finish() -> void:
 	for row in _input_trace:
 		inputs.append({"purpose": row.get("purpose"), "route": row.get("route"), "mouse_down": row.get("mouse_down"), "mouse_up": row.get("mouse_up"), "pressed": row.get("pressed"), "ok": row.get("ok"), "wall_msec": row.get("wall_msec")})
 	var manifest := {"schema": "V076NaturalFifthChapterCaptureV1", "status": _chapter_status, "evidence_class": "PRODUCTION_MAIN_FIFTH_CHAPTER_NORMAL_POINTER_AUTOMATION", "main_scene": MAIN_SCENE, "chapter_id": FIFTH_ID, "scope": "fifth_saved_progress_readback_only" if _chapter_saved_only else "fifth_cross_region_facilities_one_same_color_paid_active_monster_and_continue_retry_standard_isolation", "saved_only": _chapter_saved_only, "saved_only_readback": _chapter_saved_only_readback, "process_id": OS.get_process_id(), "actual_execution": _fifth_execution_evidence, "window_size": _chapter_visual_size, "natural_gameplay_automation": not _chapter_saved_only, "human_green": false, "human_fun_proven": false, "visual_acceptance": false, "production_green": false, "fixture_progress_count": 0, "direct_gameplay_command_count": 0, "direct_authority_state_write_count": 0, "OS_input_count": 0, "video_count": 0, "native_diagnostic_capture_count": 0, "small_viewport_stills": _chapter_stills, "maximum_PNG_count": 3, "maximum_report_bytes": MAX_REPORT_BYTES, "checks": _chapter_checks, "passed_checks": _chapter_passed_checks, "elapsed_wall_msec": Time.get_ticks_msec() - _started_msec, "maximum_nonempty_batches_per_attempt": FIFTH_MAX_NONEMPTY_BATCHES_PER_ATTEMPT, "maximum_nonempty_batches_total": FIFTH_MAX_NONEMPTY_BATCHES_TOTAL, "resolved_nonempty_batches_total": _fifth_batch_count, "prerequisite_actual_loaded_progress_summary": _fifth_progress_summary(_chapter_baseline_progress), "saved_progress_after_goal_summary": _fifth_progress_summary(_chapter_first_progress), "fresh_main_reloads": _fifth_compact_reloads(), "same_world_post_goal_public_step": _fifth_post_goal_public_step, "retry_genesis_verified": _fifth_retry_genesis_verified, "natural_goal_replay_verified": _fifth_goal_replay_verified, "standard_mode_reset_verified": _fifth_standard_reset_verified, "attempts": _fifth_compact_attempts(), "actual_full_native_completions": _fifth_completions, "actual_capacity_evidence": _fifth_capacity_evidence, "actual_target_source_evidence": _fifth_source_evidence, "timeline": _chapter_timeline, "free_new_run_evidence": _fifth_free_start_evidence, "input_failure_diagnostics": _fifth_input_diagnostics, "post_goal_normal_action_attempts": _fifth_post_goal_action_attempts, "post_goal_normal_target_waits": _fifth_post_goal_target_waits, "decision_policy_catalog": _fifth_decision_policy_catalog(), "decisions": _fifth_compact_decisions(), "actual_target_card_lifecycle": _fifth_lifecycle, "normal_pointer_input_trace": inputs, "full_progress_states_in_report": false, "limitations": ["mirror technology is a strategy preference; only current visible claimable cards can be purchased", "18-region topology, AI contention, sun production and actual DBG draw require engine verification", "default Retry verifies genesis/reload; --loop-fifth-replay=true requires a second full natural goal", "static PNGs do not establish motion or fluency"], "failures": _failures}
+	manifest["post_goal_failed_confirm_coverage"] = _fifth_failed_confirm_coverage
 	var encoded := JSON.stringify(_json_safe(manifest), "\t") + "\n"
 	if encoded.to_utf8_buffer().size() > MAX_REPORT_BYTES:
 		var references := _fifth_write_auxiliary_sidecars()
@@ -707,7 +709,8 @@ func _finish() -> void:
 			manifest["auxiliary_arrays_externalized"] = true
 			manifest["auxiliary_sidecars"] = references
 			manifest["auxiliary_sidecar_policy"] = "complete auxiliary arrays in fresh E files; each file independently bounded to 192 KiB and byte-readback verified; both native completions and every pointer trace remain in this main report"
-			encoded = JSON.stringify(_json_safe(manifest), "\t") + "\n"
+			# Keep the full evidence within the existing cap by removing only indentation.
+			encoded = JSON.stringify(_json_safe(manifest)) + "\n"
 	if encoded.to_utf8_buffer().size() > MAX_REPORT_BYTES:
 		_fail("fifth report exceeds 192 KiB; no oversized file written")
 		_chapter_status = "FAIL"
@@ -797,6 +800,14 @@ func _fifth_input_snapshot(stage: String, control: Control, remember: bool = tru
 		_fifth_input_diagnostics.append(row)
 	return row
 
+
+
+func _fifth_pause_new_run(stage: String) -> bool:
+	if await _loop_set_first_pause(0):
+		return true
+	_fifth_input_snapshot(stage, _visible_button("PauseButton"))
+	_fail("normal new-run Pause failed: %s" % _loop_pause_failure_reason)
+	return false
 
 
 func _loop_set_speed(name: String, multiplier: int) -> bool:
@@ -1076,8 +1087,44 @@ func _fifth_current_facility_confirm_state(card_id: String, target: Dictionary) 
 	return {"selected_card_id": str(_screen.get("_selected_card_id")), "expected_card_id": card_id, "exact_selected_target": target.duplicate(true), "actual_pending_confirm_binding": pending.duplicate(true), "actual_held_target_lease": held.duplicate(true), "publication_pending": bool(publication.get("pending", false)), "publication_fault_reason": publication.get("fault_reason"), "confirm_exists": is_instance_valid(confirm), "confirm_visible": confirm.is_visible_in_tree() if is_instance_valid(confirm) else false, "confirm_disabled": confirm.disabled if is_instance_valid(confirm) else true, "actual_disabled_reason": reason.text if is_instance_valid(reason) else "", "actual_normal_card_lease_matches": _loop_card_lease(card_id, target, true), "owner_phase": str(_runtime.call("phase")), "screen_phase": _loop_phase(), "batch": _loop_batch(), "wall_msec": Time.get_ticks_msec() - _started_msec}
 
 
+func _fifth_record_failed_confirm_coverage(control: Control, trace_start: int, card_id: String, target: Dictionary) -> void:
+	var trace: Dictionary = _input_trace.back() if _input_trace.size() > trace_start else {}
+	var pointer := _loop_pointer_context(control)
+	var event_rect := pointer.get("event_rect", Rect2()) as Rect2
+	var viewport := pointer.get("viewport", null) as Viewport
+	var hovered := viewport.gui_get_hovered_control() if is_instance_valid(viewport) else null
+	var arrangement := _screen.find_child("CentralPublicActionArrangement", true, false)
+	var drawer := arrangement.find_child("PublicArrangementCardTablePopout", true, false) as Control if is_instance_valid(arrangement) else null
+	var windows: Array[Dictionary] = []
+	for child in root.find_children("*", "Window", true, false):
+		var window := child as Window
+		if window.visible:
+			windows.append({"path": str(window.get_path()), "position": str(window.position), "size": str(window.size), "embedded": window.is_embedded(), "exclusive": window.exclusive, "focused": window.has_focus()})
+	var row := {
+		"batch": _loop_batch(), "card_id": card_id, "exact_lease_live": _loop_card_lease(card_id, target, true),
+		"trace_recorded": not trace.is_empty(), "down_dispatch_started": trace.get("down_dispatch_started"),
+		"hovered_before_down": trace.get("hovered_before_down_path", ""), "hovered_before_down_class": trace.get("hovered_before_down_class", ""),
+		"control_rect": trace.get("control_rect", {}), "event_rect": _fifth_rect_data(event_rect),
+		"event_center": str(event_rect.get_center()), "root_mouse": str(root.get_mouse_position()),
+		"viewport_mouse": str(viewport.get_mouse_position()) if is_instance_valid(viewport) else "",
+		"hover_after_motion": str(hovered.get_path()) if is_instance_valid(hovered) and hovered.is_inside_tree() else "",
+		"root_size": str(root.size), "root_content_scale_size": str(root.content_scale_size),
+		"root_final_transform": str(root.get_final_transform()), "root_stretch_transform": str(root.get_stretch_transform()),
+		"visible_windows": windows,
+	}
+	if is_instance_valid(drawer):
+		row["public_drawer"] = {"rect": _fifth_rect_data(drawer.get_global_rect()), "visible": drawer.is_visible_in_tree(), "mouse_filter": drawer.mouse_filter, "covers_center": drawer.get_global_rect().has_point(event_rect.get_center()), "resolution_active": arrangement.get("_resolution_window_active"), "target_selection_collapsed": arrangement.get("_target_selection_collapse_active")}
+	if _fifth_failed_confirm_coverage.size() < 2:
+		_fifth_failed_confirm_coverage.append(row)
+	else:
+		_fifth_failed_confirm_coverage[1] = row
+
+
 func _loop_click(control: Control, purpose: String, require_pressed: bool = true, card_id: String = "", target: Dictionary = {}, purchase_source: Dictionary = {}, purchase_receipt_start: int = -1) -> bool:
+	var trace_start := _input_trace.size()
 	var clicked := await super._loop_click(control, purpose, require_pressed, card_id, target, purchase_source, purchase_receipt_start)
+	if _fifth_post_goal and purpose == "normal_facility_fixed_confirm" and not clicked:
+		_fifth_record_failed_confirm_coverage(control, trace_start, card_id, target)
 	if not _fifth_post_goal or purpose != "normal_facility_target" or not clicked:
 		return clicked
 	var before := _fifth_current_facility_confirm_state(card_id, target)
