@@ -109,6 +109,13 @@ func _run() -> void:
 		"consumer_pending",
 		false
 	)), "pending tick started")
+	if OS.get_cmdline_user_args().has("buffer-capacity"):
+		var covered := await _verify_capacity_rejection(main, first_button, screen_intents, owner_receipts)
+		await _finish_main(
+			main, pending_saved, worker_saved,
+			"V076_PRIVATE_SKILL_BUFFER_CAPACITY", "|covered=" + str(covered)
+		)
+		return
 	var first_click := await _root_click(first_button, surface)
 	_expect(
 		int(first_click.get("down", 0)) == 1
@@ -384,6 +391,12 @@ func _run() -> void:
 		"combat reset clears private pending without authority writes"
 	)
 
+	await _finish_main(main, pending_saved, worker_saved, "V076_PENDING_PRIVATE_SKILL_EXACT_ONCE_ACTUAL")
+
+
+func _finish_main(
+	main: Node, pending_saved: String, worker_saved: String, marker: String, coverage := ""
+) -> void:
 	main.queue_free()
 	for unused in range(4):
 		await process_frame
@@ -393,14 +406,198 @@ func _run() -> void:
 	)
 	OS.set_environment("SPACE_SYNDICATE_EXPERIMENTAL_MAP_WORKER", worker_saved)
 	print(
-		"V076_PENDING_PRIVATE_SKILL_EXACT_ONCE_ACTUAL|status=%s|checks=%d|failures=%s"
+		"%s|status=%s%s|checks=%d|failures=%s"
 		% [
+			marker,
 			"PASS" if _failures.is_empty() else "FAIL",
+			coverage,
 			_checks,
 			JSON.stringify(_failures),
 		]
 	)
 	quit(0 if _failures.is_empty() else 1)
+
+
+func _verify_capacity_rejection(
+	main: Node, first_button: Button,
+	skill_intents: Array[Dictionary], owner_receipts: Array[Dictionary]
+) -> bool:
+	var flow := main.get_node("V075RuntimeComposition")
+	var pending := flow.call("pending_submission_tick_snapshot") as Dictionary
+	if not bool(pending.get("consumer_pending", false)) or first_button == null or first_button.disabled:
+		_expect(false, "UNCOVERED: real pending tick and usable skill button required")
+		return false
+	var owner := flow.get_node("V075RuntimeOwner")
+	var screen := main.get_node("V075GameScreen")
+	var dock := main.get_node(SKILL_DOCK_NODE_PATH)
+	var surface := main.get_node(COMBAT_SURFACE_NODE_PATH)
+	var generic_receipts: Array[Dictionary] = []
+	flow.connect(&"receipt_ready", func(row: Dictionary) -> void:
+		generic_receipts.append(row.duplicate(true))
+	)
+	var filler_ids: Array[String] = []
+	var acknowledged := 0
+	for index in range(64):
+		# This typed action is buffered but its ACK does not set Screen's
+		# global action wait. Track issued IDs independently for cancellation.
+		var filler := flow.call("issue_intent", "queue.remove", {
+			"action_id": "capacity.fixture.absent.%02d" % index,
+		}) as Dictionary
+		var intent_id := str(filler.get("intent_id", ""))
+		if not intent_id.is_empty() and not filler_ids.has(intent_id):
+			filler_ids.append(intent_id)
+		var ack := flow.call("submit_intent", filler) as Dictionary
+		if (
+			ack.get("schema") == "V076BufferedApplicationInputV1" and ack.get("intent_id") == intent_id
+			and ack.get("pending") == true and ack.get("authority_committed") == false
+			and not ack.has("accepted")
+		):
+			acknowledged += 1
+	pending = flow.call("pending_submission_tick_snapshot") as Dictionary
+	var full_pending: bool = (
+		filler_ids.size() == 64 and acknowledged == 64
+		and int(pending.get("buffered_input_count", -1)) == 64 and pending.get("consumer_pending") == true
+	)
+	_expect(full_pending, "real pending Flow accepted 64 distinct transport-only inputs")
+	_expect(not bool(screen.get("_action_submission_pending")), "filler ACKs leave player input enabled")
+	var runtime_before := owner.call("debug_snapshot") as Dictionary
+	var flow_before := flow.call("debug_snapshot") as Dictionary
+	var publication_before := flow.call("projection_publication_snapshot") as Dictionary
+	var click := await _root_click(first_button, surface)
+	var request_id := str(skill_intents[0].get("intent_id", "")) if skill_intents.size() == 1 else ""
+	var private_result := _receipt_for_id(owner_receipts, request_id)
+	var generic_result := _receipt_for_id(generic_receipts, request_id)
+	var refusal := private_result if not private_result.is_empty() else generic_result
+	var covered: bool = (
+		full_pending and int(click.get("down", 0)) == 1 and int(click.get("up", 0)) == 1
+		and int(click.get("activation", 0)) == 1 and not request_id.is_empty()
+		and refusal.get("accepted") == false and refusal.get("reason_code") == "pending_tick_input_capacity"
+	)
+	_expect(covered, "UNCOVERED: real 65th skill click must reach Flow capacity rejection")
+	_expect(
+		owner_receipts.size() == 1 and private_result.get("schema") == "V075OwnerPrivateApplicationReceiptV1"
+		and private_result.get("receipt_scope") == "owner_private" and generic_result.is_empty(),
+		"fresh private overflow emits one owner-only result and no generic private result"
+	)
+	var pending_cleared := not bool(screen.get("_private_pending")) \
+		and not bool((dock.call("debug_snapshot") as Dictionary).get("submission_pending", true))
+	var combat_status := screen.get_node("%Status") as Label
+	var action_status := screen.get_node("%ActionStatus") as Label
+	_expect(pending_cleared, "capacity refusal clears Screen and Dock waiting")
+	_expect(
+		combat_status.text == "待处理行动已满，请稍候再试。" and action_status.text == combat_status.text,
+		"both labels explain the capacity refusal"
+	)
+	var flow_after := flow.call("debug_snapshot") as Dictionary
+	var publication_after := flow.call("projection_publication_snapshot") as Dictionary
+	var last := flow_after.get("last_receipt", {}) as Dictionary
+	_expect(
+		last == {
+			"schema": "V075ApplicationReceiptRedactionV1", "accepted": false,
+			"receipt_scope": "owner_private_redacted", "ruleset_id": "v0.7.5",
+		},
+		"capacity diagnostics redact the rejected private identity"
+	)
+	pending = flow.call("pending_submission_tick_snapshot") as Dictionary
+	_expect(
+		int(pending.get("buffered_input_count", -1)) == 64
+		and _counter_delta(publication_before, publication_after, "pending_event_count") == 0
+		and _counter_delta(publication_before, publication_after, "delivered_event_count") == 0
+		and _counter_delta(flow_before, flow_after, "private_skill_submit_count") == 0,
+		"capacity refusal adds no input, publication or authority submission"
+	)
+	var not_buffered := _intent(flow, "ui.pending_input.cancel", {"intent_id": request_id})
+	_expect(
+		not_buffered.get("cancelled") == false and not_buffered.get("reason_code") == "buffered_input_not_found",
+		"rejected 65th skill was never buffered"
+	)
+	var ordinary := _intent(flow, "queue.remove", {"action_id": "capacity.fixture.overflow"})
+	_expect(
+		ordinary.get("schema") == "V075ApplicationReceiptV1" and ordinary.get("accepted") == false
+		and ordinary.get("reason_code") == "pending_tick_input_capacity"
+		and _receipt_for_id(generic_receipts, str(ordinary.get("intent_id", ""))) == ordinary,
+		"ordinary overflow keeps its generic rejection"
+	)
+	if covered and pending_cleared and filler_ids.size() == 64:
+		var freed_id := filler_ids.pop_back() as String
+		_expect(_cancel_capacity_input(flow, freed_id), "official cancellation frees one buffer slot")
+		var next_button := _skill_button(main.get_node(SKILL_CARDS_NODE_PATH))
+		var next_click := await _root_click(next_button, surface)
+		_expect(
+			int(next_click.get("activation", 0)) == 1 and skill_intents.size() == 2,
+			"retry with capacity available reaches the real skill button"
+		)
+		if skill_intents.size() == 2:
+			_verify_capacity_replay(flow, screen, skill_intents[1], owner_receipts, generic_receipts)
+	var cancelled := 0
+	for filler_id in filler_ids:
+		if _cancel_capacity_input(flow, filler_id):
+			cancelled += 1
+	pending = flow.call("pending_submission_tick_snapshot") as Dictionary
+	_expect(
+		cancelled == filler_ids.size() and int(pending.get("buffered_input_count", -1)) == 0,
+		"fixture cancels all buffered inputs through official Flow before drain"
+	)
+	if int(pending.get("buffered_input_count", -1)) != 0:
+		return covered
+	await _drain_pending_tick(flow)
+	pending = flow.call("pending_submission_tick_snapshot") as Dictionary
+	_expect(
+		pending.get("consumer_pending") == false and int(pending.get("buffered_input_count", -1)) == 0
+		and _counter_delta(runtime_before, owner.call("debug_snapshot"), "private_skill_submission_entry_count") == 0,
+		"owned tick drains without any private skill authority entry"
+	)
+	return covered
+
+
+func _verify_capacity_replay(
+	flow: Node, screen: Node, intent: Dictionary,
+	owner_receipts: Array[Dictionary], generic_receipts: Array[Dictionary]
+) -> void:
+	var intent_id := str(intent.get("intent_id", ""))
+	var replay := flow.call("submit_intent", intent) as Dictionary
+	_expect(
+		replay.get("schema") == "V076BufferedApplicationInputV1"
+		and replay.get("intent_id") == intent_id and replay.get("pending") == true,
+		"identical private replay receives its existing ACK even when the queue is full"
+	)
+	var generic_before := generic_receipts.size()
+	var owner_before := owner_receipts.size()
+	var collision := intent.duplicate(true)
+	collision["parameters"] = {"source_instance_id": "capacity.fixture.collision"}
+	var result := flow.call("submit_intent", collision) as Dictionary
+	_expect(
+		result.get("reason_code") == "buffered_intent_identity_collision"
+		and owner_receipts.size() == owner_before and generic_receipts.size() == generic_before,
+		"private collision is returned to the caller without a replacement receipt"
+	)
+	var other_kind := intent.duplicate(true)
+	other_kind["intent_kind"] = "queue.remove"
+	var kind_collision := flow.call("submit_intent", other_kind) as Dictionary
+	_expect(
+		kind_collision.get("reason_code") == "buffered_intent_identity_collision"
+		and owner_receipts.size() == owner_before and generic_receipts.size() == generic_before,
+		"another action kind cannot publish a replacement for the buffered private skill"
+	)
+	collision["intent_id"] = " " + intent_id + " "
+	var alias := flow.call("submit_intent", collision) as Dictionary
+	_expect(
+		alias.get("reason_code") == "pending_tick_input_capacity"
+		and owner_receipts.size() == owner_before and generic_receipts.size() == generic_before
+		and str(screen.get("_private_pending_id")) == intent_id
+		and (screen.get("_v076_buffered_action_context_by_intent") as Dictionary).has(intent_id)
+		and int((flow.call("pending_submission_tick_snapshot") as Dictionary).get("buffered_input_count", -1)) == 64,
+		"canonical-ID alias cannot release or replace the original buffered skill"
+	)
+	_expect(
+		_cancel_capacity_input(flow, intent_id) and not bool(screen.get("_private_pending")),
+		"official cancellation still completes the original private lease"
+	)
+
+
+func _cancel_capacity_input(flow: Node, intent_id: String) -> bool:
+	var receipt := _intent(flow, "ui.pending_input.cancel", {"intent_id": intent_id})
+	return receipt.get("cancelled") == true and receipt.get("intent_id") == intent_id
 
 
 func _projection(local_id: String) -> Dictionary:

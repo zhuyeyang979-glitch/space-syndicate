@@ -1354,15 +1354,30 @@ func _dispatch_one_v076_projection_buffered_pacing() -> bool:
 
 func _buffer_v076_pending_tick_input(intent: Dictionary) -> Dictionary:
 	var intent_id := str(intent.get("intent_id", ""))
-	if intent_id.is_empty() or str(intent.get("intent_kind", "")).is_empty():
-		return _publish_receipt(_reject(intent_id, str(intent.get("intent_kind", "")), "typed_intent_identity_invalid"))
+	var intent_kind := str(intent.get("intent_kind", ""))
+	if intent_id.is_empty() or intent_kind.is_empty():
+		return _publish_receipt(_reject(intent_id, intent_kind, "typed_intent_identity_invalid"))
+	var private_skill := intent_kind.strip_edges() == PRIVATE_SKILL_INTENT_KIND
 	for existing in _v076_ai_buffered_inputs:
 		if str(existing.get("intent_id", "")) == intent_id:
 			if existing == intent:
 				return _publish_v076_buffered_transport_ack(intent)
-			return _publish_receipt(_reject(intent_id, str(intent.get("intent_kind", "")), "buffered_intent_identity_collision"))
+			var collision := _reject(intent_id, intent_kind, "buffered_intent_identity_collision")
+			if private_skill or str(existing.get("intent_kind", "")).strip_edges() == PRIVATE_SKILL_INTENT_KIND:
+				# Preserve the original skill's waiting state and buffered context.
+				return collision
+			return _publish_receipt(collision)
 	if _v076_ai_buffered_inputs.size() >= V076_AI_BUFFERED_INPUT_CAPACITY:
-		return _publish_receipt(_reject(intent_id, str(intent.get("intent_kind", "")), "pending_tick_input_capacity"))
+		var overflow := _reject(intent_id, intent_kind, "pending_tick_input_capacity")
+		if private_skill:
+			var canonical_id := intent_id.strip_edges()
+			if _v076_has_pending_private_skill_intent(canonical_id):
+				return overflow
+			return _publish_intent_rejection(
+				canonical_id, PRIVATE_SKILL_INTENT_KIND, intent.get("parameters", {}) as Dictionary,
+				"pending_tick_input_capacity", true
+			)
+		return _publish_receipt(overflow)
 	_v076_ai_buffered_inputs.append(intent.duplicate(true))
 	# No accepted field: Screen handles this transport DTO before any authority receipt.
 	return _publish_v076_buffered_transport_ack(intent)
