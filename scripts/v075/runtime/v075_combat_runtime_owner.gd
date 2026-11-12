@@ -1931,6 +1931,10 @@ func projection_authority_for_viewer(
 	viewer_player_id: String,
 	private_player_facts: Dictionary = {}
 ) -> Dictionary:
+	# The caller's public roster is projection context, outside the viewer's private facts.
+	var public_facilities := private_player_facts.get("public_facilities", []) as Array
+	var viewer_facts := private_player_facts.duplicate()
+	viewer_facts.erase("public_facilities")
 	var projected_phase := _phase
 	var skill_bundle := MonsterSkillCore.projection_bundle_for_viewer(
 		_skill_state, viewer_player_id
@@ -1941,22 +1945,25 @@ func projection_authority_for_viewer(
 	var projected_monsters := _public_monsters_from_skill_public(
 		skill_bundle.get("public_projection", {}) as Dictionary
 	)
-	return {
+	var authority := {
 		"phase": projected_phase,
 		"terminal_quiescence": projected_terminal,
 		"public_monsters": projected_monsters,
 		"private_skill_zones_by_player": {
 			viewer_player_id: _owner_private_skill_zone_from_projection(
 				viewer_player_id,
-				[],
+				public_facilities,
 				skill_bundle.get("owner_private_projection", {}) as Dictionary,
 				projected_monsters
 			),
 		},
 		"private_player_facts_by_player": {
-			viewer_player_id: private_player_facts.duplicate(true),
+			viewer_player_id: viewer_facts.duplicate(true),
 		},
 	}
+	if not public_facilities.is_empty():
+		authority["public_facilities"] = public_facilities.duplicate(true)
+	return authority
 
 
 func capture_checkpoint(checkpoint_id: String) -> Dictionary:

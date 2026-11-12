@@ -7417,6 +7417,11 @@ func _combat_timed_player_snapshot_body(viewer_id: String, capture_map: bool = f
 		if private_facts.is_empty():
 			return {}
 		snapshot_section_started_usec = Time.get_ticks_usec()
+		# Bind combat skills against this snapshot's live public facility generations.
+		var public_slots := _v075_public_facility_slots_cache
+		if public_slots.is_empty():
+			public_slots = _public_facility_slots()
+		private_facts["public_facilities"] = _occupied_public_facility_rows(public_slots)
 		var authority := _combat_owner.call(
 			"projection_authority_for_viewer",
 			viewer_id,

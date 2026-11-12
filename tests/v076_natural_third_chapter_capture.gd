@@ -7,6 +7,13 @@ const ThirdCapacityPort := preload("res://scripts/v075/monster/v075_character_mo
 const ThirdIdentity := preload("res://scripts/v075/presentation/v075_presentation_receipt_identity_v2.gd")
 const SECOND_ID := "chapter.02.normal_paid_facility"
 const THIRD_ID := "chapter.03.twin_monster_families"
+const NATURAL_SKILL_CARD := "monster.mirror_hunter.technology.rank_1"
+const NATURAL_SKILL_ID := "skill.monster.mirror_hunter.refracted_weak_ray"
+const NATURAL_SKILL_KIND := "combat.monster_private_skill.request"
+
+var _third_skill_probe_mode := false
+var _third_skill_deploy_queued := false
+var _third_skill_probe: Dictionary = {"stage": "setup", "covered": false}
 
 var _third_purchases: Array[Dictionary] = []
 var _third_owned_by_id: Dictionary = {}
@@ -145,6 +152,7 @@ func _loop_set_speed(name: String, multiplier: int) -> bool:
 
 func _run() -> void:
 	_started_msec = Time.get_ticks_msec()
+	_third_skill_probe_mode = OS.get_cmdline_user_args().has("natural-local-private-skill")
 	_deadline_msec = _started_msec + clampi(int(_loop_argument("--loop-wall-seconds", "600")), 120, 600) * 1000
 	_loop_phase_budget_ms = clampi(int(_loop_argument("--loop-phase-seconds", "90")), 30, 120) * 1000
 	# one_batch suppresses monsters; this harness mode changes no game rules.
@@ -201,7 +209,15 @@ func _run() -> void:
 			_chapter_status = "PASS"
 		await _finish()
 		return
-	if not await _chapter_start_selected() or not await _chapter_drive_goal(1):
+	if not await _chapter_start_selected():
+		await _finish()
+		return
+	if _third_skill_probe_mode:
+		if await _chapter_drive_goal(1):
+			_chapter_status = "PASS"
+		await _finish()
+		return
+	if not await _chapter_drive_goal(1):
 		await _finish()
 		return
 	_chapter_first_progress = (_chapter_snapshot().get("progress", {}) as Dictionary).duplicate(true)
@@ -584,6 +600,8 @@ func _loop_try_play(batch: int) -> bool:
 			continue
 		var score := -1
 		if domain == "monster" and _third_owned_by_id.has(id):
+			if _third_skill_probe_mode and (_third_skill_deploy_queued or payload.get("definition_id") != NATURAL_SKILL_CARD):
+				continue
 			for option in options:
 				if str(option.get("monster_card_mode", "")) == "DEPLOY_NEW":
 					score = 1000
@@ -602,6 +620,9 @@ func _loop_try_play(batch: int) -> bool:
 	_third_restore_holds()
 	if _loop_plays.size() > before:
 		var play: Dictionary = _loop_plays.back()
+		if _third_skill_probe_mode and play.get("definition_id") == NATURAL_SKILL_CARD \
+				and (play.get("target", {}) as Dictionary).get("monster_card_mode") == "DEPLOY_NEW":
+			_third_skill_deploy_queued = true
 		_third_decisions.append({"attempt": _third_current_attempt, "batch": batch, "decision": "accepted_real_hand_action", "card_id": play.get("card_instance_id"), "definition_id": play.get("definition_id"), "target": play.get("target"), "assets_after_reservation": _chapter_local_assets(), "policy": "affordable acquired DEPLOY_NEW first; matching-color Starter then other legal Starter clears retained hand"})
 	return attempted
 
@@ -698,6 +719,11 @@ func _chapter_drive_goal(attempt: int) -> bool:
 			return false
 		var batch := _loop_batch()
 		_third_observe_hand()
+		if _third_skill_probe_mode:
+			if await _third_try_natural_skill():
+				return true
+			if not _failures.is_empty():
+				return false
 		for gesture in range(3):
 			if _third_purchases.size() >= 2 or not await _loop_try_purchase(batch):
 				break
@@ -719,6 +745,18 @@ func _chapter_drive_goal(attempt: int) -> bool:
 		_third_batch_count += 1
 		_chapter_record("third_full_batch_resolved")
 		_third_print_batch_progress(batch)
+		if _third_skill_probe_mode and _third_skill_deploy_queued and _loop_phase() == "maintenance":
+			# The next combat batch resets the tracked target. Inspect this real maintenance window first.
+			if not await _loop_set_speed("PauseButton", 0):
+				_fail("natural skill maintenance Pause was unavailable")
+				return false
+			if await _third_try_natural_skill():
+				return true
+			if not _failures.is_empty():
+				return false
+			if not await _loop_set_speed("Speed4xButton", 4):
+				_fail("natural skill probe could not resume normal chapter pacing")
+				return false
 		if str(_chapter_snapshot().get("status", "")) == "completed":
 			break
 	var result := _chapter_snapshot()
@@ -727,12 +765,195 @@ func _chapter_drive_goal(attempt: int) -> bool:
 		lease["resolved_nonempty_batches"] = count
 		lease["maximum_nonempty_batches"] = maximum
 		lease["event_slice_ends"] = {"pointer": _input_trace.size(), "application_receipts": _loop_receipts.size(), "accepted_plays": _loop_plays.size(), "resolutions": _loop_resolutions.size(), "purchases": _loop_purchases.size(), "lifecycle": _third_lifecycle.size(), "decisions": _third_decisions.size()}
+	if _third_skill_probe_mode:
+		_fail("natural local skill not covered within bounded batches: " + str(_third_skill_probe.get("stage", "")))
+		return false
 	var completion := ((result.get("objective", {}) as Dictionary).get("completion", {}) as Dictionary).duplicate(true)
 	if not _chapter_expect(str(result.get("status", "")) == "completed" and str(completion.get("completion_boundary", "")) == "full_public_batch_resolved", "third actual two-family goal completes within bounded real batches") or not _third_verify_source_chain(completion):
 		return false
 	_third_completions.append(completion)
 	_chapter_attempts.append({"attempt": attempt, "nonempty_batches": count, "purchases": _third_purchases.duplicate(true), "actual_draws": _third_draw_by_id.duplicate(true), "actual_hand_submission_batches": _third_visible_by_id.duplicate(true), "completion": completion})
 	await _chapter_capture_still("third_completed")
+	return true
+
+
+func _third_try_natural_skill() -> bool:
+	var actor: String = _runtime.call("local_player_id")
+	var state := (_third_checkpoint().get("state", {}) as Dictionary).get("monster_state", {}) as Dictionary
+	var source: Dictionary = {}
+	for candidate: Dictionary in ThirdSourceCore.controlled_sources_for_player(state, actor):
+		var card_id := str(candidate.get("created_from_card_instance_id", ""))
+		var purchase := _third_owned_by_id.get(card_id, {}) as Dictionary
+		if candidate.get("status") == "active" and purchase.get("definition_id") == NATURAL_SKILL_CARD:
+			source = candidate
+			_third_skill_probe["purchase"] = _third_compact_purchase(purchase)
+			_third_skill_probe["draw"] = (_third_draw_by_id.get(card_id, {}) as Dictionary).duplicate(true)
+			_third_skill_probe["hand_batch"] = _third_visible_by_id.get(card_id, -1)
+			break
+	if source.is_empty():
+		_third_skill_probe["stage"] = "waiting_for_active_mirror_hunter"
+		return false
+	var source_id := str(source.get("source_instance_id", ""))
+	_third_skill_probe["source_id"] = source_id
+	_third_skill_probe["batch"] = _loop_batch()
+	_third_skill_probe["stage"] = "waiting_for_live_facility_binding"
+	var combat := _runtime.get("_combat_owner") as Node
+	var tracked := (combat.get("_tracked_targets_by_source") as Dictionary).get(source_id, {}) as Dictionary
+	var tracked_id := str(tracked.get("tracked_facility_id", ""))
+	var facility: Dictionary = _runtime.call("_public_facility_by_id", tracked_id) if not tracked_id.is_empty() else {}
+	var facility_owner := str(facility.get("owner_player_id", facility.get("owner_id", "")))
+	var observation := {"phase": _loop_phase(), "batch": _loop_batch(),
+		"source_region": source.get("region_id"), "source_generation": source.get("source_generation"),
+		"tracked_facility_id": tracked_id, "tracked_region_id": tracked.get("tracked_region_id", ""),
+		"live_facility_generation": facility.get("facility_generation"), "live_enemy_facility": not facility_owner.is_empty() and facility_owner != actor,
+		"projected_skill_found": false, "projected_skill_ready": false}
+	var observations := _third_skill_probe.get("target_observations", []) as Array
+	observations.append(observation)
+	_third_skill_probe["target_observations"] = observations
+	var skill: Dictionary = {}
+	var projection := _screen.get("_combat_projection") as Dictionary
+	for projected: Dictionary in projection.get("own_monster_skill_sources", []):
+		if projected.get("source_instance_id") != source_id or projected.get("owner_player_id") != actor:
+			continue
+		for choice: Dictionary in projected.get("skills", []):
+			if choice.get("skill_definition_id") != NATURAL_SKILL_ID:
+				continue
+			observation["projected_skill_found"] = true
+			if choice.get("state") == "READY" and choice.get("can_request") == true \
+					and projected.get("source_generation") == source.get("source_generation"):
+				observation["projected_skill_ready"] = true
+				skill = choice
+				break
+	if skill.is_empty():
+		return false
+	var binding := skill.get("target_binding", {}) as Dictionary
+	var displayed := _chapter_local_assets()
+	var cost := skill.get("asset_cost_by_color", {}) as Dictionary
+	_third_skill_probe["target_binding"] = binding.duplicate(true)
+	_third_skill_probe["cost"] = cost.duplicate(true)
+	_third_skill_probe["displayed_assets"] = displayed
+	_third_skill_probe["stage"] = "waiting_for_affordable_exact_skill"
+	if binding.get("target_kind") != "facility" or int(binding.get("target_facility_generation", 0)) <= 0 \
+			or int(cost.get("technology", 0)) != 1 or int((displayed.get("values", {}) as Dictionary).get("technology", 0)) < 1:
+		return false
+	var dock := _surface.find_child("SkillDock", true, false) if is_instance_valid(_surface) else null
+	var button: Button
+	if dock != null:
+		for node in dock.find_children("*", "Button", true, false):
+			if node.get_meta("skill_definition_id", "") == NATURAL_SKILL_ID \
+					and node.get_meta("target_binding", {}) == binding and not (node as Button).disabled:
+				button = node as Button
+				break
+	_third_skill_probe["stage"] = "waiting_for_live_skill_dock"
+	if button == null:
+		return false
+	var skill_scroll := dock.find_child("SkillScroll", true, false) as ScrollContainer
+	if not _loop_control_live(button) and skill_scroll != null:
+		# Reveal the inner strip through its outer vertical SurfaceHost first.
+		await _loop_reveal_combat_control(skill_scroll, "normal_reveal_private_skill_strip")
+	if not _loop_control_live(button):
+		await _loop_reveal_combat_control(button, "normal_reveal_mirror_hunter_skill")
+	if not _loop_control_live(button):
+		_third_skill_probe["last_button_diagnostic"] = _third_control_diagnostic(button)
+		return false
+	var before_combat := combat.call("_checkpoint_state") as Dictionary
+	var before_skill := before_combat.get("skill_state", {}) as Dictionary
+	var publication: Dictionary = _flow.call("projection_publication_snapshot")
+	_third_skill_probe["stage"] = "waiting_for_quiet_paid_skill_window"
+	if publication.get("pending") != false or not str(publication.get("fault_reason", "")).is_empty() \
+			or (_screen.get("_pacing_state") as Dictionary).get("effective_multiplier") != 0 \
+			or bool((before_skill.get("atomic_transaction", {}) as Dictionary).get("inflight", false)) \
+			or not (before_skill.get("private_queue", []) as Array).is_empty():
+		return false
+	if not _chapter_expect(not (_third_skill_probe.get("draw", {}) as Dictionary).is_empty()
+			and int(_third_skill_probe.get("hand_batch", -1)) > 0 and _third_skill_deploy_queued,
+			"actual active Mirror Hunter joins its genuine buy, draw, hand and accepted deployment"):
+		return false
+	if not _chapter_expect(binding.get("target_id") == tracked_id and binding.get("target_facility_generation") == facility.get("facility_generation")
+			and observation.get("live_enemy_facility") == true and not projection.has("public_facilities"),
+			"player projection binds the exact tracked enemy generation without publishing the authority roster"):
+		return false
+
+	var asset_state := _runtime.get("_asset_state") as Dictionary
+	var journal_start := (asset_state.get("receipts", []) as Array).size()
+	var players := asset_state.get("players", {}) as Dictionary
+	var player_before: Dictionary = (players.get(actor, {}) as Dictionary).duplicate(true)
+	var before_seq: int = _runtime.get("_combat_request_sequence")
+	var native_id := "request.skill.%s.%06d" % [_runtime.call("_batch_id"), before_seq + 1]
+	var before_clock: int = _runtime.get("_clock_msec")
+	var generic_start := _loop_receipts.size()
+	var intents: Array[Dictionary] = []
+	var private_receipts: Array[Dictionary] = []
+	var record_intent := func(row: Dictionary) -> void:
+		if row.get("intent_kind") == NATURAL_SKILL_KIND:
+			intents.append(row.duplicate(true))
+	var record_private := func(row: Dictionary) -> void:
+		if row.get("intent_kind") == NATURAL_SKILL_KIND:
+			private_receipts.append(row.duplicate(true))
+	_screen.connect(&"application_intent_requested", record_intent)
+	_flow.connect(&"owner_private_receipt_ready", record_private)
+	var clicked := await _loop_click(button, "normal_human_mirror_hunter_private_skill")
+	for unused in range(30):
+		if not private_receipts.is_empty():
+			break
+		await process_frame
+	_screen.disconnect(&"application_intent_requested", record_intent)
+	_flow.disconnect(&"owner_private_receipt_ready", record_private)
+	var intent: Dictionary = intents[0] if intents.size() == 1 else {}
+	var receipt: Dictionary = private_receipts[0] if private_receipts.size() == 1 else {}
+	var parameters := intent.get("parameters", {}) as Dictionary
+	var covered: bool = clicked and not str(intent.get("intent_id", "")).is_empty() \
+		and parameters.get("source_instance_id") == source_id and parameters.get("target_binding") == binding \
+		and parameters.get("source_generation") == source.get("source_generation") \
+		and int(source.get("source_generation", 0)) > 0 and parameters.get("skill_definition_id") == NATURAL_SKILL_ID
+	_third_skill_probe.merge({"stage": "natural_pointer_observed", "covered": covered,
+		"intent": intent, "owner_receipt": receipt, "native_request_id": native_id}, true)
+	var private_only := true
+	for generic: Dictionary in _loop_receipts.slice(generic_start):
+		if generic.get("intent_id") == intent.get("intent_id"):
+			private_only = false
+	var diagnostic: Dictionary = _flow.get("_last_receipt")
+	_chapter_expect(covered and receipt.get("intent_id") == intent.get("intent_id") \
+		and receipt.get("schema") == "V075OwnerPrivateApplicationReceiptV1" and receipt.get("accepted") == true \
+		and receipt.get("receipt_scope") == "owner_private" and receipt.get("owner_player_id") == actor \
+		and receipt.get("source_instance_id") == source_id and receipt.get("skill_definition_id") == NATURAL_SKILL_ID \
+		and private_only and diagnostic.get("receipt_scope") == "owner_private_redacted" and not diagnostic.has("intent_id") \
+		and not bool(_screen.get("_private_pending")) and not bool((dock.call("debug_snapshot") as Dictionary).get("submission_pending", true)),
+		"one real click receives one exact owner-only acceptance and clears the pending Dock")
+	var after_assets := _runtime.get("_asset_state") as Dictionary
+	var player_after := (after_assets.get("players", {}) as Dictionary).get(actor, {}) as Dictionary
+	var expected_assets := (player_before.get("assets", {}) as Dictionary).duplicate(true)
+	expected_assets["technology"] = int(expected_assets.get("technology", 0)) - 1
+	var new_rows := (after_assets.get("receipts", []) as Array).slice(journal_start)
+	var reserves: Array = new_rows.filter(func(row: Dictionary) -> bool:
+		return row.get("operation_id") == "reserve_monster_skill_assets" and row.get("intent_id") == native_id \
+			and row.get("actor_id") == actor and row.get("accepted") == true and row.get("outcome_id") == "reserved")
+	var reserve: Dictionary = reserves[0] if reserves.size() == 1 else {}
+	var settlements: Array = new_rows.filter(func(row: Dictionary) -> bool:
+		return not reserve.is_empty() and row.get("action_id") == reserve.get("action_id") \
+			and row.get("actor_id") == actor and row.get("operation_id") in ["commit_monster_skill_assets", "release_monster_skill_assets"])
+	var commit: Dictionary = settlements[0] if settlements.size() == 1 else {}
+	var after_skill := (combat.call("_checkpoint_state") as Dictionary).get("skill_state", {}) as Dictionary
+	var resolved: Array = (after_skill.get("receipt_journal", []) as Array).filter(func(row: Dictionary) -> bool:
+		return row.get("operation_id") == "resolve" and row.get("request_id") == native_id)
+	var resolution: Dictionary = resolved[0] if resolved.size() == 1 else {}
+	_third_skill_probe.merge({"asset_reserve": reserve, "asset_settlement": commit,
+		"native_resolution": resolution, "before_assets": player_before.get("assets"),
+		"after_assets": player_after.get("assets"), "clock_unchanged": _runtime.get("_clock_msec") == before_clock}, true)
+	_chapter_expect(not reserve.is_empty() and commit.get("operation_id") == "commit_monster_skill_assets"
+		and commit.get("accepted") == true and commit.get("outcome_id") == "assets_debited"
+		and player_after.get("assets") == expected_assets and player_after.get("reserved_totals") == player_before.get("reserved_totals")
+		and player_after.get("reservations") == player_before.get("reservations")
+		and resolution.get("effect_committed") == true and resolution.get("asset_settlement_action") == "commit"
+		and resolution.get("source_instance_id") == source_id and resolution.get("skill_definition_id") == NATURAL_SKILL_ID
+		and resolution.get("owner_player_id") == actor
+		and int(_runtime.get("_combat_request_sequence")) == before_seq + 1 and _runtime.get("_clock_msec") == before_clock,
+		"same native request reserves once, resolves once and debits exactly one technology while paused")
+	_chapter_expect((_chapter_snapshot().get("progress", {}) as Dictionary) == _chapter_baseline_progress
+		and str(_chapter_snapshot().get("status", "")) == "playing", "skill probe leaves the real chapter goal uncompleted and progress unchanged")
+	if not _failures.is_empty():
+		return false
+	_third_skill_probe["stage"] = "paid_and_resolved"
 	return true
 
 
@@ -952,6 +1173,11 @@ func _finish() -> void:
 	for row in _input_trace:
 		input_summary.append({"purpose": row.get("purpose"), "route": row.get("route"), "mouse_down": row.get("mouse_down"), "mouse_up": row.get("mouse_up"), "pressed": row.get("pressed"), "ok": row.get("ok"), "wall_msec": row.get("wall_msec")})
 	var manifest := {"schema": "V076NaturalThirdChapterCaptureV1", "status": _chapter_status, "evidence_class": "PRODUCTION_MAIN_THIRD_CHAPTER_NORMAL_POINTER_AUTOMATION", "main_scene": MAIN_SCENE, "chapter_id": THIRD_ID, "scope": "third_saved_progress_readback_only" if _chapter_saved_only else "third_twin_monster_goal_not_five_chapter_or_fun_acceptance", "saved_only": _chapter_saved_only, "saved_only_readback": _chapter_saved_only_readback, "process_id": OS.get_process_id(), "window_size": _chapter_visual_size, "normal_pointer_navigation_automation": true, "natural_gameplay_automation": not _chapter_saved_only, "human_green": false, "human_fun_proven": false, "visual_acceptance": false, "production_green": false, "fixture_progress_count": 0, "direct_gameplay_command_count": 0, "direct_authority_state_write_count": 0, "video_count": 0, "native_diagnostic_capture_count": 0, "small_viewport_stills": _chapter_stills, "checks": _chapter_checks, "passed_checks": _chapter_passed_checks, "elapsed_wall_msec": Time.get_ticks_msec() - _started_msec, "maximum_wall_seconds": 600, "shared_wall_budget_seconds": 600, "maximum_nonempty_batches_per_attempt": 12, "maximum_attempt_count": 2, "maximum_nonempty_batches_total": 24, "configured_nonempty_batches_per_attempt": clampi(int(_loop_argument("--loop-max-batches", "12")), 1, 12), "actual_attempt_run_leases": _third_attempt_leases, "resolved_nonempty_batches_total": _third_batch_count, "prerequisite_actual_loaded_progress_summary": _third_progress_summary(_chapter_baseline_progress), "saved_progress_after_goal_summary": _third_progress_summary(_chapter_first_progress, str(_chapter_snapshot().get("save_path", ""))), "fresh_main_reloads": _third_compact_reloads(), "retry_genesis_verified": _third_retry_genesis_verified, "natural_goal_replay_verified": _third_goal_replay_verified, "standard_mode_reset_verified": _third_standard_reset_verified, "attempts": _third_compact_attempts(), "actual_full_native_completions": _third_completions, "actual_capacity_evidence": _third_capacity_evidence, "actual_native_source_evidence": _third_source_evidence, "timeline": _chapter_timeline, "free_new_run_evidence": _third_free_start_evidence, "full_progress_states_in_report": false, "input_failure_diagnostics": _third_input_diagnostics, "decisions": _third_compact_decisions(), "report_deduplication": {"schema": "V076ThirdReplayEvidenceReferencesV1", "decision_alternative_columns": ["track_id", "definition_id", "family_id", "eligible_distinct_family", "claimable", "primary_color", "asset_cost", "support_score"], "full_native_completions_retained": true, "full_lifecycle_retained": true, "all_existing_pointer_rows_retained": true, "purchase_draw_deploy_source_join": "actual_native_source_evidence.actual_local_active_sources.source_join", "match_text_alone_is_not_run_identity": true, "canonical_sha256_algorithm": "ThirdIdentity.canonical_sha256", "json_whitespace_only_compacted": true}, "actual_owner_private_card_lifecycle": _third_lifecycle, "normal_pointer_input_trace": input_summary, "limitations": ["deterministic seed still uses genuine local visible supply and DBG; no guaranteed family offer or initial hand", "active sources may be downed/destroyed by real opponents before full-batch goal", "default retry proves fresh genesis/save readback; --loop-third-replay=true requires a second full natural goal, each at most 12 nonempty batches and both sharing 600 seconds (total at most 24)", "static optional viewport stills are not animation or fluidity acceptance"], "failures": _failures}
+	if _third_skill_probe_mode:
+		manifest["schema"] = "V076NaturalLocalPrivateSkillProbeV1"
+		manifest["scope"] = "first_paid_local_skill_in_live_third_chapter"
+		manifest["evidence_class"] = "PRODUCTION_MAIN_NATURAL_LOCAL_SKILL_POINTER_AUTOMATION"
+		manifest["natural_local_skill"] = _third_skill_probe
 	var encoded := JSON.stringify(_json_safe(manifest)) + "\n"
 	if encoded.to_utf8_buffer().size() > MAX_REPORT_BYTES:
 		# Only auxiliary arrays may move intact to bounded adjacent sidecars.
@@ -997,7 +1223,12 @@ func _finish() -> void:
 				if write_error != OK or not FileAccess.file_exists(path) or FileAccess.get_file_as_bytes(path).size() != encoded.to_utf8_buffer().size() or FileAccess.get_sha256(path) != encoded.sha256_text():
 					_fail("third primary manifest write/flush or complete byte readback failed")
 					_chapter_status = "FAIL"
-	print("V076_NATURAL_THIRD_CHAPTER|status=%s|passed=%d|checks=%d|failures=%d|nonempty_batches=%d|purchases=%d|json_bytes=%d|retry_genesis=%s|goal_replay=%s|standard_reset=%s|root=%s|human_fun_proven=false|human_green=false" % [_chapter_status, _chapter_passed_checks, _chapter_checks, _failures.size(), _third_batch_count, _loop_purchases.size(), encoded.to_utf8_buffer().size(), _third_retry_genesis_verified, _third_goal_replay_verified, _third_standard_reset_verified, _capture_root])
+	if _third_skill_probe_mode:
+		print("V076_NATURAL_LOCAL_PRIVATE_SKILL|status=%s|covered=%s|stage=%s|checks=%d|failures=%s" % [
+			_chapter_status, str(_third_skill_probe.get("covered", false)), str(_third_skill_probe.get("stage", "")),
+			_chapter_checks, JSON.stringify(_failures)])
+	else:
+		print("V076_NATURAL_THIRD_CHAPTER|status=%s|passed=%d|checks=%d|failures=%d|nonempty_batches=%d|purchases=%d|json_bytes=%d|retry_genesis=%s|goal_replay=%s|standard_reset=%s|root=%s|human_fun_proven=false|human_green=false" % [_chapter_status, _chapter_passed_checks, _chapter_checks, _failures.size(), _third_batch_count, _loop_purchases.size(), encoded.to_utf8_buffer().size(), _third_retry_genesis_verified, _third_goal_replay_verified, _third_standard_reset_verified, _capture_root])
 	if is_instance_valid(current_scene):
 		var ending_scene := current_scene
 		current_scene = null
