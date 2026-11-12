@@ -9441,19 +9441,26 @@ func _apply_geometric_solar(
 ) -> void:
 	var solar_wrapper_profile_enabled: bool = refresh_facilities and _v076_boundary_profile_enabled()
 	var solar_wrapper_section_started_usec: int = Time.get_ticks_usec() if solar_wrapper_profile_enabled else -1
-	if (
-		refresh_facilities
-		and bool(PublicActionBatchCore.validation_report(
-			_facility_state
-		).get("valid", false))
-	):
-		_record_v076_boundary_profile("solar_wrapper_validation", solar_wrapper_section_started_usec)
+	# The native getter validates the current batch and detaches the substate.
+	# Derived Owners retain the original order of overridable timing calls.
+	var native_extract: bool = refresh_facilities and Thread.is_main_thread() and get_script() == (V075RuntimeOwner as Script)
+	var detached: Dictionary = PublicActionBatchCore.facility_substate(_facility_state) if native_extract else {}
+	var valid_batch: bool = (
+		not detached.is_empty() if native_extract
+		else refresh_facilities and bool(PublicActionBatchCore.validation_report(_facility_state).get("valid", false))
+	)
+	var check_section: String = "solar_wrapper_facility_extract" if native_extract else "solar_wrapper_validation"
+	_record_v076_boundary_profile(check_section, solar_wrapper_section_started_usec)
+	if valid_batch:
 		solar_wrapper_section_started_usec = Time.get_ticks_usec() if solar_wrapper_profile_enabled else -1
 		var batch_state := _facility_state.duplicate(true)
 		_record_v076_boundary_profile("solar_wrapper_batch_copy", solar_wrapper_section_started_usec)
-		solar_wrapper_section_started_usec = Time.get_ticks_usec() if solar_wrapper_profile_enabled else -1
-		_facility_state = PublicActionBatchCore.facility_substate(batch_state)
-		_record_v076_boundary_profile("solar_wrapper_facility_extract", solar_wrapper_section_started_usec)
+		if native_extract:
+			_facility_state = detached
+		else:
+			solar_wrapper_section_started_usec = Time.get_ticks_usec() if solar_wrapper_profile_enabled else -1
+			_facility_state = PublicActionBatchCore.facility_substate(batch_state)
+			_record_v076_boundary_profile("solar_wrapper_facility_extract", solar_wrapper_section_started_usec)
 		super._apply_geometric_solar(sun_direction, refresh_facilities)
 		if _phase == "failed":
 			return
@@ -9471,7 +9478,6 @@ func _apply_geometric_solar(
 		_sync_facility_slots()
 		_record_v076_boundary_profile("solar_wrapper_final_slot_sync", solar_wrapper_section_started_usec)
 		return
-	_record_v076_boundary_profile("solar_wrapper_validation", solar_wrapper_section_started_usec)
 	super._apply_geometric_solar(sun_direction, refresh_facilities)
 
 
