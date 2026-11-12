@@ -7155,9 +7155,14 @@ func _combat_timed_player_snapshot_body(viewer_id: String, capture_map: bool = f
 		snapshot["v076_public_action_arrangement"] = {}
 	else:
 		var same_call_arrangement := func() -> Dictionary:
-			if _phase == "submission":
-				return _v075_public_action_arrangement_projection(viewer_id)
 			var canonical_value: Variant = snapshot.get("canonical_player_projection")
+			if _phase == "submission":
+				if Thread.is_main_thread() and get_script() == (V075RuntimeOwner as Script) \
+						and _track_core != null and _track_core.get_script() == (SharedSushiTrackCore as Script):
+					var sequence := _v075_canonical_track_scroll_sequence(canonical_value, viewer_id)
+					if sequence >= 0 and sequence == int(_track_core.call("authority_scroll_sequence_v1")):
+						return _v075_public_action_arrangement_projection_with_sequence(viewer_id, sequence)
+				return _v075_public_action_arrangement_projection(viewer_id)
 			var facility_value: Variant = (
 				canonical_value.get("facility_contention")
 				if canonical_value is Dictionary else null
@@ -7250,21 +7255,7 @@ func _combat_timed_player_snapshot_body(viewer_id: String, capture_map: bool = f
 					or FacilityCore._fingerprint(native_projection) != seal_value
 				):
 					return _v075_public_action_arrangement_projection(viewer_id)
-			var same_call_track_value: Variant = canonical.get("unified_track")
-			var same_call_track_facts: Variant = (same_call_track_value as Dictionary).get("public_facts") if same_call_track_value is Dictionary else null
-			var same_call_scroll_sequence: Variant = (same_call_track_facts as Dictionary).get("scroll_sequence") if same_call_track_facts is Dictionary else null
-			var same_call_track_valid: bool = (
-				same_call_track_value is Dictionary
-				and typeof((same_call_track_value as Dictionary).get("viewer_actor_id")) == TYPE_STRING
-				and (same_call_track_value as Dictionary).get("viewer_actor_id") == viewer_id
-				and (same_call_track_value as Dictionary).get("interface_id") == TRACK_CORE.PLAYER_INTERFACE_ID
-				and typeof((same_call_track_value as Dictionary).get("source_revision")) == TYPE_INT
-				and int((same_call_track_value as Dictionary).get("source_revision")) > 0
-				and typeof((same_call_track_value as Dictionary).get("projection_fingerprint")) == TYPE_STRING
-				and FacilityCore._fingerprint_valid((same_call_track_value as Dictionary).get("projection_fingerprint"))
-				and typeof(same_call_scroll_sequence) == TYPE_INT
-				and int(same_call_scroll_sequence) >= 0
-			)
+			var same_call_scroll_sequence := _v075_canonical_track_scroll_sequence(canonical, viewer_id)
 			var entries: Array = []
 			var public_state := _facility_state
 			var public_queue := (queue_value as Array).duplicate(true)
@@ -7399,7 +7390,7 @@ func _combat_timed_player_snapshot_body(viewer_id: String, capture_map: bool = f
 				"ai_public_action_receipts": _v075_ai_public_action_by_actor.values().duplicate(true),
 				"ai_observation_count": _v075_ai_observation_count_by_actor.values().duplicate(true),
 				"track_phase": _phase,
-				"handoff_sequence": int(same_call_scroll_sequence) if same_call_track_valid else (int((_track_core.call("player_projection_v1", viewer_id).get("public_facts", {}) as Dictionary).get("scroll_sequence", 0)) if _track_core != null else 0),
+				"handoff_sequence": same_call_scroll_sequence if same_call_scroll_sequence >= 0 else (int((_track_core.call("player_projection_v1", viewer_id).get("public_facts", {}) as Dictionary).get("scroll_sequence", 0)) if _track_core != null else 0),
 			}
 		snapshot["v076_public_action_arrangement"] = same_call_arrangement.call()
 	_record_combat_projection_performance("player_snapshot_post_super_before_combat", Time.get_ticks_usec() - snapshot_section_started_usec)
@@ -9541,7 +9532,39 @@ func _v075_pending_public_card_ids(viewer_id: String) -> Array[String]:
 	return result
 
 
+static func _v075_canonical_track_scroll_sequence(canonical: Variant, viewer_id: String) -> int:
+	if not canonical is Dictionary:
+		return -1
+	var track_value: Variant = (canonical as Dictionary).get("unified_track")
+	if not track_value is Dictionary:
+		return -1
+	var track := track_value as Dictionary
+	var facts: Variant = track.get("public_facts")
+	if not facts is Dictionary:
+		return -1
+	var sequence: Variant = (facts as Dictionary).get("scroll_sequence")
+	var revision: Variant = track.get("source_revision")
+	var fingerprint: Variant = track.get("projection_fingerprint")
+	if (
+		typeof(track.get("viewer_actor_id")) != TYPE_STRING
+		or track.get("viewer_actor_id") != viewer_id
+		or track.get("interface_id") != TRACK_CORE.PLAYER_INTERFACE_ID
+		or typeof(revision) != TYPE_INT
+		or int(revision) <= 0
+		or typeof(fingerprint) != TYPE_STRING
+		or not FacilityCore._fingerprint_valid(fingerprint)
+		or typeof(sequence) != TYPE_INT
+		or int(sequence) < 0
+	):
+		return -1
+	return int(sequence)
+
+
 func _v075_public_action_arrangement_projection(viewer_id: String) -> Dictionary:
+	return _v075_public_action_arrangement_projection_with_sequence(viewer_id, -1)
+
+
+func _v075_public_action_arrangement_projection_with_sequence(viewer_id: String, track_sequence: int) -> Dictionary:
 	var entries: Array = []
 	if _phase == "submission":
 		for local_action_index in range(V075_AUTO_ACTION_LIMIT):
@@ -9738,7 +9761,7 @@ func _v075_public_action_arrangement_projection(viewer_id: String) -> Dictionary
 		"ai_public_action_receipts": _v075_ai_public_action_by_actor.values().duplicate(true),
 		"ai_observation_count": _v075_ai_observation_count_by_actor.values().duplicate(true),
 		"track_phase": _phase,
-		"handoff_sequence": int((_track_core.call("player_projection_v1", viewer_id).get("public_facts", {}) as Dictionary).get("scroll_sequence", 0)) if _track_core != null else 0,
+		"handoff_sequence": track_sequence if track_sequence >= 0 else (int((_track_core.call("player_projection_v1", viewer_id).get("public_facts", {}) as Dictionary).get("scroll_sequence", 0)) if _track_core != null else 0),
 	}
 
 

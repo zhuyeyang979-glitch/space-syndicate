@@ -17,6 +17,8 @@ var _finish_without_intent := 0
 var _finish_unmatched: Array[Dictionary] = []
 var _finish_gameplay_root: Node
 var _finish_enabled := false
+var _track_parity_required := OS.get_environment("V076_C4_TRACK_ARRANGEMENT_PARITY") == "1"
+var _track_parity: Dictionary = {}
 
 
 func _chapter_start_selected() -> bool:
@@ -144,6 +146,8 @@ func _profile_on_post_draw() -> void:
 			sample["deadline_offset_msec"] = int(_runtime.get("_submission_deadline_msec")) - int((sample["before"] as Dictionary)["clock_msec"])
 			_finish_samples.append(sample)
 			_finish_sample = {}
+			if _track_parity_required and _track_parity.is_empty():
+				_verify_published_track_arrangement(sample)
 	super._profile_on_post_draw()
 
 
@@ -174,6 +178,55 @@ func _finish_endpoint() -> Dictionary:
 		"macro_step_count": int(status.get("step_count", -1)),
 		"macro_fault": str(_flow.get("_v076_manual_macro_fault")),
 	}
+
+
+func _verify_published_track_arrangement(sample: Dictionary) -> void:
+	var view := _flow.get("_v076_last_published_snapshot") as Dictionary
+	var canonical := view.get("canonical_player_projection", {}) as Dictionary
+	var track_view := canonical.get("unified_track", {}) as Dictionary
+	var facts := track_view.get("public_facts", {}) as Dictionary
+	var sequence: Variant = facts.get("scroll_sequence")
+	if not sequence is int or int(sequence) <= 0:
+		return
+	var actor := str(_runtime.call("local_player_id"))
+	var track := _runtime.get("_track_core") as RefCounted
+	var release := sample["published_release"] as Dictionary
+	var native_track: bool = is_instance_valid(track) and track.get_script() == preload("res://scripts/v074/track/v074_shared_sushi_track_core.gd")
+	var same_submission: bool = (
+		_runtime.get_script() == preload("res://scripts/v075_runtime/v075_runtime_owner.gd")
+		and native_track and view.get("viewer_id") == actor and track_view.get("viewer_actor_id") == actor
+		and view.get("phase") == "submission" and view.get("match_id") == sample.get("match_id")
+		and view.get("batch_number") == release.get("owner_batch")
+	)
+	var authority_before := _track_parity_authority_bytes(track)
+	var arrangement := view.get("v076_public_action_arrangement", {}) as Dictionary
+	var legacy := _runtime.call("_v075_public_action_arrangement_projection", actor) as Dictionary
+	var native_sequence := int(track.call("authority_scroll_sequence_v1")) if native_track else -1
+	var unchanged := authority_before == _track_parity_authority_bytes(track)
+	var equal_arrangement := not arrangement.is_empty() and var_to_bytes(arrangement) == var_to_bytes(legacy)
+	_track_parity = {
+		"match_id": sample.get("match_id"),
+		"batch": release.get("owner_batch"),
+		"native_sequence": native_sequence,
+		"published_sequence": sequence,
+		"arrangement_sequence": arrangement.get("handoff_sequence"),
+		"same_native_submission": same_submission,
+		"legacy_arrangement_bytes_equal": equal_arrangement,
+		"authority_unchanged_during_oracle": unchanged,
+	}
+	_chapter_expect(
+		same_submission and equal_arrangement and unchanged
+			and native_sequence == sequence and arrangement.get("handoff_sequence") == sequence,
+		"published native submission preserves the exact legacy arrangement at nonzero Track sequence"
+	)
+
+
+func _track_parity_authority_bytes(track: RefCounted) -> PackedByteArray:
+	return var_to_bytes([
+		track.get("_state") if is_instance_valid(track) else {},
+		_runtime.get("_facility_state"), _runtime.get("_asset_state"),
+		_runtime.get("_queued_by_player"), _runtime.get("_clock_msec"),
+	])
 
 
 func _finish_metrics() -> Dictionary:
@@ -208,6 +261,8 @@ func _finish() -> void:
 	_finish_probe_end()
 	if _chapter_status == "PASS" and _finish_samples.is_empty():
 		_fail("C4 Finish diagnostic did not observe native maintenance Finish")
+	if _chapter_status == "PASS" and _track_parity_required and _track_parity.is_empty():
+		_fail("C4 Track arrangement parity did not observe nonzero native sequence")
 	if not _capture_root.is_empty():
 		var record := {
 			"schema": "V076FourthMaintenanceFinishDrawProfileV1",
@@ -219,6 +274,8 @@ func _finish() -> void:
 			"samples": _finish_samples,
 			"unmatched_events": _finish_unmatched,
 			"released_pointer_without_intent": _finish_without_intent,
+			"track_arrangement_parity_requested": _track_parity_required,
+			"track_arrangement_parity": _track_parity,
 			"piece_values": ["cumulative_count", "cumulative_total_usec"],
 			"limits": [
 				"An ON run can legitimately use the legacy route. Match the GUI intent ID to transport, official receipts and native piece deltas.",
