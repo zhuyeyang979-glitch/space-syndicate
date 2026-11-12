@@ -47,6 +47,7 @@ const TARGET_LABELS := {
 @onready var _title_label: Label = %TitleLabel
 @onready var _privacy_badge: Label = %PrivacyBadge
 @onready var _empty_label: Label = %EmptyLabel
+@onready var _default_empty_text: String = _empty_label.text
 @onready var _skill_scroll: ScrollContainer = %SkillScroll
 @onready var _skill_cards: HBoxContainer = %SkillCards
 
@@ -136,6 +137,7 @@ func _render() -> void:
 	_rendered_cost_pip_count = 0
 	_state_counts.clear()
 	_invalid_target_binding_count = 0
+	_empty_label.text = _default_empty_text
 	visible = _owner_visible
 	if not _owner_visible:
 		return
@@ -153,6 +155,8 @@ func _render() -> void:
 			_invalid_target_binding_count += 1
 			continue
 		_skill_cards.add_child(_build_skill_card(skill))
+	if _requests_allowed and not _submission_pending and _source.get("status") == "active" and skills.is_empty():
+		_empty_label.text = "暂无可用目标\n维护开始时重新追踪"
 	var rendered_skill_count := _skill_cards.get_child_count()
 	_empty_label.visible = rendered_skill_count == 0
 	_skill_scroll.visible = rendered_skill_count > 0

@@ -68,7 +68,7 @@ func _case(mode: String) -> void:
 		if mode.begins_with("sync_"):
 			_expect(not bool(screen.combat_debug_snapshot().get("private_skill_submission_pending", true)), "synchronous matching receipt clears pending")
 			_expect(status.text == str(observed["after_receipt"]), "completed status not overwritten after callback")
-			var expected_sync := "操作已受理。" if mode == "sync_success" else SKILL_ASSET_FAILURE
+			var expected_sync := "技能请求已接受。" if mode == "sync_success" else SKILL_ASSET_FAILURE
 			_expect(status.text == expected_sync and not status.text.contains("技能请求已提交，等待结果"), "synchronous completion shows actual player feedback, not pending")
 		else:
 			_expect(bool(screen.combat_debug_snapshot().get("private_skill_submission_pending", false)), "asynchronous request stays pending")
@@ -82,7 +82,7 @@ func _case(mode: String) -> void:
 			var first_accepted := mode == "async_success"
 			screen.apply_owner_private_receipt({"schema": "V075OwnerPrivateApplicationReceiptV1", "receipt_scope": "owner_private", "owner_player_id": "player.local", "intent_id": first_id, "intent_kind": KIND, "accepted": first_accepted, "reason_code": "private_skill_request_accepted" if first_accepted else "available_unreserved_assets_insufficient"})
 			_expect(not bool(screen.combat_debug_snapshot().get("private_skill_submission_pending", true)), "asynchronous matching receipt clears pending")
-			var expected_async := "操作已受理。" if first_accepted else SKILL_ASSET_FAILURE
+			var expected_async := "技能请求已接受。" if first_accepted else SKILL_ASSET_FAILURE
 			_expect(status.text == expected_async and not status.text.contains("技能请求已提交，等待结果"), "asynchronous completion shows actual player feedback, not pending")
 			surface.private_target_selection_requested.emit(request)
 			var second_id := str(observed["last_id"])

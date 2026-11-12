@@ -511,11 +511,36 @@ func _run() -> void:
 		int(surface.debug_snapshot().get("private_grid_columns", 0)) == 1,
 		"660px production viewport panel stacks without internal wrap"
 	)
+	var empty_owner := owner_projection.duplicate(true)
+	for source: Dictionary in empty_owner.get("own_monster_skill_sources", []):
+		if source.get("source_instance_id") == "monster.tech.local.01":
+			source["skills"] = []
+	surface.apply_projection(empty_owner, "monster.tech.local.01")
+	await process_frame
+	var empty_label := surface.get_node("Rows/PrivateGrid/SkillDock/Margin/Rows/EmptyLabel") as Label
+	var empty_dock := surface.debug_snapshot().get("owner_skill_dock", {}) as Dictionary
+	_expect(empty_label.is_visible_in_tree() and empty_label.text == "暂无可用目标\n维护开始时重新追踪"
+		and int(empty_dock.get("skill_card_count", -1)) == 0, "active owner with no target sees maintenance hint")
+	empty_owner["combat_requests_allowed"] = false
+	surface.apply_projection(empty_owner, "monster.tech.local.01")
+	await process_frame
+	_expect(empty_label.is_visible_in_tree() and empty_label.text == "当前没有可显示的怪兽技能",
+		"closed requests retain generic empty copy")
+	surface.apply_projection(owner_projection, "monster.tech.local.01")
+	await process_frame
+	var restored_dock := surface.debug_snapshot().get("owner_skill_dock", {}) as Dictionary
+	_expect(not empty_label.is_visible_in_tree() and int(restored_dock.get("skill_card_count", -1)) == 4,
+		"restoring bound skills hides the empty message")
+	empty_owner["combat_requests_allowed"] = true
+	surface.apply_projection(empty_owner, "monster.tech.local.01")
+	await process_frame
 	surface.apply_projection(
 		rival_projection,
 		"monster.tech.local.01"
 	)
 	await process_frame
+	_expect(not empty_label.is_visible_in_tree() and empty_label.text == "当前没有可显示的怪兽技能",
+		"switching to a rival clears the owner-only target hint")
 	var rival_ui := surface.debug_snapshot()
 	var rival_dock := rival_ui.get("owner_skill_dock", {}) as Dictionary
 	_expect(

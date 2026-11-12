@@ -882,6 +882,10 @@ func _third_try_natural_skill() -> bool:
 	var native_id := "request.skill.%s.%06d" % [_runtime.call("_batch_id"), before_seq + 1]
 	var before_clock: int = _runtime.get("_clock_msec")
 	var generic_start := _loop_receipts.size()
+	var cue_start := _public_cues.size()
+	var action_status := _screen.get_node("%ActionStatus") as Label
+	var combat_status := _screen.get_node("%Status") as Label
+	var reply_texts: Array[Dictionary] = []
 	var intents: Array[Dictionary] = []
 	var private_receipts: Array[Dictionary] = []
 	var record_intent := func(row: Dictionary) -> void:
@@ -890,6 +894,7 @@ func _third_try_natural_skill() -> bool:
 	var record_private := func(row: Dictionary) -> void:
 		if row.get("intent_kind") == NATURAL_SKILL_KIND:
 			private_receipts.append(row.duplicate(true))
+			reply_texts.append({"action": action_status.text, "combat": combat_status.text})
 	_screen.connect(&"application_intent_requested", record_intent)
 	_flow.connect(&"owner_private_receipt_ready", record_private)
 	var clicked := await _loop_click(button, "normal_human_mirror_hunter_private_skill")
@@ -920,6 +925,12 @@ func _third_try_natural_skill() -> bool:
 		and private_only and diagnostic.get("receipt_scope") == "owner_private_redacted" and not diagnostic.has("intent_id") \
 		and not bool(_screen.get("_private_pending")) and not bool((dock.call("debug_snapshot") as Dictionary).get("submission_pending", true)),
 		"one real click receives one exact owner-only acceptance and clears the pending Dock")
+	var expected_feedback := "技能请求已接受。"
+	var final_texts := {"action": action_status.text, "combat": combat_status.text}
+	_third_skill_probe["owner_feedback"] = {"at_reply": reply_texts, "after_click": final_texts}
+	_chapter_expect(reply_texts == [{"action": expected_feedback, "combat": expected_feedback}]
+		and final_texts == reply_texts[0],
+		"accepted private skill displays dedicated feedback in both real status labels")
 	var after_assets := _runtime.get("_asset_state") as Dictionary
 	var player_after := (after_assets.get("players", {}) as Dictionary).get(actor, {}) as Dictionary
 	var expected_assets := (player_before.get("assets", {}) as Dictionary).duplicate(true)
@@ -949,12 +960,55 @@ func _third_try_natural_skill() -> bool:
 		and resolution.get("owner_player_id") == actor
 		and int(_runtime.get("_combat_request_sequence")) == before_seq + 1 and _runtime.get("_clock_msec") == before_clock,
 		"same native request reserves once, resolves once and debits exactly one technology while paused")
+	_third_verify_natural_skill_cues(_public_cues.slice(cue_start), resolution, intent, reserve, commit)
 	_chapter_expect((_chapter_snapshot().get("progress", {}) as Dictionary) == _chapter_baseline_progress
 		and str(_chapter_snapshot().get("status", "")) == "playing", "skill probe leaves the real chapter goal uncompleted and progress unchanged")
 	if not _failures.is_empty():
 		return false
 	_third_skill_probe["stage"] = "paid_and_resolved"
 	return true
+
+
+func _third_verify_natural_skill_cues(
+	cues: Array, resolution: Dictionary, intent: Dictionary,
+	reserve: Dictionary, commit: Dictionary
+) -> void:
+	var matching: Array[Dictionary] = []
+	var private_fields := ["skill_definition_id", "asset_cost_by_color", "target_request",
+		"target_binding", "request_id", "reservation_id", "private_queue",
+		"cooldown_remaining_batches", "owner_private_receipt"]
+	var private_ids := [str(intent.get("intent_id", "")), str(resolution.get("request_id", "")),
+		str(reserve.get("action_id", "")), str(commit.get("intent_id", "")), NATURAL_SKILL_ID, "折射劣光"]
+	var public_only := true
+	for cue: Dictionary in cues:
+		if cue.get("event_kind") == "monster_private_skill_resolved" \
+				and cue.get("observer_correlation_id") == resolution.get("public_result_id"):
+			matching.append(cue)
+		var serialized := JSON.stringify(cue)
+		for field: String in private_fields:
+			public_only = public_only and not serialized.contains('"%s":' % field)
+		for id: String in private_ids:
+			public_only = public_only and (id.is_empty() or not serialized.contains(id))
+	var cue: Dictionary = matching[0] if matching.size() == 1 else {}
+	var payload := cue.get("public_payload", {}) as Dictionary
+	var parameters := intent.get("parameters", {}) as Dictionary
+	var binding := parameters.get("target_binding", {}) as Dictionary
+	_third_skill_probe["public_cue"] = cue
+	_third_skill_probe["new_public_cue_count"] = cues.size()
+	_chapter_expect(matching.size() == 1 and cue.get("audience_scope") == "PUBLIC"
+		and cue.get("presentation_only") == true and cue.get("gameplay_mutation_count") == 0
+		and cue.get("source_receipt_id") == resolution.get("receipt_id")
+		and cue.get("source_receipt_fingerprint") == resolution.get("receipt_fingerprint")
+		and cue.get("source_authority_sequence") == resolution.get("state_revision")
+		and payload.get("public_effect_id") == "combat.effect.single_facility_damage"
+		and payload.get("damage_amount") == 2
+		and payload.get("source_instance_id") == parameters.get("source_instance_id")
+		and payload.get("source_generation") == parameters.get("source_generation")
+		and payload.get("target_facility_id") == binding.get("target_facility_id")
+		and payload.get("outcome") == "resolved",
+		"one native resolution produces the matching public cue with public source and target")
+	_chapter_expect(not cues.is_empty() and public_only,
+		"public combat cues exclude the private skill, request, target selection and fee fields")
 
 
 func _third_print_batch_progress(batch: int) -> void:

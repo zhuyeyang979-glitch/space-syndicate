@@ -67,6 +67,8 @@ const REJECTED_TEXT := {
 
 static func text_for_reason(reason_code: String, accepted: bool, intent_kind: String = "") -> String:
 	if accepted:
+		if intent_kind == "combat.monster_private_skill.request" and reason_code == "private_skill_request_accepted":
+			return "技能请求已接受。"
 		if ACCEPTED_TEXT.has(reason_code):
 			return ACCEPTED_TEXT.get(reason_code) as String
 		return {
