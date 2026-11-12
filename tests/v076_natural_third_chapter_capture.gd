@@ -100,6 +100,14 @@ func _third_input_snapshot(stage: String, control: Control, remember: bool = tru
 	return row
 
 
+func _third_pause_new_run(stage: String) -> bool:
+	if await _loop_set_first_pause(0):
+		return true
+	_third_input_snapshot(stage, _visible_button("PauseButton"))
+	_fail("normal new-run Pause failed: %s" % _loop_pause_failure_reason)
+	return false
+
+
 func _loop_set_speed(name: String, multiplier: int) -> bool:
 	if name != "PauseButton" or multiplier != 0:
 		return await super._loop_set_speed(name, multiplier)
@@ -258,7 +266,7 @@ func _run() -> void:
 		_fail("normal independent free New Run did not start after third")
 		await _finish()
 		return
-	if not await _loop_set_speed("PauseButton", 0) or not _third_check_capacity("standard_after_third", 1):
+	if not await _third_pause_new_run("standard_genesis_pause_failed") or not _third_check_capacity("standard_after_third", 1):
 		await _finish()
 		return
 	if not _runtime.has_method("chapter_runtime_setup_snapshot"):
@@ -386,7 +394,7 @@ func _chapter_start_selected() -> bool:
 	if coach != null and not await _loop_click(coach, "normal_third_optional_legacy_coach_skip"):
 		return false
 	await _frames(3)
-	if not await _loop_set_speed("PauseButton", 0):
+	if not await _third_pause_new_run("chapter_genesis_pause_failed"):
 		return false
 	var assets := _chapter_local_assets()
 	var objective := _chapter_snapshot().get("objective", {}) as Dictionary
