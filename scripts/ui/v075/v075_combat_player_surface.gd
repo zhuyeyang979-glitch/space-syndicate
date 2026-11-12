@@ -595,7 +595,10 @@ func pop_out_combat_observatory_window(
 			return true # This automatic cue owns no new input on an existing view.
 		return select_combat_observatory_window(receipt_id, automatic_for_visibility)
 	var popup := record.get("popup_window", null) as Window
-	if not is_instance_valid(popup):
+	var creates_popup := not is_instance_valid(popup)
+	if automatic_for_visibility and not creates_popup and bool(record.get("user_presentation_choice", false)):
+		return false
+	if creates_popup:
 		# Embedded windows share the main viewport and remain in runtime captures.
 		get_viewport().gui_embed_subwindows = true
 		popup = Window.new()
@@ -603,12 +606,14 @@ func pop_out_combat_observatory_window(
 		popup.visible = false
 		popup.exclusive = false
 		popup.unresizable = false
-		popup.min_size = Vector2i(320, 300)
 		# The complete public stage and controls must fit, including theme minima.
 		var panel_minimum := panel.get_combined_minimum_size()
+		var compact_summary := automatic_for_visibility and not bool(record.get("expanded", true))
+		var minimum_height := maxi(48, ceili(panel_minimum.y)) if compact_summary else 300
+		popup.min_size = Vector2i(320, minimum_height)
 		popup.size = Vector2i(
-			maxi(320, int(ceilf(panel_minimum.x))),
-			maxi(380, int(ceilf(panel_minimum.y)))
+			maxi(320, ceili(panel_minimum.x)),
+			minimum_height if compact_summary else maxi(380, ceili(panel_minimum.y))
 		)
 		popup.title = _combat_observatory_event_title(str(record.get("event_kind", "")))
 		popup.close_requested.connect(close_combat_observatory_window.bind(receipt_id))
@@ -632,6 +637,17 @@ func pop_out_combat_observatory_window(
 				break
 			ancestor = ancestor.get_parent()
 		popup.position = _combat_popout_initial_position(viewport_size, popup.size, cascade, header_bottom)
+	if automatic_for_visibility:
+		var position: Variant = _automatic_combat_popup_position(popup, popup.position)
+		if position == null:
+			if creates_popup:
+				popup.free()
+			if bool(record.get("expanded", true)):
+				record["automatic_visibility_docked"] = true
+				_combat_observatory_windows[receipt_id] = record
+			return false
+		popup.position = position as Vector2i
+		record["automatic_visibility_docked"] = false
 	panel.reparent(popup, false)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	record["popup_window"] = popup
@@ -659,6 +675,10 @@ func pop_out_combat_observatory_window(
 
 
 func dock_combat_observatory_window(receipt_id: String) -> bool:
+	return _dock_combat_observatory_window(receipt_id, true)
+
+
+func _dock_combat_observatory_window(receipt_id: String, player_requested: bool) -> bool:
 	if not _combat_observatory_windows.has(receipt_id) or not is_instance_valid(_observatory_window_rail):
 		return false
 	var record := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
@@ -690,9 +710,10 @@ func dock_combat_observatory_window(receipt_id: String) -> bool:
 		popout_button.tooltip_text = "弹出可拖动、缩放的战斗窗口；保留当前演出"
 	panel.visible = not bool(record.get("hidden", false))
 	_combat_observatory_windows[receipt_id] = record
-	_combat_observatory_dock_count += 1
-	if not bool(record.get("hidden", false)):
-		select_combat_observatory_window(receipt_id)
+	if player_requested:
+		_combat_observatory_dock_count += 1
+		if not bool(record.get("hidden", false)):
+			select_combat_observatory_window(receipt_id)
 	_refresh_combat_observatory_header()
 	_schedule_layout_settle()
 	return true
@@ -706,6 +727,52 @@ static func _combat_popout_initial_position(viewport_size: Vector2, popup_size: 
 		maxi(12, int(viewport_size.x) - popup_size.x - 16),
 		maxi(minimum_client_top, mini(minimum_client_top + cascade, int(viewport_size.y) - popup_size.y - 12))
 	)
+
+
+func _automatic_combat_popup_position(popup: Window, preferred: Vector2i) -> Variant:
+	var shell: Control
+	var ancestor := get_parent()
+	while is_instance_valid(ancestor):
+		var candidate := ancestor.get_node_or_null("RootMargin/Shell") as Control
+		if is_instance_valid(candidate) and candidate.get_viewport() == get_viewport():
+			shell = candidate
+			break
+		ancestor = ancestor.get_parent()
+	if not is_instance_valid(shell):
+		return preferred # Standalone combat surfaces keep their own placement.
+
+	var header := _combat_observatory_visible_control_rect(shell.get_node("Header") as Control)
+	var track := _combat_observatory_visible_control_rect(shell.get_node("TrackPanel") as Control)
+	var dock := _combat_observatory_visible_control_rect(shell.get_node("DockPanel") as Control)
+	if not header.has_area() or not track.has_area() or not dock.has_area():
+		return null
+	var controls := shell.get_node_or_null(
+		"TableArea/V075RightSidebar/V075CombatStackHost/V075CombatOverlay/Margin/Rows/WindowControls"
+	) as Control
+	var window_controls := _combat_observatory_visible_control_rect(controls)
+	var viewport := get_viewport_rect()
+	var resize_margin := maxi(0, popup.get_theme_constant("resize_margin"))
+	var title_margin := maxi(0, popup.get_theme_constant("title_height")) + resize_margin
+	var top := ceili(maxf(header.end.y, track.end.y) + title_margin + 8.0)
+	var bottom := floori(dock.position.y - popup.size.y - resize_margin - 8.0)
+	var left := ceili(viewport.position.x + maxf(12.0, resize_margin))
+	var right := floori(viewport.end.x - popup.size.x - maxf(16.0, resize_margin))
+	if top > bottom or left > right:
+		return null
+	var preferred_x := clampi(preferred.x, left, right)
+	var preferred_y := clampi(preferred.y, top, bottom)
+	for x in [preferred_x, left]:
+		for y in [preferred_y, top, bottom]:
+			var position := Vector2i(x, y)
+			var bounds := Rect2(Vector2(position), Vector2(popup.size)).grow_individual(
+				resize_margin, title_margin, resize_margin, resize_margin
+			)
+			if viewport.encloses(bounds) and (
+				not window_controls.has_area() or not bounds.intersects(window_controls.grow(8.0))
+			):
+				return position
+	return null
+
 
 func _toggle_combat_observatory_popout(receipt_id: String) -> void:
 	if not _combat_observatory_windows.has(receipt_id):
@@ -817,15 +884,20 @@ func set_combat_observatory_window_expanded(
 	return true
 
 
-# Preserve the complete running stage and its terminal evidence. Only an
-# untouched, automatic military view becomes a compact retained result afterward.
 func _collapse_completed_automatic_military_window(receipt_id: String) -> void:
+	_collapse_completed_automatic_attack_window(receipt_id, true)
+
+
+# A clipped automatic attack keeps its running stage in the sidebar. Once it
+# settles, an untouched result can fit as a compact Window without the body.
+func _collapse_completed_automatic_attack_window(receipt_id: String, allow_expanded_popup: bool = false) -> void:
 	if not _combat_observatory_windows.has(receipt_id):
 		return
 	var record := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
+	var docked_for_layout := bool(record.get("automatic_visibility_docked", false))
+	var expanded_popup := allow_expanded_popup and bool(record.get("auto_popout_for_visibility", false))
 	if (
-		not bool(record.get("auto_popout_for_visibility", false))
-		or str(record.get("event_kind", "")) not in ["military_region_assault", "military_monster_assault"]
+		(not expanded_popup and not docked_for_layout)
 		or bool(record.get("animation_pending", false))
 		or bool(record.get("hidden", false))
 		or bool(record.get("pinned", false))
@@ -843,6 +915,37 @@ func _collapse_completed_automatic_military_window(receipt_id: String) -> void:
 	record["automatic_summary_collapsed"] = true
 	_combat_observatory_windows[receipt_id] = record
 	set_combat_observatory_window_expanded(receipt_id, false)
+	if docked_for_layout:
+		call_deferred("_show_completed_summary_from_dock", receipt_id, outcome)
+
+
+func _show_completed_summary_from_dock(receipt_id: String, outcome: String) -> void:
+	if not is_inside_tree():
+		return
+	await get_tree().process_frame
+	if (
+		not is_inside_tree()
+		or receipt_id != _active_combat_observatory_receipt_id
+		or _combat_observatory_application_modal_visible
+		or _automatic_observatory_selection_blocked()
+	):
+		return
+	var record := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
+	if (
+		not bool(record.get("automatic_visibility_docked", false))
+		or not bool(record.get("automatic_summary_collapsed", false))
+		or bool(record.get("expanded", true))
+		or bool(record.get("hidden", false))
+		or bool(record.get("pinned", false))
+		or bool(record.get("manual_expansion_requested", false))
+		or bool(record.get("user_presentation_choice", false))
+	):
+		return
+	if not pop_out_combat_observatory_window(receipt_id, true):
+		return
+	var popup := (_combat_observatory_windows[receipt_id] as Dictionary).get("popup_window") as Window
+	if is_instance_valid(popup) and not outcome.is_empty():
+		popup.title = "%s - %s" % [_combat_observatory_event_title(str(record.get("event_kind", ""))), outcome]
 
 
 # A collapsed body must shrink the real embedded Window, not just its panel.
@@ -874,7 +977,15 @@ func _sync_combat_observatory_popup_geometry(receipt_id: String) -> void:
 			break
 		ancestor = ancestor.get_parent()
 	var cascade := posmod(_combat_observatory_order.find(receipt_id), 4) * 24
-	popup.position = _combat_popout_initial_position(get_viewport_rect().size, popup.size, cascade, track_bottom)
+	var preferred := _combat_popout_initial_position(get_viewport_rect().size, popup.size, cascade, track_bottom)
+	if bool(record.get("user_presentation_choice", false)) or bool(record.get("manual_expansion_requested", false)) or bool(record.get("pinned", false)) or ObservatoryFocusPolicy.focused_popup_owns_selection(record):
+		popup.position = preferred
+		return
+	var position: Variant = _automatic_combat_popup_position(popup, preferred)
+	if position == null:
+		_dock_combat_observatory_window(receipt_id, false)
+	else:
+		popup.position = position as Vector2i
 
 
 func set_combat_observatory_window_pinned(
@@ -1366,7 +1477,10 @@ func _complete_combat_observatory_animation(
 		evidence.duplicate(true)
 	)
 	if completion_reason == "tween_completed":
-		call_deferred("_collapse_completed_automatic_military_window", receipt_id)
+		if str(record.get("event_kind", "")) in ["military_region_assault", "military_monster_assault"]:
+			call_deferred("_collapse_completed_automatic_military_window", receipt_id)
+		elif bool(record.get("automatic_visibility_docked", false)):
+			call_deferred("_collapse_completed_automatic_attack_window", receipt_id)
 
 
 func _clear_combat_observatory_windows(
@@ -1459,6 +1573,7 @@ func _auto_pop_out_clipped_active_attack(receipt_id: String) -> bool:
 		or bool(record.get("popped_out", false))
 		or bool(record.get("hidden", false))
 		or not bool(record.get("expanded", true))
+		or bool(record.get("automatic_visibility_docked", false))
 	):
 		return false
 	var panel := record.get("panel", null) as Control
