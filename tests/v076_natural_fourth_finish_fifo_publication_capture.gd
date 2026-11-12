@@ -3,6 +3,10 @@ extends "res://tests/v076_natural_fourth_maintenance_finish_profile_capture.gd"
 const FIFO_CHANGE_LIMIT := 96
 const FIFO_SIGNAL_LIMIT := 20
 const FIFO_REPORT_LIMIT := 512 * 1024
+const LAYOUT_CPU_SECTIONS := [
+	"frame_deferred_hand_layout", "frame_hand_row_fit", "frame_dock_leaf_invalidate",
+	"frame_dock_parent_invalidate", "frame_viewport_height_refit",
+]
 const FIFO_TRANSITION_KEYS := [
 	"fifo_delivered", "fifo_size", "head_kind", "head_token", "flow_token", "screen_token",
 	"owner_phase", "owner_batch", "screen_phase", "screen_batch",
@@ -109,6 +113,9 @@ func _fifo_trace_draw() -> void:
 	var fifo_tail_counter := flow_timings.get("projection_fifo_tail", {}) as Dictionary
 	var screen_gate_counter := screen_timings.get("frame_screen_publication_target_gate", {}) as Dictionary
 	var screen_frame_counter := screen_timings.get("frame_screen_process_total", {}) as Dictionary
+	var layout_cpu: Dictionary = {}
+	for section: String in LAYOUT_CPU_SECTIONS:
+		layout_cpu[section] = _fifo_counter_sample(screen_timings.get(section, {}) as Dictionary)
 	var dispatch := int(_finish_sample["pointer_release_dispatch_usec"])
 	var frame := Engine.get_process_frames()
 	var endpoint := {
@@ -142,6 +149,7 @@ func _fifo_trace_draw() -> void:
 		"flow_fifo_tail_cpu": _fifo_counter_sample(fifo_tail_counter),
 		"screen_publication_gate_cpu": _fifo_counter_sample(screen_gate_counter),
 		"screen_process_frame_cpu": _fifo_counter_sample(screen_frame_counter),
+		"layout_cpu": layout_cpu,
 		"hand_layout_pending": bool(_screen.get("_hand_layout_refresh_pending")),
 		"dock_settle_scheduled": bool(_screen.get("_v076_dock_minimum_settle_scheduled")),
 		"dock_settle_in_progress": bool(_screen.get("_v076_dock_minimum_settle_in_progress")),

@@ -7446,7 +7446,10 @@ func _refresh_hand() -> void:
 func _refresh_hand_layout_budget() -> void:
 	_hand_layout_refresh_pending = false
 	if is_inside_tree():
+		var started_usec := Time.get_ticks_usec() if _v076_ui_process_cpu_profile_enabled else 0
 		_apply_single_viewport_layout()
+		if _v076_ui_process_cpu_profile_enabled:
+			_record_v076_projection_section("frame_deferred_hand_layout", Time.get_ticks_usec() - started_usec)
 
 
 func _render_commodity_hand_preview(facts: Dictionary) -> void:
@@ -8122,6 +8125,7 @@ func _presentation_actions_for_card(
 func _fit_hand_cards_to_single_row() -> void:
 	if not is_inside_tree():
 		return
+	var started_usec := Time.get_ticks_usec() if _v076_ui_process_cpu_profile_enabled else 0
 	var hand_scroll := (
 		$RootMargin/Shell/DockPanel/DockMargin/DockRows/DockBody/HandScroll
 		as ScrollContainer
@@ -8184,6 +8188,8 @@ func _fit_hand_cards_to_single_row() -> void:
 			(child as Control).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			(child as Control).size_flags_vertical = Control.SIZE_SHRINK_END
 			(child as Control).size_flags_stretch_ratio = 0.0
+	if _v076_ui_process_cpu_profile_enabled:
+		_record_v076_projection_section("frame_hand_row_fit", Time.get_ticks_usec() - started_usec)
 
 
 func _hand_card_rail_height(card_height: float) -> float:
@@ -8284,6 +8290,7 @@ func _invalidate_v076_dock_minimum_chain() -> void:
 
 
 func _invalidate_v076_dock_minimum_leaves() -> void:
+	var started_usec := Time.get_ticks_usec() if _v076_ui_process_cpu_profile_enabled else 0
 	var dock_body := (
 		$RootMargin/Shell/DockPanel/DockMargin/DockRows/DockBody
 		as HBoxContainer
@@ -8309,9 +8316,12 @@ func _invalidate_v076_dock_minimum_leaves() -> void:
 		var container := container_variant as Container
 		if is_instance_valid(container):
 			container.queue_sort()
+	if _v076_ui_process_cpu_profile_enabled:
+		_record_v076_projection_section("frame_dock_leaf_invalidate", Time.get_ticks_usec() - started_usec)
 
 
 func _invalidate_v076_dock_minimum_parents() -> void:
+	var started_usec := Time.get_ticks_usec() if _v076_ui_process_cpu_profile_enabled else 0
 	var dock_panel := $RootMargin/Shell/DockPanel as Container
 	var dock_margin := $RootMargin/Shell/DockPanel/DockMargin as MarginContainer
 	var dock_rows := $RootMargin/Shell/DockPanel/DockMargin/DockRows as VBoxContainer
@@ -8319,6 +8329,8 @@ func _invalidate_v076_dock_minimum_parents() -> void:
 	for container in [dock_body, dock_rows, dock_margin, dock_panel]:
 		container.update_minimum_size()
 		container.queue_sort()
+	if _v076_ui_process_cpu_profile_enabled:
+		_record_v076_projection_section("frame_dock_parent_invalidate", Time.get_ticks_usec() - started_usec)
 
 
 func _v076_dock_minimum_settle_signature() -> String:
@@ -10148,6 +10160,7 @@ func _refit_root_viewport_height() -> void:
 	if _planet_first_candidate_enabled():
 		_planet_first_layout.call("request_layout")
 		return
+	var started_usec := Time.get_ticks_usec() if _v076_ui_process_cpu_profile_enabled else 0
 	var root_scroll := $RootMargin as ScrollContainer
 	var content := _layout_profile.get("content_rect", Rect2()) as Rect2
 	var top := content.position.y
@@ -10161,6 +10174,8 @@ func _refit_root_viewport_height() -> void:
 	root_scroll.position.x = (get_viewport_rect().size.x - root_scroll.size.x) * 0.5
 	root_scroll.position.y = top
 	root_scroll.queue_sort()
+	if _v076_ui_process_cpu_profile_enabled:
+		_record_v076_projection_section("frame_viewport_height_refit", Time.get_ticks_usec() - started_usec)
 
 
 func _combat_layout_plan(
