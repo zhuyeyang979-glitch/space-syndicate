@@ -37,6 +37,9 @@ func _intent(flow: Node, kind: String, parameters: Dictionary = {}) -> Dictionar
 
 
 func _run() -> void:
+	if OS.get_cmdline_user_args().has("bounded-projection-fault"):
+		await _run_bounded_projection_fault()
+		return
 	var pending_saved := OS.get_environment(
 		"SPACE_SYNDICATE_EXPERIMENTAL_AI_TICK_PENDING"
 	)
@@ -424,6 +427,135 @@ func _finish_main(
 		]
 	)
 	quit(0 if _failures.is_empty() else 1)
+
+
+func _run_bounded_projection_fault() -> void:
+	var pending_saved := OS.get_environment("SPACE_SYNDICATE_EXPERIMENTAL_AI_TICK_PENDING")
+	var worker_saved := OS.get_environment("SPACE_SYNDICATE_EXPERIMENTAL_MAP_WORKER")
+	var steps_saved := OS.get_environment("V076_SCREEN_PROJECTION_STEPS")
+	OS.set_environment("SPACE_SYNDICATE_EXPERIMENTAL_AI_TICK_PENDING", "")
+	OS.set_environment("SPACE_SYNDICATE_EXPERIMENTAL_MAP_WORKER", "1")
+	OS.set_environment("V076_SCREEN_PROJECTION_STEPS", "1")
+	root.size = Vector2i(1600, 960)
+	root.content_scale_size = root.size
+	var main := MainScene.instantiate()
+	var flow := main.get_node("V075RuntimeComposition")
+	flow.process_mode = Node.PROCESS_MODE_DISABLED
+	root.add_child(main)
+	for unused in range(4):
+		await process_frame
+	var started := _intent(flow, "new_game.start", {
+		"player_count": 4, "seed": 900626424, "map_seed": 900626424,
+		"region_count": 16, "geography_complexity": "STANDARD", "land_ocean_profile": "BALANCED",
+	})
+	_expect(started.get("accepted") == true, "official four-seat genesis with bounded Screen")
+	await _drain_pending_tick(flow)
+	for skip_node in main.find_children("CoachSkipAll", "Button", true, false):
+		var skip_button := skip_node as Button
+		if skip_button.is_visible_in_tree() and not skip_button.disabled:
+			skip_button.emit_signal("pressed")
+	for unused in range(6):
+		await process_frame
+	var menu := main.get_node("CommercialMenuLifecycleApplicationFlowController")
+	_expect(bool(menu.call("close_to_table")), "table header available before fault")
+	await _drain_pending_tick(flow)
+	var covered := await _verify_bounded_projection_fault(main, flow, menu)
+	await _finish_main(main, pending_saved, worker_saved,
+		"V076_PRIVATE_SKILL_BOUNDED_PROJECTION_FAULT", "|covered=" + str(covered))
+	OS.set_environment("V076_SCREEN_PROJECTION_STEPS", steps_saved)
+
+
+func _verify_bounded_projection_fault(main: Node, flow: Node, menu: Node) -> bool:
+	var owner := flow.get_node("V075RuntimeOwner")
+	var kernel := flow.get_node("V076DeterministicKernel")
+	var screen := main.get_node("V075GameScreen")
+	var fifo: Array = flow.get("_v076_projection_fifo")
+	var bound: bool = flow.call("_v076_bounded_ui_port_valid")
+	_expect(bound and fifo.is_empty(), "real bounded Screen bound with no prior FIFO work")
+	if not bound or not fifo.is_empty():
+		return false
+	owner.call("_emit_local_state")
+	flow.call("_process", 0.0)
+	var sequence: int = flow.call("current_bounded_ui_publication_sequence", screen)
+	var head: Dictionary = fifo.front() if not fifo.is_empty() else {}
+	var screen_steps: Dictionary = screen.call("screen_projection_steps_snapshot")
+	var staged: bool = sequence > 0 and head.get("kind") == "snapshot" \
+		and head.get("bounded_ui_sequence") == sequence and screen_steps.get("pending") == true \
+		and screen_steps.get("input_hold") == true
+	_expect(staged, "UNCOVERED: genuine Owner snapshot must be staged under an admitted Screen token")
+	if not staged:
+		return false
+
+	var generic_receipts: Array[Dictionary] = []
+	var owner_receipts: Array[Dictionary] = []
+	var faults: Array[Dictionary] = []
+	flow.connect(&"receipt_ready", func(row: Dictionary) -> void:
+		generic_receipts.append(row.duplicate(true))
+	)
+	flow.connect(&"owner_private_receipt_ready", func(row: Dictionary) -> void:
+		owner_receipts.append(row.duplicate(true))
+	)
+	flow.connect(&"runtime_fault_presented", func(row: Dictionary) -> void:
+		faults.append(row.duplicate(true))
+	)
+	# A typed validation refusal uses the real bounded Flow queue behind the snapshot.
+	var held: Dictionary = flow.call("issue_intent", PRIVATE_SKILL_KIND, {})
+	held["parameters"] = false
+	var held_receipt: Dictionary = flow.call("submit_intent", held)
+	_expect(fifo.size() == 2 and fifo.back().get("kind") == "private_receipt"
+		and fifo.back().get("payload") == held_receipt and owner_receipts.is_empty() and generic_receipts.is_empty(),
+		"existing owner-only result is retained behind the bounded Screen head")
+	var authority: String = kernel.call("state_fingerprint")
+	var clock: int = owner.get("_clock_msec")
+	var publication: Dictionary = flow.call("projection_publication_snapshot")
+	var bounded: Dictionary = flow.call("bounded_ui_publication_snapshot")
+	# Only the admitted FIFO token is changed. The authored Screen stays bound.
+	head["bounded_ui_sequence"] = sequence + 1
+	var frozen := fifo.duplicate(true)
+	flow.call("_process", 0.0)
+	var covered: bool = (flow.call("projection_publication_snapshot") as Dictionary).get("fault_reason") \
+		== "bounded_ui_port_lost" and bool(flow.call("_v076_bounded_ui_port_valid"))
+	_expect(covered and faults.size() == 1 and faults[0].get("reason_code") == "bounded_ui_port_lost",
+		"real poll detects mismatched token while the actual Screen port remains bound")
+	var status := screen.get_node("%ActionStatus") as Label
+	_expect(status.text == "对局运行遇到问题，请重新打开试玩后重试。",
+		"bound Screen shows the restart action after presentation fault")
+	var reason := "projection_publication_failed_requires_review"
+	var ordinary := _intent(flow, "queue.remove", {"action_id": "qa_missing_action"})
+	_expect(generic_receipts.size() == 1 and generic_receipts[0] == ordinary
+		and ordinary.get("schema") == "V075ApplicationReceiptV1" and ordinary.get("reason_code") == reason,
+		"ordinary refusal bypasses the FIFO with the bounded port still valid")
+	var private_result := _intent(flow, PRIVATE_SKILL_KIND, {"skill_definition_id": SKILL_ID})
+	var diagnostic: Dictionary = (flow.get("_last_receipt") as Dictionary).duplicate(true)
+	_expect(owner_receipts.size() == 1 and owner_receipts[0] == private_result and generic_receipts.size() == 1
+		and private_result.get("schema") == "V075OwnerPrivateApplicationReceiptV1"
+		and private_result.get("receipt_scope") == "owner_private" and private_result.get("reason_code") == reason
+		and diagnostic.get("receipt_scope") == "owner_private_redacted" and not diagnostic.has("intent_id"),
+		"new private refusal is immediate and owner-only with public redaction")
+	var invalid_replay: Dictionary = flow.call("submit_intent", held)
+	held["parameters"] = {}
+	var replay: Dictionary = flow.call("submit_intent", held)
+	_expect(invalid_replay.get("schema") == "V075ApplicationReceiptV1"
+		and invalid_replay.get("reason_code") == "typed_intent_identity_invalid"
+		and replay.get("schema") == "V075ApplicationReceiptV1" and replay.get("reason_code") == reason
+		and owner_receipts.size() == 1 and generic_receipts.size() == 1 and flow.get("_last_receipt") == diagnostic,
+		"replays cannot replace the already queued owner-only result")
+	var menu_button := screen.find_child("CommercialMenuButton", true, false) as Button
+	var click := await _root_click(menu_button, null)
+	var menu_state: Dictionary = menu.call("debug_snapshot")
+	_expect(click.get("activation") == 1 and menu_state.get("menu_visible") == true
+		and menu_state.get("last_shell_kind") == "pause",
+		"real header pointer opens the recovery menu while gameplay stays held")
+	for unused in range(3):
+		flow.call("_process", 0.25)
+		await process_frame
+	_expect(fifo == frozen and kernel.call("state_fingerprint") == authority and owner.get("_clock_msec") == clock
+		and faults.size() == 1 and screen.call("screen_projection_steps_snapshot") == screen_steps
+		and bool(screen.call("_v076_screen_steps_blocks_input"))
+		and (flow.call("bounded_ui_publication_snapshot") as Dictionary).get("completed_event_count") == bounded.get("completed_event_count")
+		and (flow.call("projection_publication_snapshot") as Dictionary).get("delivered_event_count") == publication.get("delivered_event_count"),
+		"faulted frames preserve authority and FIFO without exposing the partially rendered controls")
+	return covered
 
 
 func _verify_projection_fault(
