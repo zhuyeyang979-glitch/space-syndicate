@@ -2690,6 +2690,35 @@ func _update_submission_overlap_visibility() -> void:
 		_popout_scroll.visible = true
 
 
+func submission_overlap_target_cue_geometry() -> Dictionary:
+	if not _submission_overlap_requested or not _submission_overlap_mounted() \
+		or not _submission_overlap_panel.is_visible_in_tree():
+		return {}
+	var hovered: Node = get_viewport().gui_get_hovered_control()
+	while is_instance_valid(hovered) and not (hovered is V075InteractiveCardFace):
+		hovered = hovered.get_parent()
+	var wrapper := hovered as V075InteractiveCardFace
+	if not is_instance_valid(wrapper) or not _popout_card_rail.is_ancestor_of(wrapper):
+		return {}
+	var face := wrapper.card_face()
+	if not is_instance_valid(face) or not face.is_visible_in_tree():
+		return {}
+	var stage := _planet_map_global_rect()
+	var pane := _submission_overlap_panel.get_global_rect().intersection(stage)
+	var occluder := face.get_global_rect().intersection(_popout_scroll.get_global_rect()).intersection(pane)
+	var guard := _planet_center_guard_rect()
+	if not occluder.has_area() or not guard.has_area():
+		return {}
+	var left := pane.end.x + DRAWER_SAFE_EDGE_MARGIN
+	var right := minf(guard.position.x, _popout_panel.get_global_rect().position.x) - DRAWER_SAFE_EDGE_MARGIN
+	if right <= left:
+		return {}
+	return {
+		"occluder": occluder,
+		"bounds": Rect2(Vector2(left, pane.position.y), Vector2(right - left, pane.size.y)),
+	}
+
+
 func _submission_overlap_open_detail() -> PanelContainer:
 	var open_detail := ReadableCardDetail.active_for(_popout_scroll)
 	if not is_instance_valid(open_detail) or not open_detail.is_visible_in_tree():

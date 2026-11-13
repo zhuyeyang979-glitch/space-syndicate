@@ -430,6 +430,7 @@ var _combat_animation_last_rejection_reason := "none"
 var _resolution_visual_receipt_ids: Dictionary = {}
 var _resolution_visual_sequence := 0
 var _resolution_screen_effect_layer: Control
+var _resolution_target_overlap_cue: Label
 var _resolution_screen_links: Dictionary = {}
 var _pending_deck_acquisition_contexts: Dictionary = {}
 var _pending_deck_discard_receipts: Dictionary = {}
@@ -2990,6 +2991,8 @@ func _expire_resolution_presentation(effect_id: String) -> void:
 		if is_instance_valid(node):
 			node.queue_free()
 	_resolution_screen_links.erase(effect_id)
+	if _resolution_screen_links.is_empty() and is_instance_valid(_resolution_target_overlap_cue):
+		_resolution_target_overlap_cue.hide()
 
 
 func _ensure_resolution_screen_effect_layer() -> void:
@@ -3021,10 +3024,20 @@ func _resolution_effect_local_position(global_position: Vector2) -> Vector2:
 
 func _update_resolution_screen_links() -> void:
 	if _resolution_screen_links.is_empty():
+		if is_instance_valid(_resolution_target_overlap_cue):
+			_resolution_target_overlap_cue.hide()
 		return
 	var map_view := _combat_map_view()
 	if not is_instance_valid(map_view):
+		if is_instance_valid(_resolution_target_overlap_cue):
+			_resolution_target_overlap_cue.hide()
 		return
+	var overlap: Dictionary = {}
+	if is_instance_valid(_central_public_action_arrangement) and _central_public_action_arrangement.has_method("submission_overlap_target_cue_geometry"):
+		overlap = _central_public_action_arrangement.call("submission_overlap_target_cue_geometry") as Dictionary
+	var occluder := overlap.get("occluder", Rect2()) as Rect2
+	var cue_region := ""
+	var cue_y := 0.0
 	for effect_id_variant in _resolution_screen_links.keys().duplicate():
 		var effect_id := str(effect_id_variant)
 		var link := _resolution_screen_links.get(effect_id, {}) as Dictionary
@@ -3073,9 +3086,8 @@ func _update_resolution_screen_links() -> void:
 		var from_local := _resolution_effect_local_position(
 			focus_rect.get_center()
 		)
-		var target_local := _resolution_effect_local_position(
-			anchor.get("global_position", focus_rect.get_center()) as Vector2
-		)
+		var target_global := anchor.get("global_position", focus_rect.get_center()) as Vector2
+		var target_local := _resolution_effect_local_position(target_global)
 		var target_visible := bool(anchor.get("visible", true))
 		beam.call("update_projection", {
 			"from_position": from_local,
@@ -3089,6 +3101,11 @@ func _update_resolution_screen_links() -> void:
 			"screen_position": target_local,
 			"visible": target_visible,
 		})
+		# The existing link dictionary is in admission order. One cue preserves
+		# the earliest still-live target without stacking labels over the map.
+		if cue_region.is_empty() and pulse.is_visible_in_tree() and occluder.has_point(target_global):
+			cue_region = str(link.get("region_id", ""))
+			cue_y = target_global.y
 		var beam_debug := beam.call("debug_snapshot") as Dictionary
 		var endpoint_error := (
 			beam_debug.get("to_position", Vector2.ZERO) as Vector2
@@ -3180,6 +3197,45 @@ func _update_resolution_screen_links() -> void:
 		link["target_visible"] = target_visible
 		link["endpoint_error_px"] = endpoint_error
 		_resolution_screen_links[effect_id] = link
+	_update_resolution_target_overlap_cue(cue_region, cue_y, overlap.get("bounds", Rect2()) as Rect2)
+
+
+func _update_resolution_target_overlap_cue(region_id: String, target_y: float, bounds: Rect2) -> void:
+	if region_id.is_empty() or not bounds.has_area():
+		if is_instance_valid(_resolution_target_overlap_cue):
+			_resolution_target_overlap_cue.hide()
+		return
+	if not is_instance_valid(_resolution_target_overlap_cue):
+		var cue := Label.new()
+		cue.name = "ResolutionTargetOverlapCue"
+		cue.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cue.z_index = 5
+		cue.add_theme_font_size_override("font_size", 13)
+		cue.add_theme_color_override("font_color", Color("#f3cd68"))
+		var background := StyleBoxFlat.new()
+		background.bg_color = Color("#111c2b")
+		background.border_color = Color("#b39248")
+		background.set_border_width_all(1)
+		background.set_corner_radius_all(5)
+		background.set_content_margin(SIDE_LEFT, 6.0)
+		background.set_content_margin(SIDE_RIGHT, 6.0)
+		background.set_content_margin(SIDE_TOP, 2.0)
+		background.set_content_margin(SIDE_BOTTOM, 2.0)
+		cue.add_theme_stylebox_override("normal", background)
+		cue.hide()
+		_resolution_screen_effect_layer.add_child(cue)
+		_resolution_target_overlap_cue = cue
+	var text := "‹ 上批 · %s" % _region_label(region_id)
+	if _resolution_target_overlap_cue.text != text:
+		_resolution_target_overlap_cue.text = text
+	var cue_size := _resolution_target_overlap_cue.get_combined_minimum_size()
+	if cue_size.x > bounds.size.x or cue_size.y > bounds.size.y:
+		_resolution_target_overlap_cue.hide()
+		return
+	var top := clampf(target_y - cue_size.y * 0.5, bounds.position.y, bounds.end.y - cue_size.y)
+	_resolution_target_overlap_cue.position = _resolution_effect_local_position(Vector2(bounds.position.x, top))
+	_resolution_target_overlap_cue.size = cue_size
+	_resolution_target_overlap_cue.show()
 
 
 func _resolution_screen_link_debug_snapshot() -> Dictionary:
