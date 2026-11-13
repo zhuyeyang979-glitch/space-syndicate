@@ -1734,6 +1734,8 @@ func _face_data_for_entry(entry: Dictionary) -> Dictionary:
 		card_type = str(catalog_player.get("type", card_type))
 		card_cost = str(catalog_player.get("cost", card_cost))
 		card_rank = str(catalog_player.get("rank", card_rank))
+	if local_face and str(definition.get("origin_class", "")) == CardDefinitions.ORIGIN_STARTER:
+		card_cost = "打出免费"
 	if not local_face:
 		card_name = "匿名牌" if mode == "back" else str(entry.get("label", "明确 PASS"))
 		color_id = "technology" if mode == "back" else "shipping"
