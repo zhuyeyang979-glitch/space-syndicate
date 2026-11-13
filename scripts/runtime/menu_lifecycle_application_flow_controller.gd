@@ -55,7 +55,8 @@ var _page_prepare_count := 0
 var _close_count := 0
 var _load_request_count := 0
 var _load_run_button: Button
-var _root_quit_opener: Button
+var _root_lobby: SpaceSyndicateMenuRootLobby
+var _setup_lobby_action := "new_run"
 var _quit_confirmation: Control
 var _quit_message: Label
 var _quit_cancel_button: Button
@@ -116,6 +117,10 @@ func _bind_export_safe_menu_signals() -> void:
 	) as BaseButton
 	if button != null:
 		_connect_menu_signal(button, &"pressed", &"open_pause_menu")
+	var setup_close := screen.get_node_or_null("%StartOverlayClose") as Button
+	if setup_close != null and _v075_application_flow() != null:
+		setup_close.text = "返回大厅"
+		_connect_menu_signal(setup_close, &"pressed", &"_on_idle_setup_cancel_requested")
 
 
 func _connect_menu_signal(source: Object, signal_name: StringName, method_name: StringName) -> void:
@@ -332,7 +337,7 @@ func _present_shell(title: String, body: String, can_continue: bool, show_main_a
 	_hide_quit_confirmation()
 	_pause_for_application_surface()
 	_load_run_button = null
-	_root_quit_opener = null
+	_root_lobby = null
 	var root_table_menu := show_main_actions and title == "太空辛迪加｜星球赌桌"
 	overlay.present_menu_shell({
 		"title": title,
@@ -390,7 +395,7 @@ func _attach_root_lobby() -> void:
 	lobby.compendium_requested.connect(_on_root_compendium_requested)
 	lobby.set_lobby(_root_lobby_snapshot())
 	_load_run_button = lobby.get_load_run_button()
-	_root_quit_opener = lobby.get_action_button("quit")
+	_root_lobby = lobby
 	_refresh_run_save_state()
 
 
@@ -462,8 +467,7 @@ func _show_quit_confirmation() -> void:
 
 func _cancel_quit_confirmation() -> void:
 	_hide_quit_confirmation()
-	if is_instance_valid(_root_quit_opener) and _root_quit_opener.is_visible_in_tree():
-		_root_quit_opener.grab_focus()
+	_focus_root_action("quit")
 
 
 func _hide_quit_confirmation() -> void:
@@ -536,10 +540,27 @@ func _open_standard_economic_setup(economic_mode: String) -> void:
 		root_window.set_meta(STANDARD_ECONOMIC_SETUP_META, economic_mode)
 		finished_new_game_requested.emit()
 		return
-	# The already-owned embedded New Game surface remains the setup owner for
-	# the first run. A finished run needs a fresh application composition.
+	_setup_lobby_action = "new_run" if economic_mode == "legacy" else "new_run_commodity_candidate"
 	new_game_requested.emit()
 	close_to_embedded_new_game()
+
+
+func _on_idle_setup_cancel_requested() -> void:
+	var flow := _v075_application_flow()
+	if flow == null or str(flow.call("runtime_phase")) != "idle" or is_menu_visible():
+		return
+	var action_id := _setup_lobby_action
+	_setup_lobby_action = "new_run"
+	if open_root_menu():
+		_focus_root_action(action_id)
+
+
+func _focus_root_action(action_id: String) -> void:
+	if not is_instance_valid(_root_lobby):
+		return
+	var opener := _root_lobby.get_action_button(action_id)
+	if is_instance_valid(opener) and opener.is_visible_in_tree() and not opener.disabled:
+		opener.grab_focus()
 
 
 func _on_root_rules_requested() -> void:
