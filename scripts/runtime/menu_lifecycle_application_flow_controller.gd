@@ -154,7 +154,8 @@ func open_root_menu(focus_action_id: String = "") -> bool:
 
 
 func _on_menu_back_requested() -> void:
-	open_root_menu("rules" if _last_shell_kind == &"rules" else "")
+	var opener := str(_last_shell_kind) if _last_shell_kind in [&"rules", &"settings"] else ""
+	open_root_menu(opener)
 
 
 func open_pause_menu() -> bool:
