@@ -12,6 +12,7 @@ const WarehousePracticeOverlayScene := preload("res://scenes/ui/v076/V076Warehou
 const ChapterGoalReadableLayout := preload("res://scenes/ui/v076/v076_chapter_goal_readable_layout.tscn")
 const SAVE_DIRECTORY := "user://v076_chapter_progress"
 const REOPEN_META := "v076_chapter_return_to_selector"
+const FIFTH_CHAPTER_MONSTER_GUIDANCE := "在统一卡牌轨用现金购入 I 阶怪兽卡。卡先进入弃牌堆，正常洗牌抽回手后，支付该卡主色的 2 点资产部署。"
 
 var _flow: Node
 var _screen: Node
@@ -677,9 +678,13 @@ func _refresh_goal_text() -> void:
 	var state: Dictionary = _objective.call("snapshot")
 	var lines: Array[String] = [str(chapter.get("title", "")), "目标：" + str(chapter.get("description", ""))]
 	if _active_id == Catalog.FIFTH_CHAPTER_ID:
-		lines.append("已保有设施：%d；分布于 %d 个区域（需要两处）。" % [int(state.get("owned_confirmed_facility_count", 0)), int(state.get("owned_facility_region_count", 0))])
-		lines.append("怪兽：购入 %d，抽回 %d，活跃 %d。" % [int(state.get("acquired_monster_count", 0)), int(state.get("drawn_monster_count", 0)), int(state.get("active_monster_count", 0))])
-		lines.append("至少一座设施同怪兽主色；配对%s。" % ("已就绪" if bool(state.get("same_color_spatial_combination_ready", false)) else "尚未完成"))
+		lines.append("已保有设施：%d · 异区 %d/2 · 怪兽 购%d 抽%d 活%d" % [
+			int(state.get("owned_confirmed_facility_count", 0)), mini(int(state.get("owned_facility_region_count", 0)), 2),
+			int(state.get("acquired_monster_count", 0)), int(state.get("drawn_monster_count", 0)),
+			int(state.get("active_monster_count", 0)),
+		])
+		lines.append(FIFTH_CHAPTER_MONSTER_GUIDANCE)
+		lines.append("其中一座设施须与怪兽卡主色相同；同色配对%s。怪兽可部署到任一合法区域。" % ("已就绪" if bool(state.get("same_color_spatial_combination_ready", false)) else "尚未完成"))
 		lines.append("容量 1，倒地仍占位；部署后等待整批结算。")
 	elif _active_id == Catalog.FOURTH_CHAPTER_ID:
 		var observed := acquisition_observation_snapshot()
@@ -738,8 +743,9 @@ func _chapter_setup_lines(chapter: Dictionary) -> Array[String]:
 		lines.append("本章攻防目标替代经济结束，标准自由模式保持原终局。")
 	if str(chapter.get("chapter_id", "")) == Catalog.FIFTH_CHAPTER_ID:
 		lines.append("18 区复杂群岛地图；陆地与海域都可建造，日照影响同色设施的资源供给。")
-		lines.append("先在不同区域建成两座设施（Starter 或普通牌均可），至少一座选择怪兽主色。")
-		lines.append("怪兽仍需现金购入、正常抽回、支付主色 2 资产；本章容量 1，倒地仍占位。")
+		lines.append("在两个不同区域各保有一座亲手建成的设施（起始牌或普通牌均可），其中一座与怪兽卡主色相同。")
+		lines.append(FIFTH_CHAPTER_MONSTER_GUIDANCE)
+		lines.append("本章怪兽容量为 1，倒地仍占位。")
 		lines.append("目标在整批结束检查；经济进度不会提前结束练习，标准模式保持原终局。")
 	return lines
 
