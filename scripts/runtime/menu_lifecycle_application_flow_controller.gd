@@ -141,7 +141,7 @@ func open_pause_menu() -> bool:
 		return open_root_menu()
 	if not _present_shell(
 		"暂停菜单",
-		"游戏已暂停。继续游戏，或查看局势、经济、情报、图鉴和规则。",
+		"游戏已暂停。",
 		not _session_finished(),
 		true,
 		false
@@ -314,9 +314,9 @@ func _present_shell(title: String, body: String, can_continue: bool, show_main_a
 		"title": title,
 		"body": body,
 		"context": _context_text(title, show_main_actions),
-		"context_visible": not root_table_menu and not compact_page,
+		"context_visible": not root_table_menu and not compact_page and title != "暂停菜单",
 		"hint": _hint_text(title, show_main_actions),
-		"hint_visible": not root_table_menu and not compact_page,
+		"hint_visible": not root_table_menu and not compact_page and title != "暂停菜单",
 		"continue_disabled": not can_continue,
 		"continue_visible": can_continue and show_main_actions and not root_table_menu,
 		"back_visible": not root_table_menu,
@@ -907,16 +907,12 @@ func _quick_nav_active_key(title: String) -> String:
 func _context_text(title: String, show_main_actions: bool) -> String:
 	if show_main_actions and title == "太空辛迪加｜星球赌桌":
 		return ""
-	if show_main_actions and title == "暂停菜单":
-		return "暂停｜继续、局势、资料、保存"
 	return "%s｜返回回上级" % title
 
 
 func _hint_text(title: String, show_main_actions: bool) -> String:
 	if show_main_actions and title == "太空辛迪加｜星球赌桌":
 		return ""
-	if show_main_actions and title == "暂停菜单":
-		return "暂停菜单｜继续、复查局势、查资料或保存。"
 	return "只显示本页操作。"
 
 

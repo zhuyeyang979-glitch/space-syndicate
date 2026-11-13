@@ -97,7 +97,7 @@
   },
   {
     "path": "scripts/runtime/menu_lifecycle_application_flow_controller.gd",
-    "sha256": "40ed90e4d67c146be2db7e3a91291678c641ff35f74d18c11378fbee1518902a"
+    "sha256": "355f7d3fd093658c5ab6bce0bd3691895f226ad095af6f18127868a3adbfe99f"
   },
   {
     "path": "scripts/ui/bottom_countdown_bar.gd",
@@ -494,5 +494,9 @@
   {
     "path": "tools/local_storage_policy.psm1",
     "sha256": "752d40ada953d803ca50abc4916e8615c41b2d5372c7ac3dd56ecfdfc83afd22"
+  },
+  {
+    "path": "scenes/ui/PauseMenuSummaryBoard.tscn",
+    "sha256": "4d45f3b348f98c8b0611848f07cb025eb2d0b3a0bc6b306588fcedd71b93c984"
   }
 ]
