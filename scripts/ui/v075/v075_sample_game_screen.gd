@@ -2057,7 +2057,7 @@ func _process(delta: float) -> void:
 	# This getter reads only the Flow publication counters; no player snapshot.
 	if _v076_facility_publication_busy() != _v076_publication_controls_pending:
 		_refresh_phase()
-		if _current_action_mode == "purchase":
+		if _current_action_mode in ["purchase", "commodity_merge"]:
 			_update_current_action_panel()
 	_poll_v076_facility_target_context()
 	if _v076_ui_process_cpu_profile_enabled:
@@ -2281,6 +2281,8 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 			0.0
 		))
 		_refresh_phase()
+		if _current_action_mode == "commodity_merge":
+			_update_current_action_panel()
 		_sync_bottom_countdown()
 		_refresh_track()
 		_refresh_central_public_action_arrangement()
@@ -8874,7 +8876,7 @@ func _render_commodity_action_popup() -> void:
 	_clear_children(_region_popup_choices)
 	var card_id := str(_selected_commodity_item.get("instance_id", ""))
 	_sync_commodity_install_rows(card_id)
-	_add_commodity_merge_choices(card_id)
+	_sync_commodity_merge_choices(card_id, _commodity_merge_input_blocked(_v076_facility_publication_busy()))
 
 
 func _sync_commodity_install_rows(card_id: String) -> void:
@@ -9003,41 +9005,85 @@ func _current_commodity_merge_pair(binding: Dictionary) -> Dictionary:
 	return {}
 
 
-func _add_commodity_merge_choices(card_id: String = "") -> void:
-	var phase := str(_v075_snapshot.get("phase", ""))
-	var pairs := _commodity_merge_pairs(card_id)
-	var title := Label.new()
-	title.text = "免费商品合成 · 由现有规则给出的合法组合"
-	_region_popup_choices.add_child(title)
-	if phase not in ["submission", "maintenance"] or bool(_v075_snapshot.get("submission_locked", false)) and phase == "submission" or pairs.is_empty():
-		var unavailable := Label.new()
-		unavailable.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		unavailable.text = (
-			"合成在提交或维护阶段进行"
-			if phase not in ["submission", "maintenance"]
-			else "已锁定本轮；等待维护阶段或下一轮"
-			if phase == "submission" and bool(_v075_snapshot.get("submission_locked", false))
-			else "当前没有规则允许的商品合成组合"
-		)
-		_region_popup_choices.add_child(unavailable)
-		return
-	for pair in pairs:
-		var left := _commodity_card_by_id(str(pair["left_instance_id"]))
-		var right := _commodity_card_by_id(str(pair["right_instance_id"]))
-		var button := Button.new()
-		button.custom_minimum_size = Vector2(0.0, 42.0)
-		button.text = "合成 %s商品 · L%d + L%d" % [
-			_combat_color_label(str(left.get("primary_color", ""))),
-			int(left.get("level", 1)), int(right.get("level", 1)),
-		]
-		button.pressed.connect(_choose_commodity_merge_pair.bind(pair))
-		_region_popup_choices.add_child(button)
+func _commodity_merge_phase_reason() -> String:
+	match str(_v075_snapshot.get("phase", "")):
+		"submission":
+			return "已锁定本轮；等待维护阶段或下一轮" if bool(_v075_snapshot.get("submission_locked", false)) else ""
+		"maintenance":
+			return "已完成本轮维护；等待下一轮" if bool(_v075_snapshot.get("maintenance_done", false)) else ""
+	return "合成在提交或维护阶段进行"
+
+
+func _commodity_merge_input_blocked(publication_pending: bool) -> bool:
+	return _action_submission_pending or _v076_screen_steps_blocks_input() or publication_pending
+
+
+func _sync_commodity_merge_choices(card_id: String, blocked: bool) -> void:
+	# The inventory builds its two install rows first. Dedicated Merge has no install prefix.
+	var title_index := 0 if card_id.is_empty() else COMMODITY_INSTALL_MODES.size()
+	if _region_popup_choices.get_child_count() == title_index:
+		var title := Label.new()
+		title.text = "免费商品合成 · 由现有规则给出的合法组合"
+		_region_popup_choices.add_child(title)
+
+	var reason := _commodity_merge_phase_reason()
+	var pairs: Array[Dictionary] = []
+	if reason.is_empty():
+		pairs = _commodity_merge_pairs(card_id)
+		if pairs.is_empty():
+			reason = "当前没有规则允许的商品合成组合"
+
+	var unavailable: Label
+	var matching_buttons: Dictionary = {}
+	var focused := get_viewport().gui_get_focus_owner()
+	var restore_focus := false
+	for index in range(_region_popup_choices.get_child_count() - 1, title_index, -1):
+		var row := _region_popup_choices.get_child(index)
+		if row is Label and not reason.is_empty():
+			unavailable = row as Label
+			continue
+		if row is Button:
+			var pair: Dictionary = row.get_meta("commodity_merge_pair", {})
+			var pair_index := pairs.find(pair)
+			if pair_index >= 0:
+				matching_buttons[pair_index] = row
+				continue
+		restore_focus = restore_focus or row == focused
+		_region_popup_choices.remove_child(row)
+		row.queue_free()
+
+	if not reason.is_empty():
+		if unavailable == null:
+			unavailable = Label.new()
+			unavailable.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_region_popup_choices.add_child(unavailable)
+		unavailable.text = reason
+	else:
+		for pair_index in range(pairs.size()):
+			var pair := pairs[pair_index]
+			var button := matching_buttons.get(pair_index) as Button
+			if button == null:
+				button = Button.new()
+				button.custom_minimum_size = Vector2(0.0, 42.0)
+				button.set_meta("commodity_merge_pair", pair)
+				button.pressed.connect(_choose_commodity_merge_pair.bind(pair))
+				_region_popup_choices.add_child(button)
+			var left := _commodity_card_by_id(str(pair["left_instance_id"]))
+			var right := _commodity_card_by_id(str(pair["right_instance_id"]))
+			button.text = "合成 %s商品 · L%d + L%d" % [
+				_combat_color_label(str(left.get("primary_color", ""))),
+				int(left.get("level", 1)), int(right.get("level", 1)),
+			]
+			button.disabled = blocked
+			var button_index := title_index + 1 + pair_index
+			if button.get_index() != button_index:
+				_region_popup_choices.move_child(button, button_index)
+	if restore_focus and %RegionPopupClose.is_visible_in_tree():
+		%RegionPopupClose.grab_focus()
 
 
 func _choose_commodity_merge_pair(pair: Dictionary) -> void:
-	if _v076_screen_steps_blocks_input():
-		return
-	if _action_submission_pending:
+	if _commodity_merge_input_blocked(_v076_facility_publication_busy()) or not _commodity_merge_phase_reason().is_empty():
 		return
 	var current := _current_commodity_merge_pair(pair)
 	if current.is_empty():
@@ -9056,7 +9102,7 @@ func _request_merge() -> void:
 	if _active_hand_category != "commodity":
 		super._request_merge()
 		return
-	if _action_submission_pending:
+	if _commodity_merge_input_blocked(_v076_facility_publication_busy()) or not _commodity_merge_phase_reason().is_empty():
 		return
 	_clear_selected_card()
 	_selected_track_item = {}
@@ -9071,7 +9117,7 @@ func _request_merge() -> void:
 	_region_popup_title.text = "免费商品合成 · 选择组合"
 	_region_popup_body.text = "合成条件与结果沿用现有商品规则。确认前可检查两张商品；不收费、不占普通行动槽。"
 	_clear_children(_region_popup_choices)
-	_add_commodity_merge_choices()
+	_sync_commodity_merge_choices("", _commodity_merge_input_blocked(_v076_facility_publication_busy()))
 	_refresh_targets()
 	_update_current_action_panel()
 
@@ -9087,17 +9133,20 @@ func _refresh_phase() -> void:
 	super._refresh_phase()
 	_update_final_settlement_phase_label()
 	_finish_button.disabled = _finish_button.disabled or bool(_snapshot.get("maintenance_done", false))
+	var publication_pending := _v076_facility_publication_busy()
+	var merge_blocked := _commodity_merge_input_blocked(publication_pending)
 	if _active_hand_category == "commodity":
-		var phase := str(_v075_snapshot.get("phase", ""))
-		_merge_button.disabled = (
-			phase not in ["submission", "maintenance"]
-			or (phase == "submission" and bool(_v075_snapshot.get("submission_locked", false)))
-			or _action_submission_pending
-		)
+		_merge_button.disabled = not _commodity_merge_phase_reason().is_empty() or merge_blocked
 		_merge_button.text = "商品合成"
 	else:
 		_merge_button.text = "合成"
-	_gate_v076_publication_controls(_v076_facility_publication_busy())
+	_gate_v076_publication_controls(publication_pending)
+	if _region_popup.visible:
+		if _current_action_mode == "commodity_info":
+			var card_id := str(_selected_commodity_item.get("instance_id", ""))
+			_sync_commodity_merge_choices(card_id, merge_blocked)
+		elif _current_action_mode == "commodity_merge":
+			_sync_commodity_merge_choices("", merge_blocked)
 
 
 func _gate_v076_publication_controls(pending: bool) -> void:
@@ -11995,6 +12044,9 @@ func _confirm_current_action() -> void:
 				"commodity_mode": str(current.get("commodity_mode", "")),
 			})
 		"commodity_merge":
+			if _commodity_merge_input_blocked(_v076_facility_publication_busy()) or not _commodity_merge_phase_reason().is_empty():
+				_update_current_action_panel()
+				return
 			var pair := _current_commodity_merge_pair(_pending_confirm_binding)
 			if pair.is_empty():
 				_show_toast("合成组合已变化，请重新选择", false)
@@ -12225,18 +12277,17 @@ func _update_current_action_panel() -> void:
 					int(left.get("level", 1)), int(right.get("level", 1)),
 				] if not pair.is_empty() else "请在弹窗中选择规则允许的合成组合"
 			)
-			var phase := str(_v075_snapshot.get("phase", ""))
-			var merge_phase_available := phase in ["submission", "maintenance"] and not (
-				phase == "submission" and bool(_v075_snapshot.get("submission_locked", false))
-			)
+			var phase_reason := _commodity_merge_phase_reason()
+			var input_blocked := _commodity_merge_input_blocked(_v076_facility_publication_busy())
 			_current_action_reason.text = (
 				"正在合成" if _action_submission_pending
-				else "当前阶段不能合成" if not merge_phase_available
+				else phase_reason if not phase_reason.is_empty()
+				else "正在同步已结算行动，请稍候再操作。" if input_blocked
 				else "两张商品将按现有规则合成，确认前可取消"
 			)
 			_current_action_reason.visible = true
 			_current_action_confirm_button.text = "确认免费合成"
-			_current_action_confirm_button.disabled = pair.is_empty() or not merge_phase_available or _action_submission_pending
+			_current_action_confirm_button.disabled = pair.is_empty() or not phase_reason.is_empty() or input_blocked
 		_:
 			_current_action_title.text = "当前行动 · 请选择卡牌"
 			_current_action_details.text = "点击手牌选择行动。" + HAND_DRAG_HELP
