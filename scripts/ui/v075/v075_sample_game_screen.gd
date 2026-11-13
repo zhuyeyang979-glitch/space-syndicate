@@ -328,6 +328,8 @@ const COMBAT_MAP_DEFAULT_COLOR := Color("#74d9c6")
 @onready var _current_action_panel: PanelContainer = %CurrentActionPanel
 @onready var _current_action_title: Label = %CurrentActionTitle
 @onready var _current_action_details: Label = %CurrentActionDetails
+@onready var _current_action_details_scroll: ScrollContainer = _current_action_details.get_parent() as ScrollContainer
+@onready var _current_action_details_scroll_help: String = _current_action_details_scroll.tooltip_text
 @onready var _current_action_reason: Label = %CurrentActionReason
 @onready var _current_action_confirm_button: Button = (
 	%CurrentActionConfirmButton
@@ -9195,6 +9197,23 @@ func _normal_merge_result_text(left: Dictionary, consumes_starter: bool) -> Stri
 	return "合成结果：一张更高等级的标准牌"
 
 
+func _compact_normal_merge_preview(left: Dictionary, right: Dictionary, result_text: String) -> String:
+	var result := result_text.replace("合成结果：", "结果：")
+	var sources := "%s + %s" % [_normal_merge_card_label(left), _normal_merge_card_label(right)]
+	if left.get("primary_color") == right.get("primary_color") and left.get("card_type") == right.get("card_type") \
+			and left.get("level") == right.get("level"):
+		var shared_name := "%s%s" % [
+			_combat_color_label(str(left.get("primary_color", ""))),
+			_card_type_label(str(left.get("definition_id", ""))),
+		]
+		var left_origin := "初始牌" if left.get("origin_class") == V075CardDefinitionRegistry.ORIGIN_STARTER else "标准牌"
+		var right_origin := "初始牌" if right.get("origin_class") == V075CardDefinitionRegistry.ORIGIN_STARTER else "标准牌"
+		sources = "%s L%d · %s + %s" % [shared_name, int(left.get("level", 1)), left_origin, right_origin]
+		result = result.replace("结果：%s · " % shared_name, "结果：")
+		result = result.replace(" · 打出需", " · 出牌需").replace("点主色资产", "主色资产")
+	return result + "\n" + sources
+
+
 func _request_normal_merge() -> void:
 	if _commercial_menu_is_visible() or not _normal_merge_available() or _merge_input_blocked(_v076_facility_publication_busy()):
 		return
@@ -12324,6 +12343,7 @@ func _update_current_action_panel() -> void:
 	if not is_instance_valid(_current_action_panel):
 		return
 	_current_action_details.tooltip_text = ""
+	_current_action_details_scroll.tooltip_text = _current_action_details_scroll_help
 	_current_action_confirm_button.visible = _current_action_mode != "purchase"
 	_current_action_cancel_button.disabled = _v076_buffered_action_context_by_intent.is_empty() and (
 		_current_action_mode == "idle" or _action_submission_pending
@@ -12509,7 +12529,11 @@ func _update_current_action_panel() -> void:
 					or right.get("origin_class") == V075CardDefinitionRegistry.ORIGIN_STARTER
 				)
 				_current_action_reason.text = "初始牌特权将永久消耗。" if consumes_starter else "确认后消耗这两张手牌。"
-				_current_action_details.text += "\n" + _normal_merge_result_text(left, consumes_starter)
+				var result_text := _normal_merge_result_text(left, consumes_starter)
+				_current_action_details.text += "\n" + result_text
+				_current_action_details.tooltip_text = _current_action_details.text
+				_current_action_details_scroll.tooltip_text = _current_action_details.text
+				_current_action_details.text = _compact_normal_merge_preview(left, right, result_text)
 			if _action_submission_pending:
 				_current_action_reason.text = "正在合成"
 			_current_action_reason.visible = true
@@ -12522,7 +12546,8 @@ func _update_current_action_panel() -> void:
 			_current_action_confirm_button.disabled = true
 	# Wrapped labels need a scene-owned height budget; retain complete details
 	# for a legitimately long target without moving submission authority.
-	_current_action_details.tooltip_text = _current_action_details.text
+	if _current_action_details.tooltip_text.is_empty():
+		_current_action_details.tooltip_text = _current_action_details.text
 	_update_fast_forward_button_state()
 	if _v076_screen_steps_blocks_input():
 		_current_action_confirm_button.disabled = true
