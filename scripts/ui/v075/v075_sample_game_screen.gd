@@ -95,6 +95,7 @@ const DEFAULT_PRESENTATION_SETTINGS := {
 	"screen_shake": true,
 	"tooltip_delay_ms": 420,
 }
+const HAND_DRAG_HELP := "拖牌时，在「拖到这里出牌」处松手。"
 const FINAL_SETTLEMENT_DRAIN_POLL_SECONDS := 0.05
 const FINAL_SETTLEMENT_DRAIN_TIMEOUT_MSEC := 180000
 const CARD_RUNTIME_CATALOG_V06 := preload(
@@ -12079,9 +12080,7 @@ func _update_current_action_panel() -> void:
 			_current_action_confirm_button.disabled = pair.is_empty() or not merge_phase_available or _action_submission_pending
 		_:
 			_current_action_title.text = "当前行动 · 请选择卡牌"
-			_current_action_details.text = (
-				"点击手牌选择行动；也可拖到中央公开排列出牌。"
-			)
+			_current_action_details.text = "点击手牌选择行动。" + HAND_DRAG_HELP
 			_current_action_reason.text = ""
 			_current_action_reason.visible = false
 			_current_action_confirm_button.text = "确认"
@@ -12172,8 +12171,12 @@ func _apply_hand_drag_affordance() -> void:
 			continue
 		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		var base_tooltip := card.tooltip_text.strip_edges()
-		if not base_tooltip.contains("中央公开排列"):
-			card.tooltip_text = "%s\n拖到中央公开排列出牌" % base_tooltip
+		if not base_tooltip.ends_with(HAND_DRAG_HELP):
+			card.tooltip_text = HAND_DRAG_HELP if base_tooltip.is_empty() else "%s\n%s" % [base_tooltip, HAND_DRAG_HELP]
+		if card is V075InteractiveCardFace:
+			var face := (card as V075InteractiveCardFace).card_face()
+			if is_instance_valid(face):
+				face.tooltip_text = card.tooltip_text
 
 
 func _current_track_item(instance_id: String) -> Dictionary:
