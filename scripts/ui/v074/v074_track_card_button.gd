@@ -75,7 +75,9 @@ func configure(
 				"购买费用：现金 %d（余款 %d）。\n先进入弃牌堆，之后洗牌抽回；打出资产费另计。"
 				% [price, int(cash_quote.get("credits_remaining", 0))]
 			)
-			if claimable and not cash_affordable:
+			if claimable and cash_affordable:
+				affordance += "\n单击购买。满手也可买入，不占当前手牌。"
+			elif claimable:
 				_meta.text = "现金 %d · 现金不足" % price
 				affordance += "\n%s" % str(cash_quote.get("disabled_text", "现金不足"))
 		set_meta("human_claimability_label", "可取得" if claimable and cash_affordable else "不可取得")
