@@ -97,7 +97,7 @@
   },
   {
     "path": "scripts/runtime/menu_lifecycle_application_flow_controller.gd",
-    "sha256": "5740f97dffbb9f03a6579d48b23b55402b6e8a25f59ce6da939c6331e985bbeb"
+    "sha256": "f82d7977b61ff5fcdaf16b55a60857f5852eb36d4550fd017811c2cbd1f042c5"
   },
   {
     "path": "scripts/ui/bottom_countdown_bar.gd",
@@ -441,7 +441,7 @@
   },
   {
     "path": "scripts/v076/save/v076_native_run_save_candidate_controller.gd",
-    "sha256": "88b007ac96c2b2b91f2f7e8ad77176b828040bf432c3a34523f554cbcda6ea42"
+    "sha256": "12cc30793a4b210ef15a16be5c019f9806d552f8ed914d56af331f14ad305fc9"
   },
   {
     "path": "scripts/v076/save/v076_native_run_source_binding_guard_candidate.gd",

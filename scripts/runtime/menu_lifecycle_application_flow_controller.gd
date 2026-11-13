@@ -36,6 +36,7 @@ signal new_game_requested
 signal finished_new_game_requested
 signal tutorial_chapters_requested
 signal presentation_settings_changed(snapshot: Dictionary)
+signal quit_confirmation_visibility_changed
 
 @export var menu_overlay_path: NodePath
 @export var coordinator_path: NodePath
@@ -197,6 +198,10 @@ func is_menu_visible() -> bool:
 	return overlay != null and overlay.visible
 
 
+func is_quit_confirmation_visible() -> bool:
+	return is_instance_valid(_quit_confirmation) and _quit_confirmation.is_visible_in_tree()
+
+
 func get_presentation_settings_snapshot() -> Dictionary:
 	"""Return the session-only presentation settings owned by this controller."""
 	return _presentation_settings_snapshot.duplicate(true)
@@ -209,7 +214,7 @@ func _input(event: InputEvent) -> void:
 
 
 func handle_key_request(keycode: Key) -> bool:
-	if is_instance_valid(_quit_confirmation) and _quit_confirmation.is_visible_in_tree():
+	if is_quit_confirmation_visible():
 		if keycode == KEY_ESCAPE:
 			_cancel_quit_confirmation()
 		return keycode in [KEY_ESCAPE, KEY_ENTER, KEY_SPACE]
@@ -450,6 +455,7 @@ func _show_quit_confirmation() -> void:
 	else:
 		_quit_message.text = "确认退出游戏？"
 	_quit_confirmation.show()
+	quit_confirmation_visibility_changed.emit()
 	_quit_cancel_button.grab_focus()
 	set_process_input(true)
 
@@ -461,13 +467,14 @@ func _cancel_quit_confirmation() -> void:
 
 
 func _hide_quit_confirmation() -> void:
-	if is_instance_valid(_quit_confirmation):
-		_quit_confirmation.hide()
 	set_process_input(false)
+	if is_instance_valid(_quit_confirmation) and _quit_confirmation.visible:
+		_quit_confirmation.hide()
+		quit_confirmation_visibility_changed.emit()
 
 
 func _confirm_quit() -> void:
-	if is_instance_valid(_quit_confirmation) and _quit_confirmation.is_visible_in_tree():
+	if is_quit_confirmation_visible():
 		get_tree().quit()
 
 

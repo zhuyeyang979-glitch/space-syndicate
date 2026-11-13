@@ -9,7 +9,7 @@ const SourceGuard := preload("res://scripts/v076/save/v076_native_run_source_bin
 @export var game_screen_path: NodePath
 @export_file("*.json") var source_manifest_path := "res://data/v076/native_run_candidate_sources.json"
 @onready var _flow: Node = get_node_or_null(application_flow_path)
-@onready var _menu: Node = get_node_or_null(menu_lifecycle_path)
+@onready var _menu := get_node_or_null(menu_lifecycle_path) as MenuLifecycleApplicationFlowController
 @onready var _game_screen: Control = get_node_or_null(game_screen_path) as Control
 @onready var _save_button: Button = $CanvasLayer/SavePanel/Margin/Rows/Buttons/SaveCandidateButton
 @onready var _load_button: Button = $CanvasLayer/SavePanel/Margin/Rows/Buttons/LoadCandidateButton
@@ -44,6 +44,8 @@ func _ready() -> void:
 	_flow.connect("candidate_save_operation_changed", _on_flow_save_operation_changed)
 	_save_button.pressed.connect(_on_save_pressed)
 	_load_button.pressed.connect(_on_load_pressed)
+	if is_instance_valid(_menu):
+		_menu.quit_confirmation_visibility_changed.connect(_refresh_buttons)
 	_save_exists = FileAccess.file_exists(Store.SAVE_PATH)
 	_source = SourceGuard.inspect_manifest(source_manifest_path)
 	if _source.get("accepted") != true:
@@ -68,27 +70,33 @@ func _refresh_buttons() -> void:
 		_load_button.disabled = true
 		return
 	var phase := str(_flow.call("runtime_phase"))
-	_refresh_panel_visibility(phase)
+	var quit_confirmation_visible := _quit_confirmation_is_open()
+	_refresh_panel_visibility(phase, quit_confirmation_visible)
 	var pause := _flow.call("candidate_pause_snapshot") as Dictionary
 	var busy := str(_operation["status"]) in ["requested", "saving", "restoring"]
 	var source_valid: bool = _source.get("accepted") == true
 	var poisoned: bool = pause.get("restore_poisoned") == true
-	var signature := "%s|%s|%s|%s|%s" % [phase, str(busy), str(source_valid), str(poisoned), str(_save_exists)]
+	var operation_unavailable := busy or not source_valid or poisoned or quit_confirmation_visible
+	var signature := "%s|%s|%s" % [phase, str(operation_unavailable), str(_save_exists)]
 	if signature == _last_button_state:
 		return
 	_last_button_state = signature
-	_save_button.disabled = busy or not source_valid or poisoned or phase != "submission"
-	_load_button.disabled = busy or not source_valid or poisoned or phase != "idle" or not _save_exists
+	_save_button.disabled = operation_unavailable or phase != "submission"
+	_load_button.disabled = operation_unavailable or phase != "idle" or not _save_exists
 	_save_button.tooltip_text = "在行动阶段保存当前同一局。完成已开始的 Tick 后保存并暂停；AI已锁定的行动与费用会保留。"
 	_load_button.tooltip_text = "关闭游戏后重新打开本候选入口，再读取同一局。活跃对局中不会覆盖当前局面。"
 
 
-func _refresh_panel_visibility(phase: String) -> void:
+func _quit_confirmation_is_open() -> bool:
+	return is_instance_valid(_menu) and _menu.is_quit_confirmation_visible()
+
+
+func _refresh_panel_visibility(phase: String, quit_confirmation_visible: bool) -> void:
 	# Use the existing idle/menu dock only; never place Save UI over supply cards.
 	# This changes presentation visibility, not pause ownership or save boundaries.
-	var menu_visible := is_instance_valid(_menu) and _menu.has_method("is_menu_visible") and bool(_menu.call("is_menu_visible"))
+	var menu_visible := is_instance_valid(_menu) and _menu.is_menu_visible()
 	var coach_visible := is_instance_valid(_coach_root) and _coach_root.is_visible_in_tree()
-	var should_show := (phase == "idle" or menu_visible) and not coach_visible
+	var should_show := (phase == "idle" or menu_visible) and not coach_visible and not quit_confirmation_visible
 	if _save_panel.visible != should_show:
 		_save_panel.visible = should_show
 
@@ -119,7 +127,7 @@ func _set_candidate_ui_tooltip(control: Control, value: String) -> void:
 		control.tooltip_text = value
 
 func _on_save_pressed() -> void:
-	if _save_button.disabled:
+	if _save_button.disabled or _quit_confirmation_is_open():
 		return
 	_source = SourceGuard.inspect_manifest(source_manifest_path)
 	if _source.get("accepted") != true:
@@ -164,7 +172,7 @@ func _on_candidate_save_ready(bundle: Dictionary) -> void:
 
 
 func _on_load_pressed() -> void:
-	if _load_button.disabled:
+	if _load_button.disabled or _quit_confirmation_is_open():
 		return
 	_source = SourceGuard.inspect_manifest(source_manifest_path)
 	if _source.get("accepted") != true:
