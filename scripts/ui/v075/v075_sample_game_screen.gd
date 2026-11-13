@@ -498,7 +498,6 @@ var _selected_track_item: Dictionary = {}
 var _selected_commodity_item: Dictionary = {}
 var _hand_layout_refresh_pending := false
 var _pending_confirm_binding: Dictionary = {}
-var _military_target_choice_bindings: Array[Dictionary] = []
 var _current_action_mode := "idle"
 var _current_action_source_surface := ""
 var _track_purchase_hover_source_id := ""
@@ -9360,54 +9359,6 @@ func _public_arrangement_private_key_count(
 	return 0
 
 
-func _clear_children(container: Node) -> void:
-	# All region popup modes share this container, including inherited modes.
-	# Drop military references before their rows are detached or queued free.
-	if is_instance_valid(_region_popup_choices) and container == _region_popup_choices:
-		_military_target_choice_bindings.clear()
-	super._clear_children(container)
-
-
-func _route_military_target_choice_pointer(
-	event: InputEventMouseButton
-) -> bool:
-	if _v076_screen_steps_blocks_input():
-		return false
-	if (
-		not _region_popup.visible
-		or event.pressed
-		or event.button_index != MOUSE_BUTTON_LEFT
-	):
-		return false
-	for binding in _military_target_choice_bindings:
-		# Popup rows can be freed by a different popup before this release.
-		# A freed Object Variant must be validated before any typed cast.
-		var choose_button_value: Variant = binding.get("button")
-		var target_menu_value: Variant = binding.get("target_menu")
-		if (
-			not is_instance_valid(choose_button_value)
-			or not is_instance_valid(target_menu_value)
-		):
-			continue
-		if not (choose_button_value is Button) or not (target_menu_value is OptionButton):
-			continue
-		var choose_button := choose_button_value as Button
-		var target_menu := target_menu_value as OptionButton
-		var task_options := binding.get(
-			"task_options",
-			[]
-		) as Array[Dictionary]
-		if (
-			not is_instance_valid(choose_button)
-			or not choose_button.is_visible_in_tree()
-			or not choose_button.get_global_rect().has_point(event.position)
-		):
-			continue
-		_activate_military_target_choice(target_menu, task_options)
-		return true
-	return false
-
-
 func _input(event: InputEvent) -> void:
 	if _v076_screen_steps_blocks_input():
 		return
@@ -9416,9 +9367,6 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
 		if button.button_index != MOUSE_BUTTON_LEFT:
-			return
-		if _route_military_target_choice_pointer(button):
-			get_viewport().set_input_as_handled()
 			return
 		if button.pressed:
 			_manual_drag_last_drop_card_id = ""
@@ -11581,7 +11529,6 @@ func _render_military_card_action_popup(payload: Dictionary) -> void:
 		options.size(),
 	]
 	_clear_children(_region_popup_choices)
-	_military_target_choice_bindings.clear()
 	for task_kind in ["assault_region", "assault_monster"]:
 		var task_options: Array[Dictionary] = []
 		for option_variant in options:
@@ -11615,47 +11562,12 @@ func _render_military_card_action_popup(payload: Dictionary) -> void:
 		choose_button.text = (
 			"选择地区" if task_kind == "assault_region" else "选择怪兽"
 		)
-		choose_button.gui_input.connect(
-			_on_military_target_choice_gui_input.bind(
-				target_menu,
-				task_options
-			)
+		choose_button.pressed.connect(
+			_activate_military_target_choice.bind(target_menu, task_options)
 		)
 		row.add_child(target_menu)
 		row.add_child(choose_button)
 		_region_popup_choices.add_child(row)
-		_military_target_choice_bindings.append({
-			"button": choose_button,
-			"target_menu": target_menu,
-			"task_options": task_options,
-		})
-
-
-func _on_military_target_choice_gui_input(
-	event: InputEvent,
-	target_menu: OptionButton,
-	task_options: Array[Dictionary]
-) -> void:
-	if _v076_screen_steps_blocks_input():
-		return
-	var activated := false
-	if event is InputEventMouseButton:
-		var mouse_event := event as InputEventMouseButton
-		activated = (
-			mouse_event.button_index == MOUSE_BUTTON_LEFT
-			and not mouse_event.pressed
-		)
-	elif event is InputEventKey:
-		var key_event := event as InputEventKey
-		activated = (
-			key_event.pressed
-			and not key_event.echo
-			and key_event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]
-		)
-	if not activated:
-		return
-	_activate_military_target_choice(target_menu, task_options)
-	get_viewport().set_input_as_handled()
 
 
 func _activate_military_target_choice(
