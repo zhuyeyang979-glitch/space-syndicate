@@ -37,6 +37,8 @@ var _drag_start_position := Vector2.ZERO
 var _selection_presentation_generation := 0
 var _active_selection_receipt_id := ""
 var _active_selection_start_rect := Rect2()
+var _hand_keyboard_blocked := false
+var _hand_focus_outline: Panel
 
 
 func _ready() -> void:
@@ -45,6 +47,8 @@ func _ready() -> void:
 	_face.mouse_entered.connect(_on_mouse_entered)
 	_face.mouse_exited.connect(_on_mouse_exited)
 	_face.gui_input.connect(_on_face_gui_input)
+	focus_entered.connect(_show_hand_focus_outline)
+	focus_exited.connect(_hide_hand_focus_outline)
 	if not _presentation_data.is_empty():
 		_face.set_card_data(_presentation_data)
 		tooltip_text = str(_presentation_data.get(
@@ -78,6 +82,7 @@ func configure(
 	_presentation_data = presentation_data.duplicate(true)
 	_draggable = draggable
 	_has_configured_inputs = true
+	_update_hand_keyboard_focus_mode()
 	if is_node_ready():
 		# Preserve interaction, tooltip, Tween, and receipt behavior below. Only
 		# the identical card-face data rebuild is redundant on this owned node.
@@ -216,9 +221,53 @@ func _on_face_clicked(_data: Dictionary) -> void:
 	activated.emit(_payload.duplicate(true))
 
 
-## Compatibility bridge for the production readiness harness and keyboard/mouse
-## adapters.  Real input still arrives through the owned CardFace signal.
+func set_hand_keyboard_blocked(blocked: bool) -> void:
+	if _hand_keyboard_blocked == blocked:
+		return
+	_hand_keyboard_blocked = blocked
+	_update_hand_keyboard_focus_mode()
+
+
+func _update_hand_keyboard_focus_mode() -> void:
+	var enabled: bool = not _hand_keyboard_blocked \
+		and _payload.get("authority_zone") == "general_hand" \
+		and _payload.get("projection_role") == "private_hand_card" \
+		and not bool(_presentation_data.get("disabled", _payload.get("disabled", false)))
+	var next_mode := Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
+	if focus_mode == next_mode:
+		return
+	if not enabled and has_focus():
+		release_focus()
+	focus_mode = next_mode
+
+
+func _show_hand_focus_outline() -> void:
+	if not is_instance_valid(_hand_focus_outline):
+		_hand_focus_outline = Panel.new()
+		_hand_focus_outline.name = "HandKeyboardFocusOutline"
+		_hand_focus_outline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var outline := StyleBoxFlat.new()
+		outline.draw_center = false
+		outline.border_color = Color("#ffe4a1")
+		outline.set_border_width_all(3)
+		outline.set_corner_radius_all(7)
+		_hand_focus_outline.add_theme_stylebox_override("panel", outline)
+		_face.add_child(_hand_focus_outline)
+		_hand_focus_outline.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hand_focus_outline.show()
+
+
+func _hide_hand_focus_outline() -> void:
+	if is_instance_valid(_hand_focus_outline):
+		_hand_focus_outline.hide()
+
+
 func _gui_input(event: InputEvent) -> void:
+	if event is InputEventKey and has_focus() and focus_mode == Control.FOCUS_ALL \
+		and event.is_action_pressed(&"ui_accept") and not event.is_echo():
+		_on_face_clicked(_payload)
+		accept_event()
+		return
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
 		if button.button_index == MOUSE_BUTTON_RIGHT and button.pressed:

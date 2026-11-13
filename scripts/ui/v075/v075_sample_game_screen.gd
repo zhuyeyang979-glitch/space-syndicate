@@ -7978,6 +7978,7 @@ func _render_general_hand(facts: Dictionary) -> void:
 			)
 			if card == null:
 				continue
+			card.set_hand_keyboard_blocked(_commercial_menu_is_visible())
 			card.activated.connect(_on_hand_card_activated)
 			card.drag_started.connect(_on_hand_card_dragged)
 			card.hover_summary.connect(
@@ -9488,7 +9489,11 @@ func _commercial_menu_is_visible() -> bool:
 
 
 func _on_commercial_menu_visibility_changed() -> void:
-	if not _commercial_menu_is_visible():
+	var menu_open := _commercial_menu_is_visible()
+	for child in _hand_rail.get_children():
+		if child is V075InteractiveCardFace:
+			(child as V075InteractiveCardFace).set_hand_keyboard_blocked(menu_open)
+	if not menu_open:
 		return
 	var drag_was_active := _manual_drag_active
 	_reset_manual_drag()
@@ -11325,7 +11330,7 @@ func _queue_target_binding(
 
 
 func _on_hand_card_activated(payload: Dictionary) -> void:
-	if _v076_screen_steps_blocks_input():
+	if _commercial_menu_is_visible() or _v076_screen_steps_blocks_input():
 		return
 	if not _v076_buffered_action_context_by_intent.is_empty():
 		return

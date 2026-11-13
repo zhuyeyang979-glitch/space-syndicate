@@ -144,6 +144,10 @@
     "sha256": "9684ad87e5bf1d28cb58faf434e3f434b993d56aec0070a365055e6eef52427d"
   },
   {
+    "path": "scripts/ui/v075/v075_interactive_card_face.gd",
+    "sha256": "b5570d5c12bec1cd2705f4d86429fd3655be9ee92fa90245173bf2e4175a63f4"
+  },
+  {
     "path": "scripts/ui/v075/v075_new_game_loading_overlay.gd",
     "sha256": "1c6ce8069266e2d8230ad969d6074fc208c8885e3b3dd88a8e77cd6140359d87"
   },
@@ -153,7 +157,7 @@
   },
   {
     "path": "scripts/ui/v075/v075_sample_game_screen.gd",
-    "sha256": "a52fba0e231cbce9861bc9bc48dc88b0961fae8fc99b9f0cf1c00e7f9532ee82"
+    "sha256": "b00e1ddd206117fc794c6b67da11241bd60b160c3840956d0113aca9aadcf812"
   },
   {
     "path": "scripts/ui/v076/v076_chapter_goal_readable_layout.gd",
