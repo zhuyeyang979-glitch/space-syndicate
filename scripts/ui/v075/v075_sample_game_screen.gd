@@ -549,6 +549,7 @@ var _v076_facility_target_generation := 0
 var _v076_facility_target_resume_scheduled := false
 # Presentation-only controls; release recomputes current rules.
 var _v076_publication_controls_pending := false
+var _track_acquisition_phase_rejection := ""
 var _v076_publication_control_tooltips: Dictionary = {}
 var _active_hand_category := "general"
 var _pending_public_card_instance_ids: Dictionary = {}
@@ -7358,15 +7359,25 @@ func _refresh_track() -> void:
 	super._refresh_track()
 	if _planet_first_candidate_enabled():
 		_bind_planet_first_supply_details()
-	_set_track_acquisition_publication_pending(_v076_facility_publication_busy())
+	_sync_track_acquisition_controls(_v076_facility_publication_busy(), true)
 
 
-func _set_track_acquisition_publication_pending(pending: bool) -> void:
+func _sync_track_acquisition_controls(pending: bool, rail_refreshed := false) -> void:
 	if not is_instance_valid(_track_rail):
 		return
+	var phase_reason := _track_acquisition_phase_rejection_reason()
+	var phase_rejection := _purchase_rejection_text(phase_reason) if not phase_reason.is_empty() else ""
+	if (
+		not rail_refreshed
+		and pending == _v076_publication_controls_pending
+		and phase_rejection == _track_acquisition_phase_rejection
+	):
+		return
+	_track_acquisition_phase_rejection = phase_rejection
 	for child in _track_rail.get_children():
 		var card := child as V074TrackCardButton
 		if is_instance_valid(card):
+			card.set_acquisition_phase_rejection(phase_rejection)
 			card.set_acquisition_publication_pending(pending)
 
 
@@ -8983,8 +8994,7 @@ func _gate_v076_publication_controls(pending: bool) -> void:
 			button.tooltip_text = str(_v076_publication_control_tooltips[control_id])
 	if not pending:
 		_v076_publication_control_tooltips.clear()
-	if pending != _v076_publication_controls_pending:
-		_set_track_acquisition_publication_pending(pending)
+	_sync_track_acquisition_controls(pending)
 	_v076_publication_controls_pending = pending
 
 
@@ -12537,11 +12547,15 @@ func _own_track_purchase_cost_text(quote: Dictionary) -> String:
 	return "现金 %d（余款 %d）" % [price, current_cash]
 
 
+func _track_acquisition_phase_rejection_reason() -> String:
+	var phase := str(_v075_snapshot.get("phase", _snapshot.get("phase", "idle")))
+	return "" if phase == "submission" else "track_acquisition_outside_submission"
+
+
 func _track_acquisition_rejection_reason(item: Dictionary) -> String:
-	if str(_v075_snapshot.get("phase", _snapshot.get("phase", "idle"))) != (
-		"submission"
-	):
-		return "track_acquisition_outside_submission"
+	var phase_reason := _track_acquisition_phase_rejection_reason()
+	if not phase_reason.is_empty():
+		return phase_reason
 	if item.is_empty():
 		return "track_item_not_claimable"
 	if bool(item.get("claimable", false)):
