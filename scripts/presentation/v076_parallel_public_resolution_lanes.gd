@@ -248,6 +248,7 @@ func _start(receipt: Dictionary, resources: Array[String], slot_index: int) -> b
 		return false
 	var serial := _serial_only(receipt)
 	var target_scale := 1.0 if serial else FACE_SCALE
+	var reduced_motion := bool(_host.call("is_public_resolution_reduced_motion"))
 	if serial:
 		face.size = _host.call("_resolution_focus_size") as Vector2
 		face.pivot_offset = face.size * 0.5
@@ -263,7 +264,7 @@ func _start(receipt: Dictionary, resources: Array[String], slot_index: int) -> b
 	if not _alive() or session != _session:
 		face.queue_free()
 		return false
-	face.scale = Vector2.ONE * target_scale * 0.82
+	face.scale = Vector2.ONE * target_scale * (1.0 if reduced_motion else 0.82)
 	face.modulate = Color(1.0, 1.0, 1.0, 0.0)
 	var target_rect := face.get_global_rect()
 	var source_rect: Rect2 = _host.call("resolution_sidecar_global_rect") as Rect2
@@ -293,7 +294,8 @@ func _start(receipt: Dictionary, resources: Array[String], slot_index: int) -> b
 	_set_label(receipt_id, "FOCUSED")
 	var tween := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_records[receipt_id]["tween"] = tween
-	tween.tween_property(face, "scale", Vector2.ONE * target_scale, 0.240)
+	if not reduced_motion:
+		tween.tween_property(face, "scale", Vector2.ONE * target_scale, 0.240)
 	tween.tween_property(face, "modulate:a", 1.0, 0.240)
 	tween.finished.connect(Callable(self, "_advance").bind(receipt_id, session, lease))
 	_host.emit_signal("resolution_presentation_started", receipt.duplicate(true), {
