@@ -12462,19 +12462,8 @@ func _render_monster_card_mode_popup(payload: Dictionary) -> void:
 	_monster_mode_popup_card_id = card_id
 	_region_popup.visible = true
 	_region_popup_title.text = "怪兽牌 · 预绑定模式"
-	_region_popup_body.text = (
-		"[indent][b]%s[/b] · %s\n"
-		+ "模式在锁定前选择；结算时不会自动转换。\n"
-		+ "当前合法模式 %d / 4[/indent]"
-	) % [
-		_card_type_label(str(payload.get("definition_id", ""))),
-		str(COLOR_LABELS.get(
-			str(payload.get("primary_color", "")),
-			payload.get("primary_color", "")
-		)),
-		options.size(),
-	]
 	_clear_children(_region_popup_choices)
+	var available_mode_count := 0
 	for mode in MONSTER_CARD_MODES:
 		var mode_options: Array = []
 		for option_variant in options:
@@ -12482,6 +12471,7 @@ func _render_monster_card_mode_popup(payload: Dictionary) -> void:
 			if str(option.get("monster_card_mode", "")) == mode:
 				mode_options.append(option)
 		if not mode_options.is_empty():
+			available_mode_count += 1
 			var row := HBoxContainer.new()
 			row.custom_minimum_size = Vector2(0.0, 42.0)
 			row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -12527,6 +12517,20 @@ func _render_monster_card_mode_popup(payload: Dictionary) -> void:
 				Color("#68788d")
 			)
 			_region_popup_choices.add_child(unavailable)
+	_region_popup_body.text = (
+		"[indent][b]%s[/b] · %s\n"
+		+ "模式在锁定前选择；结算时不会自动转换。\n"
+		+ "可用模式 %d / %d · 目标选项 %d[/indent]"
+	) % [
+		_card_type_label(str(payload.get("definition_id", ""))),
+		str(COLOR_LABELS.get(
+			str(payload.get("primary_color", "")),
+			payload.get("primary_color", "")
+		)),
+		available_mode_count,
+		MONSTER_CARD_MODES.size(),
+		options.size(),
+	]
 
 
 func _monster_card_options_for_card(card_id: String) -> Array:
