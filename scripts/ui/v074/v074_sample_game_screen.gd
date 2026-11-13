@@ -1070,66 +1070,43 @@ func _refresh_track_visual_end_parity(
 
 
 func _track_slot_geometry_debug() -> Dictionary:
-	if _v076_vertical_supply_axis():
-		var vertical_rows: Array[Dictionary] = []
-		var rail_transform := _track_rail.get_global_transform_with_canvas()
-		for index in range(_track_rail.get_child_count()):
-			var child := _track_rail.get_child(index) as Control
-			if child == null:
-				continue
-			var expected := rail_transform * Vector2(0.0, child.position.y)
-			var rect := child.get_global_rect()
-			vertical_rows.append({
-				"child_index": index,
-				"slot_index": int(child.get_meta("track_local_slot_index", -1)),
-				"vacancy": bool(child.get_meta("track_vacancy", false)),
-				"local_y": child.position.y,
-				"global_y": rect.position.y,
-				"height": rect.size.y,
-				"expected_y": expected.y,
-				"delta": rect.position.y - expected.y,
-			})
-		return {
-			"presentation_axis": "y",
-			"rail_position_y": _track_rail.position.y,
-			"slot_pitch": _track_step_width(),
-			"rows": vertical_rows,
-		}
-	var detail: Dictionary = {
-		"rail_position_x": (
-			_track_rail.position.x
-			if _track_rail != null and is_instance_valid(_track_rail)
-			else 0.0
-		),
-		"step_width": _track_step_width(),
-		"rows": [],
-	}
-	if _track_rail == null or not is_instance_valid(_track_rail):
+	var detail := {"rows": []}
+	if not is_instance_valid(_track_rail):
 		return detail
-	var first := _track_rail.get_child(0) as Control
-	var first_rect := first.get_global_rect() if first != null else Rect2()
-	var pitch := _track_step_width()
-	var rows: Array = []
-	for child_index in range(_track_rail.get_child_count()):
-		var child := _track_rail.get_child(child_index) as Control
+	var vertical := _v076_vertical_supply_axis()
+	var rail_transform := _track_rail.get_global_transform()
+	var separation := float(_track_rail.get_theme_constant("separation"))
+	var expected_axis := 0.0
+	var rows: Array[Dictionary] = []
+	for index in range(_track_rail.get_child_count()):
+		var child := _track_rail.get_child(index) as Control
 		if child == null:
 			continue
-		var slot_index := int(child.get_meta("track_local_slot_index", -1))
-		var rect := child.get_global_rect()
+		var local_axis := child.position.y if vertical else child.position.x
+		if index == 0 and _track_rail.alignment != BoxContainer.ALIGNMENT_BEGIN:
+			expected_axis = local_axis
+		var expected_local := Vector2(0.0, local_axis) if vertical else child.position
+		var expected_pivot := rail_transform * (expected_local + child.pivot_offset)
+		var rendered_pivot := child.get_global_transform() * child.pivot_offset
 		rows.append({
-			"child_index": child_index,
-			"slot_index": slot_index,
+			"child_index": index,
+			"slot_index": int(child.get_meta("track_local_slot_index", -1)),
 			"vacancy": bool(child.get_meta("track_vacancy", false)),
-			"local_x": child.position.x,
-			"global_x": rect.position.x,
-			"width": rect.size.x,
-			"expected_x": first_rect.position.x + float(slot_index) * pitch,
-			"delta": rect.position.x
-			- (first_rect.position.x + float(slot_index) * pitch),
+			"local_axis": local_axis,
+			"expected_axis": expected_axis,
+			"axis_error": local_axis - expected_axis,
+			"pivot_error_x": rendered_pivot.x - expected_pivot.x,
+			"pivot_error_y": rendered_pivot.y - expected_pivot.y,
+			"scale_x": child.scale.x,
+			"scale_y": child.scale.y,
 		})
-	detail["first_global_x"] = first_rect.position.x
-	detail["rows"] = rows
-	return detail
+		expected_axis += (child.size.y if vertical else child.size.x) + separation
+	return {
+		"presentation_axis": "y" if vertical else "x",
+		"rail_offset": _v076_track_axis_value(_track_rail.position),
+		"separation": separation,
+		"rows": rows,
+	}
 
 
 func _capture_track_screen_rects() -> Dictionary:
@@ -1330,44 +1307,42 @@ func _track_vacancies_match_authoritative_slots() -> bool:
 func _track_children_match_authoritative_slots(
 	vacancy_kind: bool
 ) -> bool:
-	if _track_rail == null or not is_instance_valid(_track_rail):
+	if not is_instance_valid(_track_rail):
 		return false
+	var vertical := _v076_vertical_supply_axis()
 	if absf(_v076_track_axis_value(_track_rail.position)) > 0.5 or _track_rail.get_child_count() == 0:
 		return false
-	var rail_transform := _track_rail.get_global_transform_with_canvas()
-	var previous_local_x := -INF
+	var rail_transform := _track_rail.get_global_transform()
+	var separation := float(_track_rail.get_theme_constant("separation"))
+	var expected_axis := 0.0
 	var matched_kind_count := 0
 	for child_index in range(_track_rail.get_child_count()):
 		var child := _track_rail.get_child(child_index) as Control
-		if child == null:
+		if child == null or not Rect2(Vector2.ZERO, child.size).has_area() \
+				or not child.get_global_rect().has_area():
 			return false
 		var slot_index := int(child.get_meta("track_local_slot_index", -1))
-		var is_vacancy := bool(child.get_meta("track_vacancy", false))
 		if slot_index != child_index:
 			return false
-		# A zero/duplicate local x means the HBoxContainer has not completed its
-		# deferred sort yet. Reject that stale frame instead of attesting it.
-		var local_x := _v076_track_axis_value(child.position)
-		if child_index > 0 and local_x <= previous_local_x + 1.0:
+		var local_axis := child.position.y if vertical else child.position.x
+		if child_index == 0 and _track_rail.alignment != BoxContainer.ALIGNMENT_BEGIN:
+			expected_axis = local_axis
+		# Verify the ordered BoxContainer slots using unscaled sizes. Individual
+		# widths may differ by a pixel as the container allocates its spare space.
+		if absf(local_axis - expected_axis) > 1.5:
 			return false
-		previous_local_x = local_x
-		var rect := child.get_global_rect()
-		if not rect.has_area():
+		var expected_local := Vector2(0.0, local_axis) if vertical else child.position
+		var expected_pivot := rail_transform * (expected_local + child.pivot_offset)
+		# The rendered pivot stays at the layout anchor during centered hover
+		# scaling. The visible rectangle's top-left deliberately does not.
+		var rendered_pivot := child.get_global_transform() * child.pivot_offset
+		if absf(rendered_pivot.x - expected_pivot.x) > 1.5 \
+				or (vertical and absf(rendered_pivot.y - expected_pivot.y) > 1.5):
 			return false
-		# Use each child's actual local slot anchor rather than a single first/second
-		# pitch. HBox pixel allocation legitimately rounds individual slots by one
-		# pixel; the local->global transform is the authoritative screen geometry
-		# witness and remains independent of card/vacancy kind.
-		var expected_local := Vector2(0.0, local_x) if _v076_vertical_supply_axis() else Vector2(local_x, 0.0)
-		var expected_global := rail_transform * expected_local
-		if absf(rect.position.x - expected_global.x) > 1.5:
-			return false
-		if _v076_vertical_supply_axis() and absf(rect.position.y - expected_global.y) > 1.5:
-			return false
-		if is_vacancy == vacancy_kind:
+		expected_axis += (child.size.y if vertical else child.size.x) + separation
+		if bool(child.get_meta("track_vacancy", false)) == vacancy_kind:
 			matched_kind_count += 1
-	# Preserve the prior vacany semantics: an empty vacancy set is valid. Card
-	# projections must always contain at least one real card.
+	# An empty vacancy set is valid. A card projection needs a real card.
 	return matched_kind_count > 0 or vacancy_kind
 
 
