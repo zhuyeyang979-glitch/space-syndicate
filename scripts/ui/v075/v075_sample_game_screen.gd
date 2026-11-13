@@ -794,7 +794,7 @@ func _ready() -> void:
 	%RegionPopupClose.pressed.connect(
 		Callable(self, "_on_region_popup_closed_for_action")
 	)
-	_merge_button.gui_input.connect(_on_commodity_merge_opener_gui_input)
+	_merge_button.gui_input.connect(_on_merge_opener_gui_input)
 	_dock_target_rail_in_production_flow()
 	_set_v075_chrome()
 	_configure_standard_economic_mode_setup()
@@ -2059,7 +2059,9 @@ func _process(delta: float) -> void:
 	# This getter reads only the Flow publication counters; no player snapshot.
 	if _v076_facility_publication_busy() != _v076_publication_controls_pending:
 		_refresh_phase()
-		if _current_action_mode in ["purchase", "commodity_merge"]:
+		if _current_action_mode == "normal_merge":
+			_revalidate_current_action()
+		elif _current_action_mode in ["purchase", "commodity_merge"]:
 			_update_current_action_panel()
 	_poll_v076_facility_target_context()
 	if _v076_ui_process_cpu_profile_enabled:
@@ -2283,7 +2285,9 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 			0.0
 		))
 		_refresh_phase()
-		if _current_action_mode == "commodity_merge":
+		if _current_action_mode == "normal_merge":
+			_revalidate_current_action()
+		elif _current_action_mode == "commodity_merge":
 			_update_current_action_panel()
 		_sync_bottom_countdown()
 		_refresh_track()
@@ -4528,6 +4532,19 @@ func _apply_human_flow_receipt(
 		if not accepted:
 			_current_action_reason.text = message
 			_current_action_reason.visible = true
+		_show_toast(message, accepted)
+	elif intent_kind == "merge.normal" and action_before.get("mode") == "normal_merge":
+		_action_submission_pending = false
+		_pending_confirm_binding = {}
+		_current_action_mode = "idle"
+		_current_action_source_surface = ""
+		_refresh_phase()
+		_refresh_targets()
+		var message := "手牌已合成" if accepted else "无法合成，维护状态或手牌组合已变化"
+		if accepted and bool(receipt.get("starter_privilege_consumed", false)):
+			message += "，初始牌特权已消耗"
+		_action_status.text = message
+		_record_action_feedback_latency(action_before)
 		_show_toast(message, accepted)
 	elif intent_kind == "queue.remove":
 		_action_submission_pending = false
@@ -7889,7 +7906,7 @@ func _set_hand_category(category: String) -> void:
 		return
 	if _action_submission_pending:
 		return
-	if _current_action_mode in ["commodity_info", "commodity_install", "commodity_merge"]:
+	if _current_action_mode in ["commodity_info", "commodity_install", "commodity_merge", "normal_merge"]:
 		_cancel_current_action()
 	_active_hand_category = category
 	_selected_commodity_item = {}
@@ -8878,7 +8895,7 @@ func _render_commodity_action_popup() -> void:
 	_clear_children(_region_popup_choices)
 	var card_id := str(_selected_commodity_item.get("instance_id", ""))
 	_sync_commodity_install_rows(card_id)
-	_sync_commodity_merge_choices(card_id, _commodity_merge_input_blocked(_v076_facility_publication_busy()))
+	_sync_commodity_merge_choices(card_id, _merge_input_blocked(_v076_facility_publication_busy()))
 
 
 func _sync_commodity_install_rows(card_id: String) -> void:
@@ -9016,7 +9033,7 @@ func _commodity_merge_phase_reason() -> String:
 	return "合成在提交或维护阶段进行"
 
 
-func _commodity_merge_input_blocked(publication_pending: bool) -> bool:
+func _merge_input_blocked(publication_pending: bool) -> bool:
 	return _action_submission_pending or _v076_screen_steps_blocks_input() or publication_pending
 
 
@@ -9087,7 +9104,7 @@ func _sync_commodity_merge_choices(card_id: String, blocked: bool) -> void:
 
 
 func _choose_commodity_merge_pair(pair: Dictionary) -> void:
-	if _commodity_merge_input_blocked(_v076_facility_publication_busy()) or not _commodity_merge_phase_reason().is_empty():
+	if _merge_input_blocked(_v076_facility_publication_busy()) or not _commodity_merge_phase_reason().is_empty():
 		return
 	var current := _current_commodity_merge_pair(pair)
 	if current.is_empty():
@@ -9104,9 +9121,12 @@ func _request_merge() -> void:
 	if _v076_screen_steps_blocks_input():
 		return
 	if _active_hand_category != "commodity":
-		super._request_merge()
+		if _v075_snapshot.is_empty():
+			super._request_merge()
+		else:
+			_request_normal_merge()
 		return
-	if _commodity_merge_input_blocked(_v076_facility_publication_busy()) or not _commodity_merge_phase_reason().is_empty():
+	if _merge_input_blocked(_v076_facility_publication_busy()) or not _commodity_merge_phase_reason().is_empty():
 		return
 	_clear_selected_card()
 	_selected_track_item = {}
@@ -9121,17 +9141,161 @@ func _request_merge() -> void:
 	_region_popup_title.text = "免费商品合成 · 选择组合"
 	_region_popup_body.text = "合成条件与结果沿用现有商品规则。确认前可检查两张商品；不收费、不占普通行动槽。"
 	_clear_children(_region_popup_choices)
-	_sync_commodity_merge_choices("", _commodity_merge_input_blocked(_v076_facility_publication_busy()))
+	_sync_commodity_merge_choices("", _merge_input_blocked(_v076_facility_publication_busy()))
 	_refresh_targets()
 	_update_current_action_panel()
 
 
-func _on_commodity_merge_opener_gui_input(event: InputEvent) -> void:
+func _normal_merge_available() -> bool:
+	return _v075_snapshot.get("phase") == "maintenance" and not bool(_v075_snapshot.get("maintenance_done", false))
+
+
+func _normal_merge_pairs() -> Array[Dictionary]:
+	var pairs: Array[Dictionary] = []
+	var facts := (_v075_snapshot.get("personal_dbg", {}) as Dictionary).get("facts", {}) as Dictionary
+	for value in facts.get("eligible_merge_pairs", []) as Array:
+		if not value is Array or (value as Array).size() != 2:
+			continue
+		var pair := value as Array
+		var left := str(pair[0])
+		var right := str(pair[1])
+		if left != right and not _hand_card_by_id(left).is_empty() and not _hand_card_by_id(right).is_empty():
+			pairs.append({"left_instance_id": left, "right_instance_id": right})
+	return pairs
+
+
+func _normal_merge_card_label(card: Dictionary) -> String:
+	return "%s%s · L%d · %s" % [
+		_combat_color_label(str(card.get("primary_color", ""))),
+		_card_type_label(str(card.get("definition_id", ""))),
+		int(card.get("level", 1)),
+		"初始牌" if card.get("origin_class") == V075CardDefinitionRegistry.ORIGIN_STARTER else "标准牌",
+	]
+
+
+func _normal_merge_pair_label(pair: Dictionary) -> String:
+	return "%s + %s" % [
+		_normal_merge_card_label(_hand_card_by_id(str(pair.get("left_instance_id", "")))),
+		_normal_merge_card_label(_hand_card_by_id(str(pair.get("right_instance_id", "")))),
+	]
+
+
+func _normal_merge_result_text(left: Dictionary, consumes_starter: bool) -> String:
+	var card_type := str(left.get("card_type", ""))
+	if V075CardDefinitionRegistry.card_domain(card_type) == "facility":
+		var result_id := V075CardDefinitionRegistry.standard_definition_id(
+			card_type, str(left.get("primary_color", "")), int(left.get("level", 0)) + 1
+		)
+		var result := _v075_card_definition(result_id)
+		if not result.is_empty():
+			var result_text := "合成结果：%s" % _normal_merge_card_label(result)
+			if consumes_starter:
+				result_text += " · 打出需%d点主色资产" % int(result.get("primary_asset_cost", 0))
+			return result_text
+	return "合成结果：一张更高等级的标准牌"
+
+
+func _request_normal_merge() -> void:
+	if _commercial_menu_is_visible() or not _normal_merge_available() or _merge_input_blocked(_v076_facility_publication_busy()):
+		return
+	var pairs := _normal_merge_pairs()
+	if pairs.is_empty():
+		_show_toast("当前没有可合成组合", false)
+		return
+	_clear_selected_card()
+	_selected_track_item = {}
+	_selected_commodity_item = {}
+	_pending_confirm_binding = {}
+	_current_action_mode = "normal_merge"
+	_current_action_source_surface = "normal_merge_toolbar"
+	_current_action_started_msec = Time.get_ticks_msec()
+	ReadableCardDetail.close_for(self)
+	_region_popup.visible = false
+	if pairs.size() == 1:
+		_pending_confirm_binding = pairs[0]
+	else:
+		_region_popup_title.text = "普通手牌合成 · 选择组合"
+		_region_popup_body.text = "选择要消耗的两张手牌。预览后可在当前行动区确认或取消。"
+		_clear_children(_region_popup_choices)
+		var row := HBoxContainer.new()
+		row.name = "NormalMergePairRow"
+		row.add_theme_constant_override("separation", 7)
+		var menu := OptionButton.new()
+		menu.name = "NormalMergePairOption"
+		menu.custom_minimum_size = Vector2(0.0, 42.0)
+		menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		menu.fit_to_longest_item = false
+		menu.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		var choose := Button.new()
+		choose.name = "NormalMergeChooseButton"
+		choose.custom_minimum_size = Vector2(118.0, 42.0)
+		choose.text = "预览所选组合"
+		choose.pressed.connect(_choose_normal_merge_pair.bind(menu))
+		menu.item_selected.connect(func(index: int) -> void:
+			choose.disabled = index <= 0 or _merge_input_blocked(_v076_facility_publication_busy())
+		)
+		row.add_child(menu)
+		row.add_child(choose)
+		_region_popup_choices.add_child(row)
+		_region_popup.visible = true
+		_sync_normal_merge_menu(pairs)
+	_refresh_targets()
+
+
+func _sync_normal_merge_menu(pairs: Array[Dictionary]) -> void:
+	var row := _region_popup_choices.get_node_or_null("NormalMergePairRow") as HBoxContainer
+	if not _region_popup.visible or row == null:
+		return
+	var menu := row.get_node("NormalMergePairOption") as OptionButton
+	var choose := row.get_node("NormalMergeChooseButton") as Button
+	var selected := menu.get_selected_metadata() as Dictionary if menu.selected > 0 else {}
+	var matches := menu.item_count == pairs.size() + 1
+	if matches:
+		for index in range(pairs.size()):
+			if menu.get_item_metadata(index + 1) != pairs[index] or menu.get_item_text(index + 1) != _normal_merge_pair_label(pairs[index]):
+				matches = false
+				break
+	if not matches:
+		menu.get_popup().hide()
+		menu.clear()
+		menu.add_item("请选择合成组合")
+		for pair in pairs:
+			menu.add_item(_normal_merge_pair_label(pair))
+			menu.set_item_metadata(menu.item_count - 1, pair)
+		menu.select(pairs.find(selected) + 1)
+	menu.disabled = pairs.is_empty()
+	choose.disabled = menu.selected <= 0 or _merge_input_blocked(_v076_facility_publication_busy())
+
+
+func _choose_normal_merge_pair(menu: OptionButton) -> void:
+	if _current_action_mode != "normal_merge" or not _region_popup.is_visible_in_tree() \
+			or _commercial_menu_is_visible() or not _normal_merge_available() \
+			or _merge_input_blocked(_v076_facility_publication_busy()) or menu.selected <= 0:
+		return
+	var pair := menu.get_selected_metadata() as Dictionary
+	var pairs := _normal_merge_pairs()
+	if pair not in pairs:
+		_sync_normal_merge_menu(pairs)
+		_show_toast("手牌合成组合已变化，请重新选择", false)
+		return
+	_pending_confirm_binding = pair
+	_region_popup.visible = false
+	_update_current_action_panel()
+
+
+func _on_merge_opener_gui_input(event: InputEvent) -> void:
 	if not event.is_action_pressed(&"ui_focus_next", false, true) or not _merge_button.has_focus():
 		return
 	if _commercial_menu_is_visible() or _v076_screen_steps_blocks_input() \
-			or _active_hand_category != "commodity" or _current_action_mode != "commodity_merge" \
 			or not _region_popup.is_visible_in_tree() or not _pending_confirm_binding.is_empty():
+		return
+	if _current_action_mode == "normal_merge":
+		var menu := _region_popup_choices.get_node_or_null("NormalMergePairRow/NormalMergePairOption") as OptionButton
+		if menu != null and menu.is_visible_in_tree() and not menu.disabled:
+			menu.grab_focus()
+			_merge_button.accept_event()
+		return
+	if _active_hand_category != "commodity" or _current_action_mode != "commodity_merge":
 		return
 	if _region_popup_choices.get_child_count() == 0 \
 			or not _region_popup_choices.get_child(0).has_meta("commodity_merge_popup_title"):
@@ -9162,11 +9326,13 @@ func _refresh_phase() -> void:
 	_update_final_settlement_phase_label()
 	_finish_button.disabled = _finish_button.disabled or bool(_snapshot.get("maintenance_done", false))
 	var publication_pending := _v076_facility_publication_busy()
-	var merge_blocked := _commodity_merge_input_blocked(publication_pending)
+	var merge_blocked := _merge_input_blocked(publication_pending)
 	if _active_hand_category == "commodity":
 		_merge_button.disabled = not _commodity_merge_phase_reason().is_empty() or merge_blocked
 		_merge_button.text = "商品合成"
 	else:
+		if not _v075_snapshot.is_empty():
+			_merge_button.disabled = not _normal_merge_available() or merge_blocked
 		_merge_button.text = "合成"
 	_gate_v076_publication_controls(publication_pending)
 	if _region_popup.visible:
@@ -11144,7 +11310,7 @@ func _refresh_targets() -> void:
 	# is waiting for its explicit owner-private mode/mission choice.
 	var combat_domain := _v075_card_domain(_selected_card_definition_id)
 	var target_panel := $RootMargin/Shell/TargetPanel as Control
-	if combat_domain in ["monster", "military"] or _current_action_mode in ["commodity_info", "commodity_install", "commodity_merge"]:
+	if combat_domain in ["monster", "military"] or _current_action_mode in ["commodity_info", "commodity_install", "commodity_merge", "normal_merge"]:
 		if target_panel != null:
 			target_panel.visible = false
 		_update_current_action_panel()
@@ -12073,7 +12239,7 @@ func _confirm_current_action() -> void:
 				"commodity_mode": str(current.get("commodity_mode", "")),
 			})
 		"commodity_merge":
-			if _commodity_merge_input_blocked(_v076_facility_publication_busy()) or not _commodity_merge_phase_reason().is_empty():
+			if _merge_input_blocked(_v076_facility_publication_busy()) or not _commodity_merge_phase_reason().is_empty():
 				_update_current_action_panel()
 				return
 			var pair := _current_commodity_merge_pair(_pending_confirm_binding)
@@ -12086,6 +12252,17 @@ func _confirm_current_action() -> void:
 			_action_submission_pending = true
 			_current_action_confirm_button.disabled = true
 			_emit_intent("merge.commodity", pair)
+		"normal_merge":
+			if _commercial_menu_is_visible() or not _normal_merge_available() or _merge_input_blocked(_v076_facility_publication_busy()):
+				_revalidate_current_action()
+				return
+			if _pending_confirm_binding not in _normal_merge_pairs():
+				_revalidate_current_action()
+				return
+			_current_action_started_msec = Time.get_ticks_msec()
+			_action_submission_pending = true
+			_current_action_confirm_button.disabled = true
+			_emit_intent("merge.normal", _pending_confirm_binding.duplicate(true))
 		"military":
 			if _selected_card_id.is_empty() or _pending_confirm_binding.is_empty():
 				_current_action_reason.text = "请先选择一个合法军队目标"
@@ -12307,7 +12484,7 @@ func _update_current_action_panel() -> void:
 				] if not pair.is_empty() else "请在弹窗中选择规则允许的合成组合"
 			)
 			var phase_reason := _commodity_merge_phase_reason()
-			var input_blocked := _commodity_merge_input_blocked(_v076_facility_publication_busy())
+			var input_blocked := _merge_input_blocked(_v076_facility_publication_busy())
 			_current_action_reason.text = (
 				"正在合成" if _action_submission_pending
 				else phase_reason if not phase_reason.is_empty()
@@ -12317,6 +12494,25 @@ func _update_current_action_panel() -> void:
 			_current_action_reason.visible = true
 			_current_action_confirm_button.text = "确认免费合成"
 			_current_action_confirm_button.disabled = pair.is_empty() or not phase_reason.is_empty() or input_blocked
+		"normal_merge":
+			var pair := _pending_confirm_binding
+			_current_action_title.text = "普通手牌合成"
+			_current_action_confirm_button.text = "确认合成"
+			_current_action_confirm_button.disabled = pair.is_empty() or not _normal_merge_available() or _merge_input_blocked(_v076_facility_publication_busy())
+			_current_action_details.text = "请先选择要合成的两张手牌" if pair.is_empty() else _normal_merge_pair_label(pair)
+			_current_action_reason.text = ""
+			if not pair.is_empty():
+				var left := _hand_card_by_id(str(pair.get("left_instance_id", "")))
+				var right := _hand_card_by_id(str(pair.get("right_instance_id", "")))
+				var consumes_starter: bool = (
+					left.get("origin_class") == V075CardDefinitionRegistry.ORIGIN_STARTER
+					or right.get("origin_class") == V075CardDefinitionRegistry.ORIGIN_STARTER
+				)
+				_current_action_reason.text = "初始牌特权将永久消耗。" if consumes_starter else "确认后消耗这两张手牌。"
+				_current_action_details.text += "\n" + _normal_merge_result_text(left, consumes_starter)
+			if _action_submission_pending:
+				_current_action_reason.text = "正在合成"
+			_current_action_reason.visible = true
 		_:
 			_current_action_title.text = "当前行动 · 请选择卡牌"
 			_current_action_details.text = "点击手牌选择行动。" + HAND_DRAG_HELP
@@ -12630,6 +12826,17 @@ func _revalidate_current_action() -> void:
 			if not _pending_confirm_binding.is_empty() and _current_commodity_merge_pair(_pending_confirm_binding).is_empty():
 				_pending_confirm_binding = {}
 				_show_toast("商品合成组合已变化，请重新选择", false)
+		"normal_merge":
+			if not _normal_merge_available():
+				_cancel_current_action()
+				_show_toast("本轮维护已结束", false)
+				return
+			var pairs := _normal_merge_pairs()
+			if not _pending_confirm_binding.is_empty() and _pending_confirm_binding not in pairs:
+				_cancel_current_action()
+				_show_toast("手牌合成组合已变化，请重新选择", false)
+				return
+			_sync_normal_merge_menu(pairs)
 		"card_play", "military":
 			var selected_card := _selected_hand_card()
 			if selected_card.is_empty():
