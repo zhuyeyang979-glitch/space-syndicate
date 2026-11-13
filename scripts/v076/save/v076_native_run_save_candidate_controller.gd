@@ -224,6 +224,8 @@ func _on_load_pressed() -> void:
 	_update_public_identity(bundle)
 	_status_label.text = "已恢复同一局并暂停。库存、GDP、已支付仓库及本批费用锁已保留；点击原速度按钮继续。"
 	_refresh_buttons()
+	if is_instance_valid(_game_screen) and _game_screen.has_method("_show_toast"):
+		_game_screen.call("_show_toast", "已恢复同一局并暂停。点击 1×、2× 或 4× 继续。", true)
 
 
 func _candidate_close_restored_start_overlay() -> Dictionary:
