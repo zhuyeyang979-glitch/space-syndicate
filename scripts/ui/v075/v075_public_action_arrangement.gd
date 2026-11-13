@@ -2586,10 +2586,13 @@ func _build_submission_overlap_panel() -> void:
 	_submission_overlap_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_submission_overlap_panel.add_theme_stylebox_override("panel", _popout_style())
 	_submission_overlap_panel.minimum_size_changed.connect(_sync_submission_overlap, CONNECT_DEFERRED)
+	var stage := get_parent() as Control
+	if is_instance_valid(stage) and stage.name == &"PlanetStageViewport":
+		stage.resized.connect(_queue_submission_overlap_stage_resize)
 	_popout_host.add_child(_submission_overlap_panel)
 	_submission_overlap_rows = VBoxContainer.new()
 	_submission_overlap_rows.name = "PublicSubmissionOverlapRows"
-	_submission_overlap_rows.add_theme_constant_override("separation", 2)
+	_submission_overlap_rows.add_theme_constant_override("separation", 1)
 	_submission_overlap_panel.add_child(_submission_overlap_rows)
 	var header := HBoxContainer.new()
 	_submission_overlap_rows.add_child(header)
@@ -2626,6 +2629,16 @@ func _build_submission_overlap_panel() -> void:
 		_submission_overlap_collapsed_batch_id = ""
 		_update_submission_overlap_visibility()
 	)
+
+
+func _queue_submission_overlap_stage_resize() -> void:
+	if not _presentation_tree_active() or not _submission_overlap_requested:
+		return
+	# Stage resize is emitted before its nested host and scale hint finish layout.
+	# Recheck once on the next frame, coalescing resize signals in this frame.
+	var next_frame := get_tree().process_frame
+	if not next_frame.is_connected(_sync_submission_overlap):
+		next_frame.connect(_sync_submission_overlap, CONNECT_ONE_SHOT | CONNECT_DEFERRED)
 
 
 func _sync_submission_overlap() -> void:
