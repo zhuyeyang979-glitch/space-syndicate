@@ -2553,7 +2553,10 @@ func _submission_overlap_rect() -> Rect2:
 			var bounds := control.get_global_rect()
 			if bounds.end.x > left and bounds.position.x < left + width:
 				top = maxf(top, bounds.end.y + DRAWER_SAFE_EDGE_MARGIN)
-	var height := minf(248.0, host_rect.end.y - top - DRAWER_SAFE_EDGE_MARGIN)
+	var preferred_height := EXPANDED_HEIGHT
+	if _submission_overlap_mounted():
+		preferred_height = maxf(preferred_height, _submission_overlap_panel.get_combined_minimum_size().y)
+	var height := minf(preferred_height, host_rect.end.y - top - DRAWER_SAFE_EDGE_MARGIN)
 	if width < 170.0 or height < 236.0:
 		return Rect2()
 	return Rect2(Vector2(left, top), Vector2(width, height))
@@ -2566,9 +2569,11 @@ func _build_submission_overlap_panel() -> void:
 	_submission_overlap_panel.hide()
 	_submission_overlap_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_submission_overlap_panel.add_theme_stylebox_override("panel", _popout_style())
+	_submission_overlap_panel.minimum_size_changed.connect(_sync_submission_overlap, CONNECT_DEFERRED)
 	_popout_host.add_child(_submission_overlap_panel)
 	_submission_overlap_rows = VBoxContainer.new()
 	_submission_overlap_rows.name = "PublicSubmissionOverlapRows"
+	_submission_overlap_rows.add_theme_constant_override("separation", 2)
 	_submission_overlap_panel.add_child(_submission_overlap_rows)
 	var header := HBoxContainer.new()
 	_submission_overlap_rows.add_child(header)
@@ -2579,13 +2584,21 @@ func _build_submission_overlap_panel() -> void:
 	var close := Button.new()
 	close.name = "PublicSubmissionOverlapClose"
 	close.text = "收起"
+	close.custom_minimum_size.y = 32.0
+	close.add_theme_font_size_override("font_size", 13)
 	header.add_child(close)
+	for state in [&"normal", &"hover", &"pressed"]:
+		var compact_style := close.get_theme_stylebox(state).duplicate() as StyleBox
+		compact_style.set_content_margin(SIDE_TOP, 4.0)
+		compact_style.set_content_margin(SIDE_BOTTOM, 4.0)
+		close.add_theme_stylebox_override(state, compact_style)
 	close.pressed.connect(func() -> void:
 		_submission_overlap_collapsed_batch_id = _resolution_batch_id
 		_update_submission_overlap_visibility()
 	)
 	_submission_overlap_detail = Label.new()
 	_submission_overlap_detail.text = "悬停牌面查看效果"
+	_submission_overlap_detail.add_theme_font_size_override("font_size", 14)
 	_submission_overlap_detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_submission_overlap_rows.add_child(_submission_overlap_detail)
 	_submission_overlap_handle = Button.new()
