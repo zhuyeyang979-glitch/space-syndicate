@@ -502,6 +502,7 @@ var _current_action_source_surface := ""
 var _track_purchase_hover_source_id := ""
 var _current_action_started_msec := 0
 var _local_public_feedback: Array[Dictionary] = []
+var _latest_owned_card_queue_feedback: Dictionary = {}
 var _action_feedback_samples_msec: Array[int] = []
 var _public_action_feed_visible_count := 0
 var _blank_public_action_count := 0
@@ -1797,6 +1798,7 @@ func _reset_card_table_presentation_bridge() -> void:
 
 
 func _prepare_card_table_surfaces_for_new_game() -> void:
+	_latest_owned_card_queue_feedback.clear()
 	_reset_private_pending()
 	_reset_military_pending()
 	_clear_v076_facility_target_context()
@@ -4402,7 +4404,7 @@ func _apply_human_flow_receipt(
 				"cost_label": "资产预留",
 				"status_label": "SUBMITTED",
 				"result_label": "待本批锁定",
-			})
+			}, accepted_action_id)
 			_restore_public_arrangement_after_target_selection()
 		else:
 			_show_toast(_submission_asset_rejection_text(str(
@@ -8966,8 +8968,21 @@ func _refresh_history() -> void:
 				seen_receipts,
 				_combat_history_entry(row_variant as Dictionary)
 			)
-	if entries.size() > 10:
-		entries.assign(entries.slice(entries.size() - 10))
+	var current_queue_feedback := _live_owned_card_queue_feedback()
+	var history_limit := 10
+	if not _latest_owned_card_queue_feedback.is_empty():
+		var tracked_entry := _latest_owned_card_queue_feedback["entry"] as Dictionary
+		entries.erase(tracked_entry)
+		if current_queue_feedback.is_empty():
+			# A published lock/removal/phase change retires only this exact queued note.
+			_local_public_feedback.erase(tracked_entry)
+			_latest_owned_card_queue_feedback.clear()
+		else:
+			history_limit -= 1
+	if entries.size() > history_limit:
+		entries.assign(entries.slice(entries.size() - history_limit))
+	if not current_queue_feedback.is_empty():
+		entries.push_front(current_queue_feedback)
 	var lines: Array[String] = []
 	_blank_public_action_count = 0
 	for entry in entries:
@@ -8979,6 +8994,10 @@ func _refresh_history() -> void:
 	if lines.is_empty():
 		lines.append("[color=#8ca2bd]等待第一条公开行动[/color]")
 		_current_action_banner.text = "当前：等待公开行动"
+	elif not current_queue_feedback.is_empty():
+		_current_action_banner.text = "当前：入队 · %s → %s" % [
+			current_queue_feedback["subject_label"], current_queue_feedback["target_label"],
+		]
 	else:
 		_current_action_banner.text = "当前：%s" % _plain_public_action_line(
 			entries.back()
@@ -9502,7 +9521,21 @@ func _append_unique_action_feed_entry(
 	entries.append(entry)
 
 
-func _append_local_public_feedback(entry: Dictionary) -> void:
+func _live_owned_card_queue_feedback() -> Dictionary:
+	if _latest_owned_card_queue_feedback.is_empty() or str(_v075_snapshot.get("phase", "")) != "submission" \
+		or bool(_v075_snapshot.get("submission_locked", false)):
+		return {}
+	var action_id := str(_latest_owned_card_queue_feedback["action_id"])
+	var viewer_id := str(_v075_snapshot.get("viewer_id", ""))
+	if not viewer_id.is_empty():
+		for row in _v075_snapshot.get("queued_actions", []) as Array:
+			if row is Dictionary and str(row.get("action_id", "")) == action_id \
+				and str(row.get("actor_id", "")) == viewer_id:
+				return _latest_owned_card_queue_feedback["entry"] as Dictionary
+	return {}
+
+
+func _append_local_public_feedback(entry: Dictionary, queued_action_id := "") -> void:
 	_local_feedback_sequence += 1
 	var sanitized := {
 		"public_receipt_identity": str(entry.get(
@@ -9518,6 +9551,10 @@ func _append_local_public_feedback(entry: Dictionary) -> void:
 		"result_label": str(entry.get("result_label", "成功")),
 	}
 	_local_public_feedback.append(sanitized)
+	if not queued_action_id.is_empty():
+		if not _latest_owned_card_queue_feedback.is_empty():
+			_local_public_feedback.erase(_latest_owned_card_queue_feedback["entry"] as Dictionary)
+		_latest_owned_card_queue_feedback = {"action_id": queued_action_id, "entry": sanitized}
 	while _local_public_feedback.size() > 6:
 		_local_public_feedback.pop_front()
 	_refresh_history()
