@@ -6,8 +6,8 @@ const TRACK_HOVER_SCALE := Vector2(1.025, 1.025)
 var _track_hover_tween: Tween
 var _acquisition_publication_pending := false
 var _acquisition_phase_rejection := ""
-var _badge_before_publication := ""
-var _claimability_label_before_publication := ""
+var _base_badge := ""
+var _base_claimability_label := ""
 
 
 func _init() -> void:
@@ -25,7 +25,7 @@ func configure(
 	accent_color: Color,
 	badge_text: String = ""
 ) -> void:
-	set_acquisition_publication_pending(false)
+	_acquisition_publication_pending = false
 	super.configure(
 		payload,
 		title_text,
@@ -95,6 +95,9 @@ func configure(
 		}.get(reason_code, "等待合法窗口") as String
 		affordance += "\n当前不可取得 · %s" % reason_text
 	tooltip_text = "%s\n%s\n%s" % [title_text, _meta.text, affordance]
+	_base_badge = _badge.text
+	_base_claimability_label = str(get_meta("human_claimability_label", ""))
+	_refresh_acquisition_affordance()
 
 
 func set_acquisition_publication_pending(pending: bool) -> void:
@@ -102,26 +105,26 @@ func set_acquisition_publication_pending(pending: bool) -> void:
 	if blocked == _acquisition_publication_pending:
 		return
 	_acquisition_publication_pending = blocked
-	if blocked:
-		_badge_before_publication = _badge.text
-		_claimability_label_before_publication = str(get_meta("human_claimability_label", ""))
-		_badge.text = "COMMODITY · 同步中" if _payload.get("card_kind") == "commodity_card" else "NORMAL · 同步中"
-		set_meta("human_claimability_label", "同步中")
-	else:
-		_badge.text = _badge_before_publication
-		set_meta("human_claimability_label", _claimability_label_before_publication)
-	_update_acquisition_cursor()
+	_refresh_acquisition_affordance()
 
 
 func set_acquisition_phase_rejection(message: String) -> void:
 	if _acquisition_phase_rejection == message:
 		return
 	_acquisition_phase_rejection = message
-	_update_acquisition_cursor()
+	_refresh_acquisition_affordance()
 
 
-func _update_acquisition_cursor() -> void:
-	var blocked := _acquisition_publication_pending or not _acquisition_phase_rejection.is_empty()
+func _refresh_acquisition_affordance() -> void:
+	var label := ""
+	if not _acquisition_phase_rejection.is_empty():
+		label = "暂不可取"
+	elif _acquisition_publication_pending:
+		label = "同步中"
+	var blocked := not label.is_empty()
+	var kind := "COMMODITY" if _payload.get("card_kind") == "commodity_card" else "NORMAL"
+	_badge.text = "%s · %s" % [kind, label] if blocked else _base_badge
+	set_meta("human_claimability_label", label if blocked else _base_claimability_label)
 	mouse_default_cursor_shape = Control.CURSOR_ARROW if blocked else Control.CURSOR_POINTING_HAND
 
 
