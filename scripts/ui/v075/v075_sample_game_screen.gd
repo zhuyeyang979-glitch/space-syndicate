@@ -11677,17 +11677,24 @@ func _military_target_name(option: Dictionary) -> String:
 	if str(option.get("task_kind", "")) == "assault_region":
 		return _region_label(str(option.get("target_region_id", "")))
 	var source := _combat_public_source(str(option.get("target_monster_source_instance_id", "")))
+	var envelope := option.get("military_target_envelope", {}) as Dictionary
 	var target_name := "公开怪兽"
+	var seat_name := ""
 	var target_generation := int(option.get("target_source_generation", 0))
 	if target_generation > 0 and int(source.get("source_generation", 0)) == target_generation:
 		var public_name := str(source.get("display_name", "")).strip_edges()
 		if not public_name.is_empty():
 			target_name = public_name
-	var envelope := option.get("military_target_envelope", {}) as Dictionary
+		var public_owner := str(source.get("owner_player_id", ""))
+		if public_owner == str(envelope.get("target_monster_owner_player_id", "")):
+			seat_name = _track_player_cue(public_owner, "").strip_edges()
+	var parts := PackedStringArray([target_name])
 	var region_id := str(envelope.get("public_target_region_id", ""))
 	if not region_id.is_empty():
-		return "%s · %s" % [target_name, _region_label(region_id)]
-	return target_name
+		parts.append(_region_label(region_id))
+	if not seat_name.is_empty():
+		parts.append(seat_name)
+	return " · ".join(parts)
 
 
 func _queue_military_target(option: Dictionary) -> void:
