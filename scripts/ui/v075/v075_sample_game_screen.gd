@@ -4098,6 +4098,11 @@ func _request_pacing_multiplier(multiplier: int) -> void:
 			_update_pacing_button_state()
 		_show_toast("教学进行中；结束后恢复 %d×" % multiplier, true)
 		return
+	if not _coach_pacing_gate_active and _coach_pacing_saved:
+		# A player choice after Coach closes supersedes its automatic restore.
+		_coach_pacing_saved = false
+		_coach_pacing_request_pending = false
+		_coach_pacing_request_target = -1
 	_emit_intent("ui.pacing.set", {"multiplier": multiplier})
 
 
@@ -4193,7 +4198,7 @@ func _reconcile_coach_pacing_gate() -> void:
 		return
 	_coach_pacing_request_pending = true
 	_coach_pacing_request_target = target
-	_request_pacing_multiplier(target)
+	_emit_intent("ui.pacing.set", {"multiplier": target})
 
 
 func _restore_coach_pacing_after_frame() -> void:
