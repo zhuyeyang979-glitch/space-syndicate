@@ -111,7 +111,7 @@ var _submission_overlap_title: Label
 var _submission_overlap_placeholder: Control
 var _submission_overlap_original_minimum := Vector2.ZERO
 var _submission_overlap_requested := false
-var _submission_overlap_collapsed := false
+var _submission_overlap_collapsed_batch_id := ""
 var _popout_card_rail: HBoxContainer
 var _popout_detail: Label
 var _transition_layer: Control
@@ -421,6 +421,10 @@ func apply_public_arrangement(
 	var batch_id := str(projection_context.get("batch_id", ""))
 	var fresh_submission := raw_phase == "submission" and not batch_id.is_empty() \
 		and not _last_resolution_projection_batch_id.is_empty() and batch_id != _last_resolution_projection_batch_id
+	if not batch_id.is_empty() and not _submission_overlap_collapsed_batch_id.is_empty():
+		if (raw_phase in ["resolving", "maintenance"] and batch_id == _submission_overlap_collapsed_batch_id) \
+			or (fresh_submission and batch_id != _submission_overlap_collapsed_batch_id):
+			_submission_overlap_collapsed_batch_id = ""
 	var has_pending_cards := safe_entries.any(func(entry: Dictionary) -> bool: return entry.get("projection_role") == "public_pending_card")
 	_submission_overlap_requested = fresh_submission and _parallel_public_lanes_enabled \
 		and _resolution_window_active and (has_pending_cards or _submission_overlap_mounted())
@@ -725,7 +729,7 @@ func reset_for_new_game(reason := "new_game") -> void:
 	_drag_drop_active = false
 	_target_selection_collapse_active = false
 	_submission_overlap_requested = false
-	_submission_overlap_collapsed = false
+	_submission_overlap_collapsed_batch_id = ""
 	_sync_submission_overlap()
 	_popout_user_toggled = false
 	_popout_pinned = false
@@ -2569,7 +2573,7 @@ func _build_submission_overlap_panel() -> void:
 	close.text = "收起"
 	header.add_child(close)
 	close.pressed.connect(func() -> void:
-		_submission_overlap_collapsed = true
+		_submission_overlap_collapsed_batch_id = _resolution_batch_id
 		_update_submission_overlap_visibility()
 	)
 	_submission_overlap_detail = Label.new()
@@ -2582,7 +2586,7 @@ func _build_submission_overlap_panel() -> void:
 	_submission_overlap_handle.hide()
 	_popout_host.add_child(_submission_overlap_handle)
 	_submission_overlap_handle.pressed.connect(func() -> void:
-		_submission_overlap_collapsed = false
+		_submission_overlap_collapsed_batch_id = ""
 		_update_submission_overlap_visibility()
 	)
 
@@ -2629,9 +2633,10 @@ func _sync_submission_overlap() -> void:
 			_submission_overlap_placeholder = null
 			_popout_scroll.custom_minimum_size = _submission_overlap_original_minimum
 			_popout_scroll.visible = _popout_expanded
-			if not _resolution_window_active and _submission_overlap_collapsed:
-				_submission_overlap_collapsed = false
-				if _submission_window_active and _resolution_batch_id != _last_resolution_projection_batch_id and not _popout_pinned:
+			if not _resolution_window_active and not _submission_overlap_collapsed_batch_id.is_empty():
+				var collapsed_current_submission := _submission_overlap_collapsed_batch_id == _resolution_batch_id
+				_submission_overlap_collapsed_batch_id = ""
+				if collapsed_current_submission and _submission_window_active and _resolution_batch_id != _last_resolution_projection_batch_id and not _popout_pinned:
 					_popout_user_toggled = true
 					_last_user_toggle_reason = "toggle_button"
 					_set_popout_expanded(false, true)
@@ -2650,8 +2655,9 @@ func _update_submission_overlap_visibility() -> void:
 	if not is_instance_valid(_submission_overlap_panel):
 		return
 	var mounted := _submission_overlap_mounted()
+	var collapsed := not _submission_overlap_collapsed_batch_id.is_empty()
 	_submission_overlap_panel.visible = mounted and (_drag_drop_active \
-		or not _submission_overlap_collapsed and not _target_selection_collapse_active)
+		or not collapsed and not _target_selection_collapse_active)
 	_submission_overlap_handle.visible = mounted and not _submission_overlap_panel.visible
 	if mounted:
 		_popout_scroll.visible = true
@@ -2736,7 +2742,7 @@ func _input(event: InputEvent) -> void:
 		var key_event := event as InputEventKey
 		if key_event.pressed and not key_event.echo and key_event.keycode == KEY_ESCAPE:
 			if _submission_overlap_mounted() and _submission_overlap_panel.visible:
-				_submission_overlap_collapsed = true
+				_submission_overlap_collapsed_batch_id = _resolution_batch_id
 				_update_submission_overlap_visibility()
 				get_viewport().set_input_as_handled()
 				return
