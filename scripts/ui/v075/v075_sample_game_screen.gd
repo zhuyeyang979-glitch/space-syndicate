@@ -97,6 +97,7 @@ const DEFAULT_PRESENTATION_SETTINGS := {
 	"tooltip_delay_ms": 420,
 }
 const HAND_DRAG_HELP := "拖牌时，在「拖到这里出牌」处松手。"
+const FINAL_SETTLEMENT_DRAIN_LABEL := "正在展示终局"
 const FINAL_SETTLEMENT_DRAIN_POLL_SECONDS := 0.05
 const FINAL_SETTLEMENT_DRAIN_TIMEOUT_MSEC := 180000
 const CARD_RUNTIME_CATALOG_V06 := preload(
@@ -4659,6 +4660,7 @@ func _queue_pending_final_settlement(settlement: Dictionary) -> void:
 	)
 	_pending_final_settlement_progress_signature = ""
 	_pending_final_settlement_last_theater_debug = {}
+	_update_final_settlement_phase_label()
 	_schedule_pending_final_settlement_check(0.0)
 
 
@@ -4830,6 +4832,7 @@ func _present_pending_final_settlement(generation: int) -> void:
 	_pending_final_settlement_deadline_msec = 0
 	_pending_final_settlement_progress_signature = ""
 	_pending_final_settlement_present_count += 1
+	_update_final_settlement_phase_label()
 	super.present_final_settlement(settlement)
 	var queued := _enqueue_final_settlement_presentation(
 		settlement,
@@ -4854,6 +4857,8 @@ func _cancel_pending_final_settlement(_reason: String) -> void:
 	_pending_final_settlement_deadline_msec = 0
 	_pending_final_settlement_progress_signature = ""
 	_pending_final_settlement_cancel_count += 1
+	if _reason != "TREE_EXIT":
+		_update_final_settlement_phase_label()
 
 
 func present_final_settlement_fixture(
@@ -8980,8 +8985,16 @@ func _request_merge() -> void:
 	_update_current_action_panel()
 
 
+func _update_final_settlement_phase_label() -> void:
+	if not _pending_final_settlement.is_empty():
+		_phase_label.text = FINAL_SETTLEMENT_DRAIN_LABEL
+	elif _phase_label.text == FINAL_SETTLEMENT_DRAIN_LABEL:
+		_phase_label.text = "终局结算"
+
+
 func _refresh_phase() -> void:
 	super._refresh_phase()
+	_update_final_settlement_phase_label()
 	_finish_button.disabled = _finish_button.disabled or bool(_snapshot.get("maintenance_done", false))
 	if _active_hand_category == "commodity":
 		var phase := str(_v075_snapshot.get("phase", ""))
