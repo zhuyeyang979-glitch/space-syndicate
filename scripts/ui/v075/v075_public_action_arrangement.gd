@@ -2407,7 +2407,9 @@ func end_drag_drop_mode() -> void:
 
 func drag_drop_rect() -> Rect2:
 	if _submission_overlap_mounted():
-		return _submission_overlap_panel.get_global_rect() if _submission_overlap_panel.is_visible_in_tree() else Rect2()
+		if not _submission_overlap_panel.is_visible_in_tree():
+			return Rect2()
+		return _submission_overlap_panel.get_global_rect().intersection(_planet_map_global_rect())
 	return drawer_global_rect()
 
 
@@ -2553,13 +2555,27 @@ func _submission_overlap_rect() -> Rect2:
 			var bounds := control.get_global_rect()
 			if bounds.end.x > left and bounds.position.x < left + width:
 				top = maxf(top, bounds.end.y + DRAWER_SAFE_EDGE_MARGIN)
-	var preferred_height := EXPANDED_HEIGHT
-	if _submission_overlap_mounted():
-		preferred_height = maxf(preferred_height, _submission_overlap_panel.get_combined_minimum_size().y)
-	var height := minf(preferred_height, host_rect.end.y - top - DRAWER_SAFE_EDGE_MARGIN)
+	var height := host_rect.end.y - top - DRAWER_SAFE_EDGE_MARGIN
 	if width < 170.0 or height < 236.0:
 		return Rect2()
 	return Rect2(Vector2(left, top), Vector2(width, height))
+
+
+func _fit_submission_overlap_panel(available: Rect2) -> void:
+	var header := _submission_overlap_title.get_parent() as Control
+	var separation := _submission_overlap_rows.get_theme_constant("separation")
+	var frame := _submission_overlap_panel.get_theme_stylebox("panel")
+	# Read each child minimum independently. Hiding the footer therefore
+	# never changes the threshold for showing it again.
+	var compact_minimum := frame.get_minimum_size().y + separation \
+		+ header.get_combined_minimum_size().y + _popout_scroll.get_combined_minimum_size().y
+	var full_minimum := compact_minimum + separation + _submission_overlap_detail.get_combined_minimum_size().y
+	var show_detail := full_minimum <= available.size.y
+	_submission_overlap_detail.visible = show_detail
+	var content_minimum := full_minimum if show_detail else compact_minimum
+	_submission_overlap_panel.global_position = available.position
+	_submission_overlap_panel.size = Vector2(available.size.x, minf(maxf(EXPANDED_HEIGHT, content_minimum), available.size.y))
+	_submission_overlap_handle.global_position = available.position
 
 
 func _build_submission_overlap_panel() -> void:
@@ -2672,9 +2688,7 @@ func _sync_submission_overlap() -> void:
 		_visible_rail_render_signature = ""
 		_v076_bounded_invalidation += 1
 	if _submission_overlap_mounted() and target.has_area():
-		_submission_overlap_panel.global_position = target.position
-		_submission_overlap_panel.size = target.size
-		_submission_overlap_handle.global_position = target.position
+		_fit_submission_overlap_panel(target)
 	_update_submission_overlap_visibility()
 
 
