@@ -674,6 +674,7 @@ func _ready() -> void:
 	set_process_input(true)
 	_ensure_central_public_action_arrangement()
 	if is_instance_valid(_commercial_menu_overlay):
+		_virtual_target_rail.set_process_unhandled_key_input(not _commercial_menu_is_visible())
 		_commercial_menu_overlay.visibility_changed.connect(_on_commercial_menu_visibility_changed)
 	if is_instance_valid(_central_public_action_arrangement) and _central_public_action_arrangement.has_method("configure_parallel_public_resource_guard"):
 		_central_public_action_arrangement.call("configure_parallel_public_resource_guard", Callable(self, "_parallel_public_resolution_resources_clear"))
@@ -9539,6 +9540,7 @@ func _commercial_menu_is_visible() -> bool:
 
 func _on_commercial_menu_visibility_changed() -> void:
 	var menu_open := _commercial_menu_is_visible()
+	_virtual_target_rail.set_process_unhandled_key_input(not menu_open)
 	for child in _hand_rail.get_children():
 		if child is V075InteractiveCardFace:
 			(child as V075InteractiveCardFace).set_hand_keyboard_blocked(menu_open)
