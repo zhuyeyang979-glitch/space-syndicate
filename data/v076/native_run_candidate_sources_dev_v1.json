@@ -81,7 +81,7 @@
   },
   {
     "path": "scripts/presentation/v076_parallel_public_resolution_lanes.gd",
-    "sha256": "cd08f4c6f2eca6f9d0bc8627c105ebfeb8673108fd2765c18311096e273af04a"
+    "sha256": "ca463cb6d408d8b61430d6da8d78b58800dedce464058b103805e91f852c6327"
   },
   {
     "path": "scripts/presentation/v076_player_snapshot_tail.gd",
@@ -129,7 +129,7 @@
   },
   {
     "path": "scripts/ui/v073/v073_sample_game_screen.gd",
-    "sha256": "1f78f2ac7380ade1a7a09f3e2aa746a91903a94918ded16885796ce0fd520390"
+    "sha256": "26174fe12fb2b74d743dd7ac10551493b4ac43181c2f1013d1a60c0ff4f60587"
   },
   {
     "path": "scripts/ui/v074/v074_asset_pip_group.gd",
@@ -137,7 +137,7 @@
   },
   {
     "path": "scripts/ui/v074/v074_sample_game_screen.gd",
-    "sha256": "1b133ac39911a9e3c0b91748af73101e40386789428f7aaeb2ea2c6930ada3ca"
+    "sha256": "159ea674a05e890a106a24e8f6aa9f04939256b1f750648dd90b39b07d9d9eee"
   },
   {
     "path": "scripts/ui/v075/v075_combat_player_surface.gd",
@@ -149,11 +149,11 @@
   },
   {
     "path": "scripts/ui/v075/v075_public_action_arrangement.gd",
-    "sha256": "bb94476acb3cb7819c332ec0629514765afdad28a1c6d9695bd0666ae49560cc"
+    "sha256": "48a838e2fa8eacbbd71106a96eb097495edc92e1a8b8bb9606572354c7aaffb3"
   },
   {
     "path": "scripts/ui/v075/v075_sample_game_screen.gd",
-    "sha256": "40577db68dc3245b5ff581f6745f527df5e6ac13320e4638257121798cb63d9c"
+    "sha256": "d3c406815dfca541a0aa353bc95d64291a2899c32129deee4a3dbfb9c00afe8b"
   },
   {
     "path": "scripts/ui/v076/v076_chapter_goal_readable_layout.gd",
@@ -289,7 +289,7 @@
   },
   {
     "path": "scripts/v076/chapter/v076_chapter_coordinator.gd",
-    "sha256": "7090f9f39b90176aeb00ec53c670974d9e328eb329d95f8405bba153cc9ddbfe"
+    "sha256": "6fea80888085fba10cea09bc1555e525494e9f6f3c20e9ef2b4e3adfbcfbd0f7"
   },
   {
     "path": "scripts/v076/chapter/v076_chapter_objective_adapter.gd",
