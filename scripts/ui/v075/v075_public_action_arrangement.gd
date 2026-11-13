@@ -1765,6 +1765,10 @@ func _face_data_for_entry(entry: Dictionary) -> Dictionary:
 		use_case = "公开牌背"
 		target = "未公开"
 	var state_text := public_state_text(str(entry.get("state", "公开")))
+	if local_face and bool(entry.get("viewer_owned", false)) and state_text == "等待提交" \
+		and str(entry.get("projection_role", "")) == "public_pending_card" \
+		and str(entry.get("authority_zone", "")) == "pending_public_submission":
+		state_text = "待锁定"
 	# This public surface is inspection-only. Reuse the two existing miniature
 	# roles for target and public state, without borrowing hand-play legality.
 	var keywords: Array = [
