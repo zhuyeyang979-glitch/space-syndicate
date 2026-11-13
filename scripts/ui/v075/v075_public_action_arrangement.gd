@@ -151,6 +151,7 @@ var _target_mode_collapse_count := 0
 var _target_selection_collapse_active := false
 var _resolution_window_active := false
 var _resolution_batch_id := ""
+var _last_resolution_projection_batch_id := ""
 var _resolution_revision := -1
 var _resolution_receipt_queue: Array[Dictionary] = []
 var _resolution_seen_receipts: Dictionary = {}
@@ -430,14 +431,24 @@ func apply_public_arrangement(
 	_last_public_phase = phase_text
 	var resolving_phase := raw_phase == "resolving" or phase_text == "结算中"
 	var submission_phase := raw_phase == "submission" or phase_text in ["30秒·悬停", "submission"]
-	if not str(projection_context.get("batch_id", "")).is_empty():
-		_resolution_batch_id = str(projection_context.get("batch_id", ""))
+	var batch_id := str(projection_context.get("batch_id", ""))
+	if not batch_id.is_empty():
+		_resolution_batch_id = batch_id
+		if raw_phase in ["resolving", "maintenance"]:
+			_last_resolution_projection_batch_id = batch_id
 	_resolution_revision = int(projection_context.get("revision", _resolution_revision))
 	if submission_phase and not entries.is_empty():
 		# The public batch is a 30-second inspectable arrangement.  Keep the
 		# bounded drawer available for the whole submission window; the user may
 		# still explicitly collapse it or use the map-target collapse path.
 		_submission_window_active = true
+		# The next batch may publish an empty submission snapshot before its cards.
+		# Keep the last resolution batch identity until the real pending rows arrive.
+		if raw_phase == "submission" and not batch_id.is_empty() and not _last_resolution_projection_batch_id.is_empty() and batch_id != _last_resolution_projection_batch_id \
+			and _resolution_window_active and _parallel_public_lanes_enabled and is_instance_valid(_parallel_public_lanes) \
+			and safe_entries.any(func(entry: Dictionary) -> bool: return entry.get("projection_role") == "public_pending_card"):
+			if bool(_parallel_public_lanes.call("close_drained_window")):
+				call_deferred("_update_popout_geometry")
 		_cancel_peek()
 		if not _popout_user_toggled or _drag_drop_active:
 			_set_popout_expanded(true, false)
@@ -671,6 +682,7 @@ func reset_for_new_game(reason := "new_game") -> void:
 	_resolution_focus_global_rect = Rect2()
 	_resolution_window_active = false
 	_resolution_batch_id = ""
+	_last_resolution_projection_batch_id = ""
 	_resolution_revision = -1
 	_resolution_current_terminal_count = 0
 	_resolution_focus_count = 0
@@ -2651,7 +2663,10 @@ func _parallel_public_lanes_state_changed() -> void:
 
 
 func _parallel_public_lanes_close_window() -> void:
-	if not _popout_pinned and not _drag_drop_active and not _popout_user_toggled:
+	if _submission_window_active and not _resolution_batch_id.is_empty() \
+		and not _last_resolution_projection_batch_id.is_empty() and _resolution_batch_id != _last_resolution_projection_batch_id:
+		call_deferred("_update_popout_geometry")
+	elif not _popout_pinned and not _drag_drop_active and not _popout_user_toggled:
 		_set_popout_expanded(false, true)
 
 

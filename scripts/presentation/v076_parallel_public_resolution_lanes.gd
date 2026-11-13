@@ -419,14 +419,21 @@ func _retire(receipt_id: String) -> void:
 	_records.erase(receipt_id)
 	_order.pop_front()
 
-func _close_after_delay(session: int, closing: int) -> void:
-	await get_tree().create_timer(1.05).timeout
-	if not _alive() or session != _session or closing != _closing_generation or not _order.is_empty() or not _waiting.is_empty():
-		return
+func close_drained_window() -> bool:
+	if not _alive() or not _window_active or _frontier_emitting \
+		or not _order.is_empty() or not _records.is_empty() or not _waiting.is_empty():
+		return false
+	_closing_generation += 1
 	_window_active = false
 	visible = false
 	_changed()
-	_host.call("_parallel_public_lanes_close_window")
+	return true
+
+
+func _close_after_delay(session: int, closing: int) -> void:
+	await get_tree().create_timer(1.05).timeout
+	if session == _session and closing == _closing_generation and close_drained_window():
+		_host.call("_parallel_public_lanes_close_window")
 
 func focus_rect(receipt_id: String) -> Rect2:
 	if not _records.has(receipt_id):
