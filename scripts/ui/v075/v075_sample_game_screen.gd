@@ -2460,6 +2460,21 @@ func apply_receipt(receipt: Dictionary) -> void:
 	var buffered_context := (_v076_buffered_action_context_by_intent.get(buffered_id, {}) as Dictionary).duplicate(true)
 	_v076_buffered_action_context_by_intent.erase(buffered_id)
 	var receipt_intent := str(receipt.get("intent_kind", ""))
+	if receipt_intent == "ui.pacing.set" and bool(receipt.get("accepted", false)) \
+			and is_instance_valid(_v075_flow) and _v075_flow.has_method("pacing_snapshot"):
+		var receipt_pace := receipt.get("pacing", {}) as Dictionary
+		var current_pace := _v075_flow.call("pacing_snapshot") as Dictionary
+		if current_pace.get("schema") == "V076PlaytestPaceStateV1" \
+				and receipt_pace.get("schema") == current_pace.get("schema") \
+				and (
+					receipt_pace.get("multiplier") != current_pace.get("multiplier")
+					or receipt_pace.get("effective_multiplier") != current_pace.get("effective_multiplier")
+					or receipt_pace.get("fast_forward_active") != current_pace.get("fast_forward_active")
+				):
+			# The terminal FIFO can deliver an older pace after a newer choice
+			# has already updated the screen. Keep only its Coach bookkeeping.
+			_apply_human_flow_receipt(receipt, {}, int(current_pace.get("effective_multiplier", 1)))
+			return
 	if receipt_intent == "new_game.start" and bool(receipt.get("accepted", false)):
 		_prepare_card_table_surfaces_for_new_game()
 	var defer_acceptance_refresh := receipt_intent in ["new_game.start", "submission.lock"]
@@ -4337,7 +4352,8 @@ func _current_action_receipt_context() -> Dictionary:
 
 func _apply_human_flow_receipt(
 	receipt: Dictionary,
-	action_before: Dictionary
+	action_before: Dictionary,
+	superseding_effective_pace := -1
 ) -> void:
 	var intent_kind := str(receipt.get("intent_kind", ""))
 	var accepted := bool(receipt.get("accepted", false))
@@ -4527,6 +4543,10 @@ func _apply_human_flow_receipt(
 			elif pacing_target > 0 and not _coach_pacing_gate_active and gate_request_matched:
 				_coach_pacing_gate_restore_count += 1
 				_coach_pacing_saved = false
+			if superseding_effective_pace >= 0:
+				if gate_request_matched and _coach_pacing_gate_active and superseding_effective_pace != 0:
+					call_deferred("_reconcile_coach_pacing_gate")
+				return
 			_apply_pacing_state(receipt.get("pacing", {}) as Dictionary)
 			_show_toast("已切换至 %d×" % _pacing_multiplier, true)
 			if (
