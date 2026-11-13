@@ -437,11 +437,11 @@
   },
   {
     "path": "scripts/v076/save/v076_native_economic_run_save_flow_candidate.gd",
-    "sha256": "a640c2798edbe98238fe74bef458ab8a6abef4aa1a098e2be104d2012f336799"
+    "sha256": "a571726d0b526fda34f93bfee6338ccba699581ee609f614f3b5592529b18b79"
   },
   {
     "path": "scripts/v076/save/v076_native_run_save_candidate_controller.gd",
-    "sha256": "91c8be0b4003231e0acdeaed1b461c9fef4b191cdac3e4df20f96f9883316254"
+    "sha256": "bf5839b480f93e348dc93bcfb63e845d7363bfead3c88f06f5947f9300950b38"
   },
   {
     "path": "scripts/v076/save/v076_native_run_source_binding_guard_candidate.gd",

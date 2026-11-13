@@ -77,13 +77,17 @@ func _refresh_buttons() -> void:
 	var source_valid: bool = _source.get("accepted") == true
 	var poisoned: bool = pause.get("restore_poisoned") == true
 	var operation_unavailable := busy or not source_valid or poisoned or quit_confirmation_visible
-	var signature := "%s|%s|%s" % [phase, str(operation_unavailable), str(_save_exists)]
+	var save_reason := str(_flow.call("candidate_save_eligibility_reason")) if _flow.has_method("candidate_save_eligibility_reason") else ""
+	var signature := "%s|%s|%s|%s" % [phase, str(operation_unavailable), str(_save_exists), save_reason]
 	if signature == _last_button_state:
 		return
 	_last_button_state = signature
-	_save_button.disabled = operation_unavailable or phase != "submission"
+	_save_button.disabled = operation_unavailable or phase != "submission" or not save_reason.is_empty()
 	_load_button.disabled = operation_unavailable or phase != "idle" or not _save_exists
-	_save_button.tooltip_text = "在行动阶段保存当前同一局。完成已开始的 Tick 后保存并暂停；AI已锁定的行动与费用会保留。"
+	_save_button.tooltip_text = (
+		_player_reason(save_reason) if phase == "submission" and save_reason == "candidate_native_standard_run_required"
+		else "在行动阶段保存当前同一局。完成已开始的 Tick 后保存并暂停；AI已锁定的行动与费用会保留。"
+	)
 	_load_button.tooltip_text = "关闭游戏后重新打开本候选入口，再读取同一局。活跃对局中不会覆盖当前局面。"
 
 

@@ -45,6 +45,14 @@ func _execute_new_game_transaction(parameters: Dictionary) -> Dictionary:
 	return result
 
 
+func candidate_save_eligibility_reason() -> String:
+	if not _candidate_native_parameters_valid(_candidate_genesis_parameters):
+		return "candidate_native_standard_run_required"
+	if str(_runtime_owner.call("phase")) != "submission":
+		return "candidate_save_requires_submission_phase"
+	return ""
+
+
 func candidate_request_save(source_fingerprint: String) -> Dictionary:
 	if _candidate_restore_poisoned:
 		return _candidate_result(false, "candidate_restore_failed_requires_fresh_scene")
@@ -52,10 +60,9 @@ func candidate_request_save(source_fingerprint: String) -> Dictionary:
 		return _candidate_result(false, "candidate_save_already_requested")
 	if source_fingerprint.length() != 64 or not source_fingerprint.is_valid_hex_number(false):
 		return _candidate_result(false, "candidate_source_fingerprint_invalid")
-	if not _candidate_native_parameters_valid(_candidate_genesis_parameters):
-		return _candidate_result(false, "candidate_native_standard_run_required")
-	if str(_runtime_owner.call("phase")) != "submission":
-		return _candidate_result(false, "candidate_save_requires_submission_phase")
+	var eligibility_reason := candidate_save_eligibility_reason()
+	if not eligibility_reason.is_empty():
+		return _candidate_result(false, eligibility_reason)
 	if not _runtime_owner.has_method("candidate_save_boundary_reason"):
 		return _candidate_result(false, "candidate_save_owner_surface_missing")
 	var boundary_reason := str(_runtime_owner.call("candidate_save_boundary_reason"))
