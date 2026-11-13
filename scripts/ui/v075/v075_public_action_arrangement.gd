@@ -102,6 +102,16 @@ var _popout_pin: Button
 var _popout_preview: V075InteractiveCardFace
 var _popout_preview_label: Label
 var _popout_scroll: ScrollContainer
+var _popout_scroll_home: VBoxContainer
+var _submission_overlap_panel: PanelContainer
+var _submission_overlap_rows: VBoxContainer
+var _submission_overlap_detail: Label
+var _submission_overlap_handle: Button
+var _submission_overlap_title: Label
+var _submission_overlap_placeholder: Control
+var _submission_overlap_original_minimum := Vector2.ZERO
+var _submission_overlap_requested := false
+var _submission_overlap_collapsed := false
 var _popout_card_rail: HBoxContainer
 var _popout_detail: Label
 var _transition_layer: Control
@@ -323,6 +333,7 @@ func _build_popout() -> void:
 	preview_row.add_child(_popout_preview_label)
 	var body := VBoxContainer.new()
 	body.name = "ExpandedCardBody"
+	_popout_scroll_home = body
 	body.add_theme_constant_override("separation", 2)
 	rows.add_child(body)
 	_popout_scroll = ScrollContainer.new()
@@ -407,6 +418,17 @@ func apply_public_arrangement(
 	_v076_record_repeat_projection("apply_set_track", Time.get_ticks_usec() - repeat_section_started_usec)
 	repeat_section_started_usec = Time.get_ticks_usec()
 	var safe_entries: Array = _track_state.get("entries", []) as Array
+	var batch_id := str(projection_context.get("batch_id", ""))
+	var fresh_submission := raw_phase == "submission" and not batch_id.is_empty() \
+		and not _last_resolution_projection_batch_id.is_empty() and batch_id != _last_resolution_projection_batch_id
+	var has_pending_cards := safe_entries.any(func(entry: Dictionary) -> bool: return entry.get("projection_role") == "public_pending_card")
+	_submission_overlap_requested = fresh_submission and _parallel_public_lanes_enabled \
+		and _resolution_window_active and (has_pending_cards or _submission_overlap_mounted())
+	if fresh_submission and has_pending_cards and _submission_overlap_requested \
+		and is_instance_valid(_parallel_public_lanes) and bool(_parallel_public_lanes.call("close_drained_window")):
+		_submission_overlap_requested = false
+		call_deferred("_update_popout_geometry")
+	_sync_submission_overlap()
 	var signature := var_to_str({
 		"state": state,
 		"projection_context": projection_signature,
@@ -431,7 +453,6 @@ func apply_public_arrangement(
 	_last_public_phase = phase_text
 	var resolving_phase := raw_phase == "resolving" or phase_text == "结算中"
 	var submission_phase := raw_phase == "submission" or phase_text in ["30秒·悬停", "submission"]
-	var batch_id := str(projection_context.get("batch_id", ""))
 	if not batch_id.is_empty():
 		_resolution_batch_id = batch_id
 		if raw_phase in ["resolving", "maintenance"]:
@@ -442,13 +463,6 @@ func apply_public_arrangement(
 		# bounded drawer available for the whole submission window; the user may
 		# still explicitly collapse it or use the map-target collapse path.
 		_submission_window_active = true
-		# The next batch may publish an empty submission snapshot before its cards.
-		# Keep the last resolution batch identity until the real pending rows arrive.
-		if raw_phase == "submission" and not batch_id.is_empty() and not _last_resolution_projection_batch_id.is_empty() and batch_id != _last_resolution_projection_batch_id \
-			and _resolution_window_active and _parallel_public_lanes_enabled and is_instance_valid(_parallel_public_lanes) \
-			and safe_entries.any(func(entry: Dictionary) -> bool: return entry.get("projection_role") == "public_pending_card"):
-			if bool(_parallel_public_lanes.call("close_drained_window")):
-				call_deferred("_update_popout_geometry")
 		_cancel_peek()
 		if not _popout_user_toggled or _drag_drop_active:
 			_set_popout_expanded(true, false)
@@ -710,6 +724,9 @@ func reset_for_new_game(reason := "new_game") -> void:
 	_submission_window_active = false
 	_drag_drop_active = false
 	_target_selection_collapse_active = false
+	_submission_overlap_requested = false
+	_submission_overlap_collapsed = false
+	_sync_submission_overlap()
 	_popout_user_toggled = false
 	_popout_pinned = false
 	_last_user_toggle_reason = "new_game_reset"
@@ -1652,6 +1669,7 @@ func _public_rail_layout_readset(visible_rail: bool) -> Dictionary:
 	readset["drawer_rect"] = _popout_panel.get_rect() if is_instance_valid(_popout_panel) else Rect2()
 	readset["rail_rect"] = _popout_card_rail.get_rect() if is_instance_valid(_popout_card_rail) else Rect2()
 	readset["scroll_rect"] = _popout_scroll.get_rect() if is_instance_valid(_popout_scroll) else Rect2()
+	readset["scroll_global_rect"] = _popout_scroll.get_global_rect() if is_instance_valid(_popout_scroll) else Rect2()
 	readset["scroll_horizontal"] = _popout_scroll.scroll_horizontal if is_instance_valid(_popout_scroll) else 0
 	readset["expanded"] = _popout_expanded
 	readset["pinned"] = _popout_pinned
@@ -1679,7 +1697,7 @@ func _on_existing_face_activated(
 	if _v076_bounded_pending():
 		return
 	var entry := face.get_meta("public_arrangement_entry", {}) as Dictionary
-	_on_face_activated({}, entry)
+	_on_face_activated({}, entry, _submission_overlap_detail if _submission_overlap_mounted() else _popout_detail)
 
 
 func _entry_presentation_identity(entry: Dictionary) -> String:
@@ -2154,6 +2172,8 @@ func _emit_card_transition_finished(
 	})
 	if is_instance_valid(ghost):
 		_v076_retire_anonymous_transition_ghost(ghost, finished_session_generation)
+	if _submission_overlap_requested != _submission_overlap_mounted():
+		call_deferred("_sync_submission_overlap")
 
 
 func _release_transition_attempt(pending_key: String, pending_kind: String) -> void:
@@ -2197,7 +2217,8 @@ func _on_face_hovered(payload: Dictionary, presentation_id := "") -> void:
 	if not str(presentation_id).is_empty():
 		_hovered_presentation_ids[str(presentation_id)] = true
 	_last_hover_entry = payload.duplicate(true)
-	_popout_detail.text = "%s · %s" % [
+	var detail := _submission_overlap_detail if _submission_overlap_mounted() else _popout_detail
+	detail.text = "%s · %s" % [
 		str(payload.get("name", payload.get("label", "公开牌"))),
 		str(payload.get("effect", payload.get("detail", "公开效果"))),
 	]
@@ -2207,12 +2228,14 @@ func _on_face_hovered(payload: Dictionary, presentation_id := "") -> void:
 func _on_face_unhovered(presentation_id := "") -> void:
 	if not str(presentation_id).is_empty():
 		_hovered_presentation_ids.erase(str(presentation_id))
-	_popout_detail.text = "Hover 一张牌查看完整效果。"
+	var detail := _submission_overlap_detail if _submission_overlap_mounted() else _popout_detail
+	detail.text = "悬停牌面查看效果" if _submission_overlap_mounted() else "Hover 一张牌查看完整效果。"
 
 
-func _on_face_activated(_ignored_payload: Dictionary, entry: Dictionary) -> void:
+func _on_face_activated(_ignored_payload: Dictionary, entry: Dictionary, detail: Label = null) -> void:
 	var face_data := _face_data_for_entry(entry)
-	_popout_detail.text = "%s · %s" % [
+	var target_detail := detail if is_instance_valid(detail) else _popout_detail
+	target_detail.text = "%s · %s" % [
 		str(face_data.get("name", entry.get("label", "公开牌"))),
 		str(face_data.get("effect", entry.get("detail", entry.get("summary", "公开效果")))),
 	]
@@ -2278,7 +2301,7 @@ func _set_popout_expanded(expanded: bool, count_transition: bool) -> void:
 	_popout_panel.custom_minimum_size.y = (
 		_expanded_height() if expanded else COLLAPSED_HEIGHT
 	)
-	if is_instance_valid(_popout_scroll):
+	if is_instance_valid(_popout_scroll) and not _submission_overlap_mounted():
 		_popout_scroll.visible = expanded
 	if is_instance_valid(_popout_detail):
 		_popout_detail.visible = expanded
@@ -2303,6 +2326,9 @@ func collapse_for_target_selection() -> void:
 	_cancel_peek()
 	_target_selection_collapse_active = true
 	_target_mode_collapse_count += 1
+	if _submission_overlap_mounted():
+		_update_submission_overlap_visibility()
+		return
 	_set_popout_expanded(false, true)
 
 
@@ -2310,6 +2336,9 @@ func restore_after_target_selection() -> void:
 	if not _target_selection_collapse_active:
 		return
 	_target_selection_collapse_active = false
+	if _submission_overlap_mounted():
+		_update_submission_overlap_visibility()
+		return
 	if (
 		_submission_window_active
 		and not _popout_pinned
@@ -2324,9 +2353,14 @@ func begin_drag_drop_mode() -> Rect2:
 	# never exposes authority state and never turns the full planet viewport into
 	# a drop zone.
 	if _drag_drop_active:
-		return drawer_global_rect()
+		return drag_drop_rect()
 	_drag_drop_active = true
 	_cancel_peek()
+	if _submission_overlap_mounted():
+		mouse_filter = Control.MOUSE_FILTER_PASS
+		_submission_overlap_title.text = "拖到这里出牌"
+		_update_submission_overlap_visibility()
+		return drag_drop_rect()
 	_popout_user_toggled = false
 	_last_user_toggle_reason = "drag_drop_reset"
 	_set_popout_expanded(true, true)
@@ -2341,6 +2375,11 @@ func begin_drag_drop_mode() -> Rect2:
 func end_drag_drop_mode() -> void:
 	_drag_drop_active = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if _submission_overlap_mounted():
+		_submission_overlap_title.text = "本批公开排列"
+		_sync_submission_overlap()
+		_update_submission_overlap_visibility()
+		return
 	if is_instance_valid(_popout_title):
 		_popout_title.text = "公开排列"
 	if is_instance_valid(_popout_phase):
@@ -2355,6 +2394,8 @@ func end_drag_drop_mode() -> void:
 
 
 func drag_drop_rect() -> Rect2:
+	if _submission_overlap_mounted():
+		return _submission_overlap_panel.get_global_rect() if _submission_overlap_panel.is_visible_in_tree() else Rect2()
 	return drawer_global_rect()
 
 
@@ -2454,7 +2495,7 @@ func _update_popout_geometry() -> void:
 	if _popout_expanded:
 		var drawer_height := _expanded_height()
 		_popout_panel.custom_minimum_size.y = drawer_height
-		if is_instance_valid(_popout_scroll):
+		if is_instance_valid(_popout_scroll) and not _submission_overlap_mounted():
 			# Header, margins and detail line consume roughly 82px. Keep the
 			# expanded drawer inside its responsive height budget instead of
 			# allowing the fixed 176px rail to push below a short viewport.
@@ -2475,7 +2516,157 @@ func _update_popout_geometry() -> void:
 			_resolution_focus_face.size = target_size
 			_resolution_focus_face.pivot_offset = target_size * 0.5
 			_resolution_focus_face.position = _resolution_focus_position(target_size)
+	_sync_submission_overlap()
 
+
+func _submission_overlap_mounted() -> bool:
+	return is_instance_valid(_submission_overlap_placeholder)
+
+
+func _submission_overlap_rect() -> Rect2:
+	var map_rect := _planet_map_global_rect()
+	var host_rect := _popout_host.get_global_rect()
+	if map_rect.has_area():
+		host_rect = host_rect.intersection(map_rect)
+	var center_guard := _planet_center_guard_rect()
+	if not host_rect.has_area() or not center_guard.has_area():
+		return Rect2()
+	var left := host_rect.position.x + DRAWER_SAFE_EDGE_MARGIN
+	var right := minf(center_guard.position.x, _popout_panel.get_global_rect().position.x) - DRAWER_SAFE_EDGE_MARGIN
+	var width := minf(300.0, right - left)
+	var top := host_rect.position.y + DRAWER_SAFE_EDGE_MARGIN
+	for control_name in ["PlanetCameraControls", "PlanetMapScaleHint"]:
+		var control := get_parent().find_child(control_name, true, false) as Control
+		if is_instance_valid(control) and control.is_visible_in_tree():
+			var bounds := control.get_global_rect()
+			if bounds.end.x > left and bounds.position.x < left + width:
+				top = maxf(top, bounds.end.y + DRAWER_SAFE_EDGE_MARGIN)
+	var height := minf(248.0, host_rect.end.y - top - DRAWER_SAFE_EDGE_MARGIN)
+	if width < 170.0 or height < 236.0:
+		return Rect2()
+	return Rect2(Vector2(left, top), Vector2(width, height))
+
+
+func _build_submission_overlap_panel() -> void:
+	_submission_overlap_panel = PanelContainer.new()
+	_submission_overlap_panel.name = "PublicSubmissionOverlapPanel"
+	_submission_overlap_panel.clip_contents = true
+	_submission_overlap_panel.hide()
+	_submission_overlap_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	_submission_overlap_panel.add_theme_stylebox_override("panel", _popout_style())
+	_popout_host.add_child(_submission_overlap_panel)
+	_submission_overlap_rows = VBoxContainer.new()
+	_submission_overlap_rows.name = "PublicSubmissionOverlapRows"
+	_submission_overlap_panel.add_child(_submission_overlap_rows)
+	var header := HBoxContainer.new()
+	_submission_overlap_rows.add_child(header)
+	_submission_overlap_title = Label.new()
+	_submission_overlap_title.text = "本批公开排列"
+	_submission_overlap_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(_submission_overlap_title)
+	var close := Button.new()
+	close.name = "PublicSubmissionOverlapClose"
+	close.text = "收起"
+	header.add_child(close)
+	close.pressed.connect(func() -> void:
+		_submission_overlap_collapsed = true
+		_update_submission_overlap_visibility()
+	)
+	_submission_overlap_detail = Label.new()
+	_submission_overlap_detail.text = "悬停牌面查看效果"
+	_submission_overlap_detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_submission_overlap_rows.add_child(_submission_overlap_detail)
+	_submission_overlap_handle = Button.new()
+	_submission_overlap_handle.name = "PublicSubmissionOverlapHandle"
+	_submission_overlap_handle.text = "本批牌列"
+	_submission_overlap_handle.hide()
+	_popout_host.add_child(_submission_overlap_handle)
+	_submission_overlap_handle.pressed.connect(func() -> void:
+		_submission_overlap_collapsed = false
+		_update_submission_overlap_visibility()
+	)
+
+
+func _sync_submission_overlap() -> void:
+	if not _presentation_tree_active() or not is_instance_valid(_popout_scroll_home):
+		return
+	var target := _submission_overlap_rect() if _submission_overlap_requested else Rect2()
+	if target.has_area() != _submission_overlap_mounted():
+		var open_detail := _submission_overlap_open_detail()
+		if is_instance_valid(open_detail):
+			var retry := Callable(self, "_retry_submission_overlap_after_detail")
+			if not open_detail.tree_exited.is_connected(retry):
+				open_detail.tree_exited.connect(retry, CONNECT_ONE_SHOT)
+			return
+		# An in-flight rail ghost already owns its measured destination. Old
+		# resolution faces live in a different subtree and are never moved.
+		if _drag_drop_active or not _active_transition_records.is_empty() \
+			or not _inflight_source_transition_card_ids.is_empty() or not _inflight_anchor_transition_ids.is_empty():
+			return
+		var scroll_x := _popout_scroll.scroll_horizontal
+		if target.has_area():
+			if not is_instance_valid(_submission_overlap_panel):
+				_build_submission_overlap_panel()
+			var original_index := _popout_scroll.get_index()
+			_submission_overlap_original_minimum = _popout_scroll.custom_minimum_size
+			_submission_overlap_placeholder = Control.new()
+			_submission_overlap_placeholder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_submission_overlap_placeholder.custom_minimum_size = _popout_scroll.get_combined_minimum_size()
+			_submission_overlap_placeholder.size_flags_horizontal = _popout_scroll.size_flags_horizontal
+			_submission_overlap_placeholder.size_flags_vertical = _popout_scroll.size_flags_vertical
+			_popout_scroll_home.add_child(_submission_overlap_placeholder)
+			_popout_scroll_home.move_child(_submission_overlap_placeholder, original_index)
+			_popout_scroll.reparent(_submission_overlap_rows, false)
+			_submission_overlap_rows.move_child(_popout_scroll, 1)
+			_popout_scroll.custom_minimum_size.y = CARD_HEIGHT + 24.0
+			_popout_card_rail.custom_minimum_size.y = CARD_HEIGHT + 24.0
+		else:
+			var original_index := _submission_overlap_placeholder.get_index()
+			_popout_scroll.reparent(_popout_scroll_home, false)
+			_popout_scroll_home.move_child(_popout_scroll, original_index)
+			_popout_scroll_home.remove_child(_submission_overlap_placeholder)
+			_submission_overlap_placeholder.queue_free()
+			_submission_overlap_placeholder = null
+			_popout_scroll.custom_minimum_size = _submission_overlap_original_minimum
+			_popout_scroll.visible = _popout_expanded
+			if not _resolution_window_active and _submission_overlap_collapsed:
+				_submission_overlap_collapsed = false
+				if _submission_window_active and _resolution_batch_id != _last_resolution_projection_batch_id and not _popout_pinned:
+					_popout_user_toggled = true
+					_last_user_toggle_reason = "toggle_button"
+					_set_popout_expanded(false, true)
+			call_deferred("_update_popout_geometry")
+		_popout_scroll.set_deferred("scroll_horizontal", scroll_x)
+		_visible_rail_render_signature = ""
+		_v076_bounded_invalidation += 1
+	if _submission_overlap_mounted() and target.has_area():
+		_submission_overlap_panel.global_position = target.position
+		_submission_overlap_panel.size = target.size
+		_submission_overlap_handle.global_position = target.position
+	_update_submission_overlap_visibility()
+
+
+func _update_submission_overlap_visibility() -> void:
+	if not is_instance_valid(_submission_overlap_panel):
+		return
+	var mounted := _submission_overlap_mounted()
+	_submission_overlap_panel.visible = mounted and (_drag_drop_active \
+		or not _submission_overlap_collapsed and not _target_selection_collapse_active)
+	_submission_overlap_handle.visible = mounted and not _submission_overlap_panel.visible
+	if mounted:
+		_popout_scroll.visible = true
+
+
+func _submission_overlap_open_detail() -> PanelContainer:
+	var open_detail := ReadableCardDetail.active_for(_popout_scroll)
+	if not is_instance_valid(open_detail) or not open_detail.is_visible_in_tree():
+		return null
+	var owner := instance_from_id(int(open_detail.get("_source_instance_id"))) as Node
+	return open_detail if is_instance_valid(owner) and _popout_scroll.is_ancestor_of(owner) else null
+
+
+func _retry_submission_overlap_after_detail() -> void:
+	call_deferred("_sync_submission_overlap")
 
 func _drawer_safe_top() -> float:
 	# Read the existing sibling controls; this presentation owns neither the
@@ -2544,6 +2735,11 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey:
 		var key_event := event as InputEventKey
 		if key_event.pressed and not key_event.echo and key_event.keycode == KEY_ESCAPE:
+			if _submission_overlap_mounted() and _submission_overlap_panel.visible:
+				_submission_overlap_collapsed = true
+				_update_submission_overlap_visibility()
+				get_viewport().set_input_as_handled()
+				return
 			_popout_user_toggled = true
 			_last_user_toggle_reason = "escape"
 			_set_popout_expanded(false, true)
@@ -2552,6 +2748,8 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mouse_event := event as InputEventMouseButton
 		if mouse_event.pressed and mouse_event.button_index == MOUSE_BUTTON_LEFT:
+			if _submission_overlap_mounted():
+				return # Only the pane and its handle own overlap input.
 			if (
 				not drawer_global_rect().has_point(mouse_event.position)
 				and _planet_map_global_rect().has_point(mouse_event.position)
@@ -2597,7 +2795,7 @@ func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
 	if not _popout_expanded or not _drag_drop_active:
 		return false
 	var global_position := get_global_transform() * _at_position
-	if not drawer_global_rect().has_point(global_position):
+	if not drag_drop_rect().has_point(global_position):
 		return false
 	if not (data is Dictionary):
 		return false
@@ -2633,8 +2831,8 @@ func set_parallel_public_lanes_enabled(enabled: bool) -> Dictionary:
 		if not is_instance_valid(_popout_scroll):
 			return {"accepted": false, "reason_code": "parallel_surface_not_ready"}
 		_parallel_public_lanes = ParallelPublicLanesScene.instantiate() as Control
-		_popout_scroll.get_parent().add_child(_parallel_public_lanes)
-		_popout_scroll.get_parent().move_child(_parallel_public_lanes, 0)
+		_popout_scroll_home.add_child(_parallel_public_lanes)
+		_popout_scroll_home.move_child(_parallel_public_lanes, 0)
 		_parallel_public_lanes.call("configure", self)
 	_parallel_public_lanes_enabled = enabled
 	if is_instance_valid(_parallel_public_lanes):
@@ -2657,6 +2855,9 @@ func _parallel_public_lanes_state_changed() -> void:
 	_resolution_current_receipt = state.get("front_receipt", {}) as Dictionary
 	_resolution_stage = str(state.get("front_stage", "IDLE"))
 	_resolution_window_active = bool(state.get("window_active", false))
+	if not _resolution_window_active and (_submission_overlap_requested or _submission_overlap_mounted()):
+		_submission_overlap_requested = false
+		call_deferred("_sync_submission_overlap")
 	_resolution_prestart_failure_count = int(state.get("prestart_failure_count", 0))
 	_resolution_terminal_count = int(state.get("terminal_count", 0))
 	_update_resolution_header()
