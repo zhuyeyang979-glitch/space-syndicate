@@ -46,6 +46,7 @@ signal quit_confirmation_visibility_changed
 @export var compendium_flow_path: NodePath
 @export var game_screen_path: NodePath
 @export var v075_application_flow_path: NodePath
+@export var chapter_coordinator_path: NodePath
 @export var open_root_on_ready := true
 
 var _root_open_count := 0
@@ -58,6 +59,7 @@ var _load_run_button: Button
 var _root_lobby: SpaceSyndicateMenuRootLobby
 var _setup_lobby_action := "new_run"
 var _quit_confirmation: Control
+var _quit_return_focus: Control
 var _quit_message: Label
 var _quit_cancel_button: Button
 var _last_shell_kind: StringName = &""
@@ -216,6 +218,23 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_cancel_quit_confirmation()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event.is_action_pressed(&"ui_cancel") or _last_shell_kind != &"root" 			or not is_instance_valid(_root_lobby) or not _root_lobby.is_visible_in_tree():
+		return
+	var flow := _v075_application_flow()
+	if flow == null or str(flow.call("runtime_phase")) != "idle":
+		return
+	var chapters := get_node_or_null(chapter_coordinator_path) if not chapter_coordinator_path.is_empty() else null
+	var selector := chapters.call("selection_panel") as Control if chapters != null else null
+	if is_instance_valid(selector) and selector.is_visible_in_tree():
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	if is_instance_valid(focus) and not _root_lobby.is_ancestor_of(focus):
+		return
+	get_viewport().set_input_as_handled()
+	_show_quit_confirmation(focus)
 
 
 func handle_key_request(keycode: Key) -> bool:
@@ -439,9 +458,9 @@ func _on_root_lobby_action_requested(action_id: String) -> void:
 	_record_menu_input_response(started_usec)
 
 
-func _show_quit_confirmation() -> void:
+func _show_quit_confirmation(return_focus: Control = null) -> void:
 	var overlay := _menu_overlay()
-	if overlay == null or not overlay.is_visible_in_tree() or _last_shell_kind != &"root":
+	if overlay == null or not overlay.is_visible_in_tree() or _last_shell_kind != &"root" 			or is_quit_confirmation_visible():
 		return
 	if not is_instance_valid(_quit_confirmation):
 		_quit_confirmation = QUIT_CONFIRMATION_SCENE.instantiate() as Control
@@ -459,6 +478,7 @@ func _show_quit_confirmation() -> void:
 		_quit_message.text = "退出会结束当前对局。"
 	else:
 		_quit_message.text = "确认退出游戏？"
+	_quit_return_focus = return_focus
 	_quit_confirmation.show()
 	quit_confirmation_visibility_changed.emit()
 	_quit_cancel_button.grab_focus()
@@ -466,11 +486,16 @@ func _show_quit_confirmation() -> void:
 
 
 func _cancel_quit_confirmation() -> void:
+	var return_focus := _quit_return_focus
 	_hide_quit_confirmation()
-	_focus_root_action("quit")
+	if is_instance_valid(return_focus) and return_focus.is_visible_in_tree():
+		return_focus.grab_focus()
+	else:
+		_focus_root_action("quit")
 
 
 func _hide_quit_confirmation() -> void:
+	_quit_return_focus = null
 	set_process_input(false)
 	if is_instance_valid(_quit_confirmation) and _quit_confirmation.visible:
 		_quit_confirmation.hide()

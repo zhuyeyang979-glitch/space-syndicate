@@ -41,6 +41,7 @@ unique_name_in_owner = true
 menu_overlay_path = NodePath("../V075GameScreen/OverlayLayer/CommercialShellSurfaceLayer/MenuModalOverlay")
 game_screen_path = NodePath("../V075GameScreen")
 v075_application_flow_path = NodePath("../V075RuntimeComposition")
+chapter_coordinator_path = NodePath("../V076ChapterCoordinator")
 open_root_on_ready = true
 codex_navigation_owner_path = NodePath("../CodexNavigationRuntimeController")
 compendium_flow_path = NodePath("../CompendiumApplicationFlowController")
