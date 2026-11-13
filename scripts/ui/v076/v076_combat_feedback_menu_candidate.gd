@@ -9,10 +9,10 @@ func _root_lobby_snapshot() -> Dictionary:
 	data["status"] = "战斗反馈候选｜章节进度自动保存"
 	data["status_tooltip"] = "军队战斗仍有严重卡顿，流畅度尚未达标。"
 	data["planet_title"] = "战斗反馈试玩"
-	data["planet_hint"] = "教学章节｜第四章军队与设施攻防"
+	data["planet_hint"] = "教学章节 · 军队攻防与群岛经济"
 	for entry in data.get("actions", []):
 		if entry is Dictionary and entry.get("id") == "tutorial_chapters":
-			entry["detail"] = "沿用已取得进度；完成前三章后进入第四章"
+			entry["detail"] = "继续已解锁的章节，或重玩已完成的章节"
 	var utilities: Array = []
 	for entry in data.get("utilities", []):
 		if entry is Dictionary and entry.get("id") != "load_run":
