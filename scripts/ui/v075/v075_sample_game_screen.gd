@@ -7593,11 +7593,6 @@ func _refresh_hand_layout_budget() -> void:
 func _render_commodity_hand_preview(facts: Dictionary) -> void:
 	if not is_instance_valid(_commodity_hand_preview_rail):
 		return
-	for child in _commodity_hand_preview_rail.get_children().duplicate():
-		if child == _commodity_hand_empty_hint:
-			continue
-		_commodity_hand_preview_rail.remove_child(child)
-		child.queue_free()
 	var inventory := facts.get("commodity_inventory", []) as Array
 	_commodity_hand_visible_count = 0
 	_commodity_hand_preview_content_revision += 1
@@ -7618,6 +7613,7 @@ func _render_commodity_hand_preview(facts: Dictionary) -> void:
 		_commodity_hand_empty_hint.visible = inventory.is_empty()
 	_refresh_commodity_warehouse_preview_text()
 	if _active_hand_category == "commodity":
+		_sync_commodity_card_rail(_commodity_hand_preview_rail, [], true)
 		# The same authority-owned commodity instance is expanded in HandRail while
 		# this tab is active.  Keep the compact sibling empty so one card never has
 		# two simultaneous HandCardControls.
@@ -7632,18 +7628,7 @@ func _render_commodity_hand_preview(facts: Dictionary) -> void:
 			_commodity_hand_empty_hint.visible = false
 		_refresh_commodity_warehouse_preview_text()
 		return
-	for commodity_variant in inventory:
-		if not (commodity_variant is Dictionary):
-			continue
-		var commodity := (commodity_variant as Dictionary).duplicate(true)
-		commodity["authority_zone"] = "commodity_hand"
-		commodity["projection_role"] = "private_commodity_card"
-		var card := _commodity_card_face(commodity, "dock_mini")
-		if card == null:
-			continue
-		card.scale = Vector2(0.86, 0.86)
-		_commodity_hand_preview_rail.add_child(card)
-		_commodity_hand_visible_count += 1
+	_commodity_hand_visible_count = _sync_commodity_card_rail(_commodity_hand_preview_rail, inventory, true)
 	if _commodity_hand_visible_count > 0 and is_instance_valid(_commodity_hand_empty_hint):
 		_commodity_hand_empty_hint.visible = false
 		if not _commodity_hand_preview_panel.visible:
@@ -7776,7 +7761,8 @@ func _standard_commodity_owner_feedback(economy: Dictionary, viewer: String) -> 
 
 func _commodity_card_face(
 	commodity: Dictionary,
-	presentation_mode := "dock_mini"
+	presentation_mode := "dock_mini",
+	existing: V075InteractiveCardFace = null
 ) -> V075InteractiveCardFace:
 	var color_id := str(commodity.get("primary_color", "industry"))
 	var level := int(commodity.get("level", 1))
@@ -7826,16 +7812,18 @@ func _commodity_card_face(
 	}
 	if not commodity_player_text.is_empty():
 		presentation["full_effect"] = full_text
-	var card := V075InteractiveCardFaceScene.instantiate() as V075InteractiveCardFace
+	var card := existing
 	if card == null:
-		return null
+		card = V075InteractiveCardFaceScene.instantiate() as V075InteractiveCardFace
+		if card == null:
+			return null
+		card.activated.connect(_on_commodity_inventory_activated)
+		card.hover_summary.connect(_on_card_hover_summary.bind("commodity_inventory"))
 	card.configure(commodity, presentation, false)
 	card.set_selected(
 		str(commodity.get("instance_id", ""))
 			== str(_selected_commodity_item.get("instance_id", ""))
 	)
-	card.activated.connect(_on_commodity_inventory_activated)
-	card.hover_summary.connect(_on_card_hover_summary.bind("commodity_inventory"))
 	return card
 
 
@@ -7909,17 +7897,52 @@ func _set_hand_category(category: String) -> void:
 
 
 func _render_commodity_inventory(facts: Dictionary) -> void:
-	_clear_children(_hand_rail)
-	for commodity_variant in facts.get("commodity_inventory", []) as Array:
-		if not (commodity_variant is Dictionary):
+	_sync_commodity_card_rail(_hand_rail, facts.get("commodity_inventory", []) as Array)
+	_fit_hand_cards_to_single_row()
+
+
+func _sync_commodity_card_rail(rail: Control, inventory: Array, preview := false) -> int:
+	var existing_cards: Dictionary = {}
+	for child in rail.get_children():
+		if not child is V075InteractiveCardFace:
 			continue
-		var commodity := (commodity_variant as Dictionary).duplicate(true)
+		var card := child as V075InteractiveCardFace
+		var payload := card.payload()
+		var identity := str(payload.get("instance_id", ""))
+		if payload.get("authority_zone") == "commodity_hand" \
+				and payload.get("projection_role") == "private_commodity_card" \
+				and not identity.is_empty() and not existing_cards.has(identity):
+			existing_cards[identity] = card
+	var cards: Array[V075InteractiveCardFace] = []
+	var used: Dictionary = {}
+	for entry in inventory:
+		if not entry is Dictionary:
+			continue
+		var commodity := (entry as Dictionary).duplicate(true)
+		var identity := str(commodity.get("instance_id", ""))
+		if identity.is_empty() or used.has(identity):
+			continue
 		commodity["authority_zone"] = "commodity_hand"
 		commodity["projection_role"] = "private_commodity_card"
-		var card := _commodity_card_face(commodity)
-		if card != null:
-			_hand_rail.add_child(card)
-	_fit_hand_cards_to_single_row()
+		var existing := existing_cards.get(identity) as V075InteractiveCardFace
+		existing_cards.erase(identity)
+		var card := _commodity_card_face(commodity, "dock_mini", existing)
+		if card == null:
+			continue
+		if card.get_parent() != rail:
+			if preview:
+				card.scale = Vector2(0.86, 0.86)
+			rail.add_child(card)
+		used[identity] = true
+		cards.append(card)
+	for child in rail.get_children():
+		if child == _commodity_hand_empty_hint or child in cards:
+			continue
+		rail.remove_child(child)
+		child.queue_free()
+	for index in range(cards.size()):
+		rail.move_child(cards[index], index + (1 if preview else 0))
+	return cards.size()
 
 
 func _render_general_hand(facts: Dictionary) -> void:
