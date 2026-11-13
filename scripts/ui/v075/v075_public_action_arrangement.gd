@@ -740,6 +740,8 @@ func reset_for_new_game(reason := "new_game") -> void:
 	_sync_submission_overlap()
 	_popout_user_toggled = false
 	_popout_pinned = false
+	if is_instance_valid(_popout_pin):
+		_popout_pin.set_pressed_no_signal(false)
 	_last_user_toggle_reason = "new_game_reset"
 	_card_transition_count = 0
 	_ai_seat_transition_count = 0
