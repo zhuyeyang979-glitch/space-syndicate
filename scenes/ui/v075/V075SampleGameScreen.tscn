@@ -138,7 +138,7 @@ z_index = 35
 unique_name_in_owner = true
 custom_minimum_size = Vector2(86, 0)
 layout_mode = 2
-tooltip_text = "打开主菜单、设置、规则、资料库或退出。"
+tooltip_text = "打开菜单。对局中可继续游戏或返回主菜单。"
 text = "菜单"
 
 [node name="CommercialShellSurfaceLayer" type="Control" parent="OverlayLayer"]
