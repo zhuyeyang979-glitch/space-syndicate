@@ -323,6 +323,7 @@ const COMBAT_MAP_DEFAULT_COLOR := Color("#74d9c6")
 @onready var _central_public_action_arrangement: Control = get_node_or_null(
 	"RootMargin/Shell/TableArea/PlanetBoard/PlanetRows/PlanetStageViewport/CentralPublicActionArrangement"
 ) as Control
+@onready var _commercial_menu_overlay := get_node_or_null("%MenuModalOverlay") as Control
 @onready var _current_action_panel: PanelContainer = %CurrentActionPanel
 @onready var _current_action_title: Label = %CurrentActionTitle
 @onready var _current_action_details: Label = %CurrentActionDetails
@@ -671,6 +672,8 @@ func _ready() -> void:
 	_preview_planet_adapter = RegionIntegrityPlanetAdapter.new()
 	set_process_input(true)
 	_ensure_central_public_action_arrangement()
+	if is_instance_valid(_commercial_menu_overlay):
+		_commercial_menu_overlay.visibility_changed.connect(_on_commercial_menu_visibility_changed)
 	if is_instance_valid(_central_public_action_arrangement) and _central_public_action_arrangement.has_method("configure_parallel_public_resource_guard"):
 		_central_public_action_arrangement.call("configure_parallel_public_resource_guard", Callable(self, "_parallel_public_resolution_resources_clear"))
 	if OS.get_environment("V076_PARALLEL_PUBLIC_LANES_EXPERIMENT") == "1" and is_instance_valid(_central_public_action_arrangement) and _central_public_action_arrangement.has_method("configure_parallel_public_scoped_resource_guard"):
@@ -9400,8 +9403,30 @@ func _public_arrangement_private_key_count(
 	return 0
 
 
+func _commercial_menu_is_visible() -> bool:
+	return is_instance_valid(_commercial_menu_overlay) and _commercial_menu_overlay.is_visible_in_tree()
+
+
+func _on_commercial_menu_visibility_changed() -> void:
+	if not _commercial_menu_is_visible():
+		return
+	var drag_was_active := _manual_drag_active
+	_reset_manual_drag()
+	var viewport := get_viewport()
+	var drag_data: Variant = viewport.gui_get_drag_data()
+	if drag_data is Dictionary and drag_data.get("drag_type") == "v073_card":
+		var payload := drag_data.get("payload", {}) as Dictionary
+		var card_id := str(payload.get("instance_id", ""))
+		if not card_id.is_empty() and is_instance_valid(_hand_card_control_by_id(card_id)):
+			viewport.gui_cancel_drag()
+			drag_was_active = true
+	if drag_was_active and is_instance_valid(_central_public_action_arrangement) \
+			and _central_public_action_arrangement.has_method("end_drag_drop_mode"):
+		_central_public_action_arrangement.call("end_drag_drop_mode")
+
+
 func _input(event: InputEvent) -> void:
-	if _v076_screen_steps_blocks_input():
+	if _commercial_menu_is_visible() or _v076_screen_steps_blocks_input():
 		return
 	# This presentation-only bridge preserves release across a hand-rail rebuild
 	# and forwards the same payload to the legal-action path.
@@ -9485,7 +9510,7 @@ func _reset_manual_drag() -> void:
 
 
 func _on_central_card_drop_requested(payload: Dictionary) -> void:
-	if _v076_screen_steps_blocks_input():
+	if _commercial_menu_is_visible() or _v076_screen_steps_blocks_input():
 		return
 	var duplicate_key := str(payload.get("instance_id", ""))
 	var now_msec := Time.get_ticks_msec()
@@ -11539,6 +11564,9 @@ func _hand_card_control_by_id(card_id: String) -> Control:
 # Mouse-down already selects this drag source. The central arrangement routes
 # its drop through the existing legal-action path without a second toggle.
 func _on_hand_card_dragged(_payload: Dictionary) -> void:
+	if _commercial_menu_is_visible():
+		get_viewport().gui_cancel_drag()
+		return
 	if _v076_screen_steps_blocks_input():
 		return
 	if _planet_first_candidate_enabled():
