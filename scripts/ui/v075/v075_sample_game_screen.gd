@@ -920,6 +920,7 @@ func apply_presentation_settings(snapshot: Dictionary) -> Dictionary:
 		"combat": false,
 		"facility_map": false,
 		"track": false,
+		"public_resolution": false,
 		"audio": false,
 	}
 	if (
@@ -969,6 +970,12 @@ func apply_presentation_settings(snapshot: Dictionary) -> Dictionary:
 	if has_method("set_track_presentation_policy"):
 		call("set_track_presentation_policy", reduced_motion, false)
 		consumers["track"] = true
+	if (
+		is_instance_valid(_central_public_action_arrangement)
+		and _central_public_action_arrangement.has_method("set_public_resolution_reduced_motion")
+	):
+		_central_public_action_arrangement.call("set_public_resolution_reduced_motion", reduced_motion)
+		consumers["public_resolution"] = true
 	if (
 		is_instance_valid(_commercial_audio_presentation_host)
 		and _commercial_audio_presentation_host.has_method(

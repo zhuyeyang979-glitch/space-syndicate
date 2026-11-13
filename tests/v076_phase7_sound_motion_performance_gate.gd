@@ -556,8 +556,8 @@ func _audit_settings_to_screen_chain() -> void:
 	) as Dictionary
 	_expect(int(menu_debug.get("presentation_settings_owner_count", 0)) == 1 and bool(menu_debug.get("presentation_settings_session_only", false)), "MenuLifecycle remains the single session settings owner")
 	_expect(int(screen_debug.get("presentation_settings_owner_count", -1)) == 0, "production Screen consumes settings without becoming an owner")
-	_expect(int(screen_debug.get("presentation_settings_consumer_count", 0)) == 6, "production Screen propagates settings to all six presentation consumers")
-	for consumer_id in ["director", "deck", "combat", "facility_map", "track", "audio"]:
+	_expect(int(screen_debug.get("presentation_settings_consumer_count", 0)) == 7, "production Screen propagates settings to all seven presentation consumers")
+	for consumer_id in ["director", "deck", "combat", "facility_map", "track", "public_resolution", "audio"]:
 		_expect(bool(consumers.get(consumer_id, false)), "Settings reaches production %s consumer" % consumer_id)
 	_expect(bool(settings_debug.get("presentation_only", false)) and not bool(settings_debug.get("owns_gameplay_state", true)) and not bool(settings_debug.get("owns_rng", true)) and not bool(settings_debug.get("owns_save_data", true)), "Settings surface owns no gameplay, RNG or save state")
 
@@ -567,6 +567,7 @@ func _audit_settings_to_screen_chain() -> void:
 	var combat_policy := combat_debug.get("presentation_motion_policy", {}) as Dictionary
 	var map_policy := _map_view.call("presentation_motion_policy_snapshot") as Dictionary
 	var track_policy := _screen.call("track_presentation_policy_snapshot") as Dictionary
+	var arrangement := _screen.find_child("CentralPublicActionArrangement", true, false) as V075PublicActionArrangement
 	var audio_debug := _audio_host.call("debug_snapshot") as Dictionary
 	print("V076_PHASE7_SETTINGS_CHAIN_DEBUG %s" % JSON.stringify({
 		"menu": menu_debug.get("presentation_settings", {}),
@@ -584,6 +585,7 @@ func _audit_settings_to_screen_chain() -> void:
 	_expect(bool(combat_policy.get("reduced_motion", false)) and not bool(combat_policy.get("screen_shake_enabled", true)), "Settings applies reduced motion/no shake to Combat")
 	_expect(bool(map_policy.get("reduced_motion", false)) and not bool(map_policy.get("screen_shake_enabled", true)) and not bool(map_policy.get("instant_test_mode", true)), "Settings applies reduced motion/no shake to Facility Map")
 	_expect(bool(track_policy.get("reduced_motion", false)) and not bool(track_policy.get("instant_test_mode", true)), "Settings applies reduced motion to Track")
+	_expect(is_instance_valid(arrangement) and arrangement.is_public_resolution_reduced_motion(), "Settings applies reduced motion to the public resolution focus")
 	var audio_settings := audio_debug.get("last_audio_settings", {}) as Dictionary
 	_expect(is_equal_approx(float(audio_settings.get("master_volume", -1.0)), 0.91) and is_equal_approx(float(audio_settings.get("music_volume", -1.0)), 0.67) and is_equal_approx(float(audio_settings.get("sfx_volume", -1.0)), 0.73), "Settings applies Master/Music/SFX values to Audio Host")
 

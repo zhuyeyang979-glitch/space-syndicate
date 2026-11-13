@@ -172,6 +172,7 @@ var _resolution_stage := "IDLE"
 var _resolution_generation := 0
 var _presentation_tree_exiting := false
 var _resolution_focus_tween: Tween
+var _public_resolution_reduced_motion := false
 var _resolution_focus_global_rect := Rect2()
 var _resolution_focus_count := 0
 var _resolution_effect_presented_count := 0
@@ -817,6 +818,14 @@ func consume_public_resolution_receipt(receipt: Dictionary) -> Dictionary:
 	return {"accepted": true, "queued": true, "receipt_id": receipt_id}
 
 
+func set_public_resolution_reduced_motion(enabled: bool) -> void:
+	_public_resolution_reduced_motion = enabled
+
+
+func is_public_resolution_reduced_motion() -> bool:
+	return _public_resolution_reduced_motion
+
+
 func _start_next_resolution_receipt() -> void:
 	if not _presentation_tree_active() or not _resolution_current_receipt.is_empty() or _resolution_receipt_queue.is_empty():
 		return
@@ -854,7 +863,9 @@ func _start_next_resolution_receipt() -> void:
 	_resolution_focus_face.size = target_size
 	_resolution_focus_face.pivot_offset = target_size * 0.5
 	_resolution_focus_face.position = _resolution_focus_position(target_size)
-	_resolution_focus_face.scale = Vector2(0.82, 0.82)
+	_resolution_focus_face.scale = (
+		Vector2.ONE if _public_resolution_reduced_motion else Vector2(0.82, 0.82)
+	)
 	_resolution_focus_face.modulate = Color(1.0, 1.0, 1.0, 0.0)
 	var resolution_receipt_id := str(_resolution_current_receipt.get(
 		"presentation_receipt_id", ""
@@ -873,7 +884,8 @@ func _start_next_resolution_receipt() -> void:
 	focus_tween.set_trans(Tween.TRANS_CUBIC)
 	focus_tween.set_ease(Tween.EASE_OUT)
 	focus_tween.set_parallel(true)
-	focus_tween.tween_property(_resolution_focus_face, "scale", Vector2.ONE, RESOLUTION_FOCUS_MS / 1000.0)
+	if not _public_resolution_reduced_motion:
+		focus_tween.tween_property(_resolution_focus_face, "scale", Vector2.ONE, RESOLUTION_FOCUS_MS / 1000.0)
 	focus_tween.tween_property(_resolution_focus_face, "modulate", Color.WHITE, RESOLUTION_FOCUS_MS / 1000.0)
 	focus_tween.chain().tween_callback(_advance_resolution_stage.bind(generation, entry))
 	_resolution_focus_count += 1

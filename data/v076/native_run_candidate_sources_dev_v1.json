@@ -149,11 +149,11 @@
   },
   {
     "path": "scripts/ui/v075/v075_public_action_arrangement.gd",
-    "sha256": "48a838e2fa8eacbbd71106a96eb097495edc92e1a8b8bb9606572354c7aaffb3"
+    "sha256": "2fb37716bc482771805201181044f3cd338ac22c0dd3a701de8c986363819fa3"
   },
   {
     "path": "scripts/ui/v075/v075_sample_game_screen.gd",
-    "sha256": "59758c235fa7178af0752cd6e497d6f925254ec511d19e5221320cb66fbc83e3"
+    "sha256": "b950f52559fa4382b5e849cc6a5f0351cac2c9001656078c778e78d0821fbfd7"
   },
   {
     "path": "scripts/ui/v076/v076_chapter_goal_readable_layout.gd",
