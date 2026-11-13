@@ -60,6 +60,7 @@ var _root_lobby: SpaceSyndicateMenuRootLobby
 var _setup_lobby_action := "new_run"
 var _quit_confirmation: Control
 var _quit_return_focus: Control
+var _pause_return_focus_path := NodePath()
 var _quit_message: Label
 var _quit_cancel_button: Button
 var _last_shell_kind: StringName = &""
@@ -155,12 +156,19 @@ func open_root_menu(focus_action_id: String = "") -> bool:
 
 func _on_menu_back_requested() -> void:
 	var opener := str(_last_shell_kind) if _last_shell_kind in [&"rules", &"settings"] else ""
+	if _last_shell_kind == &"pause" and _v075_application_flow() != null:
+		opener = "continue"
 	open_root_menu(opener)
 
 
 func open_pause_menu() -> bool:
 	if not _has_active_table() or _session_finished():
 		return open_root_menu()
+	var return_focus: NodePath = _pause_return_focus_path
+	if _last_shell_kind != &"pause" and not is_menu_visible():
+		var focus := get_viewport().gui_get_focus_owner()
+		if is_instance_valid(focus):
+			return_focus = focus.get_path()
 	if not _present_shell(
 		"暂停菜单",
 		"游戏已暂停。",
@@ -173,7 +181,55 @@ func open_pause_menu() -> bool:
 	_attach_pause_summary()
 	_pause_open_count += 1
 	_last_shell_kind = &"pause"
+	if _v075_application_flow() != null:
+		_pause_return_focus_path = return_focus
+		_focus_pause_actions(_menu_overlay())
 	return true
+
+
+func _focus_pause_actions(overlay: SpaceSyndicateMenuOverlay) -> void:
+	var outline := StyleBoxFlat.new()
+	outline.draw_center = false
+	outline.border_color = Color("#bddbff")
+	outline.set_border_width_all(2)
+	outline.set_corner_radius_all(8)
+	for button: Button in [overlay.continue_button, overlay.back_button]:
+		var other: Button = overlay.back_button if button == overlay.continue_button else overlay.continue_button
+		var other_path: NodePath = button.get_path_to(other)
+		button.focus_next = other_path
+		button.focus_previous = other_path
+		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			button.set_focus_neighbor(side, other_path)
+		button.add_theme_stylebox_override(&"focus", outline)
+	if overlay.continue_button.is_visible_in_tree() and not overlay.continue_button.disabled:
+		overlay.continue_button.grab_focus()
+	elif overlay.back_button.is_visible_in_tree() and not overlay.back_button.disabled:
+		overlay.back_button.grab_focus()
+
+
+func _clear_pause_action_focus(overlay: SpaceSyndicateMenuOverlay) -> void:
+	_pause_return_focus_path = NodePath()
+	for button: Button in [overlay.continue_button, overlay.back_button]:
+		button.focus_next = NodePath()
+		button.focus_previous = NodePath()
+		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			button.set_focus_neighbor(side, NodePath())
+		button.remove_theme_stylebox_override(&"focus")
+
+
+func _restore_pause_focus(path: NodePath) -> void:
+	var screen := _game_screen()
+	if screen == null:
+		return
+	var focus: Control = get_node_or_null(path) as Control if not path.is_empty() else null
+	if not is_instance_valid(focus) or not screen.is_ancestor_of(focus) \
+			or not focus.is_visible_in_tree() or focus.get_focus_mode_with_override() == Control.FOCUS_NONE \
+			or (focus is BaseButton and (focus as BaseButton).disabled):
+		focus = screen.get_node_or_null("%CommercialMenuButton") as Button
+	if is_instance_valid(focus) and focus.is_visible_in_tree() \
+			and focus.get_focus_mode_with_override() != Control.FOCUS_NONE \
+			and (not focus is BaseButton or not (focus as BaseButton).disabled):
+		focus.grab_focus()
 
 
 func present_requested_shell(title: String, summary: String, can_continue: bool) -> bool:
@@ -193,6 +249,10 @@ func close_to_table() -> bool:
 		return false
 	if not _has_active_table():
 		return open_root_menu()
+	var restore_pause_focus := _last_shell_kind == &"pause" and _v075_application_flow() != null
+	var return_focus: NodePath = _pause_return_focus_path
+	if restore_pause_focus:
+		_clear_pause_action_focus(overlay)
 	overlay.visible = false
 	overlay.set_body_text("", false)
 	overlay.clear_preview()
@@ -205,6 +265,8 @@ func close_to_table() -> bool:
 	_request_full_refresh()
 	_close_count += 1
 	_last_shell_kind = &"table"
+	if restore_pause_focus:
+		_restore_pause_focus(return_focus)
 	return true
 
 
@@ -368,6 +430,8 @@ func _present_shell(
 	var overlay := _menu_overlay()
 	if overlay == null:
 		return false
+	if _last_shell_kind == &"pause" and _v075_application_flow() != null:
+		_clear_pause_action_focus(overlay)
 	_hide_quit_confirmation()
 	_pause_for_application_surface()
 	_load_run_button = null
