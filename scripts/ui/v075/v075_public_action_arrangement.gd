@@ -112,6 +112,7 @@ var _submission_overlap_placeholder: Control
 var _submission_overlap_original_minimum := Vector2.ZERO
 var _submission_overlap_requested := false
 var _submission_overlap_collapsed_batch_id := ""
+var _submission_overlap_target_batch_id := ""
 var _popout_card_rail: HBoxContainer
 var _popout_detail: Label
 var _transition_layer: Control
@@ -425,6 +426,9 @@ func apply_public_arrangement(
 		if (raw_phase in ["resolving", "maintenance"] and batch_id == _submission_overlap_collapsed_batch_id) \
 			or (fresh_submission and batch_id != _submission_overlap_collapsed_batch_id):
 			_submission_overlap_collapsed_batch_id = ""
+	if not _submission_overlap_target_batch_id.is_empty() and not batch_id.is_empty() \
+		and (raw_phase != "submission" or batch_id != _submission_overlap_target_batch_id):
+		_submission_overlap_target_batch_id = ""
 	var has_pending_cards := safe_entries.any(func(entry: Dictionary) -> bool: return entry.get("projection_role") == "public_pending_card")
 	_submission_overlap_requested = fresh_submission and _parallel_public_lanes_enabled \
 		and _resolution_window_active and (has_pending_cards or _submission_overlap_mounted())
@@ -468,7 +472,9 @@ func apply_public_arrangement(
 		# still explicitly collapse it or use the map-target collapse path.
 		_submission_window_active = true
 		_cancel_peek()
-		if not _popout_user_toggled or _drag_drop_active:
+		var target_held_after_overlap := _target_selection_collapse_active and not _submission_overlap_target_batch_id.is_empty() \
+			and batch_id == _submission_overlap_target_batch_id
+		if _drag_drop_active or (not _popout_user_toggled and not target_held_after_overlap):
 			_set_popout_expanded(true, false)
 	elif _submission_window_active and not submission_phase and not resolving_phase:
 		_submission_window_active = false
@@ -730,6 +736,7 @@ func reset_for_new_game(reason := "new_game") -> void:
 	_target_selection_collapse_active = false
 	_submission_overlap_requested = false
 	_submission_overlap_collapsed_batch_id = ""
+	_submission_overlap_target_batch_id = ""
 	_sync_submission_overlap()
 	_popout_user_toggled = false
 	_popout_pinned = false
@@ -2337,6 +2344,7 @@ func collapse_for_target_selection() -> void:
 
 
 func restore_after_target_selection() -> void:
+	_submission_overlap_target_batch_id = ""
 	if not _target_selection_collapse_active:
 		return
 	_target_selection_collapse_active = false
@@ -2633,14 +2641,20 @@ func _sync_submission_overlap() -> void:
 			_submission_overlap_placeholder = null
 			_popout_scroll.custom_minimum_size = _submission_overlap_original_minimum
 			_popout_scroll.visible = _popout_expanded
+			var collapse_after_return := not _resolution_window_active and _target_selection_collapse_active
+			if collapse_after_return and _submission_window_active and _resolution_batch_id != _last_resolution_projection_batch_id:
+				_submission_overlap_target_batch_id = _resolution_batch_id
 			if not _resolution_window_active and not _submission_overlap_collapsed_batch_id.is_empty():
 				var collapsed_current_submission := _submission_overlap_collapsed_batch_id == _resolution_batch_id
 				_submission_overlap_collapsed_batch_id = ""
 				if collapsed_current_submission and _submission_window_active and _resolution_batch_id != _last_resolution_projection_batch_id and not _popout_pinned:
 					_popout_user_toggled = true
 					_last_user_toggle_reason = "toggle_button"
-					_set_popout_expanded(false, true)
-			call_deferred("_update_popout_geometry")
+					collapse_after_return = true
+			if collapse_after_return and _popout_expanded:
+				_set_popout_expanded(false, true)
+			else:
+				call_deferred("_update_popout_geometry")
 		_popout_scroll.set_deferred("scroll_horizontal", scroll_x)
 		_visible_rail_render_signature = ""
 		_v076_bounded_invalidation += 1
