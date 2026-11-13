@@ -39,6 +39,14 @@ func _ready() -> void:
 		call_deferred("_focus_first_action")
 
 
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or not event.is_action_pressed(&"ui_cancel"):
+		return
+	get_viewport().set_input_as_handled()
+	if _pending_id.is_empty():
+		_close()
+
+
 func set_chapters(projection: Dictionary) -> Dictionary:
 	var validation := _normalize_projection(projection)
 	_last_validation = {

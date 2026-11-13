@@ -368,7 +368,7 @@ func _perform_fresh_chapters() -> void:
 
 func _close_selector() -> void:
 	_selector.hide()
-	_menu.call("open_root_menu")
+	_menu.call("open_root_menu", "tutorial_chapters")
 
 
 func _load_progress() -> void:

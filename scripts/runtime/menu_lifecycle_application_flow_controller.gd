@@ -136,7 +136,7 @@ func prepare_application_page(_action_id: StringName) -> void:
 	_pause_for_application_surface()
 
 
-func open_root_menu() -> bool:
+func open_root_menu(focus_action_id: String = "") -> bool:
 	if not _present_shell(
 		"太空辛迪加｜星球赌桌",
 		"秘密建城 · 匿名出牌 · 怪兽赌局\n控制区域，推进GDP，接受公开审计。",
@@ -148,6 +148,8 @@ func open_root_menu() -> bool:
 	_attach_root_lobby()
 	_root_open_count += 1
 	_last_shell_kind = &"root"
+	if not focus_action_id.is_empty():
+		_focus_root_action(focus_action_id)
 	return true
 
 
@@ -576,8 +578,7 @@ func _on_idle_setup_cancel_requested() -> void:
 		return
 	var action_id := _setup_lobby_action
 	_setup_lobby_action = "new_run"
-	if open_root_menu():
-		_focus_root_action(action_id)
+	open_root_menu(action_id)
 
 
 func _focus_root_action(action_id: String) -> void:

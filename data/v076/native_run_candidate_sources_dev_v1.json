@@ -97,7 +97,7 @@
   },
   {
     "path": "scripts/runtime/menu_lifecycle_application_flow_controller.gd",
-    "sha256": "2258d0062208df161a64efdb3155aec66118ef273d24f3fcbe4476c27ce37e5b"
+    "sha256": "30c82ed28b0ff6853f5d4ddef0d3ef1a55c86a9064607a2aeb0fbc364f5f2916"
   },
   {
     "path": "scripts/ui/bottom_countdown_bar.gd",
@@ -161,7 +161,7 @@
   },
   {
     "path": "scripts/ui/v076/v076_chapter_selection_panel.gd",
-    "sha256": "94df3bc9980986675c274ccb5ece515a71d526253c5abfe85737e31d113767e3"
+    "sha256": "03584e48f6c20edcd5c14a250e47082184c43e5f41bb9a242f4c129adaa935e8"
   },
   {
     "path": "scripts/ui/v076/v076_combat_reopen_header_bridge.gd",
@@ -289,7 +289,7 @@
   },
   {
     "path": "scripts/v076/chapter/v076_chapter_coordinator.gd",
-    "sha256": "6fea80888085fba10cea09bc1555e525494e9f6f3c20e9ef2b4e3adfbcfbd0f7"
+    "sha256": "7fb78a9ee827fd4497934346ed29177850c813cda0bae314538877621ecb9cf8"
   },
   {
     "path": "scripts/v076/chapter/v076_chapter_objective_adapter.gd",
