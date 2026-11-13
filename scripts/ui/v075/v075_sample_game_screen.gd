@@ -12694,9 +12694,17 @@ func _queue_monster_card_mode(option: Dictionary) -> void:
 	):
 		_show_toast("怪兽模式选项已过期，请重新选择手牌", false)
 		return
+	var current := _current_card_queue_binding(option)
+	if current.is_empty():
+		var selected_card := _selected_hand_card()
+		if not selected_card.is_empty():
+			_render_monster_card_mode_popup(selected_card)
+			_update_current_action_panel()
+		_show_toast("怪兽模式选项已过期，请重新选择目标", false)
+		return
 	_emit_playtest_event("target_bound", {
-		"region_id": str(option.get("target_region_id", "")),
-		"interaction_mode": str(option.get(
+		"region_id": str(current.get("target_region_id", "")),
+		"interaction_mode": str(current.get(
 			"monster_card_mode",
 			"unknown"
 		)).to_lower(),
@@ -12704,16 +12712,16 @@ func _queue_monster_card_mode(option: Dictionary) -> void:
 	})
 	_action_status.text = "%s · 已预绑定，等待锁定" % str(
 		MONSTER_CARD_MODE_LABELS.get(
-			str(option.get("monster_card_mode", "")),
-			option.get("monster_card_mode", "")
+			str(current.get("monster_card_mode", "")),
+			current.get("monster_card_mode", "")
 		)
 	)
-	_pending_confirm_binding = option.duplicate(true)
+	_pending_confirm_binding = current
 	_pending_target_event = {
 		"card_definition_id": _selected_card_definition_id,
 		"color_id": _selected_card_color,
-		"region_id": str(option.get("target_region_id", "")),
-		"monster_card_mode": str(option.get("monster_card_mode", "")),
+		"region_id": str(current.get("target_region_id", "")),
+		"monster_card_mode": str(current.get("monster_card_mode", "")),
 		"source_surface": "monster_mode_popup",
 	}
 	_current_action_mode = "card_play"
