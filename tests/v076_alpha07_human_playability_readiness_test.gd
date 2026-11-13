@@ -90,7 +90,9 @@ func _assert_normal_one_click(context: Dictionary) -> void:
 	flow.deck_lifecycle_presentation_receipt_ready.connect(func(receipt: Dictionary) -> void:
 		private_receipts.append(receipt.duplicate(true))
 	)
-	var track := screen.find_child("TrackRail", true, false) as Control
+	var track := _current_readiness_track_rail(screen)
+	if track == null:
+		return
 	var normal: Control
 	var payload: Dictionary = {}
 	for child in track.get_children():
@@ -253,7 +255,14 @@ func _assert_public_feedback_display(context: Dictionary) -> void:
 		var face := surface.call("_face_data_for_entry", entry) as Dictionary
 		var localized := V075PublicActionArrangement.public_state_text(state)
 		_expect(face.get("play_state") == localized and face.get("action_state") == localized, "card state uses display-only localization")
-		_expect(str(face.get("tooltip", "")).contains(localized) and not str(face.get("tooltip", "")).contains(state), "card hover does not leak machine stage")
+		var tooltip := str(face.get("tooltip", ""))
+		var state_chip := false
+		for keyword: Dictionary in face.get("keywords", []):
+			if keyword.get("text") == localized and keyword.get("tooltip") == "状态：%s" % localized:
+				state_chip = true
+		_expect(state_chip and tooltip.contains("匿名牌") and tooltip.contains("牌面尚未公开") \
+			and not tooltip.contains(state) and not tooltip.contains("公开效果"),
+			"anonymous detail stays hidden while the visible status chip localizes the stage")
 		_expect(JSON.stringify(entry) == original, "card display leaves machine entry unchanged")
 	for public_label in ["等待提交", "等待结算", "即将结算", "正在结算", "已结算"]:
 		_expect(V075PublicActionArrangement.public_state_text(public_label) == public_label, "existing public projection labels retain their meaning")
@@ -416,7 +425,7 @@ func _assert_viewport(context: Dictionary, viewport_size: Vector2i) -> void:
 	for _frame in range(4):
 		await process_frame
 	var root_scroll := screen.get_node("RootMargin") as ScrollContainer
-	var track_rail := screen.find_child("TrackRail", true, false) as HBoxContainer
+	var track_rail := screen.get("_track_rail") as Control
 	var planet := screen.find_child("PlanetStageViewport", true, false) as Control
 	var asset_rail := screen.find_child("AssetRail", true, false) as Control
 	var hand_rail := screen.find_child("HandRail", true, false) as Control
@@ -756,7 +765,9 @@ func _assert_real_card_and_action_path(context: Dictionary) -> void:
 	var screen := context.get("screen") as Control
 	_pointer_activation_screen = screen
 	var flow := context.get("flow") as Node
-	var track_rail := screen.find_child("TrackRail", true, false) as HBoxContainer
+	var track_rail := _current_readiness_track_rail(screen)
+	if track_rail == null:
+		return
 	var unaffordable: Control
 	var claimable_commodity: Control
 	var normal_full_hand_affordance := false
@@ -841,54 +852,16 @@ func _assert_real_card_and_action_path(context: Dictionary) -> void:
 	if hand_card != null:
 		await _click_card(hand_card)
 		await process_frame
-	var target_rail := screen.find_child("TargetRail", true, false) as HBoxContainer
-	var target_button: Button
-	for child in target_rail.get_children():
-		if child is Button and not (child as Button).disabled:
-			target_button = child as Button
-			break
-	_expect(target_button != null, "selected hand card exposes a legal existing target-query button")
-	if target_button != null:
-		target_button.pressed.emit()
-		await process_frame
-		await process_frame
 	var confirm := screen.find_child("CurrentActionConfirmButton", true, false) as Button
-	if confirm != null and confirm.disabled:
-		var virtual_target_rail := screen.find_child(
-			"V074VirtualizedTargetRail",
-			true,
-			false
-		) as Control
-		if virtual_target_rail != null:
-			for candidate in virtual_target_rail.find_children(
-				"VirtualTargetRow*",
-				"Button",
-				true,
-				false
-			):
-				var virtual_button := candidate as Button
-				if virtual_button.visible and not virtual_button.disabled:
-					virtual_button.pressed.emit()
-					await process_frame
-					break
-	if confirm != null and confirm.disabled:
-		var popup_choices := screen.find_child(
-			"RegionPopupTargetChoices",
-			true,
-			false
-		) as Control
-		if popup_choices != null:
-			for candidate in popup_choices.find_children("*", "Button", true, false):
-				var popup_button := candidate as Button
-				if not popup_button.disabled:
-					popup_button.pressed.emit()
-					await process_frame
-					break
-	_expect(confirm != null and not confirm.disabled, "target binding enables fixed card confirmation")
+	if hand_card != null:
+		await _choose_readiness_map_target(screen, playable_card_id)
+	var binding := screen.get("_pending_confirm_binding") as Dictionary
+	_expect(confirm != null and not confirm.disabled and binding.get("card_instance_id") == playable_card_id
+		and not str(binding.get("target_region_id", "")).is_empty(),
+		"native map choice binds the exact hand card and enables fixed confirmation")
 	if confirm != null and not confirm.disabled:
-		confirm.pressed.emit()
-		for _frame in range(4):
-			await process_frame
+		_real_pointer_trace.append(await _dispatch_real_click(confirm.get_global_rect().get_center(), "confirm_real_map_target"))
+		await _wait_frames(4)
 	_expect(_receipt_count("card.queue", true) >= 1, "real hand-target-confirm path returns an accepted card.queue receipt")
 	var queued := (flow.call("local_snapshot") as Dictionary).get("queued_actions", []) as Array
 	_expect(not queued.is_empty(), "authoritative queue contains the human card plan")
@@ -918,7 +891,9 @@ func _assert_real_card_and_action_path(context: Dictionary) -> void:
 	var post_lock_snapshot := flow.call("local_snapshot") as Dictionary
 	_expect(str(post_lock_snapshot.get("phase", "")) != "submission", "locked production batch leaves the acquisition phase")
 	var receipt_count_before_phase_reject := _receipt_count("track.acquire", true)
-	var refreshed_track := screen.find_child("TrackRail", true, false) as HBoxContainer
+	var refreshed_track := _current_readiness_track_rail(screen)
+	if refreshed_track == null:
+		return
 	var phase_revalidation_card: Control
 	for child in refreshed_track.get_children():
 		if child.has_method("payload") and bool((child.call("payload") as Dictionary).get("claimable", false)):
@@ -935,12 +910,40 @@ func _assert_real_card_and_action_path(context: Dictionary) -> void:
 		_expect(_receipt_count("track.acquire", true) == receipt_count_before_phase_reject, "phase revalidation emits no acquisition intent")
 
 
+func _current_readiness_track_rail(screen: Control) -> Control:
+	var rail := screen.get("_track_rail") as Control
+	var reachable := is_instance_valid(rail) and screen.is_ancestor_of(rail) and rail.is_visible_in_tree()
+	_expect(reachable, "the current Screen owns a visible native unified track")
+	if not reachable:
+		return null
+	return rail
+
+
+func _choose_readiness_map_target(screen: Control, card_id: String) -> void:
+	var board := screen.find_child("PlanetBoard", true, false) as Node
+	var map := board.call("get_embedded_map_view") as Control if is_instance_valid(board) else null
+	var has_map := is_instance_valid(map) and map.has_method("get_district_control_position")
+	_expect(has_map, "current native map exposes its real district controls")
+	if not has_map:
+		return
+	for index in range(16):
+		var local_position := map.call("get_district_control_position", index) as Vector2
+		if local_position.x < 0.0 or local_position.y < 0.0:
+			continue
+		var point := map.get_global_transform_with_canvas() * local_position
+		_real_pointer_trace.append(await _dispatch_real_click(point, "bind_real_map_target_%02d" % index))
+		await _wait_frames(2)
+		var binding := screen.get("_pending_confirm_binding") as Dictionary
+		if binding.get("card_instance_id") == card_id and not str(binding.get("target_region_id", "")).is_empty():
+			return
+
+
 func _assert_pause_freezes_submission_timer(context: Dictionary) -> void:
 	var screen := context.get("screen") as Control
 	var flow := context.get("flow") as Node
 	var pause := screen.find_child("PauseButton", true, false) as Button
 	var speed_2x := screen.find_child("Speed2xButton", true, false) as Button
-	_expect(pause != null and speed_2x != null, "Pause and 2x hidden controls remain wired for timer parity")
+	_expect(pause != null and speed_2x != null, "Pause and 2x controls remain wired for timer parity")
 	if pause == null or speed_2x == null:
 		return
 	pause.pressed.emit()
@@ -968,17 +971,22 @@ func _assert_pacing_controls(context: Dictionary) -> void:
 		{"node": "Speed4xButton", "multiplier": 4},
 	]:
 		var button := screen.find_child(str(entry.get("node")), true, false) as Button
-		_expect(button != null and not button.is_visible_in_tree(), "%s hidden pace button remains wired" % str(entry.get("node")))
-		if button == null:
+		var reachable := _control_visible_inside_viewport(button, root.get_visible_rect()) and not button.disabled
+		_expect(reachable, "%s is visible and reachable on the current pace rail" % str(entry.get("node")))
+		if not reachable:
 			continue
-		button.pressed.emit()
+		_real_pointer_trace.append(await _dispatch_real_click(button.get_global_rect().get_center(), str(entry.get("node"))))
 		await process_frame
 		var pace := flow.call("pacing_snapshot") as Dictionary
 		_expect(int(pace.get("multiplier", -1)) == int(entry.get("multiplier")), "%s pace request reaches the shared flow" % str(entry.get("node")))
 		_expect(int(pace.get("logical_kernel_tick_hz", 0)) == 20, "%s preserves the 20 Hz logical Kernel" % str(entry.get("node")))
 		_expect(not bool(pace.get("changes_rng_order", true)), "%s does not alter RNG order" % str(entry.get("node")))
-	(screen.find_child("Speed1xButton", true, false) as Button).pressed.emit()
-	await process_frame
+	var speed_1x := screen.find_child("Speed1xButton", true, false) as Button
+	var default_reachable := _control_visible_inside_viewport(speed_1x, root.get_visible_rect()) and not speed_1x.disabled
+	_expect(default_reachable, "default pace button remains reachable after cycling speeds")
+	if default_reachable:
+		_real_pointer_trace.append(await _dispatch_real_click(speed_1x.get_global_rect().get_center(), "restore_default_pace"))
+		await process_frame
 	_expect(int((flow.call("pacing_snapshot") as Dictionary).get("multiplier", -1)) == 1, "production returns to the default 1x pace")
 	_expect(int((flow.call("pacing_snapshot") as Dictionary).get("mode_count", 0)) == 4, "pace owner exposes exactly Pause, 1x, 2x and 4x")
 
@@ -1315,8 +1323,19 @@ func _assert_public_mini_rail(context: Dictionary, own_id := "") -> void:
 	var sample := _mini_measure(wrapper)
 	_assert_mini_sample(sample, label + " rest", true)
 	var data := sample.get("data", {}) as Dictionary
-	_expect(data.get("action_state") == V075PublicActionArrangement.public_state_text(str(payload.get("state", "公开"))), label + " state derives only from this public entry")
-	if own_id.is_empty():
+	var projected_state := str(payload.get("state", "公开"))
+	if not own_id.is_empty():
+		var own_pending: bool = payload.get("viewer_owned") == true and payload.get("card_face_mode") == "face" \
+			and payload.get("card_instance_id") == own_id and payload.get("projection_role") == "public_pending_card" \
+			and payload.get("authority_zone") == "pending_public_submission" and projected_state == "等待提交"
+		var tooltip := str(data.get("tooltip", ""))
+		_expect(own_pending and data.get("action_state") == "待锁定" and data.get("play_state") == "待锁定" \
+			and data.get("legality_state") == "待锁定" and (sample.get("chips", []) as Array).has("待锁定") \
+			and tooltip.contains("状态：待锁定") and not tooltip.contains("状态：等待提交"),
+			label + " shows waiting for lock only on this exact owned pending entry")
+	else:
+		_expect(data.get("action_state") == V075PublicActionArrangement.public_state_text(projected_state),
+			label + " state derives only from this public entry")
 		_expect(data.get("name") == "匿名牌" and not payload.has("card_instance_id") and not payload.has("card_definition_id"), label + " no AI private identity on public back")
 		var ai_sample := (context.get("public_mini_observed", {}) as Dictionary).get("sample", {}) as Dictionary
 		_assert_mini_sample(ai_sample, label + " opening AI ghost")
