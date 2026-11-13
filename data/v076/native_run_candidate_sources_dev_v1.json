@@ -153,7 +153,7 @@
   },
   {
     "path": "scripts/ui/v075/v075_sample_game_screen.gd",
-    "sha256": "0940a63961008a5c40bbf7abb11a25c6ec34cd5f1b0a9ab9e05e79390b8fd921"
+    "sha256": "05abddc5cd53f68e543523c716205672fdc75e2aae46556360c5c60b7ff494fc"
   },
   {
     "path": "scripts/ui/v076/v076_chapter_goal_readable_layout.gd",

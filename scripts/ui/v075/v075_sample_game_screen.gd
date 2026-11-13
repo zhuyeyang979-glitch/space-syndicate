@@ -40,6 +40,7 @@ const DEFAULT_MILITARY_INTENT_KIND := "combat.military_mission.select"
 const PRIVATE_SKILL_EXECUTION_MODE := "private_instant_serial"
 const PRIVATE_SKILL_WAITING := "技能请求已提交，等待结果"
 const MILITARY_EXECUTION_MODE := "private_direct_action"
+const MILITARY_TARGET_TASKS := ["assault_region", "assault_monster"]
 const CapabilityCatalog := preload(
 	"res://scripts/v075/combat/v075_combat_capability_catalog.gd"
 )
@@ -11513,75 +11514,129 @@ func _on_hand_card_dragged(_payload: Dictionary) -> void:
 
 
 func _render_military_card_action_popup(payload: Dictionary) -> void:
-	var options := _military_options_for_card(str(payload.get("instance_id", "")))
 	_region_popup.visible = true
 	_region_popup_title.text = "军队直接行动 · 选择目标"
-	_region_popup_body.text = (
+	_clear_children(_region_popup_choices)
+	_sync_military_target_popup(payload)
+
+
+func _is_military_target_popup_open() -> bool:
+	if not _region_popup.visible or _region_popup_choices.get_child_count() != MILITARY_TARGET_TASKS.size():
+		return false
+	for index in range(MILITARY_TARGET_TASKS.size()):
+		if _region_popup_choices.get_child(index).get_meta("military_target_task", "") != MILITARY_TARGET_TASKS[index]:
+			return false
+	return true
+
+
+func _close_military_target_popup() -> void:
+	_region_popup.hide()
+	for row in _region_popup_choices.get_children():
+		if row is HBoxContainer:
+			var menu := row.get_child(0) as OptionButton
+			if menu != null:
+				menu.get_popup().hide()
+	_clear_children(_region_popup_choices)
+
+
+func _sync_military_target_popup(payload: Dictionary) -> void:
+	var options := _military_options_for_card(str(payload.get("instance_id", "")))
+	var body := (
 		"[indent][b]%s[/b] · %s\n"
 		+ "仅执行一次攻击，按物理 ETA 到达，结算后撤离。\n"
 		+ "当前合法目标 %d 个[/indent]"
 	) % [
 		_card_type_label(str(payload.get("definition_id", ""))),
-		str(COLOR_LABELS.get(
-			str(payload.get("primary_color", "")),
-			payload.get("primary_color", "")
-		)),
+		str(COLOR_LABELS.get(str(payload.get("primary_color", "")), str(payload.get("primary_color", "")))),
 		options.size(),
 	]
-	_clear_children(_region_popup_choices)
-	for task_kind in ["assault_region", "assault_monster"]:
+	if _region_popup_body.text != body:
+		_region_popup_body.text = body
+	for index in range(MILITARY_TARGET_TASKS.size()):
+		var task_kind: String = MILITARY_TARGET_TASKS[index]
 		var task_options: Array[Dictionary] = []
-		for option_variant in options:
-			var option := option_variant as Dictionary
+		for option in options:
 			if str(option.get("task_kind", "")) == task_kind:
-				task_options.append(option.duplicate(true))
-		if task_options.is_empty():
-			var unavailable := Label.new()
-			unavailable.text = "%s · 当前无合法目标" % (
-				"攻击地区" if task_kind == "assault_region" else "攻击怪兽"
-			)
-			unavailable.add_theme_color_override("font_color", Color("#68788d"))
-			_region_popup_choices.add_child(unavailable)
-			continue
-		var row := HBoxContainer.new()
-		row.custom_minimum_size = Vector2(0.0, 42.0)
-		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_theme_constant_override("separation", 7)
+				task_options.append(option)
+		var previous := _region_popup_choices.get_child(index) as Control if index < _region_popup_choices.get_child_count() else null
+		_sync_military_target_row(index, task_kind, task_options, previous)
+
+
+func _sync_military_target_row(index: int, task_kind: String, options: Array[Dictionary], previous: Control) -> void:
+	var old_menu := previous.get_child(0) as OptionButton if previous is HBoxContainer else null
+	if old_menu == null and options.is_empty() and previous != null:
+		return
+	if old_menu != null and _military_target_menu_matches(old_menu, options):
+		return
+
+	var row: Control
+	var focus_target: Control
+	var focused := get_viewport().gui_get_focus_owner()
+	if options.is_empty():
+		var unavailable := Label.new()
+		unavailable.text = "%s · 当前无合法目标" % ("攻击地区" if task_kind == "assault_region" else "攻击怪兽")
+		unavailable.add_theme_color_override("font_color", Color("#68788d"))
+		row = unavailable
+	else:
+		var choice_row := HBoxContainer.new()
+		choice_row.custom_minimum_size = Vector2(0.0, 42.0)
+		choice_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		choice_row.add_theme_constant_override("separation", 7)
 		var target_menu := OptionButton.new()
 		target_menu.custom_minimum_size = Vector2(0.0, 42.0)
 		target_menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		target_menu.fit_to_longest_item = false
-		for option in task_options:
+		var selected := old_menu.get_selected_metadata() as Dictionary if old_menu != null and old_menu.selected >= 0 else {}
+		var selected_index := 0
+		for option in options:
+			var item_index := target_menu.item_count
 			target_menu.add_item(_military_option_target_label(option))
-			target_menu.set_item_metadata(
-				target_menu.item_count - 1,
-				option.duplicate(true)
-			)
+			target_menu.set_item_metadata(item_index, option)
+			if not selected.is_empty() and _same_military_option_identity(selected, option):
+				selected_index = item_index
+		target_menu.select(selected_index)
 		var choose_button := Button.new()
 		choose_button.custom_minimum_size = Vector2(118.0, 42.0)
-		choose_button.text = (
-			"选择地区" if task_kind == "assault_region" else "选择怪兽"
-		)
-		choose_button.pressed.connect(
-			_activate_military_target_choice.bind(target_menu, task_options)
-		)
-		row.add_child(target_menu)
-		row.add_child(choose_button)
-		_region_popup_choices.add_child(row)
+		choose_button.text = "选择地区" if task_kind == "assault_region" else "选择怪兽"
+		choose_button.pressed.connect(_activate_military_target_choice.bind(target_menu))
+		choice_row.add_child(target_menu)
+		choice_row.add_child(choose_button)
+		row = choice_row
+		if old_menu != null and focused == old_menu:
+			focus_target = target_menu
+		elif old_menu != null and focused == previous.get_child(1):
+			focus_target = choose_button
+	row.set_meta("military_target_task", task_kind)
+	if previous != null:
+		if old_menu != null:
+			old_menu.get_popup().hide()
+		_region_popup_choices.remove_child(previous)
+		previous.queue_free()
+	_region_popup_choices.add_child(row)
+	_region_popup_choices.move_child(row, index)
+	if focus_target != null:
+		focus_target.grab_focus()
 
 
-func _activate_military_target_choice(
-	target_menu: OptionButton,
-	task_options: Array[Dictionary]
-) -> void:
+func _military_target_menu_matches(menu: OptionButton, options: Array[Dictionary]) -> bool:
+	if menu.item_count != options.size():
+		return false
+	for index in range(options.size()):
+		if not _same_military_option_identity(menu.get_item_metadata(index) as Dictionary, options[index]):
+			return false
+		if menu.get_item_text(index) != _military_option_target_label(options[index]):
+			return false
+	return true
+
+
+func _activate_military_target_choice(target_menu: OptionButton) -> void:
 	if _v076_screen_steps_blocks_input():
 		return
-	if not _region_popup.visible or not is_instance_valid(target_menu):
+	if not _region_popup.visible or not is_instance_valid(target_menu) or not target_menu.is_visible_in_tree():
 		return
-	var selected_index := target_menu.selected
-	if selected_index < 0 or selected_index >= task_options.size():
-		return
-	_queue_military_target(task_options[selected_index].duplicate(true))
+	var selected := target_menu.get_selected_metadata() as Dictionary
+	if not selected.is_empty():
+		_queue_military_target(selected)
 
 
 func _military_options_for_card(card_id: String) -> Array[Dictionary]:
@@ -12317,12 +12372,17 @@ func _revalidate_current_action() -> void:
 				_pending_confirm_binding = {}
 				_show_toast("商品合成组合已变化，请重新选择", false)
 		"card_play", "military":
-			if _selected_hand_card().is_empty():
+			var selected_card := _selected_hand_card()
+			if selected_card.is_empty():
+				if _current_action_mode == "military" and _is_military_target_popup_open():
+					_close_military_target_popup()
 				_pending_confirm_binding = {}
 				_current_action_mode = "idle"
 				_current_action_source_surface = ""
 				_clear_selected_card()
 				_show_toast("手牌状态已变化，请重新选择", false)
+			elif _current_action_mode == "military" and _pending_confirm_binding.is_empty() and _is_military_target_popup_open():
+				_sync_military_target_popup(selected_card)
 			elif not _pending_confirm_binding.is_empty():
 				if _current_action_mode == "card_play" and _v075_card_domain(_selected_card_definition_id) == "facility" and _v076_facility_publication_busy():
 					# The FIFO head is retained throughout snapshot callbacks. Busy is
