@@ -885,6 +885,8 @@ func _refresh_queue() -> void:
 		empty.add_theme_color_override("font_color", Color("#8494aa"))
 		_queue_rail.add_child(empty)
 		return
+	var can_edit := str(_snapshot.get("phase", "")) == "submission" \
+		and not bool(_snapshot.get("submission_locked", false))
 	for index in range(queue.size()):
 		var entry := queue[index] as Dictionary
 		var row := HBoxContainer.new()
@@ -899,7 +901,7 @@ func _refresh_queue() -> void:
 		var up := Button.new()
 		up.text = "▲"
 		up.tooltip_text = "提前"
-		up.disabled = index == 0
+		up.disabled = not can_edit or index == 0
 		var row_index := index
 		up.pressed.connect(func() -> void:
 			_last_public_ui_surface = "queue"
@@ -912,7 +914,7 @@ func _refresh_queue() -> void:
 		var down := Button.new()
 		down.text = "▼"
 		down.tooltip_text = "延后"
-		down.disabled = index >= queue.size() - 1
+		down.disabled = not can_edit or index >= queue.size() - 1
 		down.pressed.connect(func() -> void:
 			_last_public_ui_surface = "queue"
 			_emit_intent("queue.reorder", {
@@ -924,6 +926,7 @@ func _refresh_queue() -> void:
 		var remove := Button.new()
 		remove.text = "×"
 		remove.tooltip_text = "移除"
+		remove.disabled = not can_edit
 		var action_id := str(entry.get("action_id", ""))
 		remove.pressed.connect(func() -> void:
 			_emit_intent("queue.remove", {"action_id": action_id})
