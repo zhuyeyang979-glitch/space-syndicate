@@ -11668,9 +11668,26 @@ func _military_option_target_label(option: Dictionary) -> String:
 			int(option.get("primary_asset_cost", option.get("asset_cost", 0))),
 		]
 	return "怪兽 · %s · 成本 %d" % [
-		str(option.get("public_target_region_id", "公开怪兽")),
+		_military_target_name(option),
 		int(option.get("primary_asset_cost", option.get("asset_cost", 0))),
 	]
+
+
+func _military_target_name(option: Dictionary) -> String:
+	if str(option.get("task_kind", "")) == "assault_region":
+		return _region_label(str(option.get("target_region_id", "")))
+	var source := _combat_public_source(str(option.get("target_monster_source_instance_id", "")))
+	var target_name := "公开怪兽"
+	var target_generation := int(option.get("target_source_generation", 0))
+	if target_generation > 0 and int(source.get("source_generation", 0)) == target_generation:
+		var public_name := str(source.get("display_name", "")).strip_edges()
+		if not public_name.is_empty():
+			target_name = public_name
+	var envelope := option.get("military_target_envelope", {}) as Dictionary
+	var region_id := str(envelope.get("public_target_region_id", ""))
+	if not region_id.is_empty():
+		return "%s · %s" % [target_name, _region_label(region_id)]
+	return target_name
 
 
 func _queue_military_target(option: Dictionary) -> void:
@@ -11986,7 +12003,7 @@ func _update_current_action_panel() -> void:
 			_current_action_details.text = "成本：%s资产 %d｜任务：攻击一次后撤离\n目标：%s" % [
 				_combat_color_label(color_id),
 				cost,
-				_binding_target_label(_pending_confirm_binding)
+				_military_target_name(_pending_confirm_binding)
 					if not _pending_confirm_binding.is_empty()
 					else "请选择地区或怪兽",
 			]
