@@ -69,10 +69,11 @@ static func text_for_reason(reason_code: String, accepted: bool, intent_kind: St
 	if accepted:
 		if intent_kind == "combat.monster_private_skill.request" and reason_code == "private_skill_request_accepted":
 			return "技能请求已接受。"
+		if intent_kind == "card.queue":
+			return "行动已入队，待本批锁定。"
 		if ACCEPTED_TEXT.has(reason_code):
 			return ACCEPTED_TEXT.get(reason_code) as String
 		return {
-			"card.queue": "行动已提交，等待结算。",
 			"submission.lock": "行动已锁定，等待结算。",
 			"track.acquire": "卡牌获取完成。",
 			"queue.remove": "行动已撤回，请查看手牌。",

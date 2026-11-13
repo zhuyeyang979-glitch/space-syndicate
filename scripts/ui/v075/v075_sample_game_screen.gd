@@ -4394,14 +4394,14 @@ func _apply_human_flow_receipt(
 			var binding := action_before.get("target_binding", {}) as Dictionary
 			_append_local_public_feedback({
 				"actor_label": "你",
-				"action_label": "提交",
+				"action_label": "入队",
 				"subject_label": _card_type_label(str(
 					action_before.get("card_definition_id", "")
 				)),
 				"target_label": _binding_target_label(binding),
 				"cost_label": "资产预留",
 				"status_label": "SUBMITTED",
-				"result_label": "等待公共结算",
+				"result_label": "待本批锁定",
 			})
 			_restore_public_arrangement_after_target_selection()
 		else:

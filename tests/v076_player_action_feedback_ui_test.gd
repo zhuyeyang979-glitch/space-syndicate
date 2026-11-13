@@ -17,7 +17,7 @@ func _init() -> void:
 
 func _run() -> void:
 	_expect(Feedback.text_for_reason("submission_locked_with_full_asset_reservation", true, "submission.lock") == "行动已锁定，等待结算。", "lock success explains waiting instead of exposing the reservation reason")
-	_expect(Feedback.text_for_reason("card_action_prebound", true, "card.queue") == "行动已提交，等待结算。", "a submitted card is not described as already resolved")
+	_expect(Feedback.text_for_reason("card_action_prebound", true, "card.queue") == "行动已入队，待本批锁定。" and Feedback.text_for_reason("v075_combat_card_action_prebound", true, "card.queue") == "行动已入队，待本批锁定。", "accepted normal card queue receipts explain that the batch still needs to lock")
 	_expect(Feedback.text_for_reason("submission_already_locked", true, "submission.lock") == "行动已锁定，等待结算。", "repeated lock retains its existing state explanation")
 	_expect(Feedback.text_for_reason("queue_binding_locked", false).contains("暂时不能"), "locked actions explain why edits are unavailable")
 	_expect(Feedback.text_for_reason("full_queue_unaffordable", false, "card.queue").contains("资产不足") and Feedback.text_for_reason("full_queue_unaffordable", false, "card.queue").contains("手牌"), "asset shortage explains the retained card")
