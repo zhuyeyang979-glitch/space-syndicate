@@ -96,6 +96,7 @@ const DEFAULT_PRESENTATION_SETTINGS := {
 	"screen_shake": true,
 	"tooltip_delay_ms": 420,
 }
+const COMMODITY_INSTALL_MODES := ["production", "demand"]
 const HAND_DRAG_HELP := "拖牌时，在「拖到这里出牌」处松手。"
 const FINAL_SETTLEMENT_DRAIN_LABEL := "正在展示终局"
 const FINAL_SETTLEMENT_DRAIN_POLL_SECONDS := 0.05
@@ -8871,36 +8872,92 @@ func _render_commodity_action_popup() -> void:
 		_region_popup_body.text = "本局商品使用既有规则，保存在独立五槽库存；可免费合成。生产与需求配置试行只在第一、二教学关开放。"
 	_clear_children(_region_popup_choices)
 	var card_id := str(_selected_commodity_item.get("instance_id", ""))
-	for mode in ["production", "demand"]:
-		var options := _commodity_install_options(card_id, mode)
-		if options.is_empty():
-			var unavailable := Label.new()
-			unavailable.text = "%s：%s" % ["生产" if mode == "production" else "需求", _commodity_unavailable_text(mode)]
-			unavailable.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			unavailable.add_theme_color_override("font_color", Color("#9aa9bc"))
-			_region_popup_choices.add_child(unavailable)
-			continue
-		var row := HBoxContainer.new()
-		row.custom_minimum_size = Vector2(0.0, 42.0)
-		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_theme_constant_override("separation", 7)
+	_sync_commodity_install_rows(card_id)
+	_add_commodity_merge_choices(card_id)
+
+
+func _sync_commodity_install_rows(card_id: String) -> void:
+	var all_options := _commodity_install_options(card_id)
+	for index in range(COMMODITY_INSTALL_MODES.size()):
+		var mode: String = COMMODITY_INSTALL_MODES[index]
+		var options: Array[Dictionary] = []
+		for option in all_options:
+			if option.get("commodity_mode") == mode:
+				options.append(option)
+		var previous := _region_popup_choices.get_child(index) as Control if index < _region_popup_choices.get_child_count() else null
+		_sync_commodity_install_row(index, mode, options, previous)
+
+
+func _sync_commodity_install_row(index: int, mode: String, options: Array[Dictionary], previous: Control) -> void:
+	var mode_label := "生产" if mode == "production" else "需求"
+	var same_mode: bool = previous != null and previous.get_meta("commodity_install_mode", "") == mode
+	var old_menu := previous.get_child(0) as OptionButton if same_mode and previous is HBoxContainer else null
+	var old_choose := previous.get_child(1) as Button if old_menu != null else null
+	var unavailable_text := "%s：%s" % [mode_label, _commodity_unavailable_text(mode)] if options.is_empty() else ""
+	if same_mode and previous is Label and options.is_empty() and (previous as Label).text == unavailable_text:
+		return
+	if old_menu != null and _commodity_install_menu_matches(old_menu, options):
+		return
+
+	var row: Control
+	var focus_target: Control
+	var focused := get_viewport().gui_get_focus_owner()
+	var restore_focus := old_menu != null and (focused == old_menu or focused == old_choose or old_menu.get_popup().visible)
+	if options.is_empty():
+		var unavailable := Label.new()
+		unavailable.text = unavailable_text
+		unavailable.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		unavailable.add_theme_color_override("font_color", Color("#9aa9bc"))
+		row = unavailable
+		if restore_focus:
+			focus_target = %RegionPopupClose
+	else:
+		var choice_row := HBoxContainer.new()
+		choice_row.custom_minimum_size = Vector2(0.0, 42.0)
+		choice_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		choice_row.add_theme_constant_override("separation", 7)
 		var target_menu := OptionButton.new()
 		target_menu.custom_minimum_size = Vector2(0.0, 42.0)
 		target_menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		target_menu.fit_to_longest_item = false
 		target_menu.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		var selected := old_menu.get_selected_metadata() as Dictionary if old_menu != null and old_menu.selected >= 0 else {}
+		var selected_index := -1
 		for option in options:
+			var item_index := target_menu.item_count
 			target_menu.add_item(_commodity_target_label(option))
-			target_menu.set_item_metadata(target_menu.item_count - 1, option)
-		target_menu.select(0)
+			target_menu.set_item_metadata(item_index, option)
+			if selected == option:
+				selected_index = item_index
+		target_menu.select(maxi(0, selected_index))
 		var choose_button := Button.new()
 		choose_button.custom_minimum_size = Vector2(118.0, 42.0)
-		choose_button.text = "选择生产" if mode == "production" else "选择需求"
+		choose_button.text = "选择%s" % mode_label
 		choose_button.pressed.connect(_choose_commodity_from_menu.bind(target_menu))
-		row.add_child(target_menu)
-		row.add_child(choose_button)
-		_region_popup_choices.add_child(row)
-	_add_commodity_merge_choices(card_id)
+		choice_row.add_child(target_menu)
+		choice_row.add_child(choose_button)
+		row = choice_row
+		if restore_focus:
+			focus_target = choose_button if focused == old_choose and selected_index >= 0 else target_menu
+	row.set_meta("commodity_install_mode", mode)
+	if previous != null:
+		if old_menu != null:
+			old_menu.get_popup().hide()
+		_region_popup_choices.remove_child(previous)
+		previous.queue_free()
+	_region_popup_choices.add_child(row)
+	_region_popup_choices.move_child(row, index)
+	if is_instance_valid(focus_target) and focus_target.is_visible_in_tree():
+		focus_target.grab_focus()
+
+
+func _commodity_install_menu_matches(menu: OptionButton, options: Array[Dictionary]) -> bool:
+	if menu.item_count != options.size():
+		return false
+	for index in range(options.size()):
+		if menu.get_item_metadata(index) != options[index] or menu.get_item_text(index) != _commodity_target_label(options[index]):
+			return false
+	return true
 
 
 func _choose_commodity_from_menu(target_menu: OptionButton) -> void:
@@ -12480,7 +12537,9 @@ func _revalidate_current_action() -> void:
 				_show_toast("商品库存已变化，请重新选择", false)
 			else:
 				_selected_commodity_item = card
-				if _current_action_mode == "commodity_install" and _current_commodity_install_option(_pending_confirm_binding).is_empty():
+				if _current_action_mode == "commodity_info" and _region_popup.visible:
+					_sync_commodity_install_rows(str(card.get("instance_id", "")))
+				elif _current_action_mode == "commodity_install" and _current_commodity_install_option(_pending_confirm_binding).is_empty():
 					_pending_confirm_binding = {}
 		"commodity_merge":
 			if not _pending_confirm_binding.is_empty() and _current_commodity_merge_pair(_pending_confirm_binding).is_empty():
