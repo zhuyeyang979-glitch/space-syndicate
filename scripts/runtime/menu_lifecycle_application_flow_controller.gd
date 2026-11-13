@@ -9,6 +9,7 @@ class_name MenuLifecycleApplicationFlowController
 
 const ROOT_LOBBY_SCENE := preload("res://scenes/ui/MenuRootLobby.tscn")
 const PAUSE_SUMMARY_SCENE := preload("res://scenes/ui/PauseMenuSummaryBoard.tscn")
+const QUIT_CONFIRMATION_SCENE := preload("res://scenes/ui/QuitGameConfirmation.tscn")
 const COMMERCIAL_CREDITS_SCENE := preload("res://scenes/ui/CommercialCreditsSurface.tscn")
 const SETTINGS_SCENE := preload("res://scenes/ui/CommercialSettingsSurface.tscn")
 const RULES_BOARD_SCENE := preload("res://scenes/ui/RulesQuickReferenceBoard.tscn")
@@ -53,6 +54,10 @@ var _page_prepare_count := 0
 var _close_count := 0
 var _load_request_count := 0
 var _load_run_button: Button
+var _root_quit_opener: Button
+var _quit_confirmation: Control
+var _quit_message: Label
+var _quit_cancel_button: Button
 var _last_shell_kind: StringName = &""
 var _initial_root_open_generation := 0
 var _v075_saved_pace_multiplier := 1
@@ -72,6 +77,7 @@ var _menu_input_response_max_ms := 0.0
 
 
 func _ready() -> void:
+	set_process_input(false)
 	if Engine.is_editor_hint():
 		return
 	_bind_export_safe_menu_signals()
@@ -97,6 +103,7 @@ func _open_initial_root_if_current(generation: int) -> void:
 func _bind_export_safe_menu_signals() -> void:
 	var overlay := _menu_overlay()
 	if overlay != null:
+		overlay.visibility_changed.connect(_on_menu_visibility_changed.bind(overlay))
 		_connect_menu_signal(overlay, &"continue_requested", &"close_to_table")
 		_connect_menu_signal(overlay, &"main_menu_requested", &"open_root_menu")
 		_connect_menu_signal(overlay, &"quick_nav_action_requested", &"_on_root_lobby_action_requested")
@@ -195,7 +202,17 @@ func get_presentation_settings_snapshot() -> Dictionary:
 	return _presentation_settings_snapshot.duplicate(true)
 
 
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_cancel_quit_confirmation()
+
+
 func handle_key_request(keycode: Key) -> bool:
+	if is_instance_valid(_quit_confirmation) and _quit_confirmation.is_visible_in_tree():
+		if keycode == KEY_ESCAPE:
+			_cancel_quit_confirmation()
+		return keycode in [KEY_ESCAPE, KEY_ENTER, KEY_SPACE]
 	match keycode:
 		KEY_ESCAPE:
 			if is_menu_visible():
@@ -307,8 +324,10 @@ func _present_shell(title: String, body: String, can_continue: bool, show_main_a
 	var overlay := _menu_overlay()
 	if overlay == null:
 		return false
+	_hide_quit_confirmation()
 	_pause_for_application_surface()
 	_load_run_button = null
+	_root_quit_opener = null
 	var root_table_menu := show_main_actions and title == "太空辛迪加｜星球赌桌"
 	overlay.present_menu_shell({
 		"title": title,
@@ -366,6 +385,7 @@ func _attach_root_lobby() -> void:
 	lobby.compendium_requested.connect(_on_root_compendium_requested)
 	lobby.set_lobby(_root_lobby_snapshot())
 	_load_run_button = lobby.get_load_run_button()
+	_root_quit_opener = lobby.get_action_button("quit")
 	_refresh_run_save_state()
 
 
@@ -405,8 +425,55 @@ func _on_root_lobby_action_requested(action_id: String) -> void:
 		"new_run_commodity_candidate":
 			_open_standard_economic_setup(STANDARD_COMMODITY_PROFILE.PROFILE_ID)
 		"quit":
-			get_tree().quit()
+			_show_quit_confirmation()
 	_record_menu_input_response(started_usec)
+
+
+func _show_quit_confirmation() -> void:
+	var overlay := _menu_overlay()
+	if overlay == null or not overlay.is_visible_in_tree() or _last_shell_kind != &"root":
+		return
+	if not is_instance_valid(_quit_confirmation):
+		_quit_confirmation = QUIT_CONFIRMATION_SCENE.instantiate() as Control
+		overlay.add_child(_quit_confirmation)
+		_quit_message = _quit_confirmation.get_node("Center/Panel/Rows/QuitGameMessage") as Label
+		_quit_cancel_button = _quit_confirmation.get_node(
+			"Center/Panel/Rows/Actions/QuitGameCancelButton"
+		) as Button
+		var confirm := _quit_confirmation.get_node(
+			"Center/Panel/Rows/Actions/QuitGameConfirmButton"
+		) as Button
+		_quit_cancel_button.pressed.connect(_cancel_quit_confirmation)
+		confirm.pressed.connect(_confirm_quit)
+	if _has_active_table() and not _session_finished():
+		_quit_message.text = "退出会结束当前对局。"
+	else:
+		_quit_message.text = "确认退出游戏？"
+	_quit_confirmation.show()
+	_quit_cancel_button.grab_focus()
+	set_process_input(true)
+
+
+func _cancel_quit_confirmation() -> void:
+	_hide_quit_confirmation()
+	if is_instance_valid(_root_quit_opener) and _root_quit_opener.is_visible_in_tree():
+		_root_quit_opener.grab_focus()
+
+
+func _hide_quit_confirmation() -> void:
+	if is_instance_valid(_quit_confirmation):
+		_quit_confirmation.hide()
+	set_process_input(false)
+
+
+func _confirm_quit() -> void:
+	if is_instance_valid(_quit_confirmation) and _quit_confirmation.is_visible_in_tree():
+		get_tree().quit()
+
+
+func _on_menu_visibility_changed(overlay: SpaceSyndicateMenuOverlay) -> void:
+	if not overlay.is_visible_in_tree():
+		_hide_quit_confirmation()
 
 
 func _record_menu_input_response(started_usec: int) -> void:

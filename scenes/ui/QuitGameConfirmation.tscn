@@ -1,0 +1,101 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Theme" path="res://themes/GameTheme.tres" id="1_theme"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+content_margin_left = 28.0
+content_margin_top = 24.0
+content_margin_right = 28.0
+content_margin_bottom = 24.0
+bg_color = Color(0.033, 0.055, 0.142, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.576, 0.773, 0.992, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_left = 8
+corner_radius_bottom_right = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_focus"]
+draw_center = false
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.741, 0.859, 1, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_left = 8
+corner_radius_bottom_right = 8
+
+[node name="QuitGameConfirmation" type="ColorRect"]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+theme = ExtResource("1_theme")
+color = Color(0.01, 0.015, 0.035, 0.82)
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Panel" type="PanelContainer" parent="Center"]
+custom_minimum_size = Vector2(400, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="Rows" type="VBoxContainer" parent="Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="QuitGameTitle" type="Label" parent="Center/Panel/Rows"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+text = "退出游戏"
+
+[node name="QuitGameMessage" type="Label" parent="Center/Panel/Rows"]
+layout_mode = 2
+text = "确认退出游戏？"
+autowrap_mode = 3
+
+[node name="Actions" type="HBoxContainer" parent="Center/Panel/Rows"]
+layout_mode = 2
+alignment = 2
+theme_override_constants/separation = 10
+
+[node name="QuitGameCancelButton" type="Button" parent="Center/Panel/Rows/Actions"]
+custom_minimum_size = Vector2(104, 44)
+layout_mode = 2
+focus_neighbor_left = NodePath("../QuitGameConfirmButton")
+focus_neighbor_top = NodePath("../QuitGameConfirmButton")
+focus_neighbor_right = NodePath("../QuitGameConfirmButton")
+focus_neighbor_bottom = NodePath("../QuitGameConfirmButton")
+focus_next = NodePath("../QuitGameConfirmButton")
+focus_previous = NodePath("../QuitGameConfirmButton")
+theme_override_styles/focus = SubResource("StyleBoxFlat_focus")
+text = "取消"
+
+[node name="QuitGameConfirmButton" type="Button" parent="Center/Panel/Rows/Actions"]
+custom_minimum_size = Vector2(120, 44)
+layout_mode = 2
+focus_neighbor_left = NodePath("../QuitGameCancelButton")
+focus_neighbor_top = NodePath("../QuitGameCancelButton")
+focus_neighbor_right = NodePath("../QuitGameCancelButton")
+focus_neighbor_bottom = NodePath("../QuitGameCancelButton")
+focus_next = NodePath("../QuitGameCancelButton")
+focus_previous = NodePath("../QuitGameCancelButton")
+theme_override_colors/font_color = Color(1, 0.72, 0.75, 1)
+theme_override_styles/focus = SubResource("StyleBoxFlat_focus")
+text = "确认退出"

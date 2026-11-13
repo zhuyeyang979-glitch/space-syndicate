@@ -97,7 +97,7 @@
   },
   {
     "path": "scripts/runtime/menu_lifecycle_application_flow_controller.gd",
-    "sha256": "355f7d3fd093658c5ab6bce0bd3691895f226ad095af6f18127868a3adbfe99f"
+    "sha256": "5740f97dffbb9f03a6579d48b23b55402b6e8a25f59ce6da939c6331e985bbeb"
   },
   {
     "path": "scripts/ui/bottom_countdown_bar.gd",
@@ -498,5 +498,9 @@
   {
     "path": "scenes/ui/PauseMenuSummaryBoard.tscn",
     "sha256": "4d45f3b348f98c8b0611848f07cb025eb2d0b3a0bc6b306588fcedd71b93c984"
+  },
+  {
+    "path": "scenes/ui/QuitGameConfirmation.tscn",
+    "sha256": "320510f6f33bd5710d601449985ddcd0a3b96ed5d4d051c2151445a5770ac19a"
   }
 ]
