@@ -2686,8 +2686,14 @@ func _update_submission_overlap_visibility() -> void:
 	_submission_overlap_panel.visible = mounted and (_drag_drop_active \
 		or not collapsed and not _target_selection_collapse_active)
 	_submission_overlap_handle.visible = mounted and not _submission_overlap_panel.visible
+	# The count follows the current submission. Retain its layout space while
+	# the right panel is showing a different batch’s presentation.
+	_popout_count.self_modulate.a = 0.0 if mounted else 1.0
 	if mounted:
+		_popout_title.text = "上批结算"
 		_popout_scroll.visible = true
+	elif _popout_title.text == "上批结算":
+		_popout_title.text = "公开排列"
 
 
 func submission_overlap_target_cue_geometry() -> Dictionary:
