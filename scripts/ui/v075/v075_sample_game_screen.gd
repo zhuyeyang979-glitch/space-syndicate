@@ -794,6 +794,7 @@ func _ready() -> void:
 	%RegionPopupClose.pressed.connect(
 		Callable(self, "_on_region_popup_closed_for_action")
 	)
+	_merge_button.gui_input.connect(_on_commodity_merge_opener_gui_input)
 	_dock_target_rail_in_production_flow()
 	_set_v075_chrome()
 	_configure_standard_economic_mode_setup()
@@ -9025,6 +9026,8 @@ func _sync_commodity_merge_choices(card_id: String, blocked: bool) -> void:
 	if _region_popup_choices.get_child_count() == title_index:
 		var title := Label.new()
 		title.text = "免费商品合成 · 由现有规则给出的合法组合"
+		if card_id.is_empty():
+			title.set_meta("commodity_merge_popup_title", true)
 		_region_popup_choices.add_child(title)
 
 	var reason := _commodity_merge_phase_reason()
@@ -9121,6 +9124,30 @@ func _request_merge() -> void:
 	_sync_commodity_merge_choices("", _commodity_merge_input_blocked(_v076_facility_publication_busy()))
 	_refresh_targets()
 	_update_current_action_panel()
+
+
+func _on_commodity_merge_opener_gui_input(event: InputEvent) -> void:
+	if not event.is_action_pressed(&"ui_focus_next", false, true) or not _merge_button.has_focus():
+		return
+	if _commercial_menu_is_visible() or _v076_screen_steps_blocks_input() \
+			or _active_hand_category != "commodity" or _current_action_mode != "commodity_merge" \
+			or not _region_popup.is_visible_in_tree() or not _pending_confirm_binding.is_empty():
+		return
+	if _region_popup_choices.get_child_count() == 0 \
+			or not _region_popup_choices.get_child(0).has_meta("commodity_merge_popup_title"):
+		return
+
+	# The nonmodal inspector is in a separate CanvasLayer focus root.
+	var target: Control = %RegionPopupClose
+	for row in _region_popup_choices.get_children():
+		var button := row as Button
+		if button != null and button.has_meta("commodity_merge_pair") \
+				and button.is_visible_in_tree() and not button.disabled:
+			target = button
+			break
+	if target.is_visible_in_tree():
+		target.grab_focus()
+		_merge_button.accept_event()
 
 
 func _update_final_settlement_phase_label() -> void:
