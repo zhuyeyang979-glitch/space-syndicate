@@ -82,7 +82,7 @@ combat_surface_path = NodePath("../V075GameScreen/RootMargin/Shell/TableArea/V07
 header_host_path = NodePath("../V075GameScreen/RootMargin/Shell/Header/HeaderMargin/HeaderRows/HeaderUtilityRow")
 
 [connection signal="continue_requested" from="V075GameScreen/OverlayLayer/CommercialShellSurfaceLayer/MenuModalOverlay" to="CommercialMenuLifecycleApplicationFlowController" method="close_to_table"]
-[connection signal="main_menu_requested" from="V075GameScreen/OverlayLayer/CommercialShellSurfaceLayer/MenuModalOverlay" to="CommercialMenuLifecycleApplicationFlowController" method="open_root_menu"]
+[connection signal="main_menu_requested" from="V075GameScreen/OverlayLayer/CommercialShellSurfaceLayer/MenuModalOverlay" to="CommercialMenuLifecycleApplicationFlowController" method="_on_menu_back_requested"]
 [connection signal="catalog_back_requested" from="V075GameScreen/OverlayLayer/CommercialShellSurfaceLayer/MenuModalOverlay" to="CompendiumApplicationFlowController" method="back_from_catalog"]
 [connection signal="quick_nav_action_requested" from="V075GameScreen/OverlayLayer/CommercialShellSurfaceLayer/MenuModalOverlay" to="CommercialMenuLifecycleApplicationFlowController" method="_on_root_lobby_action_requested"]
 [connection signal="new_game_requested" from="CommercialMenuLifecycleApplicationFlowController" to="V075GameScreen" method="show_new_game_setup"]

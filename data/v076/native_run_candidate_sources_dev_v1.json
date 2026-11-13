@@ -1,7 +1,7 @@
 [
   {
     "path": "scenes/main.tscn",
-    "sha256": "70c659dae725fb25e911ac19e9f6040be10de4d0f802ae4921a46ba26c2fefed"
+    "sha256": "2111dc15dc7088a96ae7a587b90381ccb5287684ac6fd293e0dfbbfe6e7f3529"
   },
   {
     "path": "scenes/runtime/V075RuntimeComposition.tscn",
@@ -97,7 +97,7 @@
   },
   {
     "path": "scripts/runtime/menu_lifecycle_application_flow_controller.gd",
-    "sha256": "30c82ed28b0ff6853f5d4ddef0d3ef1a55c86a9064607a2aeb0fbc364f5f2916"
+    "sha256": "ce59c9382030ed6e8e9c7ca17d2bcd09addf55a1544eee013455fe358f316180"
   },
   {
     "path": "scripts/ui/bottom_countdown_bar.gd",

@@ -109,7 +109,7 @@ func _bind_export_safe_menu_signals() -> void:
 	if overlay != null:
 		overlay.visibility_changed.connect(_on_menu_visibility_changed.bind(overlay))
 		_connect_menu_signal(overlay, &"continue_requested", &"close_to_table")
-		_connect_menu_signal(overlay, &"main_menu_requested", &"open_root_menu")
+		_connect_menu_signal(overlay, &"main_menu_requested", &"_on_menu_back_requested")
 		_connect_menu_signal(overlay, &"quick_nav_action_requested", &"_on_root_lobby_action_requested")
 	var screen := _game_screen()
 	if screen == null:
@@ -151,6 +151,10 @@ func open_root_menu(focus_action_id: String = "") -> bool:
 	if not focus_action_id.is_empty():
 		_focus_root_action(focus_action_id)
 	return true
+
+
+func _on_menu_back_requested() -> void:
+	open_root_menu("rules" if _last_shell_kind == &"rules" else "")
 
 
 func open_pause_menu() -> bool:
