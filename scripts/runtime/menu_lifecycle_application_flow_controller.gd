@@ -166,7 +166,8 @@ func open_pause_menu() -> bool:
 		"游戏已暂停。",
 		not _session_finished(),
 		true,
-		false
+		false,
+		{"continue_text": "继续游戏", "back_text": "返回主菜单"}
 	):
 		return false
 	_attach_pause_summary()
@@ -356,7 +357,14 @@ func debug_snapshot() -> Dictionary:
 	}
 
 
-func _present_shell(title: String, body: String, can_continue: bool, show_main_actions: bool, compact_page: bool) -> bool:
+func _present_shell(
+	title: String,
+	body: String,
+	can_continue: bool,
+	show_main_actions: bool,
+	compact_page: bool,
+	button_labels: Dictionary = {}
+) -> bool:
 	var overlay := _menu_overlay()
 	if overlay == null:
 		return false
@@ -375,6 +383,7 @@ func _present_shell(title: String, body: String, can_continue: bool, show_main_a
 		"continue_disabled": not can_continue,
 		"continue_visible": can_continue and show_main_actions and not root_table_menu,
 		"back_visible": not root_table_menu,
+		"button_labels": button_labels,
 		"nav_visible": not root_table_menu,
 		"run_save_visible": show_main_actions,
 		"root_table_menu": root_table_menu,

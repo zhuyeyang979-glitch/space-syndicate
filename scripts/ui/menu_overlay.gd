@@ -20,6 +20,8 @@ signal application_intent_requested(intent: IntelApplicationIntent)
 @onready var nav_row: HBoxContainer = %MenuNavRow
 @onready var continue_button: Button = %MenuContinueButton
 @onready var back_button: Button = %MenuBackButton
+@onready var _default_continue_text := continue_button.text
+@onready var _default_back_text := back_button.text
 @onready var catalog_nav_row: HBoxContainer = %MenuCatalogNavRow
 @onready var catalog_prev_button: Button = %MenuBestiaryPrevButton
 @onready var catalog_next_button: Button = %MenuBestiaryNextButton
@@ -67,6 +69,9 @@ func present_menu_shell(data: Dictionary) -> void:
 		clear_preview()
 	if content_scroll != null and bool(data.get("reset_scroll", true)):
 		content_scroll.scroll_vertical = 0
+	var button_labels := data.get("button_labels", {}) as Dictionary
+	continue_button.text = str(button_labels.get("continue_text", _default_continue_text))
+	back_button.text = str(button_labels.get("back_text", _default_back_text))
 	continue_button.disabled = bool(data.get("continue_disabled", false))
 	continue_button.visible = bool(data.get("continue_visible", false))
 	back_button.visible = bool(data.get("back_visible", true))
