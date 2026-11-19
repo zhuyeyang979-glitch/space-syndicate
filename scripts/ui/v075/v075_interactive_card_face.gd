@@ -23,6 +23,8 @@ const DRAG_DEADZONE_PX := 10.0
 
 @onready var _face: SpaceSyndicateCardFace = %CardFace
 
+var activating_from_keyboard := false
+
 var _payload: Dictionary = {}
 var _presentation_data: Dictionary = {}
 var _selected := false
@@ -265,7 +267,9 @@ func _hide_hand_focus_outline() -> void:
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventKey and has_focus() and focus_mode == Control.FOCUS_ALL \
 		and event.is_action_pressed(&"ui_accept") and not event.is_echo():
+		activating_from_keyboard = true
 		_on_face_clicked(_payload)
+		activating_from_keyboard = false
 		accept_event()
 		return
 	if event is InputEventMouseButton:

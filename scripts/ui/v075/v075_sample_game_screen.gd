@@ -8008,7 +8008,7 @@ func _render_general_hand(facts: Dictionary) -> void:
 			if card == null:
 				continue
 			card.set_hand_keyboard_blocked(_commercial_menu_is_visible())
-			card.activated.connect(_on_hand_card_activated)
+			card.activated.connect(_on_hand_face_activated.bind(card))
 			card.drag_started.connect(_on_hand_card_dragged)
 			card.hover_summary.connect(
 				_on_card_hover_summary.bind("hand_dock")
@@ -11705,7 +11705,15 @@ func _queue_target_binding(
 	_update_current_action_panel()
 
 
+func _on_hand_face_activated(payload: Dictionary, card: V075InteractiveCardFace) -> void:
+	_activate_hand_card(payload, card.activating_from_keyboard)
+
+
 func _on_hand_card_activated(payload: Dictionary) -> void:
+	_activate_hand_card(payload, false)
+
+
+func _activate_hand_card(payload: Dictionary, focus_deployment: bool) -> void:
 	if _commercial_menu_is_visible() or _v076_screen_steps_blocks_input():
 		return
 	if not _v076_buffered_action_context_by_intent.is_empty():
@@ -11768,7 +11776,7 @@ func _on_hand_card_activated(payload: Dictionary) -> void:
 	_current_action_started_msec = Time.get_ticks_msec()
 	_set_hand_selection_visual(_selected_card_id)
 	_refresh_targets()
-	_render_monster_card_mode_popup(payload)
+	_render_monster_card_mode_popup(payload, focus_deployment)
 	_update_current_action_panel()
 	_update_acceptance_state()
 
@@ -13166,7 +13174,7 @@ func _track_acquisition_rejection_reason(item: Dictionary) -> String:
 	))
 
 
-func _render_monster_card_mode_popup(payload: Dictionary) -> void:
+func _render_monster_card_mode_popup(payload: Dictionary, focus_deployment := false) -> void:
 	var card_id := str(payload.get("instance_id", ""))
 	var options := _monster_card_options_for_card(card_id)
 	_monster_mode_popup_card_id = card_id
@@ -13216,6 +13224,8 @@ func _render_monster_card_mode_popup(payload: Dictionary) -> void:
 			row.add_child(target_menu)
 			row.add_child(choose_button)
 			_region_popup_choices.add_child(row)
+			if focus_deployment and mode == "DEPLOY_NEW":
+				_focus_first_deployment_target(target_menu, choose_button)
 		if mode_options.is_empty():
 			var unavailable := Label.new()
 			unavailable.custom_minimum_size = Vector2(0.0, 26.0)
@@ -13241,6 +13251,19 @@ func _render_monster_card_mode_popup(payload: Dictionary) -> void:
 		MONSTER_CARD_MODES.size(),
 		options.size(),
 	]
+
+
+func _focus_first_deployment_target(targets: OptionButton, choose: Button) -> void:
+	if targets.disabled or targets.focus_mode != Control.FOCUS_ALL or not targets.is_visible_in_tree():
+		return
+	if choose.disabled or not choose.is_visible_in_tree():
+		return
+	for index in range(targets.item_count):
+		var option := targets.get_item_metadata(index) as Dictionary
+		if option.get("enabled") == true and not targets.is_item_disabled(index):
+			targets.select(index)
+			targets.grab_focus()
+			return
 
 
 func _monster_card_options_for_card(card_id: String) -> Array:
