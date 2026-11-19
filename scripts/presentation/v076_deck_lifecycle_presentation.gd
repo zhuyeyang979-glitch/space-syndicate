@@ -5,6 +5,7 @@ class_name V076DeckLifecyclePresentation
 ## It consumes authority receipts plus the already-authorized private projection.
 ## It never changes card zones, deck order, RNG, Tick, or any gameplay state.
 
+signal animation_started(receipt_id: String, cue_id: String)
 signal animation_finished(receipt_id: String, cue_id: String)
 
 const InteractiveCardFaceScene := preload(
@@ -40,6 +41,7 @@ var _instant_test_mode := false
 var _seen_receipts: Dictionary = {}
 var _active_animations: Dictionary = {}
 var _draw_batch_remaining: Dictionary = {}
+var _started_draw_batches: Dictionary = {}
 var _draw_child_parent: Dictionary = {}
 var _pending_maintenance: Dictionary = {}
 var _shuffle_after_draw_prefix: Dictionary = {}
@@ -83,6 +85,7 @@ func set_motion_policy(reduced_motion: bool, instant_test_mode := false) -> void
 func _cancel_owned_motion() -> void:
 	# A presentation generation is local cancellation state, never authority time.
 	_presentation_generation += 1
+	_started_draw_batches.clear()
 	_pending_maintenance.clear()
 	_shuffle_after_draw_prefix.clear()
 	_draw_after_shuffle.clear()
@@ -525,6 +528,13 @@ func _run_card_motion(
 	proxy.modulate = Color(1.0, 1.0, 1.0, 0.72 if _reduced_motion else 1.0)
 	proxy.rotation = deg_to_rad(-7.0 if not _reduced_motion else 0.0)
 	_active_animations[receipt_id] = cue_id
+	if cue_id == "CARD_DRAW" and proxy.is_visible_in_tree():
+		var parent_id := str(_draw_child_parent.get(receipt_id, ""))
+		if not parent_id.is_empty() and not _started_draw_batches.has(parent_id):
+			_started_draw_batches[parent_id] = true
+			animation_started.emit(parent_id, cue_id)
+			if generation != _presentation_generation:
+				return
 	var row := {
 		"receipt_id": receipt_id,
 		"cue_id": cue_id,
@@ -597,6 +607,10 @@ func _run_shuffle_motion(
 		proxy.size = PROXY_SIZE
 		proxy.pivot_offset = PROXY_SIZE * 0.5
 		proxy.global_position = target.get_center() - PROXY_SIZE * 0.5
+	if left.is_visible_in_tree() and right.is_visible_in_tree():
+		animation_started.emit(receipt_id, "DECK_SHUFFLE")
+		if generation != _presentation_generation:
+			return
 	var row := {
 		"receipt_id": receipt_id,
 		"cue_id": "DECK_SHUFFLE",
@@ -702,6 +716,7 @@ func _complete_draw_child(child_receipt_id: String) -> void:
 			_schedule_paired_shuffle(plan)
 		return
 	_draw_batch_remaining.erase(parent_receipt_id)
+	_started_draw_batches.erase(parent_receipt_id)
 	_draw_batch_finish_count += 1
 	animation_finished.emit(parent_receipt_id, "CARD_DRAW")
 

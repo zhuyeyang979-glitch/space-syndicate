@@ -24,6 +24,7 @@ var _cue_catalog: Dictionary = {}
 var _cue_by_id: Dictionary = {}
 var _seen_receipt_ids: Dictionary = {}
 var _queued_cues: Array[Dictionary] = []
+var _pending_deck_sounds: Dictionary = {}
 var _finished_cues: Array[Dictionary] = []
 var _receipt_duplicate_count := 0
 var _receipt_collision_count := 0
@@ -215,7 +216,11 @@ func performance_snapshot() -> Dictionary:
 	}
 
 
-func enqueue_receipt(receipt: Dictionary, projection: Dictionary = {}) -> Dictionary:
+func enqueue_receipt(
+	receipt: Dictionary,
+	projection: Dictionary = {},
+	defer_deck_sound_until_motion: bool = false
+) -> Dictionary:
 	var receipt_id := str(receipt.get("receipt_id", receipt.get("id", ""))).strip_edges()
 	if receipt_id.is_empty():
 		_receipt_rejection_count += 1
@@ -244,7 +249,11 @@ func enqueue_receipt(receipt: Dictionary, projection: Dictionary = {}) -> Dictio
 			_last_rejection_reason = "animation_fallback_cue_missing"
 			return {}
 	var privacy_class := str(cue.get("privacy_class", "PUBLIC"))
-	if privacy_class == "CURRENT_PLAYER" and not bool(projection.get("current_player_authorized", true)):
+	var wait_for_deck_motion := (
+		defer_deck_sound_until_motion and cue_id in ["CARD_DRAW", "DECK_SHUFFLE"]
+	)
+	var authorized := bool(projection.get("current_player_authorized", not wait_for_deck_motion))
+	if privacy_class == "CURRENT_PLAYER" and not authorized:
 		_receipt_rejection_count += 1
 		_last_rejection_reason = "animation_private_projection_unauthorized"
 		return {}
@@ -277,12 +286,23 @@ func enqueue_receipt(receipt: Dictionary, projection: Dictionary = {}) -> Dictio
 	)
 	queued["effective_flash_intensity"] = _effective_flash_intensity(cue)
 	queued["projection"] = _public_projection_copy(projection, privacy_class)
+	var sound_cue_id := str(queued.get("sound_cue_id", "")).strip_edges()
+	if wait_for_deck_motion and not sound_cue_id.is_empty():
+		_pending_deck_sounds[receipt_id] = queued
 	_queued_cues.append(queued)
 	cue_queued.emit(queued.duplicate(true))
-	var sound_cue_id := str(queued.get("sound_cue_id", "")).strip_edges()
-	if not sound_cue_id.is_empty():
+	if not wait_for_deck_motion and not sound_cue_id.is_empty():
 		sound_cue_requested.emit(sound_cue_id, queued.duplicate(true))
 	return queued.duplicate(true)
+
+
+func release_deck_sound(receipt_id: String, cue_id: String) -> bool:
+	var cue := _pending_deck_sounds.get(receipt_id, {}) as Dictionary
+	if cue.is_empty() or str(cue.get("cue_id", "")) != cue_id:
+		return false
+	_pending_deck_sounds.erase(receipt_id)
+	sound_cue_requested.emit(str(cue.sound_cue_id), cue.duplicate(true))
+	return true
 
 
 func consume_receipt(receipt: Dictionary, projection: Dictionary = {}) -> Dictionary:
@@ -295,6 +315,7 @@ func finish_receipt(receipt_id: String) -> bool:
 		if str(cue.get("receipt_id", "")) != receipt_id:
 			continue
 		_queued_cues.remove_at(index)
+		_pending_deck_sounds.erase(receipt_id)
 		_finished_cues.append(cue.duplicate(true))
 		while _finished_cues.size() > 64:
 			_finished_cues.pop_front()
@@ -304,6 +325,7 @@ func finish_receipt(receipt_id: String) -> bool:
 
 
 func clear_presentation_queue() -> void:
+	_pending_deck_sounds.clear()
 	_queued_cues.clear()
 	_finished_cues.clear()
 	_seen_receipt_ids.clear()

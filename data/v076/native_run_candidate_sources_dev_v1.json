@@ -89,7 +89,7 @@
   },
   {
     "path": "scripts/presentation/v076_presentation_animation_director.gd",
-    "sha256": "12a70d31e5c65704393bc211c3aae2594caaac900c441102b1fd0d205637183d"
+    "sha256": "fc5003cd087cdeda528aa4ef176fe4c92dfae429e3387a3ee3d48519400ae0f4"
   },
   {
     "path": "scripts/presentation/v076_public_dbg_monster_arrangement.gd",
@@ -161,7 +161,7 @@
   },
   {
     "path": "scripts/ui/v075/v075_sample_game_screen.gd",
-    "sha256": "d28d0189910e7558c1998eb76b7a077c49cf5fdf6f2f18d54a9aa8ca278e34a9"
+    "sha256": "eee880eae481b11c98b20c82ac946aa6ca313775be9ee142cb8c8d924df04c8f"
   },
   {
     "path": "scripts/ui/v076/v076_chapter_goal_readable_layout.gd",

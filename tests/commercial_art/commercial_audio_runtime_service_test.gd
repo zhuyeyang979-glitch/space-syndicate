@@ -42,6 +42,7 @@ func _run() -> void:
 	var catalog := _catalog_from_contracts(event_contract, music_contract)
 	_test_registry(event_contract)
 	await _test_bus_and_sfx_service(catalog)
+	await _test_shuffle_voice_contention()
 	await _test_music_controller(catalog, music_contract)
 	_test_static_boundaries()
 	catalog = null
@@ -122,6 +123,104 @@ func _test_bus_and_sfx_service(catalog: CardIllustrationCatalogResource) -> void
 	bus.free()
 	root.remove_child(service)
 	service.free()
+	await process_frame
+
+
+func _emit_public_card_burst(
+	director: V076PresentationAnimationDirector, label: String, count: int
+) -> Array[String]:
+	var ids: Array[String] = []
+	for index in count:
+		var id := "audio.contention.%s.%02d" % [label, index]
+		var receipt := {
+			"receipt_id": id, "cue_id": "CARD_PLAY_PUBLIC",
+			"receipt_kind": "public_card_play_receipt",
+		}
+		receipt["receipt_fingerprint"] = V075PresentationReceiptIdentityV2.canonical_sha256(receipt)
+		var cue := director.enqueue_receipt(receipt, {"public_label": "公开出牌"})
+		_expect(cue.get("receipt_id") == id and director.finish_receipt(id),
+			"public card-play receipt %s is queued and retired once" % id)
+		ids.append(id)
+	return ids
+
+
+func _test_shuffle_voice_contention() -> void:
+	var director := V076PresentationAnimationDirector.new()
+	root.add_child(director)
+	var host := (load("res://scenes/runtime/presentation/CommercialAudioPresentationHost.tscn") as PackedScene).instantiate()
+	root.add_child(host)
+	var service := host.get_node("CommercialAudioPresentationService") as CommercialAudioPresentationService
+	var bus := host.get_node("AudioEventBus") as AudioEventBus
+	_expect(bool(host.call("bind_animation_director", director)), "commercial host binds the real animation director")
+	var pool := service.get("_voice_pool") as Array
+	_expect(pool.size() == 4, "public card bursts share the four native SFX players")
+	var plays: Array[Dictionary] = []
+	var record := func(event: String, asset: StringName) -> void:
+		var routed := bus.emitted_events.back() as Dictionary
+		var payload := routed.get("payload", {}) as Dictionary
+		var player := pool[int(service.get("_last_voice_index"))] as AudioStreamPlayer
+		plays.append({"event": event, "asset": str(asset), "payload": payload.duplicate(true),
+			"player": player, "playing": player.playing, "stream": player.stream,
+			"active_players": int(service.debug_snapshot().get("playing_voice_count", -1)), "usec": Time.get_ticks_usec()})
+	service.event_played.connect(record)
+	var shuffle_id := "audio.contention.shuffle"
+	var shuffle := {"receipt_id": shuffle_id, "cue_id": "DECK_SHUFFLE", "receipt_kind": "deck_shuffle_receipt"}
+	shuffle["receipt_fingerprint"] = V075PresentationReceiptIdentityV2.canonical_sha256(shuffle)
+	director.enqueue_receipt(shuffle, {"current_player_authorized": true}, true)
+	var released := director.release_deck_sound(shuffle_id, "DECK_SHUFFLE")
+	_expect(released and plays.size() == 1, "authorized shuffle initially plays on one real voice")
+	if released and plays.size() == 1 and pool.size() == 4:
+		var onset := plays[0]
+		var player := onset.player as AudioStreamPlayer
+		var shuffle_stream := onset.stream as AudioStream
+		var done: Array[AudioStream] = []
+		var on_finished := func() -> void: done.append(player.stream)
+		player.finished.connect(on_finished)
+		_expect(onset.event == "card.merge" and onset.asset == "audio.card.merge" and onset.playing
+			and player.bus == &"SFX" and shuffle_stream != null
+			and (onset.payload as Dictionary).get("receipt_id_sha256") == shuffle_id.sha256_text(),
+			"shuffle starts with its registered receipt-backed stream on SFX")
+		var ids := _emit_public_card_burst(director, "during_shuffle", 12)
+		var held := true
+		var issued := plays.size() == ids.size() + 1
+		for index in mini(ids.size(), plays.size() - 1):
+			var play := plays[index + 1]
+			var payload := play.payload as Dictionary
+			held = held and play.player != player
+			issued = (issued and play.event == "card.drop" and play.asset == "audio.card.drop"
+				and play.playing and payload.get("source") == "v076_animation_director"
+				and payload.get("animation_cue_id") == "CARD_PLAY_PUBLIC"
+				and payload.get("sound_cue_id") == "CARD_PLAY_SFX"
+				and payload.get("receipt_id_sha256") == ids[index].sha256_text()
+				and not payload.has("receipt_id") and not payload.has("projection"))
+		if plays.size() >= 5 and shuffle_stream != null:
+			_expect(int(plays[3].active_players) == 4 and int(plays[4].usec) - int(onset.usec) < shuffle_stream.get_length() * 1000000.0,
+				"the next public request arrives while all four slots are occupied and the shuffle is still due to play")
+		_expect(issued, "all twelve distinct public plays reach the native service with sanitized receipt identities")
+		_expect(held and player.stream == shuffle_stream, "public drops preserve the live shuffle at full occupancy")
+		var deadline := Time.get_ticks_msec() + 2000
+		while done.is_empty() and Time.get_ticks_msec() < deadline:
+			await process_frame
+		_expect(done.size() == 1 and done[0] == shuffle_stream, "the original native voice finishes its original shuffle stream")
+		player.finished.disconnect(on_finished)
+		director.finish_receipt(shuffle_id)
+		# Let every old one-shot finish before checking contention without a shuffle.
+		while int(service.debug_snapshot().get("playing_voice_count", 0)) > 0 and Time.get_ticks_msec() < deadline:
+			await process_frame
+		plays.clear()
+		var steals_before := int(service.get("_voice_steal_count"))
+		_emit_public_card_burst(director, "ordinary_only", 8)
+		var used := {}
+		var rotated := plays.size() == 8
+		for index in mini(4, plays.size()):
+			used[(plays[index].player as AudioStreamPlayer).get_instance_id()] = true
+			if index + 4 < plays.size():
+				rotated = rotated and plays[index].player == plays[index + 4].player
+		_expect(rotated and used.size() == 4 and int(service.get("_voice_steal_count")) == steals_before + 4,
+			"unprotected public plays still use all four players and rotate through the occupied pool")
+	service.event_played.disconnect(record)
+	host.free()
+	director.free()
 	await process_frame
 
 

@@ -18,6 +18,7 @@ const V076_ANIMATION_SOURCE := "v076_animation_director"
 
 var _events_by_id: Dictionary = {}
 var _voice_pool: Array[AudioStreamPlayer] = []
+var _shuffle_voices: Dictionary[int, bool] = {}
 var _contract_ready := false
 var _event_bus: AudioEventBus
 var _next_voice_index := 0
@@ -46,6 +47,7 @@ func _exit_tree() -> void:
 		player.stop()
 		player.stream = null
 	_voice_pool.clear()
+	_shuffle_voices.clear()
 	unbind_event_bus()
 
 
@@ -105,17 +107,23 @@ func play_event(canonical_event_id: String, public_event: Dictionary = {}) -> bo
 	var should_loop := bool(metadata.get("loop", false))
 	if stream is AudioStreamOggVorbis and (stream as AudioStreamOggVorbis).loop != should_loop:
 		return _reject(normalized, "stream_loop_contract_mismatch")
-	var voice_selection := _acquire_voice()
+	var animation_cue := ""
+	if normalized in ["card.merge", "card.drop"] and _has_v076_receipt_evidence(public_event):
+		animation_cue = str(public_event.payload.animation_cue_id)
+	var public_card_play := normalized == "card.drop" and animation_cue == "CARD_PLAY_PUBLIC"
+	var voice_selection := _acquire_voice(public_card_play)
 	var player := voice_selection.get("player") as AudioStreamPlayer
 	if player == null:
 		return _reject(normalized, "audio_voice_unavailable")
+	var index := int(voice_selection.index)
+	_shuffle_voices[index] = normalized == "card.merge" and animation_cue == "DECK_SHUFFLE"
 	player.stream = stream
 	player.volume_db = float(metadata.get("volume_db", 0.0))
 	player.play()
 	_play_count += 1
 	if receipt_conditioned_scope:
 		_receipt_conditioned_scope_play_count += 1
-	_last_voice_index = int(voice_selection.get("index", -1))
+	_last_voice_index = index
 	_last_asset_key = asset_key
 	_last_canonical_event_id = normalized
 	_last_failure_reason = ""
@@ -158,6 +166,7 @@ func debug_snapshot() -> Dictionary:
 
 func _initialize_voice_pool() -> void:
 	_voice_pool.clear()
+	_shuffle_voices.clear()
 	_next_voice_index = 0
 	_last_voice_index = -1
 	if _primary_player == null:
@@ -182,7 +191,7 @@ func _voice_pool_ready() -> bool:
 	return true
 
 
-func _acquire_voice() -> Dictionary:
+func _acquire_voice(public_card_play: bool) -> Dictionary:
 	if not _voice_pool_ready():
 		return {}
 	for offset in range(_voice_pool.size()):
@@ -193,6 +202,13 @@ func _acquire_voice() -> Dictionary:
 		_next_voice_index = (candidate_index + 1) % _voice_pool.size()
 		return {"player": candidate, "index": candidate_index, "stolen": false}
 	var stolen_index := _next_voice_index
+	# Several public cards can appear in one frame while a local refill is shuffling.
+	if public_card_play and _shuffle_voices.get(stolen_index, false):
+		for offset in range(1, _voice_pool.size()):
+			var index := (_next_voice_index + offset) % _voice_pool.size()
+			if not _shuffle_voices.get(index, false):
+				stolen_index = index
+				break
 	var stolen_player := _voice_pool[stolen_index]
 	stolen_player.stop()
 	_voice_steal_count += 1

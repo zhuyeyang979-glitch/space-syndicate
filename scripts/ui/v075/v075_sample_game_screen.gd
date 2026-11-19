@@ -768,6 +768,14 @@ func _ready() -> void:
 			"animation_finished",
 			Callable(self, "_on_deck_lifecycle_animation_finished")
 		)
+	if (
+		is_instance_valid(_deck_lifecycle_presentation)
+		and is_instance_valid(_presentation_animation_director)
+	):
+		_deck_lifecycle_presentation.connect(
+			"animation_started",
+			Callable(_presentation_animation_director, "release_deck_sound")
+		)
 	_combat_collapse_button.pressed.connect(_toggle_combat_surface)
 	_current_action_confirm_button.pressed.connect(_confirm_current_action)
 	_current_action_cancel_button.pressed.connect(_on_current_action_cancel_pressed)
@@ -3767,10 +3775,12 @@ func _enqueue_deck_director_receipt(receipt: Dictionary) -> void:
 		"current_player_authorized": true,
 		"public_label": str(receipt.get("event_kind", "")),
 	}
+	var wait_for_motion: bool = receipt.get("event_kind") in ["CARD_DRAW", "DECK_SHUFFLE"]
 	var queued := _presentation_animation_director.call(
 		"enqueue_receipt",
 		receipt.duplicate(true),
-		projection
+		projection,
+		wait_for_motion
 	) as Dictionary
 	if not queued.is_empty():
 		_deck_lifecycle_director_queue_count += 1

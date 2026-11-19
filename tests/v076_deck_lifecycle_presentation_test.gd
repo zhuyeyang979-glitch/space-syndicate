@@ -181,6 +181,7 @@ func _run() -> void:
 	await _assert_normal_purchase_centers(surface)
 	await _assert_shuffle_backs(surface)
 	await _assert_refill_sequence(surface)
+	await _assert_refill_sound()
 
 	surface.queue_free()
 	_director.queue_free()
@@ -443,6 +444,88 @@ func _assert_refill_sequence(surface: Control) -> void:
 		while _finished_receipt_ids.size() == finish_start and Time.get_ticks_msec() < deadline:
 			await process_frame
 		_expect(_finished_receipt_ids.slice(finish_start) == [receipt.receipt_id], "unpaired %s completes independently" % receipt.event_kind)
+
+
+func _assert_refill_sound() -> void:
+	# Use the production Screen so the test exercises its Director and audio wiring.
+	for old_count: int in [2, 0]:
+		var screen := preload("res://scenes/ui/v075/V075SampleGameScreen.tscn").instantiate() as V075SampleGameScreen
+		root.add_child(screen)
+		# An isolated Screen has no hand snapshot to size its real landing rail.
+		var hand := screen.find_child("HandRail", true, false) as Control
+		hand.custom_minimum_size = hand.custom_minimum_size.max(Vector2(110.0, 80.0))
+		await process_frame
+		await process_frame
+		var director := screen.get_node("V076PresentationAnimationDirector")
+		var deck := screen.find_child("V076DeckLifecyclePresentation", true, false) as Control
+		var layer := deck.find_child("DeckAnimationLayer", true, false)
+		var service := screen.get_node("CommercialAudioPresentationHost/CommercialAudioPresentationService") as CommercialAudioPresentationService
+		var pair := _refill_receipts(old_count)
+		var sounds: Array[String] = []
+		var plays: Array[String] = []
+		var finishes: Array[String] = []
+		director.sound_cue_requested.connect(func(sound: String, cue: Dictionary) -> void:
+			var faces: Array[String] = []
+			var backs := 0
+			for node in layer.get_children():
+				if node.is_queued_for_deletion():
+					continue
+				if node is V075InteractiveCardFace:
+					faces.append(str((node as V075InteractiveCardFace).payload().get("instance_id", "")))
+				else:
+					backs += 1
+			sounds.append(str(cue.get("receipt_id", "")))
+			if sounds.size() <= 2:
+				if sound == "DECK_SHUFFLE_SFX":
+					_expect(backs == 2 and faces.is_empty(), "shuffle sound starts with both anonymous backs and no flying face")
+				else:
+					_expect(sound == "CARD_DRAW_SFX" and faces.has("refill.0") and backs == 0,
+						"the draw parent sounds once with its first real card")
+		)
+		service.event_played.connect(func(event: String, asset: StringName) -> void:
+			if event not in ["card.select", "card.merge"]:
+				return
+			var index := int(service.debug_snapshot().get("last_voice_index", -1))
+			var voice := service.get_node_or_null("SfxPlayer" if index == 0 else "SfxVoice%d" % (index + 1)) as AudioStreamPlayer
+			var file := "card_merge.ogg" if event == "card.merge" else "card_select.ogg"
+			_expect(str(asset) == "audio.%s" % event and voice != null and voice.playing and voice.bus == &"SFX"
+				and voice.stream != null and voice.stream.resource_path.get_file() == file,
+				"the registered refill stream is playing on its actual SFX voice for %s" % event)
+			plays.append(event)
+		)
+		deck.animation_finished.connect(func(id: String, _cue: String) -> void: finishes.append(id))
+		for receipt in pair:
+			screen.apply_deck_lifecycle_receipt(receipt)
+			screen.apply_deck_lifecycle_receipt(receipt.duplicate(true))
+		_expect(sounds.is_empty() and plays.is_empty(), "registering both refill parents and replaying them has no audible side effect")
+		var deadline := Time.get_ticks_msec() + 4000
+		while finishes.size() < 2 and Time.get_ticks_msec() < deadline:
+			await process_frame
+		var parent_order := [pair[1].receipt_id, pair[0].receipt_id] if old_count > 0 else [pair[0].receipt_id, pair[1].receipt_id]
+		var event_order := ["card.select", "card.merge"] if old_count > 0 else ["card.merge", "card.select"]
+		_expect(sounds == parent_order and plays == event_order and finishes == [pair[0].receipt_id, pair[1].receipt_id],
+			"registered refill receipts each sound and finish exactly once, including replay and the post-shuffle group")
+		if old_count == 0:
+			var muted := _deck_receipt("sound.disabled.draw", "CARD_DRAW")
+			muted["cue_id"] = "CARD_DRAW"
+			muted["drawn_card_projections"] = [_card("sound.disabled.card")]
+			service.audio_enabled = false
+			screen.apply_deck_lifecycle_receipt(muted)
+			deadline = Time.get_ticks_msec() + 2000
+			while not finishes.has(muted.receipt_id) and Time.get_ticks_msec() < deadline:
+				await process_frame
+			_expect(finishes.has(muted.receipt_id) and sounds.size() == 3 and sounds.back() == muted.receipt_id and plays == event_order
+				and service.debug_snapshot().get("last_failure_reason") == "audio_disabled",
+				"disabled SFX suppresses playback while its real draw finishes")
+			if director.has_method("release_deck_sound"):
+				var pending := _deck_receipt("sound.cancelled.draw", "CARD_DRAW")
+				pending["cue_id"] = "CARD_DRAW"
+				var registered := director.call("enqueue_receipt", pending, {"current_player_authorized":true}, true) as Dictionary
+				director.call("clear_presentation_queue")
+				_expect(not registered.is_empty() and director.call("release_deck_sound", pending.receipt_id, "CARD_DRAW") == false
+					and sounds.size() == 3, "clearing a queued parent cancels its pending sound")
+		screen.queue_free()
+		await process_frame
 
 
 func _card(instance_id: String) -> Dictionary:
