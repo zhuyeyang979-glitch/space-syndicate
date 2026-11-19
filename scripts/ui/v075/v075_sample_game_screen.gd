@@ -12434,8 +12434,13 @@ func _confirm_current_action() -> void:
 
 func _on_current_action_cancel_pressed() -> void:
 	var source_id := ""
+	var from_bound_facility: bool = (
+		_current_action_source_surface == "target_rail"
+		and _pending_confirm_binding.get("card_instance_id") == _selected_card_id
+		and _v075_card_domain(_selected_card_definition_id) == "facility"
+	)
 	if _current_action_cancel_button.has_focus(true) and _current_action_mode == "card_play" \
-			and _current_action_source_surface == "hand_dock" \
+			and (_current_action_source_surface == "hand_dock" or from_bound_facility) \
 			and _v075_card_domain(_selected_card_definition_id) not in ["military", "monster"] \
 			and not _action_submission_pending and _v076_buffered_action_context_by_intent.is_empty():
 		source_id = _selected_card_id
