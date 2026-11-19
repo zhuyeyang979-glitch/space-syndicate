@@ -8400,6 +8400,46 @@ func _hand_card_height_budget() -> float:
 	return 132.0 if viewport_size.x < 1500.0 or viewport_size.y < 880.0 else 156.0
 
 
+# The inherited row contains a label followed by the earlier, later and remove buttons.
+enum QueueRowColumn { LABEL, EARLIER, LATER, REMOVE }
+
+func _refresh_queue() -> void:
+	var focused := get_viewport().gui_get_focus_owner() as Button
+	var focused_action_id := ""
+	var focused_column := -1
+	if focused != null and focused.has_focus(true) and _queue_rail.is_ancestor_of(focused):
+		focused_action_id = str(focused.get_parent().get_meta(&"queue_action_id", ""))
+		focused_column = focused.get_index()
+
+	super._refresh_queue()
+	var actions := _snapshot.get("queued_actions", []) as Array
+	var restore: Button
+	for index in range(actions.size()):
+		var action := actions[index] as Dictionary
+		var action_id := str(action.get("action_id", ""))
+		var row := _queue_rail.get_child(index)
+		row.set_meta(&"queue_action_id", action_id)
+		if focused_action_id.is_empty() or action_id != focused_action_id:
+			continue
+		restore = row.get_child(focused_column) as Button
+		if restore.disabled and focused_column == QueueRowColumn.EARLIER:
+			restore = row.get_child(QueueRowColumn.LATER) as Button
+		elif restore.disabled and focused_column == QueueRowColumn.LATER:
+			restore = row.get_child(QueueRowColumn.EARLIER) as Button
+
+	if restore != null and not restore.disabled and restore.is_visible_in_tree() and get_viewport().gui_get_focus_owner() == null:
+		restore.grab_focus()
+		# The rebuilt row receives its final coordinates during container sorting.
+		_reveal_rebuilt_queue_focus.call_deferred(restore.get_instance_id())
+
+
+func _reveal_rebuilt_queue_focus(button_id: int) -> void:
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused != null and focused.get_instance_id() == button_id and focused.has_focus(true):
+		var queue_scroll := _queue_rail.get_parent() as ScrollContainer
+		queue_scroll.ensure_control_visible(focused)
+
+
 func _v076_queue_control_minimum_height(viewport_size: Vector2) -> float:
 	if viewport_size.y >= 820.0 or _current_action_mode != "idle":
 		return 0.0
