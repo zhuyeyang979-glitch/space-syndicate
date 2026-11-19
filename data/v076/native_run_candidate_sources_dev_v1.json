@@ -140,6 +140,10 @@
     "sha256": "159ea674a05e890a106a24e8f6aa9f04939256b1f750648dd90b39b07d9d9eee"
   },
   {
+    "path": "scripts/ui/v074/v074_track_card_button.gd",
+    "sha256": "073ab7c7b2e7f6b754719e432a1e503309cb058692aebbc4198e06538bb06c74"
+  },
+  {
     "path": "scripts/ui/v075/v075_combat_player_surface.gd",
     "sha256": "9684ad87e5bf1d28cb58faf434e3f434b993d56aec0070a365055e6eef52427d"
   },

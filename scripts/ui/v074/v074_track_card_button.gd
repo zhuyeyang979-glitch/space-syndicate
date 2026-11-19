@@ -100,6 +100,14 @@ func configure(
 	_refresh_acquisition_affordance()
 
 
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventKey and has_focus() and event.is_action_pressed(&"ui_accept", false, true):
+		accept_event()
+		activated.emit(payload())
+		return
+	super._gui_input(event)
+
+
 func set_acquisition_publication_pending(pending: bool) -> void:
 	var blocked := pending and bool(_payload.get("claimable", false))
 	if blocked == _acquisition_publication_pending:
