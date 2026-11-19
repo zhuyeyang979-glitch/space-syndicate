@@ -4411,7 +4411,14 @@ func _apply_human_flow_receipt(
 				"status_label": "RESOLVED",
 				"result_label": "成功",
 			})
-			_show_toast("购买成功 · %s · 去向 %s" % [payment, destination_text], true)
+			var message := "购买成功 · %s · 去向 %s" % [payment, destination_text]
+			if (
+				kind == "normal_card"
+				and receipt.get("combat_card_domain") == "monster"
+				and destination.to_lower() in ["discard", "personal_discard"]
+			):
+				message = "怪兽牌已入个人弃牌堆。维护补手时若抽牌堆为空，洗回后才有机会抽到。"
+			_show_toast(message, true)
 			var acquired_source_id := str(item.get("instance_id", ""))
 			var acquisition_context := (
 				_pending_deck_acquisition_contexts.get(
