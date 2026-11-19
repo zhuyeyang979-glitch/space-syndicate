@@ -8854,6 +8854,7 @@ func _commodity_reason_text(reason: String) -> String:
 		"commodity_action_ready_for_authority": "正在校验商品配置，尚未确认生效",
 		"commodity_action_pending": "商品配置等待权威结算，尚未确认生效",
 		"merge_card_locked": "合成商品已被预留，请先撤回对应行动",
+		"commodity_merge_source_already_queued": "可合成商品已加入行动队列；请先撤回对应配置",
 		"commodity_already_queued": "这张商品已在行动队列中",
 	}.get(reason, "商品或目标条件已变化，请重新选择"))
 
@@ -9002,8 +9003,9 @@ func _choose_commodity_from_menu(target_menu: OptionButton) -> void:
 	_update_current_action_panel()
 
 
-func _commodity_merge_pairs(card_id: String = "") -> Array[Dictionary]:
+func _commodity_merge_pairs(card_id: String = "", include_queued := false) -> Array[Dictionary]:
 	var pairs: Array[Dictionary] = []
+	var queued_ids := _v075_snapshot.get("commodity_queued_card_ids", []) as Array
 	var facts := (_v075_snapshot.get("personal_dbg", {}) as Dictionary).get("facts", {}) as Dictionary
 	for pair_variant in facts.get("eligible_commodity_merge_pairs", []) as Array:
 		if not (pair_variant is Array) or (pair_variant as Array).size() != 2:
@@ -9012,6 +9014,8 @@ func _commodity_merge_pairs(card_id: String = "") -> Array[Dictionary]:
 		var left_id := str(pair[0])
 		var right_id := str(pair[1])
 		if not card_id.is_empty() and card_id not in [left_id, right_id]:
+			continue
+		if not include_queued and (left_id in queued_ids or right_id in queued_ids):
 			continue
 		if left_id == right_id or _commodity_card_by_id(left_id).is_empty() or _commodity_card_by_id(right_id).is_empty():
 			continue
@@ -9054,7 +9058,8 @@ func _sync_commodity_merge_choices(card_id: String, blocked: bool) -> void:
 	if reason.is_empty():
 		pairs = _commodity_merge_pairs(card_id)
 		if pairs.is_empty():
-			reason = "当前没有规则允许的商品合成组合"
+			reason = "当前没有规则允许的商品合成组合" if _commodity_merge_pairs(card_id, true).is_empty() \
+				else _commodity_reason_text("commodity_merge_source_already_queued")
 
 	var unavailable: Label
 	var matching_buttons: Dictionary = {}
