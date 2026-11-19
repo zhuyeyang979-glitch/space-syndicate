@@ -326,6 +326,9 @@ const COMBAT_MAP_DEFAULT_COLOR := Color("#74d9c6")
 ) as Control
 @onready var _commercial_menu_overlay := get_node_or_null("%MenuModalOverlay") as Control
 @onready var _current_action_panel: PanelContainer = %CurrentActionPanel
+@onready var _v076_current_action_panel_authored_minimum_y: float = (
+	_current_action_panel.custom_minimum_size.y
+)
 @onready var _current_action_title: Label = %CurrentActionTitle
 @onready var _current_action_details: Label = %CurrentActionDetails
 @onready var _current_action_details_scroll: ScrollContainer = _current_action_details.get_parent() as ScrollContainer
@@ -8394,6 +8397,38 @@ func _hand_card_height_budget() -> float:
 	return 132.0 if viewport_size.x < 1500.0 or viewport_size.y < 880.0 else 156.0
 
 
+func _v076_queue_control_minimum_height(viewport_size: Vector2) -> float:
+	if viewport_size.y >= 820.0 or _current_action_mode != "idle":
+		return 0.0
+	# Only the compact idle prompt yields space to a real queue control row.
+	# Active actions, empty queues and tall viewports retain the authored layout.
+	for child_variant in _queue_rail.get_children():
+		var row := child_variant as HBoxContainer
+		if row != null and row.visible and not row.is_queued_for_deletion():
+			return ceilf(row.get_combined_minimum_size().y)
+	return 0.0
+
+
+func _update_v076_queue_control_minimum(viewport_size: Vector2) -> bool:
+	var queue_scroll := _queue_rail.get_parent() as ScrollContainer
+	var minimum := _v076_queue_control_minimum_height(viewport_size)
+	var compact_idle_queue := minimum > 0.0
+	var title_visible := not compact_idle_queue
+	var panel_minimum := 0.0 if compact_idle_queue else _v076_current_action_panel_authored_minimum_y
+	var changed := false
+	# Keep child detail/button minima authoritative. The compact idle case
+	# removes only the repeated title and the panel's passive authored floor.
+	if _current_action_title.visible != title_visible:
+		_current_action_title.visible = title_visible
+		changed = true
+	if not is_equal_approx(_current_action_panel.custom_minimum_size.y, panel_minimum):
+		_current_action_panel.custom_minimum_size.y = panel_minimum
+		changed = true
+	if not is_equal_approx(queue_scroll.custom_minimum_size.y, minimum):
+		queue_scroll.custom_minimum_size.y = minimum
+		changed = true
+	return changed
+
 func _apply_v076_short_viewport_dock_density(viewport_size: Vector2) -> void:
 	var short_view := viewport_size.y < 820.0
 	var dock_margin := (
@@ -8407,6 +8442,7 @@ func _apply_v076_short_viewport_dock_density(viewport_size: Vector2) -> void:
 	var command_minimum_changed := not is_equal_approx(command_row.custom_minimum_size.y, command_minimum)
 	if command_minimum_changed:
 		command_row.custom_minimum_size.y = command_minimum
+	var queue_minimum_changed := _update_v076_queue_control_minimum(viewport_size)
 	var dock_body := dock_rows.get_node_or_null("DockBody") as HBoxContainer
 	var queue_title := dock_body.get_node_or_null(
 		"QueuePanel/QueueRows/QueueTitle"
@@ -8445,7 +8481,8 @@ func _apply_v076_short_viewport_dock_density(viewport_size: Vector2) -> void:
 			and queue_title.visible == short_view
 		)
 		var minimum_layout_changed := (
-			density_changed or preview_layout_changed or queue_title_changed or command_minimum_changed
+			density_changed or preview_layout_changed or queue_title_changed
+			or command_minimum_changed or queue_minimum_changed
 		)
 		if density_changed:
 			dock_margin.add_theme_constant_override("margin_top", desired_margin)
@@ -8489,6 +8526,9 @@ func _invalidate_v076_dock_minimum_leaves() -> void:
 	var hand_scroll := dock_body.get_node("HandScroll") as ScrollContainer
 	var queue_panel := dock_body.get_node("QueuePanel") as PanelContainer
 	var queue_rows := queue_panel.get_node("QueueRows") as VBoxContainer
+	var queue_scroll := queue_rows.get_node("QueueScroll") as ScrollContainer
+	# Set the row floor before the existing two-frame leaf-to-parent settle.
+	_update_v076_queue_control_minimum(get_viewport_rect().size)
 	for control_variant in [
 		_current_action_details,
 		_current_action_reason,
@@ -8497,6 +8537,8 @@ func _invalidate_v076_dock_minimum_leaves() -> void:
 		hand_scroll,
 		_commodity_hand_preview_rail,
 		_commodity_hand_preview_panel,
+		_queue_rail,
+		queue_scroll,
 		queue_rows,
 		queue_panel,
 	]:
@@ -8540,6 +8582,8 @@ func _v076_dock_minimum_settle_signature() -> String:
 		_commodity_hand_preview_content_revision,
 		_hand_rail.get_child_count(),
 		_commodity_hand_preview_rail.get_child_count(),
+		(_snapshot.get("queued_actions", []) as Array).size(),
+		_v076_queue_control_minimum_height(get_viewport_rect().size),
 	])
 
 
@@ -12556,6 +12600,7 @@ func _update_current_action_panel() -> void:
 	_update_fast_forward_button_state()
 	if _v076_screen_steps_blocks_input():
 		_current_action_confirm_button.disabled = true
+	_update_v076_queue_control_minimum(get_viewport_rect().size)
 	_schedule_v076_dock_minimum_settle()
 
 
