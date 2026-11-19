@@ -14,6 +14,8 @@ const PublicCardProjection := preload(
 	"res://scripts/presentation/v075_card_codex_projection.gd"
 )
 
+const PRESENTATION_ASSET_CATALOG: CardIllustrationCatalogResource = preload("res://resources/presentation/alpha01_card_illustration_catalog.tres")
+
 const ACQUIRE_SECONDS := 0.52
 const DRAW_SECONDS := 0.42
 const DISCARD_SECONDS := 0.44
@@ -39,6 +41,9 @@ var _seen_receipts: Dictionary = {}
 var _active_animations: Dictionary = {}
 var _draw_batch_remaining: Dictionary = {}
 var _draw_child_parent: Dictionary = {}
+var _pending_maintenance: Dictionary = {}
+var _shuffle_after_draw_prefix: Dictionary = {}
+var _draw_after_shuffle: Dictionary = {}
 var _evidence: Array[Dictionary] = []
 var _last_projection: Dictionary = {}
 var _last_projection_revision := -1
@@ -78,6 +83,9 @@ func set_motion_policy(reduced_motion: bool, instant_test_mode := false) -> void
 func _cancel_owned_motion() -> void:
 	# A presentation generation is local cancellation state, never authority time.
 	_presentation_generation += 1
+	_pending_maintenance.clear()
+	_shuffle_after_draw_prefix.clear()
+	_draw_after_shuffle.clear()
 	for tween in _owned_tweens.values():
 		if is_instance_valid(tween):
 			tween.kill()
@@ -233,39 +241,13 @@ func consume_deck_lifecycle_receipt(receipt: Dictionary) -> Dictionary:
 	match event_kind:
 		"DECK_SHUFFLE":
 			_shuffle_animation_count += 1
-			_shuffle_status.text = "洗牌中"
-			call_deferred(
-				"_run_shuffle_motion",
-				receipt_id,
-				receipt.duplicate(true),
-				_duration(SHUFFLE_SECONDS),
-				_presentation_generation
-			)
+			_schedule_maintenance(receipt)
 		"CARD_DRAW":
 			var cards := receipt.get("drawn_card_projections", []) as Array
 			_draw_animation_count += cards.size()
 			_enter_hand_animation_count += cards.size()
 			_draw_batch_remaining[receipt_id] = cards.size()
-			if cards.is_empty():
-				# Screen queues the parent Director receipt after this consumer
-				# returns, so an empty draw must finish on the next presentation
-				# edge rather than synchronously before the parent is queued.
-				call_deferred("_complete_empty_draw_batch", receipt_id, _presentation_generation)
-			for index in range(cards.size()):
-				var card := cards[index] as Dictionary
-				var child_receipt_id := "%s.%02d" % [receipt_id, index]
-				_draw_child_parent[child_receipt_id] = receipt_id
-				call_deferred(
-					"_run_card_motion",
-					child_receipt_id,
-					"CARD_DRAW",
-					card.duplicate(true),
-					draw_anchor_global_rect(),
-					_receipt_rect(receipt, "hand_target_global_rect"),
-					"hand",
-					_duration(DRAW_SECONDS),
-					_presentation_generation
-				)
+			_schedule_maintenance(receipt)
 		"CARD_DISCARD":
 			_discard_animation_count += 1
 			var card := receipt.get("card_projection", {}) as Dictionary
@@ -283,6 +265,146 @@ func consume_deck_lifecycle_receipt(receipt: Dictionary) -> Dictionary:
 		_:
 			return {"accepted": false, "reason_code": "deck_receipt_event_unknown"}
 	return {"accepted": true, "queued": true, "receipt_id": receipt_id}
+
+
+func _maintenance_pair_key(receipt: Dictionary) -> String:
+	# Only genuine owner maintenance siblings share a drawing sequence.
+	if (
+		receipt.get("schema") != "V076OwnerPrivateCardLifecyclePresentationReceiptV1"
+		or receipt.get("current_player_authorized") != true
+		or int(receipt.get("reshuffle_count", 0)) <= 0
+	):
+		return ""
+	var owner_id := str(receipt.get("owner_player_id", ""))
+	var batch_id := str(receipt.get("batch_id", ""))
+	var source_id := str(receipt.get("source_receipt_id", ""))
+	var source_fingerprint := str(receipt.get("source_receipt_fingerprint", ""))
+	var sequence := int(receipt.get("source_authority_sequence", -1))
+	if (
+		owner_id.is_empty() or batch_id.is_empty() or source_id.is_empty()
+		or sequence < 0
+		or not V075PresentationReceiptIdentityV2.valid_sha256(source_fingerprint)
+	):
+		return ""
+	var is_shuffle: bool = receipt.get("event_kind") == "DECK_SHUFFLE"
+	if (
+		receipt.get("cue_id") != receipt.get("event_kind")
+		or receipt.get("presentation_receipt_id") != receipt.get("receipt_id")
+		or int(receipt.get("presentation_ordinal", -1)) != (0 if is_shuffle else 1)
+		or receipt.get("source_zone") != ("discard" if is_shuffle else "draw_pile")
+		or receipt.get("target_zone") != ("draw_pile" if is_shuffle else "hand")
+	):
+		return ""
+	var original := receipt.duplicate(true)
+	original.erase("hand_target_global_rect")
+	original.erase("receipt_fingerprint")
+	var seal := V075PresentationReceiptIdentityV2.canonical_sha256(original)
+	if seal != str(receipt.get("receipt_fingerprint", "")):
+		return ""
+	return JSON.stringify([
+		owner_id, batch_id, str(receipt.get("ruleset_id", "")),
+		source_id, source_fingerprint, sequence,
+	])
+
+
+func _schedule_maintenance(receipt: Dictionary) -> void:
+	var key := _maintenance_pair_key(receipt)
+	if key.is_empty():
+		_schedule_single_maintenance(receipt)
+		return
+	if not _pending_maintenance.has(key):
+		_pending_maintenance[key] = []
+		call_deferred("_dispatch_maintenance", key, _presentation_generation)
+	(_pending_maintenance[key] as Array).append(receipt.duplicate(true))
+
+
+func _dispatch_maintenance(key: String, generation: int) -> void:
+	if generation != _presentation_generation or not _pending_maintenance.has(key):
+		return
+	var group := _pending_maintenance[key] as Array
+	_pending_maintenance.erase(key)
+	if group.size() == 2 and group[0].event_kind != group[1].event_kind:
+		var first := group[0] as Dictionary
+		var second := group[1] as Dictionary
+		var shuffle: Dictionary = first if first.event_kind == "DECK_SHUFFLE" else second
+		var draw: Dictionary = second if first.event_kind == "DECK_SHUFFLE" else first
+		var cards := draw.get("drawn_card_projections", []) as Array
+		var original_pile_count := int(shuffle.get("draw_pile_count_before", -1))
+		var shuffle_counts := shuffle.get("before_zone_counts", {}) as Dictionary
+		var draw_counts := draw.get("before_zone_counts", {}) as Dictionary
+		if (
+			original_pile_count >= 0 and original_pile_count < cards.size()
+			and original_pile_count == int(shuffle_counts.get("draw_pile_count", -1))
+			and original_pile_count == int(draw_counts.get("draw_pile_count", -1))
+			and cards.size() == int(draw.get("drawn_card_count", -1))
+		):
+			var plan := {
+				"shuffle": shuffle,
+				"draw": draw,
+				"original_pile_count": original_pile_count,
+				"post_shuffle_draw_count": cards.size() - original_pile_count,
+			}
+			if original_pile_count == 0:
+				_schedule_paired_shuffle(plan)
+			else:
+				_shuffle_after_draw_prefix[str(draw.receipt_id)] = plan
+				_queue_draw_range(draw, 0, original_pile_count, true)
+			return
+	for receipt: Dictionary in group:
+		_schedule_single_maintenance(receipt)
+
+
+func _schedule_single_maintenance(receipt: Dictionary) -> void:
+	var receipt_id := str(receipt.receipt_id)
+	if receipt.get("event_kind") == "DECK_SHUFFLE":
+		call_deferred(
+			"_run_shuffle_motion", receipt_id, receipt.duplicate(true),
+			_duration(SHUFFLE_SECONDS), _presentation_generation
+		)
+		return
+	var cards := receipt.get("drawn_card_projections", []) as Array
+	if cards.is_empty():
+		# The director registers the draw parent after its consumer returns.
+		call_deferred("_complete_empty_draw_batch", receipt_id, _presentation_generation)
+	else:
+		_queue_draw_range(receipt, 0, cards.size())
+
+
+func _queue_draw_range(
+	draw: Dictionary, first: int, limit: int, require_pile_rect := false
+) -> void:
+	var cards := draw.get("drawn_card_projections", []) as Array
+	var draw_id := str(draw.receipt_id)
+	var source := draw_anchor_global_rect()
+	var target := _receipt_rect(draw, "hand_target_global_rect")
+	for index in range(first, limit):
+		var child_id := "%s.%02d" % [draw_id, index]
+		_draw_child_parent[child_id] = draw_id
+		if require_pile_rect and not source.has_area():
+			_missing_source_rect_count += 1
+			_complete_draw_child(child_id)
+			continue
+		call_deferred(
+			"_run_card_motion", child_id, "CARD_DRAW",
+			(cards[index] as Dictionary).duplicate(true), source, target,
+			"hand", _duration(DRAW_SECONDS), _presentation_generation
+		)
+
+
+func _schedule_paired_shuffle(plan: Dictionary) -> void:
+	var shuffle := plan.shuffle as Dictionary
+	_draw_after_shuffle[str(shuffle.receipt_id)] = plan
+	_schedule_single_maintenance(shuffle)
+
+
+func _resume_draw_after_shuffle(shuffle_id: String) -> void:
+	if not _draw_after_shuffle.has(shuffle_id):
+		return
+	var plan := _draw_after_shuffle[shuffle_id] as Dictionary
+	_draw_after_shuffle.erase(shuffle_id)
+	var draw := plan.draw as Dictionary
+	var cards := draw.drawn_card_projections as Array
+	_queue_draw_range(draw, int(plan.original_pile_count), cards.size(), true)
 
 
 func draw_anchor_global_rect() -> Rect2:
@@ -458,10 +580,17 @@ func _run_shuffle_motion(
 	var target := draw_anchor_global_rect()
 	if not target.has_area():
 		_target_zone_mismatch_count += 1
+		if _draw_after_shuffle.has(receipt_id):
+			# Retire the paired director receipt without inventing visible motion.
+			animation_finished.emit(receipt_id, "DECK_SHUFFLE")
+			if generation != _presentation_generation:
+				return
+			_resume_draw_after_shuffle(receipt_id)
 		return
+	_shuffle_status.text = "洗牌中"
 	_active_animations[receipt_id] = "DECK_SHUFFLE"
-	var left := _build_card_back_proxy("A")
-	var right := _build_card_back_proxy("B")
+	var left := _build_card_back_proxy()
+	var right := _build_card_back_proxy()
 	_animation_layer.add_child(left)
 	_animation_layer.add_child(right)
 	for proxy in [left, right]:
@@ -482,14 +611,8 @@ func _run_shuffle_motion(
 		"privacy_class": "OWNER_PRIVATE_CARD_BACK_ONLY",
 	}
 	if duration <= 0.0:
-		row["mid_rect"] = left.get_global_rect()
-		row["end_rect"] = left.get_global_rect()
-		left.queue_free()
-		right.queue_free()
-		_active_animations.erase(receipt_id)
-		_append_evidence(row)
-		_shuffle_status.text = "牌库就绪"
-		animation_finished.emit(receipt_id, "DECK_SHUFFLE")
+		row["mid_rect"] = _card_motion_rect(left).merge(_card_motion_rect(right))
+		_finish_shuffle(left, right, receipt_id, row, generation)
 		return
 	var spread := 22.0 if not _reduced_motion else 5.0
 	var tween := create_tween()
@@ -509,15 +632,29 @@ func _run_shuffle_motion(
 	tween.tween_callback(func() -> void:
 		if generation != _presentation_generation:
 			return
-		_owned_tweens.erase(receipt_id)
-		row["end_rect"] = target
-		left.queue_free()
-		right.queue_free()
-		_active_animations.erase(receipt_id)
-		_append_evidence(row)
-		_shuffle_status.text = "牌库就绪"
-		animation_finished.emit(receipt_id, "DECK_SHUFFLE")
+		_finish_shuffle(left, right, receipt_id, row, generation)
 	)
+
+
+func _finish_shuffle(
+	left: Control, right: Control, receipt_id: String, row: Dictionary, generation: int
+) -> void:
+	if generation != _presentation_generation:
+		return
+	row["end_rect"] = _card_motion_rect(left).merge(_card_motion_rect(right))
+	_owned_tweens.erase(receipt_id)
+	left.queue_free()
+	right.queue_free()
+	_active_animations.erase(receipt_id)
+	_append_evidence(row)
+	_shuffle_status.text = "牌库就绪"
+	animation_finished.emit(receipt_id, "DECK_SHUFFLE")
+	if generation != _presentation_generation:
+		return
+	if _draw_after_shuffle.has(receipt_id):
+		left.hide()
+		right.hide()
+		_resume_draw_after_shuffle(receipt_id)
 
 
 func _complete_motion(
@@ -532,6 +669,8 @@ func _complete_motion(
 	_owned_tweens.erase(receipt_id)
 	if is_instance_valid(proxy):
 		row["end_rect"] = _card_motion_rect(proxy)
+		if cue_id == "CARD_DRAW" and _shuffle_after_draw_prefix.has(_draw_child_parent.get(receipt_id)):
+			proxy.hide()
 		proxy.queue_free()
 	_active_animations.erase(receipt_id)
 	_append_evidence(row)
@@ -557,6 +696,10 @@ func _complete_draw_child(child_receipt_id: String) -> void:
 	)
 	if remaining > 0:
 		_draw_batch_remaining[parent_receipt_id] = remaining
+		var plan := _shuffle_after_draw_prefix.get(parent_receipt_id, {}) as Dictionary
+		if not plan.is_empty() and remaining == int(plan.post_shuffle_draw_count):
+			_shuffle_after_draw_prefix.erase(parent_receipt_id)
+			_schedule_paired_shuffle(plan)
 		return
 	_draw_batch_remaining.erase(parent_receipt_id)
 	_draw_batch_finish_count += 1
@@ -584,7 +727,7 @@ func _append_evidence(row: Dictionary) -> void:
 func _build_card_proxy(card_projection: Dictionary) -> Control:
 	var card := InteractiveCardFaceScene.instantiate() as Control
 	if card == null or not card.has_method("configure"):
-		return _build_card_back_proxy("CARD")
+		return _build_card_back_proxy()
 	var payload := card_projection.duplicate(true)
 	payload["projection_role"] = "owner_private_animation_proxy"
 	var presentation := {
@@ -612,22 +755,23 @@ func _build_card_proxy(card_projection: Dictionary) -> Control:
 	return card
 
 
-func _build_card_back_proxy(mark: String) -> PanelContainer:
+func _build_card_back_proxy() -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.z_index = 220
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#15233c")
+	style.bg_color = Color("#263445")
 	style.border_color = Color("#68b5d6")
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(6)
 	panel.add_theme_stylebox_override("panel", style)
-	var label := Label.new()
-	label.text = mark
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(label)
+	var pattern := TextureRect.new()
+	pattern.texture = PRESENTATION_ASSET_CATALOG.resource_for_asset_key(&"card.back.normal") as Texture2D
+	pattern.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pattern.stretch_mode = TextureRect.STRETCH_TILE
+	pattern.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	pattern.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(pattern)
 	return panel
 
 

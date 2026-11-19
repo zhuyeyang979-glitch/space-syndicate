@@ -179,6 +179,8 @@ func _run() -> void:
 
 	await _assert_reset_lifecycle(surface)
 	await _assert_normal_purchase_centers(surface)
+	await _assert_shuffle_backs(surface)
+	await _assert_refill_sequence(surface)
 
 	surface.queue_free()
 	_director.queue_free()
@@ -241,6 +243,206 @@ func _assert_normal_purchase_centers(surface: Control) -> void:
 			var delta := ((centers[stage] as Vector2) - (start if stage == "launch" else end)).abs()
 			_expect(maxf(delta.x, delta.y) <= 1.0, "normal purchase %s face center is within one pixel on both axes, error=%s" % [stage, delta])
 	source.queue_free()
+
+
+func _anonymous_shuffle_back(proxy: Control, expected: Texture2D) -> bool:
+	var nodes: Array[Node] = [proxy]
+	nodes.append_array(proxy.find_children("*", "", true, false))
+	var textures := 0
+	for node in nodes:
+		if node.has_method("payload") or node.has_method("card_face"):
+			return false
+		for key in ["instance_id", "card_instance_id", "definition_id", "owner_player_id", "owner_id", "card_projection"]:
+			if node.has_meta(key):
+				return false
+		if node is Control and not (node as Control).tooltip_text.is_empty():
+			return false
+		if node is Label and not (node as Label).text.is_empty():
+			return false
+		if node is TextureRect:
+			var art := node as TextureRect
+			if art.texture != expected or not art.is_visible_in_tree() or not art.get_global_rect().has_area() \
+					or (proxy.modulate.a > 0.5 and (art.self_modulate.a < 0.05 or art.modulate.a < 0.05)):
+				return false
+			textures += 1
+	return textures == 1
+
+
+func _assert_shuffle_backs(surface: Control) -> void:
+	var catalog := preload("res://resources/presentation/alpha01_card_illustration_catalog.tres")
+	var expected := catalog.resource_for_asset_key(&"card.back.normal") as Texture2D
+	_expect(expected != null and expected.resource_path == "res://assets/third_party/commercial/ui/kenney_pattern_pack/card_back_pattern.svg",
+		"the registered normal card back resolves to its pattern texture")
+	var layer := surface.find_child("DeckAnimationLayer", true, false) as Control
+	var pile := surface.find_child("DrawPilePanel", true, false) as Control
+	if layer == null or pile == null or expected == null:
+		_expect(false, "shuffle test needs the production draw anchor, animation layer and registered back")
+		return
+	var normal_spread := 0.0
+	for reduced: bool in [false, true]:
+		surface.call("reset_for_new_game")
+		await process_frame
+		surface.call("set_motion_policy", reduced, false)
+		var mode := "reduced" if reduced else "normal"
+		var id := "deck.shuffle.back.%s" % mode
+		var receipt := _deck_receipt(id, "DECK_SHUFFLE")
+		receipt["reshuffle_count"] = 1
+		var launched: Array[Control] = []
+		var starts: Array[Vector2] = []
+		var ends: Array[Vector2] = []
+		var end_rects: Array[Rect2] = []
+		var art_checks: Array[bool] = []
+		var anchor := pile.get_global_transform_with_canvas() * (pile.size * 0.5)
+		var capture_start := func() -> void:
+			for child in layer.get_children():
+				if child is Control:
+					var back := child as Control
+					launched.append(back)
+					starts.append(back.get_global_transform_with_canvas() * (back.size * 0.5))
+		var on_finished := func(finished: String, cue: String) -> void:
+			if finished == id and cue == "DECK_SHUFFLE":
+				for back in launched:
+					if is_instance_valid(back) and back.get_parent() == layer:
+						ends.append(back.get_global_transform_with_canvas() * (back.size * 0.5))
+						end_rects.append(back.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, back.size))
+						art_checks.append(_anonymous_shuffle_back(back, expected))
+		surface.animation_finished.connect(on_finished)
+		var accepted := surface.call("consume_deck_lifecycle_receipt", receipt) as Dictionary
+		_expect(accepted.get("accepted") == true and accepted.get("receipt_id") == id, "%s shuffle receipt accepted" % mode)
+		capture_start.call_deferred()
+		var seen_while_visible := false
+		var deadline := Time.get_ticks_msec() + 2500
+		while not _finished_receipt_ids.has(id) and Time.get_ticks_msec() < deadline:
+			if not seen_while_visible and launched.size() == 2 and launched[0].modulate.a > 0.5 and launched[1].modulate.a > 0.5:
+				seen_while_visible = _anonymous_shuffle_back(launched[0], expected) and _anonymous_shuffle_back(launched[1], expected)
+			await process_frame
+		surface.animation_finished.disconnect(on_finished)
+		_expect(seen_while_visible and art_checks == [true, true], "%s shuffle shows two identical registered card backs without face text or private payload" % mode)
+		_expect(starts.size() == 2 and ends.size() == 2 and _finished_receipt_ids.count(id) == 1,
+			"%s shuffle returns both live backs and finishes the receipt once" % mode)
+		for point: Vector2 in starts + ends:
+			_expect(point.distance_to(anchor) <= 1.0, "%s shuffle back meets the draw pile center at launch and completion" % mode)
+		var evidence := (surface.call("debug_snapshot") as Dictionary).get("evidence", []) as Array
+		_expect(evidence.size() == 1 and evidence[0].get("receipt_id") == id, "%s shuffle records one motion" % mode)
+		if evidence.size() == 1:
+			var end := evidence[0].get("end_rect", Rect2()) as Rect2
+			_expect(end_rects.size() == 2 and end.is_equal_approx(end_rects[0].merge(end_rects[1])),
+				"%s shuffle records the actual bounds of both backs at its receipt completion" % mode)
+			var start := evidence[0].get("start_rect", Rect2()) as Rect2
+			# This union is measured on both live controls at the tween's actual turn-around.
+			var split := evidence[0].get("mid_rect", Rect2()) as Rect2
+			var spread := split.size.x - start.size.x
+			_expect(spread > 0.0 and split.get_center().distance_to(anchor) <= 1.0, "%s shuffle backs separate symmetrically around the draw pile" % mode)
+			if reduced:
+				_expect(spread < normal_spread, "reduced motion shortens the shuffle spread")
+			else:
+				normal_spread = spread
+
+
+func _refill_receipts(original_count: int) -> Array[Dictionary]:
+	var source := "intent.dbg.complete.player.local.2"
+	var cards := [_card("refill.0"), _card("refill.1"), _card("refill.2")]
+	var pair: Array[Dictionary] = []
+	for cue: String in ["DECK_SHUFFLE", "CARD_DRAW"]:
+		var is_draw := cue == "CARD_DRAW"
+		var id := "presentation.card_lifecycle.%s" % (cue + source).sha256_text()
+		var receipt := _deck_receipt(id, cue)
+		receipt.merge({
+			"schema":"V076OwnerPrivateCardLifecyclePresentationReceiptV1", "schema_version":1,
+			"current_player_authorized":true, "privacy_class":"CURRENT_PLAYER", "cue_id":cue,
+			"receipt_kind":"card_draw_receipt" if is_draw else "deck_shuffle_receipt",
+			"presentation_receipt_id":id, "presentation_ordinal":1 if is_draw else 0,
+			"batch_id":"batch.motion.0002", "source_receipt_id":source, "source_authority_receipt_id":source,
+			"source_receipt_fingerprint":source.sha256_text(), "source_authority_receipt_fingerprint":source.sha256_text(),
+			"source_authority_sequence":21, "reshuffle_count":1, "refill_count":cards.size(),
+			"source_zone":"draw_pile" if is_draw else "discard", "target_zone":"hand" if is_draw else "draw_pile",
+			"before_zone_counts":{"draw_pile_count":original_count, "discard_count":8, "hand_count":2},
+			"after_zone_counts":{"draw_pile_count":original_count + 5, "discard_count":0, "hand_count":5},
+			"draw_pile_count":original_count + 5,
+		}, true)
+		if is_draw:
+			receipt.merge({"drawn_card_count":cards.size(), "projection_card_count":cards.size(), "drawn_card_projections":cards})
+		else:
+			receipt.merge({"draw_pile_count_before":original_count, "discard_count_before":8})
+		receipt["receipt_fingerprint"] = V075PresentationReceiptIdentityV2.canonical_sha256(receipt)
+		if is_draw:
+			receipt["hand_target_global_rect"] = Rect2(680.0, 570.0, 260.0, 100.0)
+		pair.append(receipt)
+	return pair
+
+
+func _assert_refill_sequence(surface: Control) -> void:
+	var layer := surface.find_child("DeckAnimationLayer", true, false) as Control
+	if layer == null:
+		_expect(false, "refill sequence needs the production animation layer")
+		return
+	# Both orders can arrive within the same presentation tick. The second case
+	# starts with an empty pile, so there is no pre-shuffle group to wait for.
+	for reversed_order: bool in [false, true]:
+		surface.call("reset_for_new_game")
+		await process_frame
+		surface.call("set_motion_policy", reversed_order, false)
+		var original_count := 0 if reversed_order else 2
+		var pair := _refill_receipts(original_count)
+		var order := [pair[1], pair[0]] if reversed_order else [pair[0], pair[1]]
+		var finish_start := _finished_receipt_ids.size()
+		if not reversed_order:
+			for receipt in order:
+				surface.call("consume_deck_lifecycle_receipt", receipt)
+			var started_by := Time.get_ticks_msec() + 1000
+			while layer.get_child_count() == 0 and Time.get_ticks_msec() < started_by:
+				await process_frame
+			_expect(layer.get_child_count() > 0, "real refill motion is active before session reset")
+			surface.call("reset_for_new_game")
+			await process_frame
+		for receipt in order:
+			var accepted := surface.call("consume_deck_lifecycle_receipt", receipt) as Dictionary
+			var replay := surface.call("consume_deck_lifecycle_receipt", receipt.duplicate(true)) as Dictionary
+			_expect(accepted.get("accepted") == true and replay.get("replayed") == true, "each refill parent starts once and suppresses a replay")
+		var phases: Array[String] = []
+		var faces := {}
+		var unique_faces := true
+		var deadline := Time.get_ticks_msec() + 3500
+		while Time.get_ticks_msec() < deadline and _finished_receipt_ids.size() < finish_start + 2:
+			var visible_groups := {}
+			var backs := 0
+			for child in layer.get_children():
+				if not child is Control or child.is_queued_for_deletion() or not (child as Control).is_visible_in_tree():
+					continue
+				if child is V075InteractiveCardFace:
+					var face := child as V075InteractiveCardFace
+					var id := str(face.payload().get("instance_id", ""))
+					unique_faces = unique_faces and faces.get(id, face.get_instance_id()) == face.get_instance_id()
+					faces[id] = face.get_instance_id()
+					var index := ["refill.0", "refill.1", "refill.2"].find(id)
+					visible_groups["unknown" if index < 0 else ("old" if index < original_count else "restored")] = true
+				else:
+					backs += 1
+			if backs > 0:
+				visible_groups["shuffle" if backs == 2 else "unexpected back count"] = true
+			if not visible_groups.is_empty():
+				var phase := ",".join(PackedStringArray(visible_groups.keys()))
+				if phases.is_empty() or phase != phases.back():
+					phases.append(phase)
+			await process_frame
+		var expected := ["shuffle", "restored"] if reversed_order else ["old", "shuffle", "restored"]
+		_expect(phases == expected and unique_faces and faces.size() == 3, "only the matching refill group is live at each step (%s)" % [phases])
+		_expect(_finished_receipt_ids.slice(finish_start) == [pair[0].receipt_id, pair[1].receipt_id],
+			"the shuffle and draw parents each complete once in visual order, including after reset and replay")
+		var state := surface.call("debug_snapshot") as Dictionary
+		_expect(state.get("draw_child_finish_count") == 3 and state.get("active_draw_batch_count") == 0 and state.get("active_animation_count") == 0,
+			"each drawn card finishes once and the paired animation drains")
+
+	# A sealed receipt with a missing sibling must still work through its usual entry point.
+	for receipt in _refill_receipts(2):
+		surface.call("reset_for_new_game")
+		surface.call("set_motion_policy", false, true)
+		var finish_start := _finished_receipt_ids.size()
+		surface.call("consume_deck_lifecycle_receipt", receipt)
+		var deadline := Time.get_ticks_msec() + 1000
+		while _finished_receipt_ids.size() == finish_start and Time.get_ticks_msec() < deadline:
+			await process_frame
+		_expect(_finished_receipt_ids.slice(finish_start) == [receipt.receipt_id], "unpaired %s completes independently" % receipt.event_kind)
 
 
 func _card(instance_id: String) -> Dictionary:
