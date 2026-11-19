@@ -770,7 +770,7 @@ func _ready() -> void:
 		)
 	_combat_collapse_button.pressed.connect(_toggle_combat_surface)
 	_current_action_confirm_button.pressed.connect(_confirm_current_action)
-	_current_action_cancel_button.pressed.connect(_cancel_current_action)
+	_current_action_cancel_button.pressed.connect(_on_current_action_cancel_pressed)
 	_general_hand_tab_button.pressed.connect(_set_hand_category.bind("general"))
 	_commodity_hand_tab_button.pressed.connect(
 		_set_hand_category.bind("commodity")
@@ -12394,6 +12394,24 @@ func _confirm_current_action() -> void:
 			_current_action_started_msec = Time.get_ticks_msec()
 			_current_action_confirm_button.disabled = true
 			_on_military_mission_selected(current_option)
+
+
+func _on_current_action_cancel_pressed() -> void:
+	var source_id := ""
+	if _current_action_cancel_button.has_focus(true) and _current_action_mode == "card_play" \
+			and _current_action_source_surface == "hand_dock" \
+			and _v075_card_domain(_selected_card_definition_id) not in ["military", "monster"] \
+			and not _action_submission_pending and _v076_buffered_action_context_by_intent.is_empty():
+		source_id = _selected_card_id
+	_cancel_current_action()
+	if source_id.is_empty() or _current_action_mode != "idle":
+		return
+	var owner := get_viewport().gui_get_focus_owner()
+	if owner != null and owner != _current_action_cancel_button:
+		return
+	var card := _hand_card_control_by_id(source_id)
+	if card != null and card.is_visible_in_tree() and card.focus_mode == Control.FOCUS_ALL:
+		card.grab_focus()
 
 
 func _cancel_current_action() -> void:
