@@ -38,7 +38,7 @@ func _run() -> void:
 	_render(screen, _snapshot([a, b], 0))
 	await process_frame
 	await process_frame
-	var rail := screen.get("_track_rail") as HBoxContainer
+	var rail := screen.get("_track_rail") as BoxContainer
 	var a_node := _find_card(rail, "track.local.a")
 	var b_node := _find_card(rail, "track.local.b")
 	_expect(a_node != null and b_node != null, "authorized local normal and commodity cards render")
@@ -88,6 +88,8 @@ func _run() -> void:
 	_expect(probe.issued.size() == 1 and _published.size() == 1, "one click after repeated configure publishes exactly one acquisition intent")
 	_expect(str((probe.issued[0].get("parameters", {}) as Dictionary).get("source_instance_id", "")) == "track.local.a", "click uses the current authorized instance identity")
 
+	a_node.grab_focus()
+	_expect(root.gui_get_focus_owner() == a_node, "the purchased card owns keyboard focus before its slot becomes vacant")
 	_render(screen, _snapshot([b], 0))
 	_expect(a_node.get_parent() == null and a_node.is_queued_for_deletion(), "true disappearance detaches and retires the old card immediately")
 	_expect(_find_card(rail, "track.local.a") == null, "purchased card is absent from the next projection")
@@ -95,6 +97,7 @@ func _run() -> void:
 	var vacancy := rail.get_child(3) as Control
 	var vacancy_id := vacancy.get_instance_id()
 	var vacancy_identity := str(vacancy.get_meta("track_vacancy_identity", ""))
+	_expect(root.gui_get_focus_owner() == b_node and not vacancy.has_focus(), "removing the focused card transfers focus to the same surviving card and skips the vacancy")
 	_expect(bool(vacancy.get_meta("track_vacancy", false)), "purchased position becomes an explicit non-interactive vacancy")
 	_expect(vacancy.mouse_filter == Control.MOUSE_FILTER_IGNORE and vacancy.focus_mode == Control.FOCUS_NONE, "vacancy is neither a click nor keyboard acquisition target")
 	_render(screen, _snapshot([b], 0))
@@ -139,9 +142,12 @@ func _run() -> void:
 	_expect(last_card.focus_neighbor_right.is_empty() and last_card.focus_next.is_empty(), "last retained card has no stale right focus path")
 	_expect(first_card.get_node_or_null(first_card.focus_neighbor_right) == last_card, "retained keyboard neighbors follow the current physical order")
 
+	_expect(root.gui_get_focus_owner() == b_node and b_node == last_card, "the surviving card keeps focus through identical and advanced projections")
 	var new_match := _snapshot([shifted_c, shifted_b], 1)
 	new_match["match_id"] = "fixture.track_reuse.second_match"
 	_render(screen, new_match)
+	var match_focus := root.gui_get_focus_owner()
+	_expect(match_focus == null or not rail.is_ancestor_of(match_focus), "a new match cannot inherit card focus from the previous match")
 	_expect(_find_card(rail, "track.local.c").get_instance_id() != c_identity, "same textual card id in a new match cannot reuse the former match node")
 	_expect(c_node.get_parent() == null and c_node.is_queued_for_deletion(), "new-match scope retires old match-local nodes")
 	_expect(_find_card(rail, "track.enemy.secret") == null, "enemy projection remains excluded after identity-scope changes")
@@ -152,7 +158,12 @@ func _run() -> void:
 	var other_private := other_track.get("viewer_private_facts", {}) as Dictionary
 	other_private["segment_owner_id"] = "player.other"
 	other_private["own_segment_items"] = [_card("track.other.visible", 4, "normal_card", "facility.market.life.rank_1")]
+	var b_in_new_match := _find_card(rail, "track.local.b")
+	b_in_new_match.grab_focus()
+	_expect(root.gui_get_focus_owner() == b_in_new_match and b_in_new_match.get_instance_id() != b_identity, "the outgoing viewer owns focus on its current card before the viewer changes")
 	_render(screen, other_view)
+	var viewer_focus := root.gui_get_focus_owner()
+	_expect(viewer_focus == null or not rail.is_ancestor_of(viewer_focus), "a viewer change cannot transfer previously private focus to a new viewer's segment")
 	_expect(_find_card(rail, "track.local.c") == null and _find_card(rail, "track.local.b") == null, "viewer change retires all former viewer-private cards")
 	_expect(_find_card(rail, "track.other.visible") != null, "viewer change displays only the newly authorized segment")
 	_expect(_find_card(rail, "track.enemy.secret") == null and rail.get_child_count() == 10, "viewer change does not expose ignored rival rows or change physical capacity")
@@ -191,21 +202,21 @@ func _render(screen: V074SampleGameScreen, snapshot: Dictionary) -> void:
 	screen.call("_refresh_track")
 
 
-func _find_card(rail: HBoxContainer, id: String) -> V074TrackCardButton:
+func _find_card(rail: BoxContainer, id: String) -> V074TrackCardButton:
 	for child in rail.get_children():
 		if child is V074TrackCardButton and str((child as V074TrackCardButton).payload().get("instance_id", "")) == id:
 			return child as V074TrackCardButton
 	return null
 
 
-func _node_ids_by_slot(rail: HBoxContainer) -> Dictionary:
+func _node_ids_by_slot(rail: BoxContainer) -> Dictionary:
 	var result := {}
 	for child in rail.get_children():
 		result[int(child.get_meta("track_local_slot_index", -1))] = child.get_instance_id()
 	return result
 
 
-func _ordered_slots(rail: HBoxContainer) -> bool:
+func _ordered_slots(rail: BoxContainer) -> bool:
 	for index in range(rail.get_child_count()):
 		if int(rail.get_child(index).get_meta("track_local_slot_index", -1)) != index:
 			return false

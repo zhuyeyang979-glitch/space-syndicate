@@ -398,11 +398,16 @@ func _refresh_track() -> void:
 		desired_children.insert(slot_index, vacancy)
 		retained_nodes[vacancy.get_instance_id()] = true
 		_track_vacancy_slot_count += 1
+	var removed_focus_slot := -1
 	# Retire only nodes that left this viewer's current projection, then place
 	# every survivor in exactly the same physical slot order as a fresh render.
 	for child_variant in _track_rail.get_children():
 		var child := child_variant as Control
 		if child == null or not retained_nodes.has(child.get_instance_id()):
+			if child is V074TrackCardButton and child.has_focus() and sequence_delta_for_identity == 0:
+				var old_slot := int(child.get_meta("track_local_slot_index", -1))
+				if child.get_meta("track_projection_scope", "") == projection_scope and not occupied_slots.has(old_slot):
+					removed_focus_slot = old_slot
 			_track_rail.remove_child(child_variant)
 			child_variant.queue_free()
 	var physical_slot_before := func(left: Control, right: Control) -> bool:
@@ -435,6 +440,14 @@ func _refresh_track() -> void:
 				track_cards[card_index + 1]
 			)
 			card.focus_next = card.focus_neighbor_right
+	if removed_focus_slot >= 0 and not track_cards.is_empty() and get_viewport().gui_get_focus_owner() == null:
+		# Continue in reading order after an acquisition. At the end, return to the last real card.
+		var next_focus: Control = track_cards.back()
+		for card in track_cards:
+			if int(card.get_meta("track_local_slot_index")) > removed_focus_slot:
+				next_focus = card
+				break
+		next_focus.grab_focus()
 	_track_ui_render_capacity = _track_rail.get_child_count()
 	_track_focus_order_green = (
 		track_cards.size() == own_items.size()
