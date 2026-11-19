@@ -388,16 +388,17 @@ func _run_card_motion(
 		return
 	_animation_layer.add_child(proxy)
 	proxy.size = PROXY_SIZE
-	proxy.pivot_offset = PROXY_SIZE * 0.5
+	proxy.pivot_offset = proxy.size * 0.5
 	var start_rect := source_rect
 	if not start_rect.has_area():
 		_missing_source_rect_count += 1
 		start_rect = target_rect
-	var start_position := start_rect.get_center() - PROXY_SIZE * 0.5
-	var end_position := target_rect.get_center() - PROXY_SIZE * 0.5
+	var to_layer := _animation_layer.get_global_transform().affine_inverse()
+	var start_position := to_layer * start_rect.get_center() - proxy.pivot_offset
+	var end_position := to_layer * target_rect.get_center() - proxy.pivot_offset
 	if _reduced_motion:
 		start_position = end_position
-	proxy.global_position = start_position
+	proxy.position = start_position
 	proxy.scale = Vector2(0.82, 0.82) if not _reduced_motion else Vector2(0.94, 0.94)
 	proxy.modulate = Color(1.0, 1.0, 1.0, 0.72 if _reduced_motion else 1.0)
 	proxy.rotation = deg_to_rad(-7.0 if not _reduced_motion else 0.0)
@@ -406,7 +407,7 @@ func _run_card_motion(
 		"receipt_id": receipt_id,
 		"cue_id": cue_id,
 		"target_zone": target_zone,
-		"start_rect": Rect2(start_position, PROXY_SIZE),
+		"start_rect": _card_motion_rect(proxy),
 		"mid_rect": Rect2(),
 		"end_rect": Rect2(),
 		"target_rect": target_rect,
@@ -415,10 +416,10 @@ func _run_card_motion(
 		"privacy_class": "OWNER_PRIVATE",
 	}
 	if duration <= 0.0:
-		proxy.global_position = end_position
+		proxy.position = end_position
 		proxy.scale = Vector2(0.44, 0.44)
-		row["mid_rect"] = Rect2(end_position, PROXY_SIZE * 0.44)
-		row["end_rect"] = Rect2(end_position, PROXY_SIZE * 0.44)
+		proxy.rotation = 0.0
+		row["mid_rect"] = _card_motion_rect(proxy)
 		_complete_motion(proxy, receipt_id, cue_id, row, generation)
 		return
 	var midpoint := (start_position + end_position) * 0.5
@@ -428,18 +429,22 @@ func _run_card_motion(
 	_owned_tweens[receipt_id] = tween
 	tween.set_trans(Tween.TRANS_CUBIC)
 	tween.set_ease(Tween.EASE_OUT)
-	tween.tween_property(proxy, "global_position", midpoint, duration * 0.48)
+	tween.tween_property(proxy, "position", midpoint, duration * 0.48)
 	tween.parallel().tween_property(proxy, "scale", Vector2(1.04, 1.04), duration * 0.48)
 	tween.parallel().tween_property(proxy, "rotation", deg_to_rad(4.0), duration * 0.48)
 	tween.tween_callback(func() -> void:
 		if generation == _presentation_generation and is_instance_valid(proxy):
-			row["mid_rect"] = proxy.get_global_rect()
+			row["mid_rect"] = _card_motion_rect(proxy)
 	)
-	tween.tween_property(proxy, "global_position", end_position, duration * 0.52)
+	tween.tween_property(proxy, "position", end_position, duration * 0.52)
 	tween.parallel().tween_property(proxy, "scale", Vector2(0.44, 0.44), duration * 0.52)
 	tween.parallel().tween_property(proxy, "rotation", 0.0, duration * 0.52)
 	tween.parallel().tween_property(proxy, "modulate", Color(1.0, 1.0, 1.0, 0.12), duration * 0.52)
 	tween.tween_callback(_complete_motion.bind(proxy, receipt_id, cue_id, row, generation))
+
+
+func _card_motion_rect(proxy: Control) -> Rect2:
+	return proxy.get_global_transform() * Rect2(Vector2.ZERO, proxy.size)
 
 
 func _run_shuffle_motion(
@@ -526,7 +531,7 @@ func _complete_motion(
 		return
 	_owned_tweens.erase(receipt_id)
 	if is_instance_valid(proxy):
-		row["end_rect"] = proxy.get_global_rect()
+		row["end_rect"] = _card_motion_rect(proxy)
 		proxy.queue_free()
 	_active_animations.erase(receipt_id)
 	_append_evidence(row)

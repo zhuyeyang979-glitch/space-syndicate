@@ -182,6 +182,17 @@ func _buy_actual_source(candidate: Dictionary, commodity: bool) -> bool:
 		before_ids.append(str((card_variant as Dictionary).get("instance_id", "")))
 	var click_source := item.duplicate(true)
 	click_source["_loop_destination_ids_before"] = before_ids
+	var observer_id := ""
+	var observer_before := ""
+	if not commodity:
+		for seat in _runtime.call("player_ids") as Array:
+			if not str(seat).is_empty() and seat != _runtime.call("local_player_id"):
+				observer_id = str(seat)
+				break
+		observer_before = _price_observer_projection(observer_id)
+		if not _price_expect(not source_id.is_empty() and not observer_before.is_empty() and not observer_before.contains(source_id),
+			"another registered viewer has a valid projection that excludes the buyer's ordinary offer before the click"):
+			return false
 	var clicked := await _loop_click(control, "human_track_purchase_price_%s" % ("commodity" if commodity else "ordinary"), false, "", {}, click_source, receipt_start)
 	var deadline := mini(_deadline_msec, Time.get_ticks_msec() + 8000)
 	var transition: Dictionary = {}
@@ -198,6 +209,13 @@ func _buy_actual_source(candidate: Dictionary, commodity: bool) -> bool:
 	var acquisition_rows := _new_acquisition_receipts(receipt_start)
 	var actual_intents := _actual_matching_intents(intent_start, source_id)
 	var actual_intake := _actual_matching_intakes(lifecycle_start, source_id)
+	if not commodity:
+		var owned_id := str(actual_intake[0].get("card_instance_id", "")) if actual_intake.size() == 1 else ""
+		var observer_after := _price_observer_projection(observer_id)
+		if not _price_expect(not owned_id.is_empty() and owned_id != source_id and not observer_after.is_empty()
+				and not observer_before.contains(owned_id) and not observer_after.contains(source_id) and not observer_after.contains(owned_id),
+			"the same observer projection exposes neither the buyer's track instance nor the new personal card after purchase"):
+			return false
 	var records := _new_own_acquisition_records(before_core, after_core, actual_intake)
 	var composite := _actual_matching_composite(after_journal, records)
 	_price_expect(clicked, "one real pointer purchase receives the existing normal GUI/retired-source transaction evidence")
@@ -233,6 +251,22 @@ func _buy_actual_source(candidate: Dictionary, commodity: bool) -> bool:
 	if not commodity:
 		await _price_small_still("ordinary_purchase_vacancy_and_discard")
 	return _failures.is_empty()
+
+
+func _price_observer_projection(observer_id: String) -> String:
+	if observer_id.is_empty() or observer_id == _runtime.call("local_player_id"):
+		return ""
+	var snapshot := _runtime.call("player_snapshot", observer_id) as Dictionary
+	var track := snapshot.get("unified_track", {}) as Dictionary
+	var private_deck := snapshot.get("personal_dbg", {}) as Dictionary
+	var local := _screen.get("_v075_snapshot") as Dictionary
+	if snapshot.get("viewer_id") != observer_id or track.get("viewer_actor_id") != observer_id \
+			or private_deck.get("visibility_scope") != "viewer_private" or not (private_deck.get("facts") is Dictionary) \
+			or str(snapshot.get("match_id", "")).is_empty() or snapshot.get("match_id") != local.get("match_id") \
+			or snapshot.get("phase") != "submission" or snapshot.get("batch_number") != _loop_batch():
+		return ""
+	# Scan in memory. The report exposes only the assertions, never this viewer's private cards.
+	return JSON.stringify(snapshot)
 
 
 func _hover_actual_offer(control: Control, source_id: String, commodity: bool) -> bool:

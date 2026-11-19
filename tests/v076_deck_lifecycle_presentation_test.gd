@@ -178,11 +178,69 @@ func _run() -> void:
 		"stable definition recovers readable feedback without exposing the machine ID")
 
 	await _assert_reset_lifecycle(surface)
+	await _assert_normal_purchase_centers(surface)
 
 	surface.queue_free()
 	_director.queue_free()
 	await process_frame
 	_finish()
+
+
+func _assert_normal_purchase_centers(surface: Control) -> void:
+	surface.call("reset_for_new_game")
+	surface.call("set_motion_policy", false, false)
+	var source := Control.new()
+	root.add_child(source)
+	source.position = Vector2(63.5, 119.25)
+	source.size = Vector2(103.0, 117.5)
+	var discard := surface.find_child("DiscardPilePanel", true, false) as Control
+	var layer := surface.find_child("DeckAnimationLayer", true, false) as Control
+	if discard == null or layer == null:
+		_expect(false, "normal purchase needs the real discard panel and animation layer")
+		source.queue_free()
+		return
+	var card := _card("dbg.local.motion.center")
+	var receipt := _deck_receipt("deck.acquire.center", "CARD_ACQUIRE")
+	receipt["schema"] = "V076OwnerPrivateCardLifecyclePresentationReceiptV1"
+	receipt["current_player_authorized"] = true
+	receipt["target_zone"] = "discard"
+	receipt["card_projection"] = card
+	var centers := {}
+	var proxy_ids := {}
+	var capture := func(stage: String) -> void:
+		for node in layer.get_children():
+			if not node is V075InteractiveCardFace:
+				continue
+			var proxy := node as V075InteractiveCardFace
+			var payload := proxy.payload()
+			if payload.get("instance_id") == card.instance_id and payload.get("projection_role") == "owner_private_animation_proxy":
+				var face := proxy.card_face()
+				if is_instance_valid(face) and face.is_visible_in_tree():
+					centers[stage] = face.get_global_transform_with_canvas() * (face.size * 0.5)
+					proxy_ids[stage] = proxy.get_instance_id()
+	var on_finished := func(id: String, cue: String) -> void:
+		if id == receipt.receipt_id and cue == "CARD_ACQUIRE":
+			capture.call("landing")
+	surface.animation_finished.connect(on_finished)
+	var outcome := surface.call("consume_acquisition_receipt", receipt, card, source.get_global_rect()) as Dictionary
+	_expect(outcome.get("accepted") == true and outcome.get("receipt_id") == receipt.receipt_id
+			and outcome.get("target_zone") == "discard", "centered motion uses the private purchase receipt and discard target")
+	# Motion setup is deferred by the surface. The idle queue issues this sample
+	# immediately after setup, before the first tween step.
+	capture.call_deferred("launch")
+	var deadline := Time.get_ticks_msec() + 2500
+	while not centers.has("landing") and Time.get_ticks_msec() < deadline:
+		await process_frame
+	surface.animation_finished.disconnect(on_finished)
+	var start := source.get_global_transform_with_canvas() * (source.size * 0.5)
+	var end := discard.get_global_transform_with_canvas() * (discard.size * 0.5)
+	_expect(centers.has("launch") and centers.has("landing") and proxy_ids.get("launch") == proxy_ids.get("landing"),
+		"one live purchased card face is sampled at launch and at its own receipt completion")
+	for stage: String in ["launch", "landing"]:
+		if centers.has(stage):
+			var delta := ((centers[stage] as Vector2) - (start if stage == "launch" else end)).abs()
+			_expect(maxf(delta.x, delta.y) <= 1.0, "normal purchase %s face center is within one pixel on both axes, error=%s" % [stage, delta])
+	source.queue_free()
 
 
 func _card(instance_id: String) -> Dictionary:
