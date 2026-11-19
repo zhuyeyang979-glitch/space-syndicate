@@ -696,9 +696,11 @@ func _refresh_goal_text() -> void:
 		lines.append("购牌：已确认 %d 张怪兽卡。" % int(acquisition_observation_snapshot().get("acquired_monster_count", 0)))
 		lines.append("活跃家族：%d / 2；部署后等待整批结算。" % int(state.get("distinct_family_count", 0)))
 	else:
+		var build_progress := "建成：%d / %d；提交本批后等待完整结算。"
 		if _requires_paid_acquisition():
 			lines.append("购牌：已确认 %d 张普通设施卡。" % int(acquisition_observation_snapshot().get("acquired_normal_facility_count", 0)))
-		lines.append("建成：%d / %d；提交本批后等待完整结算。" % [int(state.get("committed_action_count", 0)), int(state.get("minimum_committed_actions", 1))])
+			build_progress = "付费建成：%d / %d；抽到购入的普通设施卡后，支付 1 个同色资源建造。整批结算后完成目标。"
+		lines.append(build_progress % [int(state.get("committed_action_count", 0)), int(state.get("minimum_committed_actions", 1))])
 	_goal_text.text = "\n".join(lines)
 	if is_instance_valid(_goal_readable_layout):
 		_goal_readable_layout.call("request_layout")

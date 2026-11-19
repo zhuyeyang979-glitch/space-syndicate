@@ -224,7 +224,7 @@ func _compact_caption() -> String:
 		var line := raw.strip_edges()
 		if line.begins_with("购入：") or line.begins_with("购牌：") \
 			or line.begins_with("活跃家族：") or line.begins_with("建成：") \
-			or line.begins_with("已保有设施："):
+			or line.begins_with("付费建成：") or line.begins_with("已保有设施："):
 			var short_line := line.get_slice("；", 0) if not line.begins_with("购入：") else line
 			short_line = short_line.replace("购牌：已确认 ", "购牌 ").replace(" 张普通设施卡。", "").replace(" 张怪兽卡。", "")
 			short_line = short_line.replace("购入：", "购入 ").replace(" 张 I 阶军队；抽回：", " · 抽回 ").replace(" 张。", "")

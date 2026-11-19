@@ -161,7 +161,7 @@
   },
   {
     "path": "scripts/ui/v076/v076_chapter_goal_readable_layout.gd",
-    "sha256": "40287a02bbcac4db25dd49fb5b276b3a8441746ad4a8a2337943c71bfca775ea"
+    "sha256": "25080685804157052fdcf6d57b9cab9a1cbec9d013c72496a6066e7f9f6733de"
   },
   {
     "path": "scripts/ui/v076/v076_chapter_selection_panel.gd",
@@ -293,7 +293,7 @@
   },
   {
     "path": "scripts/v076/chapter/v076_chapter_coordinator.gd",
-    "sha256": "7fb78a9ee827fd4497934346ed29177850c813cda0bae314538877621ecb9cf8"
+    "sha256": "be9f250c78bf801d476a2c6062e049724ebdbce5b9f598b03ced1560c271621a"
   },
   {
     "path": "scripts/v076/chapter/v076_chapter_objective_adapter.gd",
