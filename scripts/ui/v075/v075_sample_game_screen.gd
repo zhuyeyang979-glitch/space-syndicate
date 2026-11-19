@@ -11648,6 +11648,27 @@ func _queue_option_binding(
 	)
 
 
+func _on_virtual_target_binding_requested(binding: Dictionary) -> void:
+	super._on_virtual_target_binding_requested(binding)
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused != null and focused.has_focus(true) and _virtual_target_rail.is_ancestor_of(focused):
+		# Finish handling the target-selection key before the confirm button gains focus.
+		_finish_keyboard_target_choice.call_deferred(focused.get_instance_id(), binding)
+
+
+func _finish_keyboard_target_choice(source_id: int, binding: Dictionary) -> void:
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused == null or focused.get_instance_id() != source_id or not focused.has_focus(true):
+		return
+	if not _virtual_target_rail.is_visible_in_tree() or binding.is_empty() \
+			or _current_action_mode != "card_play" or _current_action_source_surface != "target_rail" \
+			or _pending_confirm_binding != binding or _current_action_confirm_button.disabled \
+			or not _current_action_confirm_button.is_visible_in_tree():
+		return
+	_virtual_target_rail.call("set_collapsed", true)
+	_current_action_confirm_button.grab_focus()
+
+
 func _queue_target_binding(
 	binding: Dictionary,
 	source_surface: String
