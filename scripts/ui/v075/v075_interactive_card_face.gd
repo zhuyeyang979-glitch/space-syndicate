@@ -230,11 +230,15 @@ func set_hand_keyboard_blocked(blocked: bool) -> void:
 	_update_hand_keyboard_focus_mode()
 
 
-func _update_hand_keyboard_focus_mode() -> void:
-	var enabled: bool = not _hand_keyboard_blocked \
+func _hand_keyboard_enabled() -> bool:
+	return not _hand_keyboard_blocked \
 		and _payload.get("authority_zone") == "general_hand" \
 		and _payload.get("projection_role") == "private_hand_card" \
 		and not bool(_presentation_data.get("disabled", _payload.get("disabled", false)))
+
+
+func _update_hand_keyboard_focus_mode() -> void:
+	var enabled := _hand_keyboard_enabled()
 	var next_mode := Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
 	if focus_mode == next_mode:
 		return
@@ -265,13 +269,20 @@ func _hide_hand_focus_outline() -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventKey and has_focus() and focus_mode == Control.FOCUS_ALL \
-		and event.is_action_pressed(&"ui_accept") and not event.is_echo():
-		activating_from_keyboard = true
-		_on_face_clicked(_payload)
-		activating_from_keyboard = false
-		accept_event()
-		return
+	if event is InputEventKey and has_focus() and focus_mode == Control.FOCUS_ALL:
+		var key := event as InputEventKey
+		if key.pressed and key.keycode == KEY_F10 and key.shift_pressed \
+				and not key.ctrl_pressed and not key.alt_pressed and not key.meta_pressed and _hand_keyboard_enabled():
+			if not key.echo:
+				ReadableCardDetail.open_for(self, _presentation_data, false, true)
+			accept_event()
+			return
+		if key.is_action_pressed(&"ui_accept") and not key.is_echo():
+			activating_from_keyboard = true
+			_on_face_clicked(_payload)
+			activating_from_keyboard = false
+			accept_event()
+			return
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
 		if button.button_index == MOUSE_BUTTON_RIGHT and button.pressed:

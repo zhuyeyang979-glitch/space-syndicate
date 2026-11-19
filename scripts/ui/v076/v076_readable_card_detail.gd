@@ -9,6 +9,7 @@ const PlayerActionFeedback := preload("res://scripts/ui/v076/v076_player_action_
 static var _v076_close_prefilter_skips: int = 0
 var _source_instance_id := 0
 var _hand_ref: WeakRef
+var _keyboard_scroll: ScrollContainer
 var _readable_profile: bool = false
 var _bounds_refresh_scheduled := false
 
@@ -110,7 +111,9 @@ static func close_owned_by(source: Control) -> void:
 		close_for(source)
 
 
-static func open_for(source: Control, presentation: Dictionary, readable_profile := false) -> PanelContainer:
+static func open_for(
+	source: Control, presentation: Dictionary, readable_profile := false, from_keyboard := false
+) -> PanelContainer:
 	var scope := _scope_for(source)
 	if not is_instance_valid(scope):
 		return null
@@ -148,7 +151,7 @@ static func open_for(source: Control, presentation: Dictionary, readable_profile
 	rows.add_child(header)
 	var title := Label.new()
 	title.name = "ReadableCardDetailTitle"
-	title.text = "卡牌详情 · 滚轮阅读全文"
+	title.text = "卡牌详情 · ↑↓滚动" if from_keyboard else "卡牌详情 · 滚轮阅读全文"
 	title.add_theme_font_size_override("font_size", 16)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
@@ -157,7 +160,10 @@ static func open_for(source: Control, presentation: Dictionary, readable_profile
 	close_button.text = "关闭"
 	close_button.tooltip_text = "关闭详情，继续选择或拖动卡牌（Esc）"
 	close_button.custom_minimum_size = Vector2(54, 24)
-	close_button.pressed.connect(panel.queue_free)
+	if from_keyboard:
+		close_button.pressed.connect(panel._dismiss_keyboard_detail)
+	else:
+		close_button.pressed.connect(panel.queue_free)
 	header.add_child(close_button)
 	var scroll := ScrollContainer.new()
 	scroll.name = "ReadableCardDetailScroll"
@@ -183,6 +189,11 @@ static func open_for(source: Control, presentation: Dictionary, readable_profile
 	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	panel.size = Vector2(minf(520.0, safe_rect.size.x), safe_rect.size.y)
 	panel.global_position = safe_rect.position
+	if from_keyboard:
+		panel._keyboard_scroll = scroll
+		scroll.focus_mode = Control.FOCUS_ALL
+		scroll.tooltip_text = "↑↓ 逐行滚动，PgUp / PgDn 翻页，Esc 返回手牌"
+		scroll.grab_focus()
 	return panel
 
 
@@ -222,7 +233,48 @@ func _sync_bounds() -> void:
 	global_position = safe_rect.position
 
 
+func _keyboard_focus_inside() -> bool:
+	var focused := get_viewport().gui_get_focus_owner()
+	return focused != null and (focused == self or is_ancestor_of(focused))
+
+
+func _dismiss_keyboard_detail() -> void:
+	var return_focus := _keyboard_focus_inside()
+	hide()
+	queue_free()
+	if not return_focus or not is_instance_id_valid(_source_instance_id):
+		return
+	var source := instance_from_id(_source_instance_id) as Control
+	var next_focus := get_viewport().gui_get_focus_owner()
+	if next_focus != null and not is_ancestor_of(next_focus):
+		return
+	if source != null and not source.is_queued_for_deletion() and source.is_visible_in_tree() \
+			and source.focus_mode == Control.FOCUS_ALL and source.get_viewport() == get_viewport() \
+			and _scope_for(source) == get_parent():
+		source.grab_focus()
+
+
+func _scroll_keyboard_detail(key: Key) -> bool:
+	var body := _keyboard_scroll.get_node("ReadableCardDetailBody") as Label
+	var line_step := maxi(1, body.get_line_height(0) + body.get_theme_constant("line_spacing"))
+	var page_step := maxi(line_step, int(_keyboard_scroll.get_v_scroll_bar().page) - line_step)
+	match key:
+		KEY_UP:
+			_keyboard_scroll.scroll_vertical -= line_step
+		KEY_DOWN:
+			_keyboard_scroll.scroll_vertical += line_step
+		KEY_PAGEUP:
+			_keyboard_scroll.scroll_vertical -= page_step
+		KEY_PAGEDOWN:
+			_keyboard_scroll.scroll_vertical += page_step
+		_:
+			return false
+	return true
+
+
 func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or is_queued_for_deletion():
+		return
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
 		if button.pressed and button.button_index == MOUSE_BUTTON_LEFT and not get_global_rect().has_point(button.position):
@@ -231,7 +283,21 @@ func _input(event: InputEvent) -> void:
 			queue_free()
 	elif event is InputEventKey:
 		var key := event as InputEventKey
-		if key.pressed and key.keycode == KEY_ESCAPE:
-			hide()
-			queue_free()
-			get_viewport().set_input_as_handled()
+		if not key.pressed:
+			return
+		if key.keycode == KEY_ESCAPE:
+			if is_instance_valid(_keyboard_scroll):
+				var inside := _keyboard_focus_inside()
+				_dismiss_keyboard_detail()
+				if inside:
+					get_viewport().set_input_as_handled()
+			else:
+				hide()
+				queue_free()
+				get_viewport().set_input_as_handled()
+		elif is_instance_valid(_keyboard_scroll) and _keyboard_focus_inside() \
+				and not key.ctrl_pressed and not key.alt_pressed and not key.meta_pressed and not key.shift_pressed:
+			if _keyboard_scroll.has_focus() and key.is_action(&"ui_accept"):
+				get_viewport().set_input_as_handled()
+			elif _scroll_keyboard_detail(key.keycode):
+				get_viewport().set_input_as_handled()

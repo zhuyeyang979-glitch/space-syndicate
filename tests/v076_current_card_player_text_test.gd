@@ -19,6 +19,7 @@ func _check(value: bool, message: String) -> void:
 
 
 func _run() -> void:
+	_check_owned_starter_purposes()
 	var starter := _text("starter.facility.factory.life.rank_1")
 	var standard := _text("facility.factory.life.rank_1")
 	var warehouse := _text("facility.warehouse.shipping.rank_2")
@@ -75,3 +76,31 @@ func _run() -> void:
 
 func _text(definition_id: String) -> Dictionary:
 	return PlayerText.for_registered_card(CardDefinitions.definition(definition_id))
+
+
+func _check_owned_starter_purposes() -> void:
+	# Keep the industry fixed: the original card type and the active economy
+	# must explain the different purpose, independently of its colour name.
+	for example: Dictionary in [
+		{"kind": "factory", "facility": "工厂", "role": "生产"},
+		{"kind": "market", "facility": "市场", "role": "需求"},
+	]:
+		var id := "starter.facility.%s.life.rank_1" % example.kind
+		var definition := CardDefinitions.definition(id)
+		var original := definition.duplicate(true)
+		var basic := PlayerText.for_owned_hand(definition, false)
+		var goods := PlayerText.for_owned_hand(definition, true)
+		var basic_short := str(basic.get("short_effect", ""))
+		var goods_short := str(goods.get("short_effect", ""))
+		var basic_full := str(basic.get("effect", ""))
+		var goods_full := str(goods.get("effect", ""))
+		_check(basic_short.contains(str(example.facility)) and basic_short.contains("建造") and basic_short.contains("修复"), id + "_basic_face_explains_its_play")
+		_check(basic_full.contains("区域") and basic_full.contains("效率") and basic_full.contains("对应颜色") and basic_full.contains("GDP") and not basic_full.contains("安装商品"), id + "_basic_economy_follows_owned_facilities")
+		_check(goods_short.contains("同色商品") and goods_short.contains(str(example.role)) and goods_short != basic_short, id + "_goods_face_explains_its_role")
+		_check(goods_full.contains("建成后") and goods_full.contains("自己的同色商品") and goods_full.contains(str(example.role)) and goods_full.contains("另占一次行动") and goods_full.contains("实际售出才计入 GDP"), id + "_goods_detail_requires_installation_and_sale")
+		_check(basic.get("cost") == "免费" and goods.get("cost") == basic.get("cost") and definition == original, id + "_presentation_preserves_registered_definition_and_cost")
+	for id: String in ["facility.factory.life.rank_2", "facility.warehouse.shipping.rank_2", "monster.blue_edge_knight.life.rank_1"]:
+		var definition := CardDefinitions.definition(id)
+		var canonical := PlayerText.for_registered_card(definition)
+		_check(not canonical.is_empty() and PlayerText.for_owned_hand(definition, false) == canonical and PlayerText.for_owned_hand(definition, true) == canonical, id + "_ordinary_face_stays_canonical")
+	_check(PlayerText.for_owned_hand({}, false).is_empty() and PlayerText.for_owned_hand({}, true).is_empty(), "unknown_hand_definition_has_no_purpose_in_either_economy")

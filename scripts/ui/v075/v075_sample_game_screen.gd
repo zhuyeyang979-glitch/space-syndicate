@@ -8152,7 +8152,11 @@ func _general_card_face_data(card: Dictionary) -> Dictionary:
 	# promises from the historical V0.6 catalog. Hidden public backs keep their
 	# separate presentation path and never enter this definition lookup.
 	var registered_definition := _v075_card_definition(definition_id)
-	var player := CurrentCardPlayerText.for_registered_card(registered_definition)
+	var player: Dictionary
+	if card.get("projection_role") == "private_hand_card" and card.get("authority_zone") == "general_hand":
+		player = CurrentCardPlayerText.for_owned_hand(registered_definition, _commodity_candidate_enabled())
+	else:
+		player = CurrentCardPlayerText.for_registered_card(registered_definition)
 	if player.is_empty():
 		var catalog_definition := CARD_RUNTIME_CATALOG_V06.card_snapshot(catalog_id)
 		player = catalog_definition.get("player", {}) as Dictionary
@@ -12690,7 +12694,7 @@ func _update_current_action_panel() -> void:
 			_current_action_reason.visible = true
 		_:
 			_current_action_title.text = "当前行动 · 请选择卡牌"
-			_current_action_details.text = "点击手牌选择行动。" + HAND_DRAG_HELP
+			_current_action_details.text = "用 Tab 移到手牌，按 Shift+F10 看全文。\n点击手牌选择行动。" + HAND_DRAG_HELP
 			_current_action_reason.text = ""
 			_current_action_reason.visible = false
 			_current_action_confirm_button.text = "确认"

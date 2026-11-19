@@ -11,6 +11,7 @@ var _detail_checks := 0
 var _detail_measurements: Array[Dictionary] = []
 var _detail_input_trace: Array[Dictionary] = []
 var _detail_stills: Array[Dictionary] = []
+var _detail_keyboard: Dictionary = {}
 var _detail_state_before: Dictionary = {}
 var _detail_state_after: Dictionary = {}
 var _detail_status := "INCOMPLETE"
@@ -134,11 +135,75 @@ func _run() -> void:
 	await _frames(3)
 	_detail_expect(ActualDetail.active_for(source) == null, "actual Escape input closes the reopened detail")
 	_detail_expect(source.call("payload") == payload, "reading preserves the actual owned-card payload")
+	if _failures.is_empty():
+		await _check_keyboard_detail(source, payload)
 	_detail_state_after = _read_only_state()
 	_detail_expect(_detail_state_before == _detail_state_after, "read, scroll, close and reopen preserve own hand/assets/queued cards/objective/progress")
 	_detail_expect(_loop_plays.is_empty() and _loop_purchases.is_empty() and _loop_resolutions.is_empty(), "reading issues no gameplay card/purchase action or resolution")
 	_detail_status = "PASS" if _failures.is_empty() else "FAIL"
 	await _finish()
+
+
+func _detail_key(keycode: Key, pressed: bool, shift := false) -> void:
+	var key := InputEventKey.new()
+	key.window_id = root.get_window_id()
+	key.keycode = keycode
+	key.physical_keycode = keycode
+	key.pressed = pressed
+	key.shift_pressed = shift
+	Input.parse_input_event(key)
+	await process_frame
+
+
+func _detail_tap(keycode: Key, shift := false) -> void:
+	await _detail_key(keycode, true, shift)
+	await _detail_key(keycode, false, shift)
+
+
+func _check_keyboard_detail(source: Control, payload: Dictionary) -> void:
+	_push_mouse_motion(Vector2(4, 4), Vector2.ZERO)
+	await _frames(2)
+	var id := str(payload.get("instance_id", ""))
+	var visited := false
+	for backwards in [false, true]:
+		for _step in range(96):
+			await _detail_tap(KEY_TAB, backwards)
+			if root.gui_get_focus_owner() == source:
+				visited = true
+				break
+		if visited:
+			break
+	if not _detail_expect(visited and not id.is_empty() and _screen.call("_hand_card_control_by_id", id) == source, "Tab reaches the same physical hand card after pointer inspection"):
+		return
+	var activation_before := int(_screen.get("_hand_card_activation_count"))
+	var selection_before := str(_screen.get("_selected_card_id"))
+	var receipts_before := _loop_receipts.size()
+	await _detail_key(KEY_SHIFT, true, true)
+	await _detail_tap(KEY_F10, true)
+	await _detail_key(KEY_SHIFT, false)
+	await _frames(2)
+	var panel := ActualDetail.active_for(source)
+	if not _detail_expect(is_instance_valid(panel) and panel.is_visible_in_tree() and panel.get("_source_instance_id") == source.get_instance_id(), "Shift+F10 opens the owned card's actual detail"):
+		return
+	var scroll := panel.find_child("ReadableCardDetailScroll", true, false) as ScrollContainer
+	if not _detail_expect(scroll != null and root.gui_get_focus_owner() == scroll, "keyboard inspection moves focus into the readable detail"):
+		return
+	var start_offset := scroll.scroll_vertical
+	await _detail_tap(KEY_PAGEDOWN)
+	await _frames(2)
+	var end_offset := scroll.scroll_vertical
+	_detail_expect(end_offset > start_offset, "Page Down advances the actual detail scroll position")
+	await _detail_tap(KEY_ENTER)
+	var reading: bool = is_instance_valid(panel) and panel.is_visible_in_tree() and root.gui_get_focus_owner() == scroll
+	_detail_expect(reading and _screen.get("_hand_card_activation_count") == activation_before and _screen.get("_selected_card_id") == selection_before and _loop_receipts.size() == receipts_before, "Enter in the reading area neither activates the hand card nor submits an action")
+	await _detail_tap(KEY_ESCAPE)
+	await _frames(2)
+	var owner := root.gui_get_focus_owner()
+	var returned: bool = is_instance_valid(owner) and owner == _screen.call("_hand_card_control_by_id", id)
+	_detail_expect(ActualDetail.active_for(source) == null and returned, "Escape closes keyboard detail and restores the same hand card")
+	_detail_keyboard = {"source_id": id, "tab_reached": visited, "page_from": start_offset, "page_to": end_offset,
+		"enter_retained_reading_focus": reading, "activation_before": activation_before, "activation_after": _screen.get("_hand_card_activation_count"),
+		"receipt_delta": _loop_receipts.size() - receipts_before, "returned_to_source": returned}
 
 
 func _chapter_start_selected() -> bool:
@@ -287,7 +352,7 @@ func _finish() -> void:
 	_finished = true
 	if not _failures.is_empty():
 		_detail_status = "FAIL"
-	var manifest := {"schema": "V076NaturalCardDetailReadabilityV1", "status": _detail_status, "main_scene": MAIN_SCENE, "window_size": _chapter_visual_size, "headed": DisplayServer.get_name() != "headless", "scope": "one_real_genesis_private_hand_detail_only", "normal_main_entry": true, "normal_pointer_automation": true, "natural_complete_loop": false, "human_green": false, "visual_acceptance": false, "production_green": false, "fixture_card_count": 0, "direct_gameplay_command_count": 0, "direct_authority_write_count": 0, "operating_system_input_count": 0, "checks": _detail_checks + _chapter_checks, "passed_checks": _detail_checks + _chapter_checks - _failures.size(), "elapsed_wall_msec": Time.get_ticks_msec() - _started_msec, "actual_label_measurements": _detail_measurements, "detail_pointer_input": _detail_input_trace, "main_pointer_input": _input_trace, "state_before": _detail_state_before, "state_after": _detail_state_after, "actual_viewport_stills": _detail_stills, "failures": _failures}
+	var manifest := {"schema": "V076NaturalCardDetailReadabilityV1", "status": _detail_status, "main_scene": MAIN_SCENE, "window_size": _chapter_visual_size, "headed": DisplayServer.get_name() != "headless", "scope": "one_real_genesis_private_hand_detail_only", "normal_main_entry": true, "normal_pointer_automation": true, "natural_complete_loop": false, "human_green": false, "visual_acceptance": false, "production_green": false, "fixture_card_count": 0, "direct_gameplay_command_count": 0, "direct_authority_write_count": 0, "operating_system_input_count": 0, "checks": _detail_checks + _chapter_checks, "passed_checks": _detail_checks + _chapter_checks - _failures.size(), "elapsed_wall_msec": Time.get_ticks_msec() - _started_msec, "actual_label_measurements": _detail_measurements, "detail_pointer_input": _detail_input_trace, "detail_keyboard": _detail_keyboard, "main_pointer_input": _input_trace, "state_before": _detail_state_before, "state_after": _detail_state_after, "actual_viewport_stills": _detail_stills, "failures": _failures}
 	var encoded := JSON.stringify(_json_safe(manifest), "\t") + "\n"
 	if encoded.to_utf8_buffer().size() > MAX_LIGHT_REPORT_BYTES:
 		_fail("readability report exceeded the small-file cap")

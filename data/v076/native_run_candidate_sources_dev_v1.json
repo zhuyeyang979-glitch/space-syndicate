@@ -149,7 +149,7 @@
   },
   {
     "path": "scripts/ui/v075/v075_interactive_card_face.gd",
-    "sha256": "7b0f88113b815bcbc62455f9df8bfd30c62bc1484fc727d0e88f532552bd3b23"
+    "sha256": "82115318920a6248921c31ec71e2650bf311ea111aa46d484f8205b38ec7a29d"
   },
   {
     "path": "scripts/ui/v075/v075_new_game_loading_overlay.gd",
@@ -161,7 +161,7 @@
   },
   {
     "path": "scripts/ui/v075/v075_sample_game_screen.gd",
-    "sha256": "2163bfcfc4815b36db52ec990066fbae335c9e6da201c7aedce85b36b1b35e12"
+    "sha256": "d28d0189910e7558c1998eb76b7a077c49cf5fdf6f2f18d54a9aa8ca278e34a9"
   },
   {
     "path": "scripts/ui/v076/v076_chapter_goal_readable_layout.gd",
@@ -197,7 +197,7 @@
   },
   {
     "path": "scripts/ui/v076/v076_readable_card_detail.gd",
-    "sha256": "0c9937b4e4de5b7215fcbad5561f1610a8a61c0661df4ff1bd339d6f17fefd89"
+    "sha256": "92ed891b2f12795785509d72dc3774d8dbadffcfa4d07b1f7ab25eb54047d27a"
   },
   {
     "path": "scripts/ui/v076/v076_vertical_supply_rail_layout.gd",
