@@ -782,6 +782,9 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_on_combat_viewport_size_changed)
 	get_viewport().size_changed.connect(_layout_bottom_countdown)
 	super._ready()
+	# Keyboard queue navigation stays visible inside its own scroll viewport.
+	var queue_scroll := _queue_rail.get_parent() as ScrollContainer
+	queue_scroll.follow_focus = true
 	# Region details are a local inspector. Its full-screen layout/dimmer must
 	# not intercept hand tabs or other controls outside the actual panel.
 	# Keep Center/Panel and its target/close controls on their original filters.
