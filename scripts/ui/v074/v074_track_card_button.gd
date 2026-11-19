@@ -4,6 +4,7 @@ class_name V074TrackCardButton
 const TRACK_HOVER_SCALE := Vector2(1.025, 1.025)
 
 var _track_hover_tween: Tween
+var _focus_ring := Node2D.new()
 var _acquisition_publication_pending := false
 var _acquisition_phase_rejection := ""
 var _base_badge := ""
@@ -15,6 +16,19 @@ func _init() -> void:
 	custom_minimum_size = Vector2(96.0, 106.0)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_focus_ring.name = "TrackFocusRing"
+	_focus_ring.hide()
+	add_child(_focus_ring, false, Node.INTERNAL_MODE_BACK)
+	_focus_ring.draw.connect(_draw_focus_ring)
+	focus_entered.connect(_focus_ring.show)
+	focus_exited.connect(_focus_ring.hide)
+	resized.connect(_focus_ring.queue_redraw)
+
+
+func _draw_focus_ring() -> void:
+	var ring := Rect2(Vector2.ZERO, size).grow(-5.0)
+	_focus_ring.draw_rect(ring, Color("#101827"), false, 4.0)
+	_focus_ring.draw_rect(ring, Color("#f8fafc"), false, 2.0)
 
 
 func configure(

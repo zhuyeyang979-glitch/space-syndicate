@@ -141,7 +141,7 @@
   },
   {
     "path": "scripts/ui/v074/v074_track_card_button.gd",
-    "sha256": "073ab7c7b2e7f6b754719e432a1e503309cb058692aebbc4198e06538bb06c74"
+    "sha256": "693c75ae7a913c83b47c8e174f5cab80a533b9bf3df0d02e5f227d80ed5bf029"
   },
   {
     "path": "scripts/ui/v075/v075_combat_player_surface.gd",
