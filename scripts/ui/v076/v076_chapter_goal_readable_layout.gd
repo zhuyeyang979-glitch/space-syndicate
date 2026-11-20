@@ -79,6 +79,9 @@ func bind_hud(screen: Control, hud: PanelContainer, goal: Label, abort: Button) 
 	_connect_signal(_focus_controller, &"focus_changed", _on_focus_changed)
 	_connect_signal(_screen, &"resized", request_layout)
 	_connect_signal(_screen.get_viewport(), &"size_changed", request_layout)
+	# A restored header can move without a resize. Align the chapter chip
+	# with its actual header after the table has finished switching back.
+	_connect_signal(_screen, &"table_view_layout_settled", request_layout)
 	_connect_signal(_primary, &"resized", request_layout)
 	_connect_signal(_phase, &"resized", request_layout)
 	_connect_signal(_brand, &"minimum_size_changed", request_layout)

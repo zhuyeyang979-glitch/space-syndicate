@@ -33,7 +33,7 @@
   },
   {
     "path": "scenes/ui/v075/V075SampleGameScreen.tscn",
-    "sha256": "cda695799ff98c96ab9cc8fe15df9e8e861398769a4e960ee0c5b4581f5b1cd4"
+    "sha256": "314a426b8f08cbcee2a705293a7dc8b1e91396446bbf9de00abc51b3199dbeb4"
   },
   {
     "path": "scenes/ui/v076/v076_chapter_goal_readable_layout.tscn",
@@ -169,11 +169,11 @@
   },
   {
     "path": "scripts/ui/v075/v075_sample_game_screen.gd",
-    "sha256": "46b5847a610f808a9c7d68d47024623c2b2a70646313951a8e0f1bfe8c7ad29a"
+    "sha256": "f6558b60eb20340ab7e9ea54c3084b7d629659e6b6a10f6624d502e50071db58"
   },
   {
     "path": "scripts/ui/v076/v076_chapter_goal_readable_layout.gd",
-    "sha256": "64289cb8bcbbeff9f2b9056e093fd8f477d3f9f28804807a1bd3ab936d6d882d"
+    "sha256": "a58ea2b7a5eb89320e9bf03ebff5816d7e75dccc81f06b1126eed80fc7ad8250"
   },
   {
     "path": "scripts/ui/v076/v076_chapter_selection_panel.gd",
@@ -189,7 +189,7 @@
   },
   {
     "path": "scripts/ui/v076/v076_expanded_playfield_layout.gd",
-    "sha256": "c7280bc665a3d858c8a89eb3353c79e2e04e5075d21a9dac69677c13c53d2d02"
+    "sha256": "b3475c9398bc1b7fe2f7bb01135ac8c005e98efea237ba8a15377685586bfaa3"
   },
   {
     "path": "scripts/ui/v076/v076_monster_confirm_edge_observer.gd",

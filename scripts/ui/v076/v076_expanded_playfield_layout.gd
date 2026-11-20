@@ -12,6 +12,12 @@ const GUTTER := 12.0
 const GAP := 8.0
 const WINDOW_HEADER := 34.0
 const WINDOW_PADDING := 8.0
+const PANEL_COPY := {
+	"roster": ["玩家", "打开或收起玩家面板。"],
+	"feed": ["行动记录", "打开或收起行动记录面板。"],
+	"public": ["公开排列", "打开或收起公开排列面板。"],
+	"combat": ["战斗与技能", "打开或收起战斗与技能面板。"],
+}
 const PATHS := {
 	"root": "RootMargin",
 	"shell": "RootMargin/Shell",
@@ -46,6 +52,7 @@ var _last_snapshot: Dictionary = {}
 var _last_error := ""
 var _toolbar: HBoxContainer
 var _toolbar_spacer: Control
+var _toolbar_focus_links: Array[Dictionary] = []
 var _panel_frames: Dictionary = {}
 var _panel_buttons: Dictionary = {}
 var _opened := {"roster": false, "feed": false, "public": false, "combat": true}
@@ -129,6 +136,7 @@ func set_candidate_enabled(enabled: bool) -> void:
 		refresh_asset_readability()
 		((_nodes["assets"] as Control).get_parent() as Control).update_minimum_size()
 		_toolbar.visible = true
+		_link_toolbar_focus()
 		set_process_input(true)
 		request_layout()
 	else:
@@ -136,6 +144,7 @@ func set_candidate_enabled(enabled: bool) -> void:
 		_focus = false
 		_drag_panel = ""
 		refresh_asset_readability()
+		_unlink_toolbar_focus()
 		_restore_original()
 		_focus_visibility.clear()
 		if is_instance_valid(_toolbar):
@@ -238,6 +247,10 @@ func set_planet_focus_enabled(enabled: bool) -> void:
 				node.visible = bool(_focus_visibility[key])
 		_focus_visibility.clear()
 	_focus = enabled
+	if enabled:
+		_unlink_toolbar_focus()
+	else:
+		_link_toolbar_focus()
 	request_layout()
 
 
@@ -314,12 +327,16 @@ func _apply_requested_layout() -> void:
 	var supply_width := 196.0 if wide else 176.0
 	var supply_rect := Rect2(table_rect.position, Vector2(supply_width, maxf(1.0, safe.end.y - table_rect.position.y)))
 	var planet_rect := Rect2(Vector2(supply_rect.end.x + GAP, table_rect.position.y), Vector2(maxf(1.0, table_rect.size.x - supply_width - GAP), table_rect.size.y))
-	# The supply occupies the full left column; hand/confirmation stay together
-	# in the right column rather than being covered by that vertical rail.
-	hand_rect.position.x = planet_rect.position.x
-	hand_rect.size.x = planet_rect.size.x
-	target_rect.position.x = planet_rect.position.x
-	target_rect.size.x = planet_rect.size.x
+	# Keep both columns when the live hand and target fit beside the supply.
+	# Otherwise the bottom controls span the table and the supply scroll ends above them.
+	var bottom_minimum := maxf(hand.get_combined_minimum_size().x, target.get_combined_minimum_size().x if target.visible else 0.0)
+	if bottom_minimum <= planet_rect.size.x:
+		hand_rect.position.x = planet_rect.position.x
+		hand_rect.size.x = planet_rect.size.x
+		target_rect.position.x = planet_rect.position.x
+		target_rect.size.x = planet_rect.size.x
+	else:
+		supply_rect.size.y = table_rect.size.y
 	var resource_rect := Rect2(Vector2(planet_rect.position.x, resource_y), Vector2(planet_rect.size.x, resource_height))
 	if inline_resources:
 		resource_rect = _toolbar_resource_rect(toolbar_rect)
@@ -564,18 +581,15 @@ func _build_surface() -> void:
 	_toolbar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toolbar.add_theme_constant_override("separation", 6)
 	add_child(_toolbar)
-	for panel in ["roster", "feed", "public", "combat"]:
-		var title := {"roster": "玩家", "feed": "行动记录", "public": "公开排列", "combat": "战斗与技能"}[panel] as String
+	for panel in PANEL_COPY:
 		var button := Button.new()
 		button.name = str(panel).capitalize() + "PanelToggle"
-		button.text = title
 		button.toggle_mode = true
-		button.tooltip_text = "打开或收起" + title + "浮窗"
 		button.custom_minimum_size = Vector2(100.0 if panel != "combat" else 116.0, 28.0)
 		button.toggled.connect(_on_panel_toggled.bind(panel))
 		_toolbar.add_child(button)
 		_panel_buttons[panel] = button
-		_build_panel(panel, title)
+		_build_panel(panel)
 	var spacer := Control.new()
 	spacer.name = "ResourceRailSpace"
 	_toolbar_spacer = spacer
@@ -584,14 +598,13 @@ func _build_surface() -> void:
 	_toolbar.add_child(spacer)
 	var return_button := Button.new()
 	return_button.name = "RestoreOriginalLayoutButton"
-	return_button.text = "原布局"
-	return_button.tooltip_text = "恢复原桌面布局"
 	return_button.custom_minimum_size = Vector2(92.0, 28.0)
-	return_button.pressed.connect(set_candidate_enabled.bind(false))
+	return_button.pressed.connect(_return_to_table.bind(return_button))
 	_toolbar.add_child(return_button)
+	refresh_panel_language()
 
 
-func _build_panel(panel: String, title: String) -> void:
+func _build_panel(panel: String) -> void:
 	var frame := Panel.new()
 	frame.name = str(panel).capitalize() + "FloatingFrame"
 	frame.visible = false
@@ -614,18 +627,79 @@ func _build_panel(panel: String, title: String) -> void:
 	header.gui_input.connect(_on_window_header_input.bind(panel))
 	frame.add_child(header)
 	var label := Label.new()
-	label.text = title
+	label.name = "PanelTitle"
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.mouse_filter = Control.MOUSE_FILTER_PASS
 	label.add_theme_font_size_override("font_size", 14)
 	header.add_child(label)
 	var close_button := Button.new()
 	close_button.name = "DockWindowButton"
-	close_button.text = "收起"
 	close_button.custom_minimum_size = Vector2(52.0, 26.0)
 	close_button.pressed.connect(show_panel.bind(panel, false))
 	header.add_child(close_button)
 	_panel_frames[panel] = frame
+
+
+func refresh_panel_language() -> void:
+	if not is_instance_valid(_toolbar):
+		return
+	for panel in _panel_buttons:
+		var copy: Array = PANEL_COPY[panel]
+		var button := _panel_buttons[panel] as Button
+		var frame := _panel_frames[panel] as Control
+		button.text = tr(copy[0], &"planet_view")
+		button.tooltip_text = tr(copy[1], &"planet_view")
+		(frame.get_node("Header/PanelTitle") as Label).text = button.text
+		var close := frame.get_node("Header/DockWindowButton") as Button
+		close.text = tr("收起", &"planet_view")
+		close.tooltip_text = tr("收起此面板。", &"planet_view")
+	var return_button := _toolbar.get_node("RestoreOriginalLayoutButton") as Button
+	return_button.text = tr("桌面视图", &"planet_view")
+	return_button.tooltip_text = tr("返回桌面视图，恢复横向供给轨。", &"planet_view")
+	if _enabled:
+		request_layout()
+
+
+func _link_toolbar_focus() -> void:
+	if not _toolbar_focus_links.is_empty():
+		return
+	var header := _screen.get_node_or_null("%PlanetFirstLayoutButton") as Button
+	var hand_tab := _screen.get_node_or_null("%GeneralHandTabButton") as Button
+	if header == null or hand_tab == null:
+		return
+	# The top-level toolbar needs explicit links to the surrounding table.
+	# The public history owns the Header switch's previous link.
+	var order: Array[Control] = [header]
+	for panel in PANEL_COPY:
+		order.append(_panel_buttons[panel] as Button)
+	order.append(_toolbar.get_node("RestoreOriginalLayoutButton") as Button)
+	order.append(hand_tab)
+	for i in range(order.size() - 1):
+		var first := order[i]
+		var second := order[i + 1]
+		_toolbar_focus_links.append({"first": first, "second": second, "next": first.focus_next, "previous": second.focus_previous})
+		first.focus_next = first.get_path_to(second)
+		second.focus_previous = second.get_path_to(first)
+
+
+func _unlink_toolbar_focus() -> void:
+	for link in _toolbar_focus_links:
+		var first := link["first"] as Control
+		var second := link["second"] as Control
+		if is_instance_valid(first):
+			first.focus_next = link["next"]
+		if is_instance_valid(second):
+			second.focus_previous = link["previous"]
+	_toolbar_focus_links.clear()
+
+
+func _return_to_table(button: Button) -> void:
+	var restore_header_focus := button.has_focus()
+	set_candidate_enabled(false)
+	if restore_header_focus and is_instance_valid(_screen):
+		var header := _screen.get_node_or_null("%PlanetFirstLayoutButton") as Button
+		if header != null and header.is_visible_in_tree() and not header.disabled:
+			header.grab_focus()
 
 
 func _on_panel_toggled(pressed: bool, panel: String) -> void:
@@ -674,6 +748,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _disconnect_screen() -> void:
+	_unlink_toolbar_focus()
 	if is_instance_valid(_screen):
 		if _screen.resized.is_connected(request_layout):
 			_screen.resized.disconnect(request_layout)

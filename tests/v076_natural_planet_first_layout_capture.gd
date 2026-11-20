@@ -34,6 +34,7 @@ var _pf_goal_completed := false
 var _pf_result_restored := false
 var _pf_goal_layout: Node
 var _pf_original_goal: Dictionary = {}
+var _pf_original_focus_links: Array = []
 var _pf_original_fonts: Array[Dictionary] = []
 var _pf_usability_evidence: Array[Dictionary] = []
 var _pf_readability_checks := 0
@@ -155,6 +156,7 @@ func _pf_bind_production_surfaces() -> bool:
 
 
 func _pf_verify_reversible_layout() -> bool:
+	_pf_original_focus_links = _pf_toolbar_focus_edges(false)
 	_pf_original_geometry = _pf_geometry()
 	_pf_original_camera = _pf_camera_contract()
 	_pf_original_supply = _pf_supply_identity()
@@ -181,6 +183,10 @@ func _pf_verify_reversible_layout() -> bool:
 	var supply_view := _pf_supply.call("layout_snapshot") as Dictionary
 	var supply_rect := candidate.get("supply_rect", Rect2()) as Rect2
 	if not _chapter_expect(candidate.has("supply_rect") and supply_rect.has_area() and supply_rect.end.x <= candidate_rect.position.x + 1.0, "actual vertical supply stays left of the planet without horizontal overlap beyond one pixel"):
+		return false
+	var candidate_hand := candidate.get("hand_rect", Rect2()) as Rect2
+	var candidate_target := candidate.get("target_rect", Rect2()) as Rect2
+	if not _chapter_expect(not supply_rect.intersects(candidate_hand) and not supply_rect.intersects(candidate_target), "vertical supply leaves both actual bottom controls unobstructed"):
 		return false
 	if not _chapter_expect(float(supply_view.get("card_width_overflow", INF)) <= 1.0, "actual source supply cards fit their column with at most one pixel of width overflow"):
 		return false
@@ -269,6 +275,10 @@ func _pf_verify_reversible_layout() -> bool:
 	if not _pf_verify_readability_restored():
 		return false
 	_pf_record("restored_original")
+	if not await _pf_toggle_candidate(true, "planet_first_header_enable_for_toolbar_return"):
+		return false
+	if not await _pf_check_toolbar_return():
+		return false
 	if not await _pf_toggle_candidate(true, "planet_first_header_enable_for_real_action"):
 		return false
 	if not _chapter_expect(_pf_authority_sha() == _pf_paused_authority_sha and _loop_receipts.size() == _pf_paused_receipts and _loop_resolutions.size() == _pf_paused_resolutions and _loop_phase() == "submission", "all paused layout, popout, scroll, zoom and return gestures preserve exact authoritative state and accepted/resolved event counts"):
@@ -277,16 +287,101 @@ func _pf_verify_reversible_layout() -> bool:
 	return true
 
 
+func _pf_compact_goal_facts() -> Dictionary:
+	var view := _pf_goal_layout.call("layout_snapshot") as Dictionary
+	var facts := {}
+	for key in ["candidate_enabled", "compact_goal_default", "compact_goal_enabled", "expanded", "focus_enabled", "hud_visible", "content_visible", "toggle_visible", "detail_visible", "original_hud_restored", "hud_style_matches_original", "goal_instance_id", "abort_instance_id", "goal_parent_restored", "abort_parent_restored"]:
+		facts[key] = view[key]
+	return facts
+
+
+func _pf_check_view_copy(button: Button, planet_view_active: bool, stage: String) -> bool:
+	var locale := TranslationServer.get_locale().get_slice("_", 0)
+	var english := locale == "en"
+	var title := ("Table View" if english else "桌面视图") if planet_view_active else ("Planet View" if english else "星球视图")
+	var tooltip := ("Return to the table view and horizontal supply row." if english else "返回桌面视图，恢复横向供给轨。") if planet_view_active else ("Enlarge the planet and use panels to view table details." if english else "放大星球，使用浮窗查看桌面信息。")
+	var available := button.size.x - button.get_theme_stylebox("normal").get_minimum_size().x
+	var width := button.get_theme_font("font").get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size("font_size")).x
+	var geometry_ok := root.get_visible_rect().encloses(button.get_global_rect()) and width <= available + 0.5
+	_pf_usability_evidence.append({"stage": stage, "locale": locale, "path": str(button.get_path()), "planet_view": planet_view_active, "text": button.text, "tooltip": button.tooltip_text, "text_px": width, "available_px": available})
+	return _chapter_expect(locale in ["en", "zh"] and button.text == title and button.tooltip_text == tooltip and geometry_ok, "localized view control and state-specific hint fit the visible viewport: " + stage)
+
+
+func _pf_check_panel_copy(panel: String, button: Button, frame: Control, close: Button) -> bool:
+	var locale := TranslationServer.get_locale().get_slice("_", 0)
+	var title := frame.get_node_or_null("Header/PanelTitle") as Label
+	if title == null or close == null:
+		_fail("floating panel title or close control missing: " + panel)
+		return false
+	var english := locale == "en"
+	var names := {"roster": ["玩家", "Players"], "feed": ["行动记录", "Action History"], "public": ["公开排列", "Public Queue"], "combat": ["战斗与技能", "Combat & Skills"]}
+	var tips := {"roster": "Show or hide the players panel.", "feed": "Show or hide the action history panel.", "public": "Show or hide the public queue panel.", "combat": "Show or hide the combat and skills panel."}
+	var name_wanted: String = names[panel][1 if english else 0]
+	var tip_wanted: String = tips[panel] if english else "打开或收起%s面板。" % names[panel][0]
+	_pf_usability_evidence.append({"stage": "panel_copy", "locale": locale, "panel": panel, "toggle": button.text, "tooltip": button.tooltip_text, "title": title.text, "close": close.text, "close_tooltip": close.tooltip_text})
+	return _chapter_expect(locale in ["en", "zh"] and title.is_visible_in_tree() and _loop_control_live(close) and button.text == name_wanted and title.text == name_wanted and button.tooltip_text == tip_wanted and close.text == ("Collapse" if english else "收起") and close.tooltip_text == ("Close this panel." if english else "收起此面板。"), "actual dock toggle, panel title and close control present their localized text: " + panel)
+
+
+func _pf_toolbar_focus_edges(require_links: bool) -> Array:
+	var order: Array[Control] = [_screen.get_node_or_null("%PlanetFirstLayoutButton") as Button]
+	for name in ["RosterPanelToggle", "FeedPanelToggle", "PublicPanelToggle", "CombatPanelToggle", "RestoreOriginalLayoutButton"]:
+		order.append(_pf_layout.get_node_or_null("InformationPanelDock/" + name) as Button)
+	order.append(_screen.get_node_or_null("%GeneralHandTabButton") as Button)
+	var edges := []
+	for i in range(order.size() - 1):
+		var first := order[i]
+		var second := order[i + 1]
+		if first == null or second == null:
+			return []
+		if require_links and (first.find_next_valid_focus() != second or second.find_prev_valid_focus() != first):
+			return []
+		edges.append([str(first.focus_next), str(second.focus_previous)])
+	return edges
+
+
+func _pf_check_toolbar_return() -> bool:
+	var button := _pf_layout.get_node_or_null("InformationPanelDock/RestoreOriginalLayoutButton") as Button
+	var header := _screen.get_node_or_null("%PlanetFirstLayoutButton") as Button
+	if button == null or header == null or not _loop_control_live(button):
+		_fail("the secondary toolbar return is unavailable")
+		return false
+	var active_links := _pf_toolbar_focus_edges(true)
+	if not _chapter_expect(active_links.size() == 6 and _pf_original_focus_links.size() == 6, "visible toolbar and the first hand tab have six reciprocal native focus links"):
+		return false
+	if not _pf_check_view_copy(button, true, "toolbar_return"):
+		return false
+	var focus_record := {"button_down_owned_focus": false}
+	button.button_down.connect(func() -> void: focus_record["button_down_owned_focus"] = button.has_focus(), CONNECT_ONE_SHOT)
+	if not await _loop_click(button, "planet_first_toolbar_return"):
+		_fail("the floating panel toolbar return did not receive a normal press and release")
+		return false
+	await _frames(10)
+	focus_record["stage"] = "toolbar_return_focus"
+	focus_record["focused_header"] = header.has_focus()
+	focus_record["return_hidden"] = not button.is_visible_in_tree()
+	focus_record["original_links"] = _pf_original_focus_links
+	focus_record["active_links"] = active_links
+	focus_record["restored_links"] = _pf_toolbar_focus_edges(false)
+	_pf_usability_evidence.append(focus_record)
+	if not _chapter_expect(focus_record["original_links"] == focus_record["restored_links"] and focus_record["button_down_owned_focus"] == true and header.has_focus() and header.is_visible_in_tree() and not button.is_visible_in_tree() and not bool(_pf_layout.call("candidate_enabled")), "activated toolbar return restores table view and focus to its visible Header switch"):
+		return false
+	return _pf_check_view_copy(header, false, "header_after_toolbar_return")
+
+
 func _pf_toggle_candidate(expected: bool, purpose: String) -> bool:
 	var button := _screen.get_node_or_null("%PlanetFirstLayoutButton") as Button
 	if button == null:
 		button = _screen.find_child("PlanetFirstLayoutButton", true, false) as Button
 	if not _chapter_expect(button != null and _loop_control_live(button), "layout switch is a real visible Header button: " + purpose):
 		return false
+	if not _pf_check_view_copy(button, not expected, "header_before"):
+		return false
 	if not await _loop_click(button, purpose):
 		_fail("Header layout toggle did not accept normal pointer release: " + purpose)
 		return false
 	await _frames(10)
+	if not _pf_check_view_copy(button, expected, "header_after"):
+		return false
 	return _chapter_expect(bool(_pf_layout.call("candidate_enabled")) == expected, "actual Header gesture changes the candidate state: " + purpose)
 
 
@@ -311,6 +406,8 @@ func _pf_verify_information_panels() -> bool:
 		if not _chapter_expect(frame.is_visible_in_tree() and root.get_visible_rect().encloses(frame.get_global_rect()) and not frame.get_global_rect().intersects(hand.get_global_rect()) and not frame.get_global_rect().intersects(target.get_global_rect()), "opened " + str(panel) + " is bounded and leaves legal hand/target controls exposed"):
 			return false
 		var close := frame.get_node_or_null("Header/DockWindowButton") as Button
+		if not _pf_check_panel_copy(str(panel), button, frame, close):
+			return false
 		if close == null or not await _loop_click(close, "planet_first_dock_" + str(panel)):
 			_fail("floating window dock action is not actually clickable: " + str(panel))
 			return false
@@ -488,6 +585,18 @@ func _pf_record(stage: String) -> void:
 
 
 
+func _pf_hud_properties(hud: PanelContainer, goal: Label, abort: Button) -> Dictionary:
+	return {
+		"style_id": hud.get_theme_stylebox("panel").get_instance_id(),
+		"goal_parent": goal.get_parent().get_instance_id(),
+		"row_parent": goal.get_parent().get_parent().get_instance_id(),
+		"abort_parent": abort.get_parent().get_instance_id(),
+		"goal_font": goal.get_theme_font_size("font_size"),
+		"abort_font": abort.get_theme_font_size("font_size"),
+		"text": goal.text,
+	}
+
+
 func _pf_capture_original_readability() -> bool:
 	_pf_goal_layout = _chapter_coordinator.find_child("ChapterGoalReadableLayout", true, false)
 	var hud := _chapter_coordinator.get("_hud") as PanelContainer
@@ -496,7 +605,8 @@ func _pf_capture_original_readability() -> bool:
 	if _pf_goal_layout == null or not _pf_goal_layout.has_method("layout_snapshot") or hud == null or goal == null or abort == null:
 		_fail("actual coordinator goal/readability surface is unavailable")
 		return false
-	_pf_original_goal = {"rect": hud.get_global_rect(), "style_id": hud.get_theme_stylebox("panel").get_instance_id(), "goal_parent": goal.get_parent(), "row_parent": goal.get_parent().get_parent(), "abort_parent": abort.get_parent(), "goal_font": goal.get_theme_font_size("font_size"), "abort_font": abort.get_theme_font_size("font_size"), "text": goal.text}
+	_pf_original_goal = {"rect": hud.get_global_rect(), "text": goal.text, "properties": _pf_hud_properties(hud, goal, abort)}
+	_pf_original_goal["compact_facts"] = _pf_compact_goal_facts()
 	_pf_original_fonts.clear()
 	var hand := _pf_visible_hand_card()
 	var supply := _pf_visible_supply_card()
@@ -695,15 +805,21 @@ func _pf_verify_readability_restored() -> bool:
 	var goal := _chapter_coordinator.get("_goal_text") as Label
 	var abort := _chapter_coordinator.call("abort_button") as Button
 	var old_rect := _pf_original_goal.get("rect", Rect2()) as Rect2
-	var hud_restored: bool = hud != null and goal != null and abort != null and hud.get_global_rect().position.distance_to(old_rect.position) <= 1.0 and hud.get_global_rect().size.distance_to(old_rect.size) <= 1.0 and hud.get_theme_stylebox("panel").get_instance_id() == int(_pf_original_goal.get("style_id", -1)) and goal.get_parent() == _pf_original_goal.get("goal_parent") and goal.get_parent().get_parent() == _pf_original_goal.get("row_parent") and abort.get_parent() == _pf_original_goal.get("abort_parent") and goal.get_theme_font_size("font_size") == int(_pf_original_goal.get("goal_font", -1)) and abort.get_theme_font_size("font_size") == int(_pf_original_goal.get("abort_font", -1))
+	var current_properties := {}
+	var current_rect := Rect2()
+	if hud != null and goal != null and abort != null:
+		current_properties = _pf_hud_properties(hud, goal, abort)
+		current_rect = hud.get_global_rect()
+	var hud_restored: bool = current_properties == _pf_original_goal["properties"] and current_rect.position.distance_to(old_rect.position) <= 1.0 and current_rect.size.distance_to(old_rect.size) <= 1.0
 	var fonts_restored := true
 	for row in _pf_original_fonts:
 		var node := row.get("node") as Label
 		fonts_restored = fonts_restored and is_instance_valid(node) and node.get_theme_font_size("font_size") == int(row.get("font", -1))
 	var resources := _pf_layout.call("asset_readability_snapshot") as Dictionary
-	var goal_view := _pf_goal_layout.call("layout_snapshot") as Dictionary
-	_pf_usability_evidence.append({"stage": "off_readability_restore", "hud_restored": hud_restored, "fonts_restored": fonts_restored, "resources": resources})
-	return _pf_expect_readability(hud_restored and fonts_restored and bool(goal_view.get("original_hud_restored", false)) and bool(goal_view.get("hud_style_matches_original", false)) and int(resources.get("enabled_group_count", -1)) == 0 and bool(resources.get("original_groups_restored", false)), "OFF restores original HUD geometry/style/parents/fonts and original card/resource presentation exactly")
+	var original_goal: Dictionary = _pf_original_goal["compact_facts"]
+	var restored_goal := _pf_compact_goal_facts()
+	_pf_usability_evidence.append({"stage": "off_readability_restore", "before_goal": original_goal, "restored_goal": restored_goal, "before_rect": _pf_rect4(old_rect), "restored_rect": _pf_rect4(current_rect), "before_properties": _pf_original_goal["properties"], "restored_properties": current_properties, "hud_restored": hud_restored, "fonts_restored": fonts_restored, "resources": resources})
+	return _pf_expect_readability(hud_restored and fonts_restored and restored_goal == original_goal and original_goal["compact_goal_enabled"] == true and original_goal["toggle_visible"] == true and int(resources.get("enabled_group_count", -1)) == 0 and bool(resources.get("original_groups_restored", false)), "OFF restores original HUD geometry/style/parents/fonts and original card/resource presentation exactly")
 
 
 func _pf_expect_readability(condition: bool, message: String) -> bool:
@@ -899,7 +1015,7 @@ func _finish() -> void:
 			if not _capture_root.is_empty() and _chapter_stills.size() < 6:
 				await _pf_save_still("failure-final")
 	var manifest := {"schema": "V076NaturalPlanetFirstLayoutCaptureV1", "status": _chapter_status, "evidence_class": PLANET_FIRST_EVIDENCE, "main_scene": MAIN_SCENE, "chapter_id": FIRST_ID, "process_id": OS.get_process_id(), "scope": "reversible_candidate_layout_real_pointer_and_single_Chapter1_goal_not_whole_UI_or_fluidity_acceptance", "window_size": _chapter_visual_size, "headed": DisplayServer.get_name() != "headless", "natural_gameplay_automation": true, "normal_pointer_navigation_automation": true, "human_green": false, "visual_acceptance": false, "production_green": false, "fluidity_acceptance": false, "fixture_progress_count": 0, "direct_gameplay_command_count": 0, "direct_authority_state_write_count": 0, "direct_layout_mutation_call_count": 0, "frame_readback_count": _chapter_stills.size(), "small_viewport_stills": _chapter_stills, "video_count": 0, "native_diagnostic_capture_count": 0, "checks": _chapter_checks, "passed_checks": _chapter_passed_checks, "baseline_check_count": 96, "readability_checks": _pf_readability_checks, "readability_passed_checks": _pf_readability_passed, "readability_evidence": _pf_usability_evidence, "elapsed_wall_msec": Time.get_ticks_msec() - _started_msec, "candidate_layout_completed": _pf_layout_completed, "candidate_real_goal_completed": _pf_goal_completed, "normal_result_restored": _pf_result_restored, "paused_authority_sha256": _pf_paused_authority_sha, "original_geometry": _pf_original_geometry, "original_camera": _pf_original_camera, "original_supply_identity": _pf_original_supply, "layout_observations": _pf_observations, "progress_before": _chapter_baseline_progress, "progress_after_goal": _chapter_first_progress, "progress_after_result_return": _chapter_final_progress, "attempts": _chapter_attempts, "fresh_main_reloads": _chapter_reloads, "timeline": _chapter_timeline, "normal_pointer_input_trace": _input_trace, "accepted_human_plays": _loop_plays, "observed_application_receipt_count": _loop_receipts.size(), "observed_resolution_receipt_count": _loop_resolutions.size(), "failures": _failures}
-	var encoded := JSON.stringify(_json_safe(manifest), "\t") + "\n"
+	var encoded := JSON.stringify(_json_safe(manifest)) + "\n"
 	if encoded.to_utf8_buffer().size() > MAX_REPORT_BYTES:
 		_fail("planet-first JSON exceeded the inherited small report cap")
 		_chapter_status = "FAIL"

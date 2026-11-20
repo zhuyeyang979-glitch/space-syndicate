@@ -7,6 +7,7 @@ var _planet_first_layout: Node
 var _vertical_supply_layout: Node
 var _planet_focus_zoom: Node
 
+signal table_view_layout_settled
 signal combat_projection_applied(projection: Dictionary)
 signal combat_receipt_processed(receipt_id: String, result: Dictionary)
 
@@ -915,9 +916,7 @@ func _on_planet_first_candidate_changed(enabled: bool) -> void:
 			_vertical_supply_layout.call("deactivate")
 	if enabled and is_instance_valid(_planet_focus_zoom):
 		_planet_focus_zoom.call("set_candidate_enabled", true)
-	var toggle := get_node_or_null("%PlanetFirstLayoutButton") as Button
-	if toggle != null:
-		toggle.text = "原布局" if enabled else "星球优先"
+	_refresh_planet_view_header(enabled)
 	if enabled:
 		_apply_single_viewport_layout()
 		_resolve_combat_layout()
@@ -929,6 +928,13 @@ func _on_planet_first_candidate_changed(enabled: bool) -> void:
 		call_deferred("_settle_planet_first_original_layout")
 
 
+func _refresh_planet_view_header(enabled: bool) -> void:
+	var toggle := get_node_or_null("%PlanetFirstLayoutButton") as Button
+	if toggle != null:
+		toggle.text = tr("桌面视图", &"planet_view") if enabled else tr("星球视图", &"planet_view")
+		toggle.tooltip_text = tr("返回桌面视图，恢复横向供给轨。", &"planet_view") if enabled else tr("放大星球，使用浮窗查看桌面信息。", &"planet_view")
+
+
 func _settle_planet_first_original_layout() -> void:
 	await get_tree().process_frame
 	if not is_inside_tree():
@@ -938,6 +944,7 @@ func _settle_planet_first_original_layout() -> void:
 		return
 	_apply_single_viewport_layout()
 	_resolve_combat_layout()
+	table_view_layout_settled.emit()
 
 
 func _on_planet_first_layout_applied(snapshot: Dictionary) -> void:
@@ -1048,6 +1055,9 @@ func apply_presentation_settings(snapshot: Dictionary) -> Dictionary:
 		_refresh_public_feed_accessibility()
 		_refresh_history()
 		_refresh_existing_card_language()
+		_refresh_planet_view_header(_planet_first_candidate_enabled())
+		if is_instance_valid(_planet_first_layout):
+			_planet_first_layout.call("refresh_panel_language")
 	_presentation_settings_consumer_status = consumers.duplicate(true)
 	_presentation_settings_apply_count += 1
 	_presentation_settings_last_reason = "presentation_settings_applied"

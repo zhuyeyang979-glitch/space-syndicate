@@ -2825,3 +2825,59 @@ msgstr "Resumes at %d× after the tutorial."
 
 msgid "速度切换被拒绝"
 msgstr "Speed change declined."
+
+msgctxt "planet_view"
+msgid "星球视图"
+msgstr "Planet View"
+
+msgctxt "planet_view"
+msgid "桌面视图"
+msgstr "Table View"
+
+msgctxt "planet_view"
+msgid "放大星球，使用浮窗查看桌面信息。"
+msgstr "Enlarge the planet and use panels to view table details."
+
+msgctxt "planet_view"
+msgid "返回桌面视图，恢复横向供给轨。"
+msgstr "Return to the table view and horizontal supply row."
+
+msgctxt "planet_view"
+msgid "收起"
+msgstr "Collapse"
+
+msgctxt "planet_view"
+msgid "收起此面板。"
+msgstr "Close this panel."
+
+msgctxt "planet_view"
+msgid "玩家"
+msgstr "Players"
+
+msgctxt "planet_view"
+msgid "打开或收起玩家面板。"
+msgstr "Show or hide the players panel."
+
+msgctxt "planet_view"
+msgid "行动记录"
+msgstr "Action History"
+
+msgctxt "planet_view"
+msgid "打开或收起行动记录面板。"
+msgstr "Show or hide the action history panel."
+
+msgctxt "planet_view"
+msgid "公开排列"
+msgstr "Public Queue"
+
+msgctxt "planet_view"
+msgid "打开或收起公开排列面板。"
+msgstr "Show or hide the public queue panel."
+
+msgctxt "planet_view"
+msgid "战斗与技能"
+msgstr "Combat & Skills"
+
+msgctxt "planet_view"
+msgid "打开或收起战斗与技能面板。"
+msgstr "Show or hide the combat and skills panel."
