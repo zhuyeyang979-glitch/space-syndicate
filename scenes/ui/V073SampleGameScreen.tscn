@@ -772,7 +772,7 @@ autowrap_mode = 3
 [node name="SettlementClose" type="Button" parent="OverlayLayer/SettlementOverlay/Center/Panel/Rows" unique_id=191484514]
 unique_name_in_owner = true
 layout_mode = 2
-text = "返回终局界面"
+text = "继续到赛后反馈（可跳过）"
 
 [node name="ToastLabel" type="Label" parent="OverlayLayer" unique_id=363672439]
 unique_name_in_owner = true

@@ -1019,9 +1019,62 @@ func _assert_ranking_player_information() -> void:
 			"ranking_basis": basis_text, "fixture_class": "PRESENTATION_FIXTURE"}))
 		# This explicit fixture closes only its own presentation receipt.
 		screen.finish_final_settlement_fixture(fixture_id)
+	_assert_optional_postgame_feedback(screen, natural_rows)
 	screen.queue_free()
 	flow.queue_free()
 	await process_frame
+
+
+func _assert_optional_postgame_feedback(screen: V075SampleGameScreen, rows: Array[Dictionary]) -> void:
+	var form := screen.get_node("V073PlaytestQuestionnaire") as V073PlaytestQuestionnaire
+	var close_button := screen.get_node("%SettlementClose") as Button
+	var skip := form.get_node("%QuestionnaireSkip") as Button
+	var submit := form.get_node("%QuestionnaireSubmit") as Button
+	var feedback: Array[Dictionary] = []
+	screen.playtest_feedback_submitted.connect(func(values: Dictionary) -> void: feedback.append(values))
+	screen.playtest_feedback_skipped.connect(func() -> void: feedback.append({}))
+
+	var receipt_id := "feedback.wrapper.optional"
+	var queued := screen.present_final_settlement_fixture({
+		"ruleset_id": "v0.7.5", "winner_player_id": rows[0]["player_id"], "standings": rows,
+	}, receipt_id)
+	_expect(bool(queued.get("accepted")) and close_button.is_visible_in_tree(), "settlement exposes its feedback action")
+	_expect(close_button.text.contains("反馈") and close_button.text.contains("可跳过"),
+		"settlement action describes the next optional feedback step")
+	close_button.pressed.emit()
+	_expect(form.is_presented() and skip.is_visible_in_tree() and not skip.disabled,
+		"acknowledgement opens the questionnaire with an available skip action")
+	var legend := form.find_child("Subtitle", true, false) as Label
+	_expect(legend != null and legend.is_visible_in_tree() and legend.text.contains("1 = 非常不同意")
+		and legend.text.contains("7 = 非常同意"), "the visible scale runs from disagreement to agreement")
+	skip.pressed.emit()
+	_expect(not form.is_presented() and feedback == [{}], "skipping closes feedback without a submission")
+	screen.finish_final_settlement_fixture(receipt_id)
+
+	var wait_prompt: Label
+	var wait_slider: HSlider
+	for label: Label in form.get_node("%ScaleQuestions").find_children("*", "Label", true, false):
+		if label.text.contains("结算") and label.text.contains("等待"):
+			wait_prompt = label
+			var sliders := label.get_parent().find_children("*", "HSlider", true, false)
+			if sliders.size() == 1:
+				wait_slider = sliders[0] as HSlider
+			break
+	_expect(wait_prompt != null and wait_prompt.text == "我能接受本局的结算等待时间",
+		"agreement with the wait question means that the wait is acceptable")
+	_expect(wait_slider != null and wait_slider.min_value == 1 and wait_slider.max_value == 7
+		and wait_slider.step == 1, "wait acceptability offers all seven integer ratings")
+	if wait_slider == null:
+		return
+	for score: int in [1, 7]:
+		_expect(form.present_after_final_settlement("feedback.wrapper.%d" % score), "a new settlement can collect feedback")
+		wait_slider.value = score
+		var before := feedback.size()
+		submit.pressed.emit()
+		_expect(not form.is_presented() and feedback.size() == before + 1
+			and feedback.back().get("resolution_wait_acceptable") == score,
+			"submitting %d keeps that endpoint under the existing wait acceptability key" % score)
+
 
 
 func _ranking_public_text(node: Node) -> String:

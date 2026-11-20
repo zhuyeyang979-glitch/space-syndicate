@@ -16,7 +16,7 @@ const SCALE_QUESTIONS := [
 	["fizzle_fair", "Fizzle 是否公平"],
 	["hidden_lead_fair", "隐藏首位是否公平"],
 	["submission_window_sufficient", "30 秒是否足够"],
-	["resolution_wait_acceptable", "结算等待是否过长"],
+	["resolution_wait_acceptable", "我能接受本局的结算等待时间"],
 	["ai_behavior_reasonable", "AI 是否看起来合理"],
 	["ui_readable", "UI 是否容易读取"],
 	["match_fun", "整局是否有趣"],
