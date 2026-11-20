@@ -2792,3 +2792,24 @@ msgstr "Goods are stored separately from your ordinary hand."
 msgctxt "owned_goods"
 msgid "查看商品详情和当前可用操作。"
 msgstr "Inspect this good and its available actions."
+
+msgid "已免费领取，放入商品库存。"
+msgstr "Claimed for free → Inventory."
+
+msgid "已购入，放入弃牌堆。洗牌后才可能抽到。"
+msgstr "Bought → Discard. May be drawn after a reshuffle."
+
+msgid "怪兽牌已入弃牌堆。维护补手时，抽牌堆为空才会洗回，之后可能抽到。"
+msgstr "Monster → Discard. If your draw pile is empty at maintenance, reshuffle for a chance to draw it."
+
+msgid "已放入弃牌堆。"
+msgstr "Added to discard."
+
+msgid "已加入手牌。"
+msgstr "Added to your hand."
+
+msgid "已放入商品库存。"
+msgstr "Added to your goods inventory."
+
+msgid "已取得卡牌。"
+msgstr "Card acquired."

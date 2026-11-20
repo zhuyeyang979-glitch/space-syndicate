@@ -123,6 +123,7 @@ func _run() -> void:
 	await _test_purchase_click_flow(screen)
 	screen.queue_free()
 	await process_frame
+	await _test_acquisition_action_status()
 	await _test_crowded_purchase_feed()
 	await _test_standard_end_progress()
 	await _test_hand_budget_feedback()
@@ -222,6 +223,77 @@ func _purchase_snapshot(item: Dictionary, affordable: bool = true, scroll_sequen
 			"quotes_by_source_id": {source_id: {"schema_version": "v076.normal_card_cash_quote.v1", "cash_price": 1,
 				"credits_remaining": 1 if affordable else 0, "credits_affordable": affordable, "disabled_reason": "" if affordable else "fixed_purchase_credit_unavailable"}}},
 	}
+
+func _test_acquisition_action_status() -> void:
+	var screen := SurfaceScene.instantiate() as Control
+	root.add_child(screen)
+	await process_frame
+	var label := screen.get_node("%ActionStatus") as Label
+	var intents: Array[Dictionary] = []
+	screen.application_intent_requested.connect(func(intent: Dictionary) -> void: intents.append(intent.duplicate(true)))
+	var locale := TranslationServer.get_locale()
+	var english := locale.get_slice("_", 0) == "en"
+	var claim := ["已免费领取，放入商品库存。", "Claimed for free → Inventory."]
+	var discard := ["已购入，放入弃牌堆。洗牌后才可能抽到。", "Bought → Discard. May be drawn after a reshuffle."]
+	var monster := ["怪兽牌已入弃牌堆。维护补手时，抽牌堆为空才会洗回，之后可能抽到。", "Monster → Discard. If your draw pile is empty at maintenance, reshuffle for a chance to draw it."]
+	var generic := ["已取得卡牌。", "Card acquired."]
+	var neutral_discard := ["已放入弃牌堆。", "Added to discard."]
+	var neutral_hand := ["已加入手牌。", "Added to your hand."]
+	var neutral_inventory := ["已放入商品库存。", "Added to your goods inventory."]
+	var shortage := ["现金不足，暂时不能购买普通牌。", "You need more cash to buy this card."]
+	var phase := ["当前阶段不能取得卡牌", "Cards cannot be claimed in this phase."]
+	var cases: Array[Dictionary] = [
+		{"case": "free", "kind": "commodity_card", "zone": "commodity_inventory", "cash": 0, "expected": claim},
+		{"case": "free_with_wallet", "kind": "commodity_card", "zone": "commodity_inventory", "cash": 923, "expected": claim},
+		{"case": "normal", "kind": "normal_card", "zone": "personal_discard", "cash": 31, "expected": discard},
+		{"case": "normal_unknown_debit", "kind": "normal_card", "zone": "personal_discard", "cash": 7, "delta": {"amount_known": false, "amount": 979}, "expected": discard},
+		{"case": "monster", "kind": "normal_card", "zone": "personal_discard", "domain": "monster", "cash": 28, "expected": monster},
+		{"case": "military", "kind": "normal_card", "zone": "personal_discard", "domain": "military", "cash": 41, "expected": discard},
+		{"case": "wrong_goods_zone", "kind": "commodity_card", "zone": "personal_discard", "cash": 11, "expected": neutral_discard},
+		{"case": "wrong_normal_zone", "kind": "normal_card", "zone": "commodity_inventory", "cash": 42, "expected": neutral_inventory},
+		{"case": "unknown_kind", "kind": "fixture.kind", "zone": "commodity_inventory", "cash": 23, "expected": neutral_inventory},
+		{"case": "unknown_zone", "kind": "normal_card", "zone": "fixture.zone", "domain": "monster", "cash": 6, "expected": generic},
+		{"case": "other_discard_receipt", "kind": "normal_card", "zone": "discard", "cash": 2, "expected": neutral_discard},
+		{"case": "casefolded_zone", "kind": "normal_card", "zone": "PERSONAL_DISCARD", "cash": 7, "expected": neutral_discard},
+		{"case": "personal_hand", "kind": "normal_card", "zone": "personal_hand", "cash": 7, "expected": neutral_hand},
+		{"case": "legacy_hand", "kind": "commodity_card", "zone": "hand", "cash": 2, "expected": neutral_hand},
+		{"case": "missing_kind", "zone": "personal_discard", "cash": 35, "expected": neutral_discard},
+		{"case": "missing_zone", "kind": "commodity_card", "cash": 9, "expected": generic},
+		{"case": "reject_cash", "kind": "normal_card", "zone": "personal_discard", "cash": 0, "reason": "fixed_purchase_credit_unavailable", "expected": shortage},
+		{"case": "reject_phase", "kind": "commodity_card", "zone": "commodity_inventory", "cash": 9, "reason": "track_acquisition_outside_submission", "expected": phase},
+	]
+	for entry in cases:
+		var tag := str(entry["case"])
+		var source := {"instance_id": "track.fixture.intake", "card_kind": "normal_card", "primary_color": "energy", "claimable": true, "cost": 893}
+		var view := _purchase_snapshot(source)
+		var quote: Dictionary = view.v076_own_track_purchase_quotes.quotes_by_source_id[source.instance_id]
+		quote["cash_price"] = 17
+		quote["credits_remaining"] = entry.cash
+		quote["credits_affordable"] = int(entry.cash) >= 17
+		quote["disabled_reason"] = "" if int(entry.cash) >= 17 else "fixed_purchase_credit_unavailable"
+		screen.call("apply_snapshot", view)
+		screen.set("_selected_track_item", source.duplicate(true))
+		var receipt := {"schema": "V075ApplicationReceiptV1", "intent_kind": "track.acquire", "intent_id": "feedback.fixture.intake." + tag,
+				"accepted": not entry.has("reason"), "reason_code": entry.get("reason", "unified_track_acquisition_committed")}
+		if entry.has("kind"):
+			receipt["card_kind"] = entry.kind
+		if entry.has("zone"):
+			receipt["destination_zone"] = entry.zone
+		if entry.has("domain"):
+			receipt["combat_card_domain"] = entry.domain
+		if entry.has("delta"):
+			receipt["cash_delta"] = entry.delta.duplicate(true)
+		var raw_before := receipt.duplicate(true)
+		var view_before: Dictionary = (screen.get("_v075_snapshot") as Dictionary).duplicate(true)
+		screen.call("apply_receipt", receipt)
+		var shown := label.tr(label.text) if label.can_auto_translate() else label.text
+		var expected: Array = entry.expected
+		_expect(label.can_auto_translate() and label.text == expected[0] and shown == expected[1 if english else 0], "exact receipt-based acquisition status and locale for " + tag)
+		_expect(receipt == raw_before and screen.get("_v075_snapshot") == view_before and intents.is_empty(), "rendering preserves receipt, wallet and authority for " + tag)
+		print("V076_ACQUISITION_ACTION_STATUS|case=%s|locale=%s|cash=%d|accepted=%s|raw=%s|visible=%s" % [tag, locale, entry.cash, receipt.accepted, label.text, shown])
+	screen.queue_free()
+	await process_frame
+
 
 func _test_crowded_purchase_feed() -> void:
 	var screen := SurfaceScene.instantiate() as Control

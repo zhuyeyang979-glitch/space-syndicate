@@ -4473,6 +4473,27 @@ func _current_action_receipt_context() -> Dictionary:
 	}
 
 
+func _accepted_track_status(receipt: Dictionary) -> String:
+	# Application receipts identify the acquired kind and zone. The separate cash
+	# participant owns the debit, so a purchase status cannot display an amount.
+	var kind := str(receipt.get("card_kind", ""))
+	var zone := str(receipt.get("destination_zone", ""))
+	if kind == "commodity_card" and zone == "commodity_inventory":
+		return "已免费领取，放入商品库存。"
+	if kind == "normal_card" and zone == "personal_discard":
+		if receipt.get("combat_card_domain") == "monster":
+			return "怪兽牌已入弃牌堆。维护补手时，抽牌堆为空才会洗回，之后可能抽到。"
+		return "已购入，放入弃牌堆。洗牌后才可能抽到。"
+	match zone.to_lower():
+		"discard", "personal_discard":
+			return "已放入弃牌堆。"
+		"hand", "personal_hand":
+			return "已加入手牌。"
+		"commodity_inventory":
+			return "已放入商品库存。"
+	return "已取得卡牌。"
+
+
 func _apply_human_flow_receipt(
 	receipt: Dictionary,
 	action_before: Dictionary,
@@ -4505,12 +4526,7 @@ func _apply_human_flow_receipt(
 				"status_label": "RESOLVED",
 				"result_label": "成功",
 			}, "", true)
-			var message := "购买成功 · %s · 去向 %s" % [payment, destination_label]
-			if destination_label == "弃牌堆":
-				message = "购买成功 · %s · 已进入弃牌堆，后续洗牌后可抽到" % payment
-				if kind == "normal_card" and receipt.get("combat_card_domain") == "monster":
-					message = "怪兽牌已入个人弃牌堆。维护补手时若抽牌堆为空，洗回后才有机会抽到。"
-			_show_toast(message, true)
+			_show_toast(_accepted_track_status(receipt), true)
 			var acquired_source_id := str(item.get("instance_id", ""))
 			var acquisition_context := (
 				_pending_deck_acquisition_contexts.get(
