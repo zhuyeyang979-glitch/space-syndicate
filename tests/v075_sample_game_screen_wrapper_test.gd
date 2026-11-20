@@ -148,6 +148,7 @@ func _run() -> void:
 			"settlement title falls back without exposing a private player id"
 		)
 
+	await _assert_owned_monster_switch()
 	await _assert_ranking_player_information()
 	await _assert_settled_desk_guidance()
 
@@ -866,6 +867,135 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	_finish()
+
+
+func _assert_owned_monster_switch() -> void:
+	const FIRST := "monster.tech.local.01"
+	const SECOND := "monster.tech.local.02"
+	var screen := ScreenScene.instantiate() as V075SampleGameScreen
+	root.add_child(screen)
+	await process_frame
+	var flow := FakeFlow.new()
+	flow.set_meta("v075_isolated_preview_flow", true)
+	root.add_child(flow)
+	screen.bind_application_flow(flow, {"viewer_player_id": "player.local"}, {"combat": {"private_skill_intent_kind": "combat.monster_private_skill.request"}})
+	var issued: Array[Dictionary] = []
+	screen.application_intent_requested.connect(func(intent: Dictionary) -> void: issued.append(intent.duplicate(true)))
+	var adapter := ProjectionAdapter.new()
+	var first := adapter.project_for_viewer(Bench.make_authority_snapshot(), "player.local")
+	var pair := first.duplicate(true)
+	var public_first: Dictionary = {}
+	for row in pair["public_monsters"] as Array:
+		if (row as Dictionary)["source_instance_id"] == FIRST:
+			public_first = row as Dictionary
+	var public_second := public_first.duplicate(true)
+	public_second.merge({"source_instance_id": SECOND, "source_generation": 6, "hp": 11}, true)
+	(pair["public_monsters"] as Array).append(public_second)
+	var own_first := pair["own_monster_skill_sources"][0] as Dictionary
+	var own_second := own_first.duplicate(true)
+	own_second.merge({"source_instance_id": SECOND, "source_generation": 6}, true)
+	var skills: Array = []
+	for row in own_second["skills"] as Array:
+		var skill := row as Dictionary
+		if skill["skill_definition_id"] == "skill.tech.prism.l1":
+			skill["target_binding"] = {"target_kind": "monster", "target_id": SECOND, "target_source_generation": 6}
+			skill["asset_cost_by_color"] = {"technology": 3}
+			skills.append(skill)
+		elif skill["state"] == "COOLDOWN":
+			skills.append(skill)
+	own_second["skills"] = skills
+	(pair["own_monster_skill_sources"] as Array).append(own_second)
+	pair["public_monster_count"] = (pair["public_monsters"] as Array).size()
+	pair["own_private_skill_source_count"] = 2
+	_expect(adapter.privacy_report(pair).get("valid") == true, "two same-name owned monsters and a rival form a valid private projection")
+	screen.apply_snapshot({"ruleset_id": "v0.7.5", "phase": "batch_active", "match_id": "switch.fixture.one", "combat_player_projection": pair})
+	await process_frame
+	var selector := screen.find_child("OwnedMonsterSelector", true, false) as OptionButton
+	_expect(is_instance_valid(selector) and selector.is_visible_in_tree() and selector.item_count == 2 and selector.focus_mode == Control.FOCUS_ALL, "two active owned monsters expose a keyboard-focusable owner-only selector")
+	if not is_instance_valid(selector) or selector.item_count != 2:
+		screen.queue_free()
+		flow.queue_free()
+		await process_frame
+		return
+	var surface := screen.find_child("CombatSurface", true, false) as V075CombatPlayerSurface
+	var a_label := selector.get_item_text(0)
+	var b_label := selector.get_item_text(1)
+	_expect(a_label != b_label and a_label.contains(str(public_first["display_name"])) and b_label.contains(str(public_first["display_name"])) and not b_label.contains("monster."), "same-name same-region choices have distinct player labels without internal IDs")
+	_expect(selector.get_item_metadata(0) == {"source_instance_id": FIRST, "source_generation": 4} and selector.get_item_metadata(1) == {"source_instance_id": SECOND, "source_generation": 6}, "owner-only menu carries exact logical identity and lifetime and omits the rival")
+	var initial_count := issued.size()
+	selector.select(1)
+	selector.item_selected.emit(1)
+	var selected := surface.debug_snapshot()
+	_expect(issued.size() == initial_count and selected.get("selected_source_instance_id") == SECOND and (selected["owner_skill_dock"] as Dictionary).get("source_instance_id") == SECOND and (surface.get_node("%HpLabel") as Label).text.begins_with("HP 11 /"), "switching changes both public status and the private skill subject without using a skill")
+	selector.grab_focus()
+	selector.get_popup().popup()
+	screen.apply_combat_projection(pair.duplicate(true))
+	_expect(selector.get_popup().visible and selector.selected == 1 and surface.debug_snapshot().get("selected_source_instance_id") == SECOND, "an unchanged projection retains the open menu and exact selected monster")
+	selector.get_popup().hide()
+	var dock := surface.get_node("%SkillDock")
+	var current_button: Button
+	var has_unready := false
+	for child in dock.get_node("%SkillCards").get_children():
+		var button := child as Button
+		if button.get_meta("skill_definition_id") == "skill.tech.prism.l1":
+			current_button = button
+		elif button.get_meta("skill_state") == "COOLDOWN":
+			has_unready = button.disabled
+	_expect(is_instance_valid(current_button) and not current_button.disabled and current_button.get_meta("asset_cost_by_color") == {"technology": 3} and has_unready, "second monster renders its own skill cost and disables its cooling skill")
+	surface.private_target_selection_requested.emit({"source_instance_id": FIRST, "source_generation": 4, "skill_definition_id": "skill.tech.prism.l1", "target_binding": {"target_kind": "monster", "target_id": FIRST, "target_source_generation": 4}, "target_contract": {"target_kind": "self_source"}})
+	_expect(issued.size() == initial_count, "a stale skill row from the previous selection issues nothing")
+	if is_instance_valid(current_button):
+		current_button.pressed.emit()
+	var intent: Dictionary = issued.back() if issued.size() > initial_count else {}
+	var parameters := intent.get("parameters", {}) as Dictionary
+	_expect(issued.size() == initial_count + 1 and parameters.get("source_instance_id") == SECOND and parameters.get("source_generation") == 6 and (parameters.get("target_binding", {}) as Dictionary).get("target_id") == SECOND, "second monster button submits its actual source and bound target once")
+	selector.select(0)
+	selector.item_selected.emit(0)
+	_expect(selector.selected == 1 and selector.disabled and surface.debug_snapshot().get("selected_source_instance_id") == SECOND and (screen.get_node("%Status") as Label).text.contains(b_label), "pending skill keeps its submitted monster and blocks another selection")
+	# The source can leave while its submitted request is in flight.
+	screen.apply_combat_projection(first)
+	var receipt := {"schema": "V075OwnerPrivateApplicationReceiptV1", "receipt_scope": "owner_private", "owner_player_id": "player.local", "intent_id": "unrelated.skill", "intent_kind": "combat.monster_private_skill.request", "accepted": false, "reason_code": "available_unreserved_assets_insufficient"}
+	screen.apply_owner_private_receipt(receipt)
+	_expect(selector.disabled and not selector.is_visible_in_tree() and surface.debug_snapshot().get("selected_source_instance_id") == FIRST, "withdrawn source falls back to the remaining owner while an unrelated receipt cannot release the pending skill")
+	receipt["intent_id"] = intent.get("intent_id", "")
+	screen.apply_owner_private_receipt(receipt)
+	_expect(not selector.disabled and (screen.get_node("%Status") as Label).text.contains(b_label) and (screen.get_node("%Status") as Label).text.contains("资产不足"), "matching rejection reports the submitted monster even after it leaves")
+	screen.apply_combat_projection(pair)
+	_expect(selector.selected == 0, "a removed monster reappearing does not take the selection back")
+	selector.select(1)
+	selector.item_selected.emit(1)
+	var replacement := pair.duplicate(true)
+	replacement["public_monsters"][-1]["source_generation"] = 7
+	replacement["own_monster_skill_sources"][-1]["source_generation"] = 7
+	for row in replacement["own_monster_skill_sources"][-1]["skills"] as Array:
+		var binding := (row as Dictionary)["target_binding"] as Dictionary
+		if binding.get("target_id") == SECOND:
+			binding["target_source_generation"] = 7
+	screen.apply_combat_projection(replacement)
+	_expect(selector.item_count == 2 and selector.selected == 0 and surface.debug_snapshot().get("selected_source_instance_id") == FIRST, "a replacement generation cannot inherit a chosen monster's selection")
+	selector.select(1)
+	selector.item_selected.emit(1)
+	screen.apply_snapshot({"ruleset_id": "v0.7.5", "phase": "batch_active", "match_id": "switch.fixture.two", "combat_player_projection": replacement})
+	_expect(selector.selected == 0 and surface.debug_snapshot().get("selected_source_instance_id") == FIRST, "a new match starts at its own first source even when IDs repeat")
+	selector.select(1)
+	selector.item_selected.emit(1)
+	screen.apply_receipt({"intent_kind": "new_game.start", "accepted": true})
+	screen.apply_combat_projection(replacement)
+	_expect(selector.selected == 0 and surface.debug_snapshot().get("selected_source_instance_id") == FIRST, "an accepted restart also clears choice if the next snapshot reuses its match key")
+	screen.apply_combat_projection(adapter.project_for_viewer(Bench.make_authority_snapshot(), "player.ai.1"))
+	_expect(not selector.is_visible_in_tree() and selector.item_count == 0 and (surface.debug_snapshot()["owner_skill_dock"] as Dictionary).get("source_instance_id") == "", "a foreign or cleared projection retains no selector items or private subject")
+	screen.apply_combat_projection(pair)
+	selector.select(1)
+	selector.item_selected.emit(1)
+	var pending_button := surface.get_node("%SkillDock").get_node("%SkillCards").get_child(0) as Button
+	if pending_button != null and not pending_button.disabled:
+		pending_button.pressed.emit()
+	var pending_before_rebind := bool(screen.combat_debug_snapshot().get("private_skill_submission_pending"))
+	screen.bind_application_flow(flow, {"viewer_player_id": "player.ai.1"}, {"combat": {"private_skill_intent_kind": "combat.monster_private_skill.request"}})
+	_expect(pending_before_rebind and not bool(screen.combat_debug_snapshot().get("private_skill_submission_pending")) and selector.item_count == 0 and not (screen.get_node("%Status") as Label).text.contains(b_label), "binding another viewer clears the old private selection and pending subject")
+	screen.queue_free()
+	flow.queue_free()
+	await process_frame
 
 
 func _assert_ranking_player_information() -> void:

@@ -308,6 +308,7 @@ const COMBAT_MAP_DEFAULT_COLOR := Color("#74d9c6")
 @onready var _combat_surface: Control = (
 	%CombatSurface
 )
+@onready var _owned_monster_selector := _combat_surface.get_node("%SkillDock").get_node("%OwnedMonsterSelector") as OptionButton
 @onready var _combat_title: Label = (
 	%Title
 )
@@ -407,6 +408,8 @@ var _presentation_local_preview_creation_count := 0
 var _presentation_suppressed_duplicate_consume_count := 0
 var _viewer_player_id := DEFAULT_VIEWER_ID
 var _preferred_source_instance_id := ""
+var _chosen_owned_monster: Dictionary = {}
+var _pending_skill_monster_label := ""
 var _combat_session_key := ""
 var _combat_terminal_phase := ""
 var _combat_collapsed := true
@@ -698,6 +701,7 @@ func _ready() -> void:
 		_central_public_action_arrangement.call("configure_parallel_public_scoped_resource_guard", Callable(self, "_parallel_public_resolution_scoped_resources_clear"), _parallel_public_region_scope_program)
 	_configure_commodity_preview_dock()
 	($RootMargin/Shell/TrackPanel as Control).minimum_size_changed.connect(_on_short_viewport_track_minimum_changed)
+	_owned_monster_selector.item_selected.connect(_on_owned_monster_selected)
 	if is_instance_valid(_combat_surface):
 		_combat_surface.connect(
 			"private_target_selection_requested",
@@ -1848,6 +1852,7 @@ func _reset_card_table_presentation_bridge() -> void:
 
 
 func _prepare_card_table_surfaces_for_new_game() -> void:
+	_chosen_owned_monster.clear()
 	_latest_owned_card_queue_feedback.clear()
 	_latest_track_purchase_feedback.clear()
 	_reset_private_pending()
@@ -2263,7 +2268,11 @@ func bind_application_flow(
 	_v075_flow = flow
 	_v075_identity = identity.duplicate(true)
 	_v075_capabilities = capabilities.duplicate(true)
-	_viewer_player_id = _resolve_viewer_player_id(identity, flow)
+	var viewer := _resolve_viewer_player_id(identity, flow)
+	if viewer != _viewer_player_id:
+		_reset_private_pending()
+		_clear_combat_projection()
+	_viewer_player_id = viewer
 	_refresh_track_cash_heading({})
 	_bind_presentation_source(flow)
 	_bind_pacing_source(flow)
@@ -2426,6 +2435,13 @@ func _flush_v076_handoff_snapshot() -> void:
 
 
 func _set_private_pending(pending: bool, intent_id := "") -> void:
+	if pending and not _private_pending and _owned_monster_selector.is_visible_in_tree() and _owned_monster_selector.selected >= 0:
+		_pending_skill_monster_label = _owned_monster_selector.get_item_text(_owned_monster_selector.selected)
+	elif not pending:
+		_pending_skill_monster_label = ""
+	_owned_monster_selector.disabled = pending or _is_combat_terminal()
+	if pending:
+		_owned_monster_selector.get_popup().hide()
 	_private_pending = pending
 	_private_pending_id = intent_id.strip_edges() if pending else ""
 	if (
@@ -2497,10 +2513,10 @@ func _consume_v076_pending_transport_receipt(receipt: Dictionary) -> bool:
 		if remove_ctx:
 			_v076_buffered_action_context_by_intent.erase(intent_id)
 		if private_cancelled:
-			_set_private_pending(false)
-			_combat_status.text = PlayerActionFeedback.REJECTED_TEXT.get(
+			_combat_status.text = _skill_feedback_for_pending_monster(str(PlayerActionFeedback.REJECTED_TEXT.get(
 				str(receipt.get("reason_code", "")), "已取消技能请求"
-			)
+			)))
+			_set_private_pending(false)
 		if military_cancelled:
 			_military_pending_id = ""
 		if remove_ctx or private_cancelled or military_cancelled:
@@ -3641,6 +3657,7 @@ func apply_owner_private_receipt(receipt: Dictionary) -> void:
 	)
 	_append_owner_private_feedback(receipt)
 	if private_completed:
+		_action_status.text = _skill_feedback_for_pending_monster(_action_status.text)
 		_set_private_pending(false)
 		_combat_status.text = _action_status.text
 		_refresh_action_submission_pending()
@@ -5244,11 +5261,7 @@ func apply_combat_projection(
 	)
 	var had_projection := not _combat_projection.is_empty()
 	_combat_projection = normalized.duplicate(true)
-	_preferred_source_instance_id = (
-		preferred_source_instance_id
-		if not preferred_source_instance_id.is_empty()
-		else _first_owned_source_id(normalized)
-	)
+	_preferred_source_instance_id = _sync_owned_monster_selector(preferred_source_instance_id)
 	_combat_projection_count += 1
 	if not had_projection:
 		_combat_collapsed = false
@@ -6860,7 +6873,7 @@ func _on_private_target_selection_requested(request: Dictionary) -> void:
 		return
 	_combat_private_intent_count += 1
 	if _private_pending_id == str(intent.get("intent_id", "")).strip_edges():
-		_combat_status.text = PRIVATE_SKILL_WAITING
+		_combat_status.text = _skill_feedback_for_pending_monster(PRIVATE_SKILL_WAITING)
 	_update_acceptance_state()
 
 
@@ -7370,6 +7383,79 @@ func _resolve_viewer_player_id(identity: Dictionary, flow: Node) -> String:
 	return DEFAULT_VIEWER_ID
 
 
+func _skill_feedback_for_pending_monster(message: String) -> String:
+	return message if _pending_skill_monster_label.is_empty() else "%s｜%s" % [_pending_skill_monster_label, message]
+
+
+func _sync_owned_monster_selector(preferred: String) -> String:
+	var identities: Array[Dictionary] = []
+	var labels: Array[String] = []
+	# Projection normalization has already verified owner, generation and public/private joins.
+	for row in _combat_projection.get("own_monster_skill_sources", []) as Array:
+		var source := row as Dictionary
+		if source.get("status") != "active":
+			continue
+		var source_id := str(source["source_instance_id"])
+		var public_source := _combat_public_source(source_id)
+		if public_source.get("status") != "active" or public_source.get("owner_player_id") != _viewer_player_id \
+			or public_source.get("source_generation") != source["source_generation"]:
+			continue
+		var identity := {"source_instance_id": source_id, "source_generation": source["source_generation"]}
+		if identities.has(identity):
+			continue
+		identities.append(identity)
+		var name_text := str(public_source.get("display_name", "怪兽"))
+		var region_id := str(public_source.get("region_id", ""))
+		var label := "%d · %s" % [identities.size(), name_text]
+		if not region_id.is_empty():
+			label += " · " + _region_label(region_id)
+		labels.append(label)
+
+	if not _chosen_owned_monster.is_empty() and not identities.has(_chosen_owned_monster):
+		_chosen_owned_monster.clear()
+	# An explicit preview may still select a public rival. Regular snapshots carry no preference.
+	var selected_id := preferred
+	if selected_id.is_empty():
+		if not _chosen_owned_monster.is_empty():
+			selected_id = str(_chosen_owned_monster["source_instance_id"])
+		elif not identities.is_empty():
+			selected_id = str(identities[0]["source_instance_id"])
+		else:
+			selected_id = _first_owned_source_id(_combat_projection)
+
+	var rebuild := _owned_monster_selector.item_count != identities.size()
+	if not rebuild:
+		for i in identities.size():
+			if _owned_monster_selector.get_item_metadata(i) != identities[i]:
+				rebuild = true
+				break
+	if rebuild:
+		_owned_monster_selector.get_popup().hide()
+		_owned_monster_selector.clear()
+	for i in identities.size():
+		if rebuild:
+			_owned_monster_selector.add_item(labels[i])
+			_owned_monster_selector.set_item_metadata(i, identities[i])
+		elif _owned_monster_selector.get_item_text(i) != labels[i]:
+			_owned_monster_selector.set_item_text(i, labels[i])
+		if identities[i]["source_instance_id"] == selected_id:
+			_owned_monster_selector.select(i)
+	_owned_monster_selector.get_parent().visible = identities.size() > 1
+	_owned_monster_selector.disabled = _private_pending or _is_combat_terminal()
+	return selected_id
+
+
+func _on_owned_monster_selected(index: int) -> void:
+	if not _owned_monster_selector.is_visible_in_tree() or index < 0 or index >= _owned_monster_selector.item_count:
+		return
+	if _owned_monster_selector.disabled or _v076_screen_steps_blocks_input():
+		_sync_owned_monster_selector(_preferred_source_instance_id)
+		return
+	_chosen_owned_monster = (_owned_monster_selector.get_item_metadata(index) as Dictionary).duplicate()
+	_preferred_source_instance_id = str(_chosen_owned_monster["source_instance_id"])
+	_combat_surface.call("apply_projection", _combat_projection, _preferred_source_instance_id)
+
+
 func _first_owned_source_id(projection: Dictionary) -> String:
 	for source_variant in projection.get(
 		"own_monster_skill_sources",
@@ -7386,7 +7472,7 @@ func _first_owned_source_id(projection: Dictionary) -> String:
 
 func _projection_status(projection: Dictionary) -> String:
 	if _private_pending:
-		return PRIVATE_SKILL_WAITING
+		return _skill_feedback_for_pending_monster(PRIVATE_SKILL_WAITING)
 	if projection.is_empty():
 		return "等待战斗投影"
 	var public_count := int(projection.get("public_monster_count", 0))
@@ -10635,6 +10721,10 @@ func _action_feedback_p95_ms() -> float:
 
 
 func _clear_combat_projection() -> void:
+	_chosen_owned_monster.clear()
+	_owned_monster_selector.get_popup().hide()
+	_owned_monster_selector.clear()
+	_owned_monster_selector.get_parent().hide()
 	_combat_projection = {}
 	_preferred_source_instance_id = ""
 	_combat_collapsed = true
