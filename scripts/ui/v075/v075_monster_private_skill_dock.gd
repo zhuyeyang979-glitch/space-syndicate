@@ -156,7 +156,11 @@ func _render() -> void:
 			continue
 		_skill_cards.add_child(_build_skill_card(skill))
 	if _requests_allowed and not _submission_pending and _source.get("status") == "active" and skills.is_empty():
-		_empty_label.text = "暂无可用目标\n维护开始时重新追踪"
+		var untracked: Variant = _source.get("untracked_facility_skill_count", 0)
+		if untracked is int and untracked > 0 and _source.get("batch_active_skill_used") == false:
+			_empty_label.text = "已解锁 %d 招，未追踪敌方设施\n维护时重新追踪" % untracked
+		else:
+			_empty_label.text = "暂无可用目标\n维护开始时重新追踪"
 	var rendered_skill_count := _skill_cards.get_child_count()
 	_empty_label.visible = rendered_skill_count == 0
 	_skill_scroll.visible = rendered_skill_count > 0

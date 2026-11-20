@@ -2277,11 +2277,11 @@ func _render_public_monster() -> void:
 	_batch_used_badge.text = (
 		"本批已使用"
 		if batch_used
-		else "本批可用"
+		else "本批未使用"
 	)
 	_batch_used_badge.add_theme_color_override(
 		"font_color",
-		Color("#efbf70") if batch_used else Color("#72dda7")
+		Color("#efbf70") if batch_used else Color("#aebed1")
 	)
 
 

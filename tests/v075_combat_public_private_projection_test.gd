@@ -6,6 +6,7 @@ const Adapter := preload(
 const AIAdapter := preload(
 	"res://scripts/v075/ai/v075_combat_ai_adapter.gd"
 )
+const CombatCatalog := preload("res://scripts/v075/combat/v075_combat_catalog.gd")
 const Bench := preload(
 	"res://scripts/tools/v075/v075_combat_player_surface_bench.gd"
 )
@@ -553,8 +554,98 @@ func _run() -> void:
 		bool(rival_ui.get("public_monster_visible", false)),
 		"rival still sees the same public monster"
 	)
+	_assert_owned_target_guidance(surface, adapter)
 	surface.queue_free()
 	_finish()
+
+
+# Use the real family target contracts, inside an isolated owner projection.
+func _untracked_facility_authority(rank: int) -> Dictionary:
+	var authority := Bench.make_authority_snapshot()
+	var source := authority["private_skill_zones_by_player"]["player.local"][0] as Dictionary
+	var monster := authority["public_monsters"][0] as Dictionary
+	var family := CombatCatalog.monster_family("prism_blade_colossus")
+	source["skills"] = []
+	source["rank"] = rank
+	monster.merge({"rank": rank, "monster_family_id": "prism_blade_colossus", "tracked_facility_id": "", "tracked_region_id": "", "unlocked_skill_count": rank}, true)
+	for row in family["skill_definitions"] as Array:
+		var definition := row as Dictionary
+		if int(definition["required_rank"]) <= rank:
+			(source["skills"] as Array).append({
+				"skill_definition_id": definition["skill_definition_id"], "display_name": definition["legacy_action_name_zh"],
+				"state": "READY", "required_rank": definition["required_rank"],
+				"target_contract": definition["target_contract"], "target_binding": {},
+			})
+	return authority
+
+
+func _assert_owned_target_guidance(surface: V075CombatPlayerSurface, adapter: Adapter) -> void:
+	const SOURCE := "monster.tech.local.01"
+	const COUNT := "untracked_facility_skill_count"
+	var label := surface.get_node("%SkillDock").get_node("%EmptyLabel") as Label
+	var badge := surface.get_node("%BatchUsedBadge") as Label
+	var authority := _untracked_facility_authority(1)
+	var viewer := adapter.project_for_viewer(authority, "player.local")
+	surface.apply_projection(viewer, SOURCE)
+	var own := viewer["own_monster_skill_sources"][0] as Dictionary
+	_expect(own.get(COUNT) == 1 and (own["skills"] as Array).is_empty() and adapter.privacy_report(viewer).get("valid") == true,
+		"unbound ready facility skill contributes an owner-only count without emitting an action")
+	_expect(label.is_visible_in_tree() and label.text == "已解锁 1 招，未追踪敌方设施\n维护时重新追踪",
+		"empty dock explains the unlocked skill and missing facility tracking")
+	_expect(badge.text == "本批未使用", "unused batch badge describes use history even without a usable skill")
+	surface.set_private_skill_submission_pending(true)
+	_expect(not label.text.contains("未追踪敌方设施"), "in-flight skill takes precedence over the empty owner hint")
+	surface.set_private_skill_submission_pending(false)
+	var two := adapter.project_for_viewer(_untracked_facility_authority(2), "player.local")
+	surface.apply_projection(two, SOURCE)
+	_expect(label.text == "已解锁 2 招，未追踪敌方设施\n维护时重新追踪", "two unlocked facility skills use their current verified count")
+	for reason in ["cooldown", "other_target", "unknown_contract", "missing_binding", "unlearned", "count_mismatch", "noninteger_count", "missing_private_status", "untyped_skill_id", "tracked", "missing_track_field", "already_used", "inactive", "mixed_targets", "terminal"]:
+		var alternate := authority.duplicate(true)
+		var monster := alternate["public_monsters"][0] as Dictionary
+		var source := alternate["private_skill_zones_by_player"]["player.local"][0] as Dictionary
+		var skill := source["skills"][0] as Dictionary
+		match reason:
+			"cooldown":
+				skill["state"] = "COOLDOWN"
+				skill["cooldown_remaining_batches"] = 1
+			"other_target": skill["target_contract"] = {"target_kind": "self_source"}
+			"unknown_contract": skill["target_contract"] = {}
+			"missing_binding": skill.erase("target_binding")
+			"unlearned":
+				source["skills"] = []
+				monster["unlocked_skill_count"] = 0
+			"count_mismatch": monster["unlocked_skill_count"] = 2
+			"noninteger_count": monster["unlocked_skill_count"] = 1.0
+			"missing_private_status": source.erase("status")
+			"untyped_skill_id": skill["skill_definition_id"] = 123
+			"tracked":
+				monster["tracked_facility_id"] = "warehouse.14.technology"
+				monster["tracked_region_id"] = "region.14"
+			"missing_track_field": monster.erase("tracked_facility_id")
+			"already_used":
+				source["batch_active_skill_used"] = true
+				monster["batch_active_skill_used"] = true
+			"inactive":
+				source["status"] = "downed"
+				monster["status"] = "downed"
+			"mixed_targets":
+				var other := skill.duplicate(true)
+				other["skill_definition_id"] = "skill.fixture.self"
+				other["target_contract"] = {"target_kind": "self_source"}
+				(source["skills"] as Array).append(other)
+				monster["unlocked_skill_count"] = 2
+			"terminal": alternate["phase"] = "victory_resolved"
+		var projected := adapter.project_for_viewer(alternate, "player.local")
+		surface.apply_projection(projected, SOURCE)
+		_expect(not _contains_key(projected, COUNT) and not label.text.contains("未追踪敌方设施"),
+			"untracked facility diagnosis needs complete matching private and public observations: " + reason)
+		if reason == "already_used":
+			_expect(badge.text == "本批已使用", "a spent skill still shows the used batch badge")
+	var rival := adapter.project_for_viewer(authority, "player.ai.1")
+	surface.apply_projection(rival, SOURCE)
+	_expect(not _contains_key(rival, COUNT) and not _contains_key(adapter.public_projection(authority), COUNT)
+		and not label.is_visible_in_tree() and not label.text.contains("未追踪敌方设施"),
+		"rival and public projections contain no owner targeting guidance")
 
 
 func _public_source(

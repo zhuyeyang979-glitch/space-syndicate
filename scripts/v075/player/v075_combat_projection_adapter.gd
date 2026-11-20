@@ -385,6 +385,7 @@ func _project_owner_skill_sources(
 			source.get("batch_active_skill_used", false)
 		)
 		var projected_skills: Array[Dictionary] = []
+		var unbound_facility_skills := 0
 		for skill_variant in source.get("skills", []) as Array:
 			if not (skill_variant is Dictionary):
 				continue
@@ -406,6 +407,11 @@ func _project_owner_skill_sources(
 				viewer_player_id,
 				authority_snapshot
 			):
+				if normalized_contract.get("target_kind") == "enemy_public_facility" \
+					and skill.get("state") == "READY" and skill.get("skill_definition_id") is String \
+					and not str(skill["skill_definition_id"]).is_empty() \
+					and skill.get("target_binding") is Dictionary and target_binding.is_empty():
+					unbound_facility_skills += 1
 				continue
 			projected_skill["target_binding"] = target_binding.duplicate(true)
 			var state := str(projected_skill.get("state", "DISABLED"))
@@ -417,7 +423,7 @@ func _project_owner_skill_sources(
 			)
 			projected_skills.append(projected_skill)
 		projected_skills.sort_custom(_private_skill_precedes)
-		result.append({
+		var projected_source := {
 			"source_instance_id": str(
 				source.get("source_instance_id", "")
 			),
@@ -430,9 +436,28 @@ func _project_owner_skill_sources(
 			"status": source_status,
 			"batch_active_skill_used": batch_used,
 			"skills": projected_skills,
-		})
+		}
+		if combat_requests_allowed and source.get("status") == "active" and source.get("batch_active_skill_used") == false \
+			and unbound_facility_skills > 0 and unbound_facility_skills == (source["skills"] as Array).size() \
+			and _all_unlocked_skills_lack_tracking(source, authority_snapshot, unbound_facility_skills):
+			projected_source["untracked_facility_skill_count"] = unbound_facility_skills
+		result.append(projected_source)
 	result.sort_custom(_private_source_precedes)
 	return result
+
+
+func _all_unlocked_skills_lack_tracking(source: Dictionary, authority: Dictionary, count: int) -> bool:
+	for row in authority.get("public_monsters", []) as Array:
+		if not row is Dictionary:
+			continue
+		var monster := row as Dictionary
+		if monster.get("source_instance_id") == source.get("source_instance_id") \
+			and monster.get("source_generation") == source.get("source_generation") \
+			and monster.get("owner_player_id") == source.get("owner_player_id"):
+			return monster.get("status") == "active" and monster.get("batch_active_skill_used") == false \
+				and monster.get("unlocked_skill_count") is int and monster["unlocked_skill_count"] == count \
+				and monster.get("tracked_facility_id") == "" and monster.get("tracked_region_id") == ""
+	return false
 
 
 func _project_military_options(
