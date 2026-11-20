@@ -50,6 +50,7 @@ var _map_presentation_target_count := 0
 var _presentation_authorized_viewer_index := -1
 var _presentation_authorization_revision := 0
 var _fullscreen_map_target: SpaceSyndicatePlanetMapView
+var _map_action_hint := ""
 var _reset_overview_count := 0
 var _fullscreen_open_count := 0
 var _fullscreen_close_count := 0
@@ -205,6 +206,21 @@ func apply_map_presentation(snapshot: MapPresentationSnapshot) -> int:
 	return _map_presentation_target_revision
 
 
+func set_map_action_hint(value: String) -> void:
+	if value == _map_action_hint:
+		return
+	_map_action_hint = value
+	_set_view_action_hint(get_embedded_map_view() as SpaceSyndicatePlanetMapView)
+	_set_view_action_hint(_fullscreen_map_target)
+
+
+func _set_view_action_hint(view: SpaceSyndicatePlanetMapView) -> void:
+	if is_instance_valid(view):
+		var hint := view.scale_hint as SpaceSyndicatePlanetMapScaleHint
+		if is_instance_valid(hint):
+			hint.set_action_hint(_map_action_hint)
+
+
 func bind_fullscreen_map_target(target: SpaceSyndicatePlanetMapView) -> void:
 	if _fullscreen_map_target != null and is_instance_valid(_fullscreen_map_target) 			and _fullscreen_map_target != target:
 		_fullscreen_map_target.remove_meta("v076_map_presentation_role")
@@ -213,6 +229,7 @@ func bind_fullscreen_map_target(target: SpaceSyndicatePlanetMapView) -> void:
 	if target != null and is_instance_valid(target):
 		target.set_meta("v076_map_presentation_role", "fullscreen")
 		target.set_meta("v076_map_presentation_board_id", get_instance_id())
+		_set_view_action_hint(target)
 
 
 func _apply_map_snapshot_to_target(target: SpaceSyndicatePlanetMapView, snapshot: MapPresentationSnapshot) -> void:

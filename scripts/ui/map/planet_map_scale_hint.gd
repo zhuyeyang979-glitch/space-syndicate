@@ -6,6 +6,7 @@ class_name SpaceSyndicatePlanetMapScaleHint
 @onready var detail_label: Label = %ScaleHintDetailLabel
 
 var _payload := {}
+var _action_hint := ""
 
 
 func _ready() -> void:
@@ -32,11 +33,17 @@ func debug_snapshot() -> Dictionary:
 	}
 
 
+func set_action_hint(value: String) -> void:
+	if value != _action_hint:
+		_action_hint = value
+		_apply_labels()
+
+
 func _apply_labels() -> void:
 	if mode_label != null:
 		mode_label.text = str(_payload.get("scale_hint_text", _fallback_mode_text()))
 	if detail_label != null:
-		detail_label.text = "点选区域查看详情"
+		detail_label.text = _action_hint if not _action_hint.is_empty() else "点选区域查看详情"
 
 
 func _fallback_mode_text() -> String:

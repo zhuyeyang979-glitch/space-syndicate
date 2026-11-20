@@ -568,6 +568,8 @@ var _v076_buffered_action_context_by_intent: Dictionary = {}
 var _v076_facility_target_context: Dictionary = {}
 var _v076_facility_target_generation := 0
 var _v076_facility_target_resume_scheduled := false
+var _starter_target_card_id := ""
+var _starter_target_region := ""
 # Presentation-only controls; release recomputes current rules.
 var _v076_publication_controls_pending := false
 var _track_acquisition_phase_rejection := ""
@@ -8356,7 +8358,8 @@ func _general_card_face_data(card: Dictionary) -> Dictionary:
 	# separate presentation path and never enter this definition lookup.
 	var registered_definition := _v075_card_definition(definition_id)
 	var player: Dictionary
-	if card.get("projection_role") == "private_hand_card" and card.get("authority_zone") == "general_hand":
+	var owned_hand: bool = card.get("projection_role") == "private_hand_card" and card.get("authority_zone") == "general_hand"
+	if owned_hand:
 		player = CurrentCardPlayerText.for_owned_hand(registered_definition, _commodity_candidate_enabled())
 	else:
 		player = CurrentCardPlayerText.for_registered_card(registered_definition)
@@ -8397,6 +8400,8 @@ func _general_card_face_data(card: Dictionary) -> Dictionary:
 		var target_region_id := str(first_action.get("target_region_id", ""))
 		if not target_region_id.is_empty():
 			target_label = _region_label(target_region_id)
+	if owned_hand and registered_definition.get("origin_class") == "starter_bootstrap" and card_type in ["factory", "market"]:
+		target_label = _starter_target_region if not instance_id.is_empty() and instance_id == _starter_target_card_id else tr("选择区域")
 	if target_type.is_empty():
 		# Read only the authored display target; never reconstruct private
 		# targets when this card has no authorized action option.
@@ -13205,6 +13210,9 @@ func _update_current_action_panel() -> void:
 	_current_action_cancel_button.disabled = _v076_buffered_action_context_by_intent.is_empty() and (
 		_current_action_mode == "idle" or _action_submission_pending
 	)
+	var planet_hint := ""
+	var detail_card_id := ""
+	var detail_region := ""
 	var panel_mode := _current_action_mode
 	if _v075_snapshot.get("phase") == "settled":
 		var settlement := _v075_snapshot.get("final_settlement", {}) as Dictionary
@@ -13295,6 +13303,12 @@ func _update_current_action_panel() -> void:
 			var legal_count := _selected_card_legal_option_count()
 			var asset_affordability := _card_submission_asset_affordability(_selected_card_id)
 			var assets_affordable := bool(asset_affordability.get("accepted", true))
+			if domain == "facility" and card.get("card_type") in ["factory", "market"] and card.get("definition_id") == _selected_card_definition_id:
+				var bound_region := _current_facility_hint_region()
+				planet_hint = _facility_planet_hint(title, legal_count, assets_affordable, facility_sync_pending, bound_region)
+				if not bound_region.is_empty() and _v075_card_definition(_selected_card_definition_id).get("origin_class") == "starter_bootstrap":
+					detail_card_id = _selected_card_id
+					detail_region = bound_region
 			_current_action_reason.text = (
 				"已记录目标，正在同步已结算行动"
 				if facility_sync_pending
@@ -13434,6 +13448,10 @@ func _update_current_action_panel() -> void:
 			_current_action_reason.visible = false
 			_current_action_confirm_button.text = "确认"
 			_current_action_confirm_button.disabled = true
+	_sync_starter_target_copy(detail_card_id, detail_region)
+	var board := _planet_board as SpaceSyndicatePlanetBoard
+	if is_instance_valid(board):
+		board.set_map_action_hint(planet_hint)
 	# Wrapped labels need a scene-owned height budget; retain complete details
 	# for a legitimately long target without moving submission authority.
 	if _current_action_details.tooltip_text.is_empty():
@@ -13443,6 +13461,52 @@ func _update_current_action_panel() -> void:
 		_current_action_confirm_button.disabled = true
 	_update_v076_queue_control_minimum(get_viewport_rect().size)
 	_schedule_v076_dock_minimum_settle()
+
+
+func _sync_starter_target_copy(card_id: String, region: String) -> void:
+	if card_id == _starter_target_card_id and region == _starter_target_region:
+		return
+	var previous := _starter_target_card_id
+	_starter_target_card_id = card_id
+	_starter_target_region = region
+	if not previous.is_empty() and previous != card_id:
+		_refresh_starter_card_target(previous)
+	if not card_id.is_empty():
+		_refresh_starter_card_target(card_id)
+
+
+func _refresh_starter_card_target(card_id: String) -> void:
+	if not is_instance_valid(_hand_rail):
+		return
+	var face := _hand_card_control_by_id(card_id) as V075InteractiveCardFace
+	if is_instance_valid(face):
+		var payload := face.payload()
+		if payload.get("projection_role") == "private_hand_card" and payload.get("authority_zone") == "general_hand":
+			face.refresh_language_copy(_general_card_face_data(payload))
+
+
+func _current_facility_hint_region() -> String:
+	if _pending_confirm_binding.is_empty() or _pending_confirm_binding.get("card_instance_id") != _selected_card_id or _v075_snapshot.get("phase") != "submission" or _v075_snapshot.get("submission_locked") == true:
+		return ""
+	var region_id := str(_pending_confirm_binding.get("target_region_id", ""))
+	for choice: Dictionary in _legal_options_for_selected(region_id):
+		if _same_v076_facility_target_commitment(_pending_confirm_binding, choice):
+			return _feed_region_text(region_id)
+	return ""
+
+
+func _facility_planet_hint(role_name: String, legal_count: int, affordable: bool, syncing: bool, bound_region: String) -> String:
+	if _v075_snapshot.get("phase") != "submission" or _v075_snapshot.get("submission_locked") == true:
+		return ""
+	if _action_submission_pending or syncing or _v076_screen_steps_blocks_input():
+		return tr("等待")
+	if not affordable:
+		return tr("资产不足")
+	if legal_count == 0:
+		return tr("当前没有合法目标")
+	if not bound_region.is_empty():
+		return tr("已选%s，可确认或取消。") % bound_region
+	return tr("已选 %s · 请选择地区目标") % tr(role_name)
 
 
 func _opening_build_prompt() -> String:
