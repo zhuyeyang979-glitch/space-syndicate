@@ -1420,10 +1420,10 @@ msgid "暂不可用"
 msgstr "Unavailable"
 
 msgid "装同色商品可生产"
-msgstr "Load matching goods to produce"
+msgstr "Produce on load"
 
 msgid "装同色商品增需求"
-msgstr "Load matching goods to raise demand"
+msgstr "Loads raise demand"
 
 msgid "建造需同色同类型的空槽。修复需自己的同色同类型受损设施。"
 msgstr "Build in an empty slot of the matching color and type. To repair, choose a damaged facility of that color and type that you own."
