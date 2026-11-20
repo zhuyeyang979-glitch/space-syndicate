@@ -567,6 +567,8 @@ var _v076_publication_controls_pending := false
 var _track_acquisition_phase_rejection := ""
 var _v076_publication_control_tooltips: Dictionary = {}
 var _active_hand_category := "general"
+var _withdraw_accept_button_id := 0
+var _keyboard_withdraw_return: Dictionary = {}
 var _table_loading_visible := false
 var _pending_public_card_instance_ids: Dictionary = {}
 var _commodity_hand_visible_count := 0
@@ -800,6 +802,7 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout_bottom_countdown)
 	_header_utility_spacer.item_rect_changed.connect(_layout_bottom_countdown)
 	super._ready()
+	get_viewport().gui_focus_changed.connect(_on_withdraw_focus_changed)
 	for overlay: Control in [_start_overlay, _region_popup, _settlement_overlay, _questionnaire.get_node("%QuestionnaireRoot")]:
 		overlay.visibility_changed.connect(_sync_hand_keyboard_access)
 	# Keyboard queue navigation stays visible inside its own scroll viewport.
@@ -2090,6 +2093,13 @@ func _process(delta: float) -> void:
 		_refresh_hand()
 		_refresh_queue()
 		_update_current_action_panel()
+	if not _keyboard_withdraw_return.is_empty():
+		if not _withdraw_table_open() or _v075_snapshot.get("match_id") != _keyboard_withdraw_return.match_id \
+				or _v075_snapshot.get("batch_number") != _keyboard_withdraw_return.batch \
+				or _v075_snapshot.get("viewer_id") != _keyboard_withdraw_return.viewer:
+			_keyboard_withdraw_return.clear()
+		elif not _keyboard_withdraw_return.buffered and not _v076_screen_steps_blocks_input() and not _v076_facility_publication_busy():
+			_finish_keyboard_withdraw_return()
 	# This getter reads only the Flow publication counters; no player snapshot.
 	if _v076_facility_publication_busy() != _v076_publication_controls_pending:
 		_refresh_phase()
@@ -2516,6 +2526,21 @@ func _consume_v076_pending_transport_receipt(receipt: Dictionary) -> bool:
 
 
 func apply_receipt(receipt: Dictionary) -> void:
+	if not _keyboard_withdraw_return.is_empty() and receipt.get("intent_id") == _keyboard_withdraw_return.intent_id \
+			and receipt.get("intent_kind") == "queue.remove":
+		match receipt.get("schema", ""):
+			"V076BufferedApplicationInputV1":
+				if receipt.get("buffered") == true and receipt.get("pending") == true and receipt.get("authority_committed") == false:
+					_keyboard_withdraw_return.buffered = true
+			"V076BufferedInputCancellationV1":
+				if receipt.get("cancelled") == true:
+					_keyboard_withdraw_return.clear()
+			_:
+				if receipt.get("accepted") == true:
+					_keyboard_withdraw_return.accepted = true
+					_keyboard_withdraw_return.buffered = false
+				else:
+					_keyboard_withdraw_return.clear()
 	if _consume_v076_pending_transport_receipt(receipt):
 		return
 	var buffered_id := str(receipt.get("intent_id", ""))
@@ -8474,9 +8499,87 @@ func _refresh_queue() -> void:
 			restore = row.get_child(QueueRowColumn.EARLIER) as Button
 
 	if restore != null and not restore.disabled and restore.is_visible_in_tree() and get_viewport().gui_get_focus_owner() == null:
+		# Only this existing restore of the same local remove button may carry
+		# a buffered withdrawal across the row's replacement.
+		if not _keyboard_withdraw_return.is_empty() and actions.size() == 1 and focused_column == QueueRowColumn.REMOVE \
+				and focused.get_instance_id() == _keyboard_withdraw_return.source and focused_action_id == _keyboard_withdraw_return.action_id \
+				and (actions[0] as Dictionary).get("actor_id") == _keyboard_withdraw_return.viewer:
+			_keyboard_withdraw_return.source = restore.get_instance_id()
 		restore.grab_focus()
 		# The rebuilt row receives its final coordinates during container sorting.
 		_reveal_rebuilt_queue_focus.call_deferred(restore.get_instance_id())
+
+
+func _emit_intent(intent_kind: String, parameters: Dictionary = {}) -> void:
+	if intent_kind == "queue.remove":
+		_keyboard_withdraw_return.clear()
+		if _withdraw_accept_button_id != 0 and is_instance_valid(_flow):
+			var pending := _keyboard_withdraw_context(str(parameters.get("action_id", "")))
+			_withdraw_accept_button_id = 0
+			if not pending.is_empty():
+				# The rules owner can answer synchronously inside signal delivery.
+				var typed: Variant = _flow.call("issue_intent", intent_kind, parameters)
+				if not (typed is Dictionary):
+					_show_toast("typed_intent_build_failed", false)
+					return
+				var intent := typed as Dictionary
+				var id := str(intent.get("intent_id", ""))
+				if not id.is_empty():
+					pending.intent_id = id
+					_keyboard_withdraw_return = pending
+				application_intent_requested.emit(intent.duplicate(true))
+				return
+	super._emit_intent(intent_kind, parameters)
+
+
+func _keyboard_withdraw_context(action_id: String) -> Dictionary:
+	var button := get_viewport().gui_get_focus_owner() as Button
+	var queue: Array = _v075_snapshot.get("queued_actions", [])
+	var viewer := str(_v075_snapshot.get("viewer_id", ""))
+	if button == null or button.get_instance_id() != _withdraw_accept_button_id or button.get_parent().get_meta(&"queue_action_id", "") != action_id:
+		return {}
+	if queue.size() != 1 or action_id.is_empty() or viewer.is_empty() or viewer != _viewer_player_id or not _withdraw_table_open():
+		return {}
+	if str(_v075_snapshot.get("match_id", "")).is_empty() or int(_v075_snapshot.get("batch_number", 0)) <= 0:
+		return {}
+	var action := queue[0] as Dictionary
+	var card_id := str(action.get("card_instance_id", ""))
+	if action.get("action_id") != action_id or action.get("actor_id") != viewer or action.get("authority_zone") != "committed_escrow" or card_id.is_empty():
+		return {}
+	var facts: Dictionary = (_v075_snapshot.get("personal_dbg", {}) as Dictionary).get("facts", {})
+	for entry: Dictionary in facts.get("committed_escrow", []):
+		if entry.get("instance_id") == card_id and _hand_card_by_id(card_id).is_empty():
+			return {"source": button.get_instance_id(), "action_id": action_id, "card_id": card_id, "match_id": _v075_snapshot.get("match_id"),
+				"batch": _v075_snapshot.get("batch_number"), "viewer": viewer, "accepted": false, "buffered": false}
+	return {}
+
+
+func _withdraw_table_open() -> bool:
+	return _active_hand_category == "general" and _table_keyboard_shortcuts_allowed() \
+			and _v075_snapshot.get("phase") == "submission" and not bool(_v075_snapshot.get("submission_locked", false))
+
+
+func _on_withdraw_focus_changed(owner: Control) -> void:
+	if not _keyboard_withdraw_return.is_empty() and owner != null and owner.get_instance_id() != _keyboard_withdraw_return.source:
+		_keyboard_withdraw_return.clear()
+
+
+func _finish_keyboard_withdraw_return() -> void:
+	# The request has returned and the local publication queue is drained.
+	# Consume the result once, including missing receipts and incomplete returns.
+	var pending := _keyboard_withdraw_return
+	_keyboard_withdraw_return = {}
+	if not pending.accepted or get_viewport().gui_get_focus_owner() != null or not _withdraw_table_open():
+		return
+	if pending.viewer != _viewer_player_id or not (_v075_snapshot.get("queued_actions", []) as Array).is_empty():
+		return
+	if _hand_card_by_id(pending.card_id).is_empty():
+		return
+	var card := _hand_card_control_by_id(pending.card_id) as V075InteractiveCardFace
+	if card != null and card.is_visible_in_tree() and card.focus_mode == Control.FOCUS_ALL:
+		var payload := card.payload()
+		if payload.get("authority_zone") == "general_hand" and payload.get("projection_role") == "private_hand_card":
+			card.grab_focus()
 
 
 func _reveal_rebuilt_queue_focus(button_id: int) -> void:
@@ -9920,7 +10023,10 @@ func _on_commercial_menu_visibility_changed() -> void:
 func _sync_hand_keyboard_access() -> void:
 	if not is_node_ready() or not is_visible_in_tree():
 		return
-	var blocked := _v076_screen_steps_blocks_input() or not _table_keyboard_shortcuts_allowed()
+	var table_open := _table_keyboard_shortcuts_allowed()
+	if not table_open:
+		_keyboard_withdraw_return.clear()
+	var blocked := _v076_screen_steps_blocks_input() or not table_open
 	for child in _hand_rail.get_children():
 		if child is V075InteractiveCardFace:
 			(child as V075InteractiveCardFace).set_hand_keyboard_blocked(blocked)
@@ -9960,6 +10066,15 @@ func _shortcut_input(event: InputEvent) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if not _keyboard_withdraw_return.is_empty() and event.is_pressed() and not event.is_echo():
+		_keyboard_withdraw_return.clear()
+	_withdraw_accept_button_id = 0
+	if event is InputEventKey and not event.is_echo() and event.is_action(&"ui_accept", true):
+		var button := get_viewport().gui_get_focus_owner() as Button
+		if button != null and not button.disabled and button.get_index() == QueueRowColumn.REMOVE and _queue_rail.is_ancestor_of(button):
+			# BaseButton can emit pressed on either edge of the actual key event.
+			_withdraw_accept_button_id = button.get_instance_id()
+			set_deferred("_withdraw_accept_button_id", 0)
 	if _commercial_menu_is_visible() or _v076_screen_steps_blocks_input():
 		return
 	# This presentation-only bridge preserves release across a hand-rail rebuild
@@ -13194,6 +13309,7 @@ func _card_submission_asset_affordability(card_instance_id: String) -> Dictionar
 
 
 func present_runtime_fault(receipt: Dictionary) -> void:
+	_keyboard_withdraw_return.clear()
 	# Keep the immutable fault receipt in the runtime/diagnostic lane. The base
 	# callback only writes this status/toast and refreshes acceptance diagnostics.
 	var message := PlayerActionFeedback.text_for_reason(

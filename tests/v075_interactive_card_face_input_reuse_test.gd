@@ -1,6 +1,7 @@
 extends SceneTree
 
 const CardScene := preload("res://scenes/ui/v075/V075InteractiveCardFace.tscn")
+const IntentBuilder := preload("res://scripts/v075_runtime/v075_application_flow.gd")
 const SurfaceScene := preload("res://scenes/ui/v075/V075SampleGameScreen.tscn")
 const Detail := preload("res://scripts/ui/v076/v076_readable_card_detail.gd")
 const CountingCardFace := preload("res://tests/support/v075_counting_card_face.gd")
@@ -86,6 +87,7 @@ func _run() -> void:
 	empty_card.queue_free()
 	await process_frame
 	await _check_blocked_hand_inspection()
+	await _check_withdraw_return()
 	print(JSON.stringify({"schema": "V075InteractiveCardFaceInputReuseTestV1", "status": "PASS" if _failures.is_empty() else "FAIL", "natural_gameplay": false, "assertions": _assertions, "failures": _failures}))
 	quit(0 if _failures.is_empty() else 1)
 
@@ -161,6 +163,103 @@ func _check_blocked_hand_inspection() -> void:
 	_check(card.focus_mode == Control.FOCUS_NONE and not card.has_focus(), "a non-private projection cannot acquire the hand inspection shortcut")
 	screen.queue_free()
 	await process_frame
+
+
+func _check_withdraw_return() -> void:
+	var screen := SurfaceScene.instantiate() as Control
+	root.add_child(screen)
+	await process_frame
+	(screen.get("_start_overlay") as Control).hide()
+	var flow := IntentBuilder.new()
+	screen.set("_flow", flow)
+	var returned := {"instance_id": "hand.returned", "definition_id": "facility.market.life.rank_1",
+		"card_type": "market", "primary_color": "life", "primary_asset_cost": 1}
+	var other := returned.merged({"instance_id": "hand.other"}, true)
+	var action := {"action_id": "queue.returned", "actor_id": "player.local", "authority_zone": "committed_escrow",
+		"card_instance_id": returned.instance_id, "card_definition_id": returned.definition_id}
+	var snapshot := {"match_id": "match.return", "batch_number": 1, "viewer_id": "player.local",
+		"phase": "submission", "submission_locked": false, "queued_actions": [action],
+		"personal_dbg": {"facts": {"hand": [other], "committed_escrow": [returned]}}}
+	var empty_queue := snapshot.merged({"queued_actions": [],
+		"personal_dbg": {"facts": {"hand": [other, returned], "committed_escrow": []}}}, true)
+	var rail := screen.get("_queue_rail") as Control
+	var stable := screen.get("_general_hand_tab_button") as Button
+	for state: String in ["receipt_first", "projection_first", "pointer", "rejected", "late", "moved", "no_return", "buffered"]:
+		_show_withdraw_projection(screen, snapshot)
+		await process_frame
+		var remove := rail.get_child(0).get_child(3) as Button
+		var requests: Array[Dictionary] = []
+		var receive := func(intent: Dictionary) -> void:
+			requests.append(intent)
+			var receipt := {"intent_kind": "queue.remove", "intent_id": intent.intent_id,
+				"accepted": true, "reason_code": "queued_action_removed"}
+			if state == "buffered":
+				screen.call("apply_receipt", {"schema": "V076BufferedApplicationInputV1", "intent_kind": "queue.remove",
+					"intent_id": intent.intent_id, "authority_committed": false, "buffered": true, "pending": true})
+				return
+			if state == "projection_first":
+				_show_withdraw_projection(screen, empty_queue)
+			if state == "rejected":
+				receipt.accepted = false
+			if state == "late":
+				receipt.intent_id = "earlier.withdrawal"
+			screen.call("apply_receipt", receipt)
+			if state not in ["projection_first", "no_return"]:
+				_show_withdraw_projection(screen, empty_queue)
+			if state == "moved":
+				stable.grab_focus()
+		screen.connect("application_intent_requested", receive)
+		remove.grab_focus()
+		if state == "pointer":
+			var point := remove.get_global_rect().get_center()
+			var motion := InputEventMouseMotion.new()
+			motion.position = point
+			root.push_input(motion, true)
+			for pressed: bool in [true, false]:
+				var mouse := InputEventMouseButton.new()
+				mouse.position = point
+				mouse.button_index = MOUSE_BUTTON_LEFT
+				mouse.pressed = pressed
+				root.push_input(mouse, true)
+				await process_frame
+		else:
+			await _tap_key(KEY_SPACE if state == "projection_first" else KEY_ENTER)
+		await process_frame
+		var same_remove_rebuilt := true
+		if state == "buffered" and requests.size() == 1:
+			var previous_id := remove.get_instance_id()
+			_show_withdraw_projection(screen, snapshot)
+			var rebuilt := rail.get_child(0).get_child(3) as Button
+			same_remove_rebuilt = rebuilt.get_instance_id() != previous_id and rebuilt.has_focus(true) \
+					and rebuilt.get_parent().get_meta(&"queue_action_id") == action.action_id
+			await process_frame
+			screen.call("apply_receipt", {"intent_kind": "queue.remove", "intent_id": requests[0].intent_id,
+				"accepted": true, "reason_code": "queued_action_removed"})
+			_show_withdraw_projection(screen, empty_queue)
+		if state == "no_return":
+			# An unrelated later projection cannot revive an already drained request.
+			_show_withdraw_projection(screen, empty_queue)
+		await process_frame
+		var original := screen.call("_hand_card_control_by_id", returned.instance_id) as Control
+		var exact_request: bool = requests.size() == 1 and requests[0].intent_kind == "queue.remove" and requests[0].parameters == {"action_id": action.action_id}
+		var focus := root.gui_get_focus_owner()
+		var expected: Control = original if state in ["receipt_first", "projection_first", "buffered"] else null
+		if state == "moved":
+			expected = stable
+		_check(exact_request and original != null and focus == expected and same_remove_rebuilt, "withdraw return focus respects " + state)
+		screen.disconnect("application_intent_requested", receive)
+	screen.set("_flow", null)
+	flow.free()
+	screen.queue_free()
+	await process_frame
+
+
+func _show_withdraw_projection(screen: Control, view: Dictionary) -> void:
+	# The fixture supplies the private projection; controls and intent generation are live.
+	screen.set("_snapshot", view)
+	screen.set("_v075_snapshot", view)
+	screen.call("_refresh_hand")
+	screen.call("_refresh_queue")
 
 
 func _tap_key(code: Key, shift := false) -> void:
