@@ -28,6 +28,8 @@ const ROW_STRIDE := ROW_HEIGHT + ROW_SEPARATION
 @onready var _bottom_spacer: Control = %BottomSpacer
 @onready var _empty_label: Label = %EmptyLabel
 
+var search_shortcut_allowed: Callable
+
 var _read_source: Node = null
 var _read_identity: Dictionary = {}
 var _bound_read_model := false
@@ -225,6 +227,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not key_event.pressed or key_event.echo:
 		return
 	if key_event.ctrl_pressed and key_event.keycode == KEY_F:
+		if search_shortcut_allowed.is_valid() and not search_shortcut_allowed.call():
+			return
 		focus_search()
 		get_viewport().set_input_as_handled()
 		return

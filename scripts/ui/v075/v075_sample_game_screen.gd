@@ -560,6 +560,7 @@ var _v076_publication_controls_pending := false
 var _track_acquisition_phase_rejection := ""
 var _v076_publication_control_tooltips: Dictionary = {}
 var _active_hand_category := "general"
+var _table_loading_visible := false
 var _pending_public_card_instance_ids: Dictionary = {}
 var _commodity_hand_visible_count := 0
 var _commodity_hand_preview_content_revision := 0
@@ -677,6 +678,7 @@ func _ensure_central_public_action_arrangement() -> void:
 func _ready() -> void:
 	_preview_planet_adapter = RegionIntegrityPlanetAdapter.new()
 	set_process_input(true)
+	(_virtual_target_rail as V074VirtualizedTargetRail).search_shortcut_allowed = _table_keyboard_shortcuts_allowed
 	_ensure_central_public_action_arrangement()
 	if is_instance_valid(_commercial_menu_overlay):
 		_virtual_target_rail.set_process_unhandled_key_input(not _commercial_menu_is_visible())
@@ -1876,6 +1878,7 @@ func record_presentation_input_response(
 
 
 func set_presentation_loading_active(active: bool) -> void:
+	_table_loading_visible = active
 	if (
 		is_instance_valid(_presentation_animation_director)
 		and _presentation_animation_director.has_method("set_loading_active")
@@ -9886,6 +9889,32 @@ func _on_commercial_menu_visibility_changed() -> void:
 		_central_public_action_arrangement.call("end_drag_drop_mode")
 
 
+func _table_keyboard_shortcuts_allowed() -> bool:
+	return (
+		not _table_loading_visible
+		and not _commercial_menu_is_visible()
+		and _public_interaction_mode() not in ["pre_game", "region_popup", "final_settlement", "questionnaire"]
+	)
+
+
+func _shortcut_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key == null or key.keycode != KEY_H or not key.pressed or key.echo or key.get_modifiers_mask() != 0:
+		return
+	var source := get_viewport().gui_get_focus_owner() as V074TrackCardButton
+	if source == null or source.get_parent() != _track_rail or _active_hand_category != "general":
+		return
+	if not _table_keyboard_shortcuts_allowed() or _v076_screen_steps_blocks_input() or _v076_facility_publication_busy():
+		return
+	for child in _hand_rail.get_children():
+		var card := child as V075InteractiveCardFace
+		if card != null and card.focus_mode == Control.FOCUS_ALL and card.is_visible_in_tree():
+			card.grab_focus()
+			if card.has_focus():
+				get_viewport().set_input_as_handled()
+			return
+
+
 func _input(event: InputEvent) -> void:
 	if _commercial_menu_is_visible() or _v076_screen_steps_blocks_input():
 		return
@@ -12704,7 +12733,8 @@ func _update_current_action_panel() -> void:
 			_current_action_reason.visible = true
 		_:
 			_current_action_title.text = "当前行动 · 请选择卡牌"
-			_current_action_details.text = "用 Tab 移到手牌，按 Shift+F10 看全文。\n点击手牌选择行动。" + HAND_DRAG_HELP
+			var hand_help := "在牌轨按 H 到手牌，Shift+F10 看全文。" if _active_hand_category == "general" else "按 Tab 浏览牌桌。"
+			_current_action_details.text = hand_help + "\n点击手牌选择行动。" + HAND_DRAG_HELP
 			_current_action_reason.text = ""
 			_current_action_reason.visible = false
 			_current_action_confirm_button.text = "确认"

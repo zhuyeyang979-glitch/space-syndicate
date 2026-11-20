@@ -50,10 +50,14 @@ func _run() -> void:
 	await _frames(3)
 	_check(rail.is_visible_in_tree() and not bool(rail.call("is_collapsed")), "Ctrl+F still opens the target rail on the unobstructed table")
 	_check(search.has_focus(), "table Ctrl+F focuses the target search field")
+	await _h()
+	_check(search.has_focus() and search.text == "h", "plain H types in a focused search field")
+	search.clear()
 
 	rail.call("set_collapsed", true)
 	await _frames(2)
 	_check(not rail.visible, "the existing collapse action hides the rail")
+	await _check_track_to_hand(screen)
 	# Presentation-only arrangement: the Ctrl+F event itself remains real input.
 	var region := screen.get_node("OverlayLayer/RegionPopup") as Control
 	var region_close := region.find_child("RegionPopupClose", true, false) as Button
@@ -68,10 +72,14 @@ func _run() -> void:
 	rail.call("set_collapsed", true)
 	await _frames(2)
 	_check(not rail.visible, "loading case starts with the rail reset")
+	var obscured_track := screen.find_child("TrackCard_01", true, false) as Control
+	obscured_track.grab_focus()
 	var loading := main.get_node("V075NewGameLoadingOverlay") as Control
 	_check(bool(loading.call("begin_presentation_fixture", "target-shortcut-loading-probe")), "the explicit loading presentation fixture opens")
 	await _frames(2)
 	var focus_during_loading := root.gui_get_focus_owner()
+	await _h()
+	_check(root.gui_get_focus_owner() == focus_during_loading, "H preserves focus while the loading surface covers the table")
 	await _ctrl_f()
 	await _frames(2)
 	_check(loading.is_visible_in_tree() and not rail.visible, "Ctrl+F cannot reveal the rail under the loading surface")
@@ -131,6 +139,54 @@ func _run() -> void:
 	_check(questionnaire_focus != null and root.gui_get_focus_owner() == questionnaire_focus, "questionnaire keeps its existing focus owner")
 	_finish()
 
+func _check_track_to_hand(screen: Control) -> void:
+	var rail := screen.find_child("TrackRail", true, false) as Control
+	var track := rail.get_node_or_null("TrackCard_01") as Control if rail != null else null
+	var hand := screen.find_child("HandRail", true, false) as Control
+	var first: V075InteractiveCardFace
+	if hand != null:
+		for child in hand.get_children():
+			if child is V075InteractiveCardFace and child.is_visible_in_tree() and child.focus_mode == Control.FOCUS_ALL:
+				first = child
+				break
+	_check(track != null and first != null, "table exposes a track card and a keyboard-accessible ordinary hand")
+	if track == null or first == null:
+		return
+	var selected: String = screen.get("_selected_card_id")
+	var activations: int = screen.get("_hand_card_activation_count")
+	track.grab_focus()
+	for modifier in [KEY_MASK_SHIFT, KEY_MASK_CTRL, KEY_MASK_ALT, KEY_MASK_META]:
+		await _h(modifier)
+		_check(track.has_focus(), "modified H leaves focus on the track (%s)" % modifier)
+	await _h()
+	var ring := first.get_node_or_null("CardFace/HandKeyboardFocusOutline") as Control
+	_check(first.has_focus() and ring != null and ring.is_visible_in_tree(), "plain H focuses and outlines the first ordinary hand card")
+	_check(screen.get("_selected_card_id") == selected and screen.get("_hand_card_activation_count") == activations, "track to hand navigation preserves card selection and activations")
+	screen.call("_set_hand_category", "commodity")
+	await _frames(2)
+	track.grab_focus()
+	await _h()
+	_check(screen.get("_active_hand_category") == "commodity" and track.has_focus(), "H leaves commodity inventory and track focus intact")
+	screen.call("_set_hand_category", "general")
+	await _frames(2)
+
+
+func _h(modifiers := 0) -> void:
+	for pressed in [true, false]:
+		var event := InputEventKey.new()
+		event.window_id = root.get_window_id()
+		event.keycode = KEY_H
+		event.physical_keycode = KEY_H
+		event.unicode = 104 if pressed else 0
+		event.shift_pressed = (modifiers & KEY_MASK_SHIFT) != 0
+		event.ctrl_pressed = (modifiers & KEY_MASK_CTRL) != 0
+		event.alt_pressed = (modifiers & KEY_MASK_ALT) != 0
+		event.meta_pressed = (modifiers & KEY_MASK_META) != 0
+		event.pressed = pressed
+		Input.parse_input_event(event)
+		await process_frame
+	await process_frame
+
 func _ctrl_f() -> void:
 	var down := InputEventKey.new()
 	down.keycode = KEY_F
@@ -157,5 +213,5 @@ func _check(condition: bool, message: String) -> void:
 		_failures.append(message)
 
 func _finish() -> void:
-	print("SPACE_TARGET_SHORTCUT_FOCUS_PROBE|" + JSON.stringify({"status": "PASS" if _failures.is_empty() else "FAIL", "checks": _checks, "failures": _failures, "fixture_class": "PRESENTATION_FIXTURE", "natural_gameplay": false, "human_green": false}))
+	print("SPACE_TARGET_SHORTCUT_FOCUS_PROBE|" + JSON.stringify({"status": "PASS" if _failures.is_empty() else "FAIL", "checks": _checks, "window": [root.size.x, root.size.y], "failures": _failures, "fixture_class": "PRESENTATION_FIXTURE", "natural_gameplay": false, "human_green": false}))
 	quit(0 if _failures.is_empty() else 1)
