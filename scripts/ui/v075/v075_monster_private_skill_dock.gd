@@ -52,7 +52,10 @@ const TARGET_LABELS := {
 @onready var _skill_scroll: ScrollContainer = %SkillScroll
 @onready var _skill_cards: HBoxContainer = %SkillCards
 
+static var _identifier_caption := RegEx.create_from_string("^(?:skill|monster|unit|combat|card|ui|region|facility|dbg|player|action|schema)\\.[a-z0-9_.-]+$")
+static var _han_caption := RegEx.create_from_string("\\p{Han}")
 static var _authored_skill_names: Dictionary = {}
+static var _single_facility_values: Dictionary = {}
 
 var _source: Dictionary = {}
 var _owner_visible := false
@@ -147,7 +150,7 @@ func _render() -> void:
 	var monster_name := str(
 		_source.get("monster_display_name", "怪兽")
 	)
-	_title_label.text = "%s · 私密技能" % monster_name
+	_title_label.text = tr("%s · 私密技能") % tr(monster_name)
 	var skills := _source.get("skills", []) as Array
 	for skill_variant in skills:
 		if not (skill_variant is Dictionary):
@@ -161,12 +164,32 @@ func _render() -> void:
 	if _requests_allowed and not _submission_pending and _source.get("status") == "active" and skills.is_empty():
 		var untracked: Variant = _source.get("untracked_facility_skill_count", 0)
 		if untracked is int and untracked > 0 and _source.get("batch_active_skill_used") == false:
-			_empty_label.text = "已解锁 %d 招，未追踪敌方设施\n维护时重新追踪" % untracked
+			_empty_label.text = tr("已解锁 %d 招，未追踪敌方设施\n维护时重新追踪") % untracked
 		else:
 			_empty_label.text = "暂无可用目标\n维护开始时重新追踪"
 	var rendered_skill_count := _skill_cards.get_child_count()
 	_empty_label.visible = rendered_skill_count == 0
 	_skill_scroll.visible = rendered_skill_count > 0
+
+
+func refresh_display_language() -> void:
+	if not _owner_visible or not is_instance_valid(_skill_cards):
+		return
+	if _skill_cards.get_child_count() == 0:
+		_render()
+		return
+	_title_label.text = tr("%s · 私密技能") % tr(str(_source.get("monster_display_name", "怪兽")))
+	for button: Button in _skill_cards.get_children():
+		for skill: Dictionary in _source.get("skills", []):
+			if skill.get("skill_definition_id") != button.get_meta("skill_definition_id") or skill.get("target_binding") != button.get_meta("target_binding"):
+				continue
+			var display_name := _skill_display_name(skill)
+			(button.find_child("SkillCaption", true, false) as Label).text = display_name
+			(button.find_child("SkillStatus", true, false) as Label).text = _state_text(skill)
+			(button.find_child("SkillTarget", true, false) as Label).text = tr("目标 · %s") % tr(TARGET_LABELS.get(_target_kind(skill), "指定目标"))
+			button.tooltip_text = _tooltip_text(skill, display_name)
+			button.set_meta("accessibility_label", button.tooltip_text)
+			break
 
 
 func _build_skill_card(skill: Dictionary) -> Button:
@@ -237,6 +260,7 @@ func _build_skill_card(skill: Dictionary) -> Button:
 	rows.add_child(name_row)
 
 	var name_label := Label.new()
+	name_label.name = "SkillCaption"
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_label.text = display_name
@@ -255,6 +279,7 @@ func _build_skill_card(skill: Dictionary) -> Button:
 		name_row.add_child(ultimate_label)
 
 	var state_label := Label.new()
+	state_label.name = "SkillStatus"
 	state_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	state_label.text = _state_text(skill)
 	state_label.add_theme_color_override(
@@ -265,13 +290,9 @@ func _build_skill_card(skill: Dictionary) -> Button:
 	rows.add_child(state_label)
 
 	var target_label := Label.new()
+	target_label.name = "SkillTarget"
 	target_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	target_label.text = "目标 · %s" % str(
-		TARGET_LABELS.get(
-			_target_kind(skill),
-			"指定目标"
-		)
-	)
+	target_label.text = tr("目标 · %s") % tr(TARGET_LABELS.get(_target_kind(skill), "指定目标"))
 	target_label.add_theme_color_override(
 		"font_color",
 		Color("#aebed1")
@@ -339,24 +360,45 @@ func _populate_cost_pips(
 
 func _state_text(skill: Dictionary) -> String:
 	if _submission_pending:
-		return "请求确认中"
+		return tr("请求确认中")
 	var state := str(skill.get("state", "DISABLED"))
 	if state == "COOLDOWN":
-		return "%s · %d批" % [
-			STATE_LABELS[state],
+		return tr("%s · %d批") % [
+			tr(STATE_LABELS[state]),
 			maxi(0, int(skill.get("cooldown_remaining_batches", 0))),
 		]
-	return str(STATE_LABELS.get(state, state))
+	return tr(STATE_LABELS.get(state, "不可用"))
 
 
 func _skill_display_name(skill: Dictionary) -> String:
 	if _authored_skill_names.is_empty():
+		var profiles := CombatCatalog.balance_defaults().get("monster_skill_profiles", {}) as Dictionary
 		for family: Dictionary in CombatCatalog.catalog().get("monster_families", []):
 			for definition: Dictionary in family.get("skill_definitions", []):
 				var name_zh := str(definition.get("legacy_action_name_zh", "")).strip_edges()
+				var skill_id := str(definition["skill_definition_id"])
 				if not name_zh.is_empty():
-					_authored_skill_names[definition["skill_definition_id"]] = name_zh
-	return str(_authored_skill_names.get(skill.get("skill_definition_id", ""), skill.get("display_name", "未命名技能")))
+					_authored_skill_names[skill_id] = name_zh
+				if definition.get("public_effect_id") != "combat.effect.single_facility_damage" or _target_kind(definition) != "enemy_public_facility":
+					continue
+				var range_contract := definition.get("range_contract", {}) as Dictionary
+				var profile := profiles.get(skill_id, {}) as Dictionary
+				if range_contract.get("metric") != "dynamic_region_adjacency_hops" or profile.get("effect_kind") != "single_facility_damage":
+					continue
+				var damage: Variant = profile.get("primary_amount")
+				var hops: Variant = profile.get("maximum_range_hops")
+				if _whole_nonnegative_value(damage) and _whole_nonnegative_value(hops):
+					_single_facility_values[skill_id] = Vector2i(int(damage), int(hops))
+	var id := str(skill.get("skill_definition_id", ""))
+	if _authored_skill_names.has(id):
+		return tr(_authored_skill_names[id])
+	var fallback := str(skill.get("display_name", "")).strip_edges()
+	if fallback.is_empty() or fallback == id or _identifier_caption.search(fallback) != null:
+		return tr("未命名技能")
+	var localized := tr(fallback)
+	if TranslationServer.get_locale().get_slice("_", 0) == "en" and _han_caption.search(localized) != null:
+		return tr("未命名技能")
+	return localized
 
 
 func _tooltip_text(skill: Dictionary, display_name: String) -> String:
@@ -366,20 +408,33 @@ func _tooltip_text(skill: Dictionary, display_name: String) -> String:
 		var amount := int(costs.get(color_id, 0))
 		if amount > 0:
 			var industry: Dictionary = CardPlayerFacePublicTokenManifestV1.INDUSTRY_PRESENTATION[color_id]
-			cost_parts.append("%s%d" % [industry["label"], amount])
-	return "%s；状态%s；目标%s；消耗%s；冷却剩余%d批%s" % [
+			cost_parts.append(tr("{color}{amount}").format({"color": tr(industry["label"]), "amount": amount}))
+	var tooltip := tr("%s；状态%s；目标%s；消耗%s；冷却剩余%d批%s") % [
 		display_name,
 		_state_text(skill),
-		str(
-			TARGET_LABELS.get(
-				_target_kind(skill),
-				"指定目标"
-			)
-		),
-		"、".join(cost_parts) if not cost_parts.is_empty() else "无",
+		tr(TARGET_LABELS.get(_target_kind(skill), "指定目标")),
+		tr("、").join(cost_parts) if not cost_parts.is_empty() else tr("无"),
 		maxi(0, int(skill.get("cooldown_remaining_batches", 0))),
-		"；终极技能" if bool(skill.get("ultimate", false)) else "",
+		tr("；终极技能") if bool(skill.get("ultimate", false)) else "",
 	]
+	var id := str(skill.get("skill_definition_id", ""))
+	if not _owner_visible or not _single_facility_values.has(id) or skill.get("public_effect_id") != "combat.effect.single_facility_damage" or _target_kind(skill) != "enemy_public_facility":
+		return tooltip
+	if not _target_binding_valid(skill, skill.get("target_binding", {}) as Dictionary):
+		return tooltip
+	var values: Vector2i = _single_facility_values[id]
+	var reach := tr("射程：同一区域")
+	if values.y == 1:
+		reach = tr("射程不超过 1 跳")
+	elif values.y > 1:
+		reach = tr("射程不超过 %d 跳") % values.y
+	return tooltip + "\n" + tr("基础伤害 %d") % values.x + " · " + reach
+
+
+func _whole_nonnegative_value(value: Variant) -> bool:
+	if not (value is int or value is float):
+		return false
+	return is_finite(float(value)) and value >= 0 and value == floor(float(value))
 
 
 func _apply_panel_style() -> void:

@@ -53,6 +53,8 @@ size_flags_horizontal = 3
 focus_mode = 2
 accessibility_name = "操控怪兽"
 tooltip_text = "选择要查看状态和使用私密技能的怪兽"
+clip_text = true
+text_overrun_behavior = 3
 fit_to_longest_item = false
 
 [node name="EmptyLabel" type="Label" parent="Margin/Rows"]

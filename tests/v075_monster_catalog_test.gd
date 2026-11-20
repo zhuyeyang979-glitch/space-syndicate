@@ -123,6 +123,14 @@ func _run() -> void:
 
 
 func _assert_private_skill_names() -> void:
+	var previous := TranslationServer.get_locale()
+	for locale: String in ["zh_Hans", "en"]:
+		TranslationServer.set_locale(locale)
+		_check_private_skill_names(locale == "en")
+	TranslationServer.set_locale(previous)
+
+
+func _check_private_skill_names(english: bool) -> void:
 	var rules := Catalog.monster_skill_definitions()
 	var rule_bytes := var_to_bytes(rules)
 	var rule_by_id := {}
@@ -177,11 +185,39 @@ func _assert_private_skill_names() -> void:
 			var button := child as Button
 			var id := str(button.get_meta("skill_definition_id"))
 			var name_zh := str(expected.get(id, ""))
+			var label_name := str(TranslationServer.translate(name_zh))
 			var labels := button.find_children("*", "Label", true, false)
 			var title := labels[0] as Label
-			_expect(not name_zh.is_empty() and title.is_visible_in_tree() and title.text == name_zh
-				and button.tooltip_text.begins_with(name_zh + "；") and button.get_meta("accessibility_label") == button.tooltip_text
+			_expect(not name_zh.is_empty() and (not english or label_name != name_zh) and title.is_visible_in_tree() and title.text == label_name
+				and button.tooltip_text.begins_with(label_name + (" · " if english else "；")) and button.get_meta("accessibility_label") == button.tooltip_text
 				and not button.tooltip_text.contains(id), "owner card title and tooltip use the authored name: " + id)
+			var actual_tip := button.tooltip_text
+			var profile: Dictionary = Catalog.monster_skill_profile(id)
+			var qualified: bool = profile.get("effect_kind") == "single_facility_damage" and (rule_by_id[id] as Dictionary).get("public_effect_id") == "combat.effect.single_facility_damage" and (button.get_meta("target_binding") as Dictionary).get("target_kind") == "facility"
+			if qualified:
+				var damage: int = int(profile["primary_amount"])
+				var hops: int = int(profile["maximum_range_hops"])
+				var expected_damage := ("Base damage: %d" if english else "基础伤害 %d") % damage
+				var expected_range := ("Range: up to %d hops" if english else "射程不超过 %d 跳") % hops
+				if hops == 1:
+					expected_range = "Range: up to 1 hop" if english else "射程不超过 1 跳"
+				elif hops == 0:
+					expected_range = "Range: same region" if english else "射程：同一区域"
+				_expect(actual_tip.contains(expected_damage) and actual_tip.ends_with(expected_range), "damage and range match resolved single-facility profile: " + id)
+			else:
+				_expect(not actual_tip.contains("Base damage:") and not actual_tip.contains("基础伤害"), "no single-target damage advertised for other effects: " + id)
+			if id == "skill.monster.prism_blade_colossus.electric_kick":
+				var stable_id := button.get_instance_id()
+				var stable_binding: Dictionary = (button.get_meta("target_binding") as Dictionary).duplicate(true)
+				var stable_requests := submissions.size()
+				button.grab_focus()
+				TranslationServer.set_locale("zh_Hans" if english else "en")
+				dock.refresh_display_language()
+				var switched_label := "电击踢" if english else "Electric Kick"
+				_expect(is_instance_valid(button) and button.get_instance_id() == stable_id and button.has_focus() and title.text == switched_label and button.tooltip_text.begins_with(switched_label) and button.get_meta("target_binding") == stable_binding and submissions.size() == stable_requests, "changing the visible skill language keeps focus, binding and pending input untouched")
+				TranslationServer.set_locale("en" if english else "zh_Hans")
+				dock.refresh_display_language()
+				_expect(title.text == label_name and button.tooltip_text == actual_tip and var_to_bytes(own) == original, "returning to the original language restores the same text and leaves the owner projection intact")
 			checked.append(id)
 			var count := submissions.size()
 			button.pressed.emit()
@@ -202,7 +238,24 @@ func _assert_private_skill_names() -> void:
 		var unknown := (last_source["skills"][0] as Dictionary).duplicate(true)
 		unknown["skill_definition_id"] = "skill.fixture.unregistered"
 		last_source["skills"] = [unknown]
-		for fallback: String in ["自定义招式", "skill.fixture.unregistered", "未命名技能"]:
+		var mismatch := unknown.duplicate(true)
+		mismatch["skill_definition_id"] = "skill.monster.prism_blade_colossus.electric_kick"
+		mismatch["public_effect_id"] = "combat.effect.other"
+		mismatch["target_contract"] = {"target_kind":"enemy_public_facility"}
+		mismatch["target_binding"] = {"target_kind":"facility","target_id":"facility.test","target_facility_id":"facility.test","target_facility_generation":1}
+		last_source["skills"] = [mismatch]
+		dock.configure(last_source, true, true)
+		var mismatch_tip := (cards.get_child(0) as Button).tooltip_text
+		_expect(not mismatch_tip.contains("Base damage:") and not mismatch_tip.contains("基础伤害"), "projected effect must match the authoritative single-facility definition")
+		last_source["skills"] = [unknown]
+		var unnamed := "Unnamed Skill" if english else "未命名技能"
+		var cases := {
+			"自定义招式": unnamed if english else "自定义招式",
+			"skill.fixture.unregistered": unnamed, "combat.effect.fake": unnamed,
+			"ui.card.pending": unnamed, "未命名技能": unnamed,
+			"Dr. Écho-7": "Dr. Écho-7", "Night_Runner": "Night_Runner",
+		}
+		for fallback: String in cases:
 			if fallback == "未命名技能":
 				unknown.erase("display_name")
 			else:
@@ -210,7 +263,8 @@ func _assert_private_skill_names() -> void:
 			dock.configure(last_source, true, true)
 			var button := cards.get_child(0) as Button
 			var title := button.find_children("*", "Label", true, false)[0] as Label
-			_expect(title.text == fallback and button.tooltip_text.begins_with(fallback + "；"), "unknown skill preserves existing display fallback: " + fallback)
+			var safe := str(cases[fallback])
+			_expect(title.text == safe and button.tooltip_text.begins_with(safe) and not button.tooltip_text.contains("skill.fixture"), "unknown skill exposes only its public name: " + fallback)
 	var rival := adapter.project_for_viewer(authority, "player.ai.1")
 	var leaks := false
 	for rival_source: Dictionary in rival.get("own_monster_skill_sources", []):

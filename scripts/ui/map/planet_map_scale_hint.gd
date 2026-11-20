@@ -36,7 +36,7 @@ func _apply_labels() -> void:
 	if mode_label != null:
 		mode_label.text = str(_payload.get("scale_hint_text", _fallback_mode_text()))
 	if detail_label != null:
-		detail_label.text = str(_payload.get("scale_hint_detail", _fallback_detail_text()))
+		detail_label.text = "点选区域查看详情"
 
 
 func _fallback_mode_text() -> String:
@@ -47,14 +47,6 @@ func _fallback_mode_text() -> String:
 	if mode == "transition" or globe_blend < 0.985:
 		return "过渡中 | 地表卷成星球"
 	return "星球全景 | 滚轮贴近"
-
-
-func _fallback_detail_text() -> String:
-	if bool(_payload.get("legacy_draw_fallback_used", false)):
-		return "legacy fallback active"
-	if bool(_payload.get("sceneized_visual_cutover_enabled", false)):
-		return "sceneized render"
-	return "sceneized render disabled"
 
 
 func _apply_panel_style() -> void:

@@ -16,6 +16,7 @@ const RegionIntegrityPlanetAdapter := preload(
 )
 const ReadableCardDetail := preload("res://scripts/ui/v076/v076_readable_card_detail.gd")
 const CurrentCardPlayerText := preload("res://scripts/ui/v076/v076_current_card_player_text.gd")
+const PUBLIC_FEED_ENGLISH: Translation = preload("res://localization/menu_en.po")
 const PlayerActionFeedback := preload("res://scripts/ui/v076/v076_player_action_feedback.gd")
 const CandidateCommodityPlayerText := preload("res://scripts/ui/v076/v076_candidate_commodity_player_text.gd")
 const StandardCommodityProfile := preload("res://scripts/v076/economy/v076_commodity_chain_candidate_profile.gd")
@@ -97,6 +98,7 @@ const DEFAULT_PRESENTATION_SETTINGS := {
 	"tooltip_delay_ms": 420,
 }
 const COMMODITY_INSTALL_MODES := ["production", "demand"]
+const FACILITY_ACTION_VERBS := {"BUILD_NEW": "建造", "UPGRADE_OWN": "升级", "REPAIR_OWN": "修复"}
 const HAND_DRAG_HELP := "拖牌时，在「拖到这里出牌」处松手。"
 const FINAL_SETTLEMENT_DRAIN_LABEL := "正在展示终局"
 const FINAL_SETTLEMENT_DRAIN_POLL_SECONDS := 0.05
@@ -323,6 +325,7 @@ const COMBAT_MAP_DEFAULT_COLOR := Color("#74d9c6")
 @onready var _public_action_feed_panel: PanelContainer = %PublicActionFeedPanel
 @onready var _current_action_banner: Label = %CurrentActionBanner
 @onready var _public_action_feed: RichTextLabel = %PublicActionFeed
+@onready var _public_feed_scroll: ScrollContainer = %PublicActionFeedScroll
 @onready var _central_public_action_arrangement: Control = get_node_or_null(
 	"RootMargin/Shell/TableArea/PlanetBoard/PlanetRows/PlanetStageViewport/CentralPublicActionArrangement"
 ) as Control
@@ -688,6 +691,7 @@ func _ensure_central_public_action_arrangement() -> void:
 
 
 func _ready() -> void:
+	_configure_public_feed_keyboard()
 	_preview_planet_adapter = RegionIntegrityPlanetAdapter.new()
 	set_process_input(true)
 	(_virtual_target_rail as V074VirtualizedTargetRail).search_shortcut_allowed = _table_keyboard_shortcuts_allowed
@@ -1036,7 +1040,12 @@ func apply_presentation_settings(snapshot: Dictionary) -> Dictionary:
 			if audio_result_variant is Dictionary
 			else bool(audio_result_variant)
 		)
+	var feed_language_changed: bool = normalized.get("language") != _presentation_settings_snapshot.get("language")
 	_presentation_settings_snapshot = normalized.duplicate(true)
+	if feed_language_changed and is_node_ready():
+		_refresh_public_feed_accessibility()
+		_refresh_history()
+		_refresh_existing_card_language()
 	_presentation_settings_consumer_status = consumers.duplicate(true)
 	_presentation_settings_apply_count += 1
 	_presentation_settings_last_reason = "presentation_settings_applied"
@@ -4590,6 +4599,7 @@ func _apply_human_flow_receipt(
 					action_before.get("card_definition_id", "")
 				)),
 				"target_label": _binding_target_label(binding),
+				"feed_region_id": str(binding.get("target_region_id", "")),
 				"cost_label": "资产预留",
 				"status_label": "SUBMITTED",
 				"result_label": "待本批锁定",
@@ -7387,6 +7397,59 @@ func _skill_feedback_for_pending_monster(message: String) -> String:
 	return message if _pending_skill_monster_label.is_empty() else "%s｜%s" % [_pending_skill_monster_label, message]
 
 
+func _refresh_existing_card_language() -> void:
+	if is_instance_valid(_track_rail):
+		for child in _track_rail.get_children():
+			if child is V074TrackCardButton:
+				var offer := child as V074TrackCardButton
+				offer.refresh_supply_copy(_visible_supply_title(offer.payload()))
+			elif child.has_meta("track_vacancy") and child.has_meta("track_local_slot_index"):
+				child.set_meta("accessibility_label", tr("第%d轨位已取走，等待共享轨自然滚动") % (int(child.get_meta("track_local_slot_index")) + 1))
+		_refresh_track_cash_heading(_v075_snapshot)
+	_refresh_facility_choice_copy()
+	if is_instance_valid(_queue_rail):
+		var actions := _snapshot.get("queued_actions", []) as Array
+		for i in mini(actions.size(), _queue_rail.get_child_count()):
+			_refresh_facility_queue_row(i, _queue_rail.get_child(i), actions[i] as Dictionary)
+	if not _v075_snapshot.is_empty() and is_instance_valid(_hand_rail):
+		for child in _hand_rail.get_children():
+			if child is V075InteractiveCardFace:
+				var card := child as V075InteractiveCardFace
+				var payload := card.payload()
+				if payload.get("projection_role") == "private_hand_card" and payload.get("authority_zone") == "general_hand":
+					card.refresh_language_copy(_general_card_face_data(payload))
+		_apply_hand_drag_affordance()
+		_update_current_action_panel()
+	if _combat_projection.is_empty() or not is_instance_valid(_owned_monster_selector):
+		return
+	for i in _owned_monster_selector.item_count:
+		var identity := _owned_monster_selector.get_item_metadata(i) as Dictionary
+		var source := _combat_public_source(str(identity.get("source_instance_id", "")))
+		if source.get("status") == "active" and source.get("owner_player_id") == _viewer_player_id and source.get("source_generation") == identity.get("source_generation"):
+			_owned_monster_selector.set_item_text(i, _owned_monster_choice_label(i + 1, source))
+	_refresh_owned_monster_tooltip()
+	var dock := _combat_surface.get_node("%SkillDock") as V075MonsterPrivateSkillDock
+	if is_instance_valid(dock):
+		dock.refresh_display_language()
+
+
+func _refresh_owned_monster_tooltip() -> void:
+	var selector := _owned_monster_selector
+	var help := tr("选择要查看状态和使用私密技能的怪兽")
+	if selector.selected >= 0 and selector.selected < selector.item_count:
+		help = selector.get_item_text(selector.selected) + "\n" + help
+	selector.tooltip_text = help
+
+
+func _owned_monster_choice_label(number: int, public_source: Dictionary) -> String:
+	var name_text := tr(str(public_source.get("display_name", "怪兽")))
+	var region_id := str(public_source.get("region_id", ""))
+	var label := "%d · %s" % [number, name_text]
+	if not region_id.is_empty():
+		label += " · " + _region_label(region_id)
+	return label
+
+
 func _sync_owned_monster_selector(preferred: String) -> String:
 	var identities: Array[Dictionary] = []
 	var labels: Array[String] = []
@@ -7404,12 +7467,7 @@ func _sync_owned_monster_selector(preferred: String) -> String:
 		if identities.has(identity):
 			continue
 		identities.append(identity)
-		var name_text := str(public_source.get("display_name", "怪兽"))
-		var region_id := str(public_source.get("region_id", ""))
-		var label := "%d · %s" % [identities.size(), name_text]
-		if not region_id.is_empty():
-			label += " · " + _region_label(region_id)
-		labels.append(label)
+		labels.append(_owned_monster_choice_label(identities.size(), public_source))
 
 	if not _chosen_owned_monster.is_empty() and not identities.has(_chosen_owned_monster):
 		_chosen_owned_monster.clear()
@@ -7440,6 +7498,7 @@ func _sync_owned_monster_selector(preferred: String) -> String:
 			_owned_monster_selector.set_item_text(i, labels[i])
 		if identities[i]["source_instance_id"] == selected_id:
 			_owned_monster_selector.select(i)
+	_refresh_owned_monster_tooltip()
 	_owned_monster_selector.get_parent().visible = identities.size() > 1
 	_owned_monster_selector.disabled = _private_pending or _is_combat_terminal()
 	return selected_id
@@ -7453,6 +7512,7 @@ func _on_owned_monster_selected(index: int) -> void:
 		return
 	_chosen_owned_monster = (_owned_monster_selector.get_item_metadata(index) as Dictionary).duplicate()
 	_preferred_source_instance_id = str(_chosen_owned_monster["source_instance_id"])
+	_refresh_owned_monster_tooltip()
 	_combat_surface.call("apply_projection", _combat_projection, _preferred_source_instance_id)
 
 
@@ -7613,9 +7673,8 @@ func _apply_planet_first_card_readability(enabled: bool) -> void:
 		_bind_planet_first_supply_details()
 	elif is_instance_valid(_track_rail):
 		for card in _track_rail.get_children():
-			if card is Control and card.has_meta("v076_supply_detail_base_tooltip"):
-				card.tooltip_text = str(card.get_meta("v076_supply_detail_base_tooltip"))
-				card.remove_meta("v076_supply_detail_base_tooltip")
+			if card is V074TrackCardButton:
+				card.set_supply_details_available(false)
 
 
 func _bind_planet_first_supply_details() -> void:
@@ -7628,9 +7687,7 @@ func _bind_planet_first_supply_details() -> void:
 		var callback := _on_planet_first_supply_detail_input.bind(card)
 		if not card.gui_input.is_connected(callback):
 			card.gui_input.connect(callback)
-		if not card.tooltip_text.ends_with("\n右键查看完整详情"):
-			card.set_meta("v076_supply_detail_base_tooltip", card.tooltip_text)
-			card.tooltip_text += "\n右键查看完整详情"
+		card.set_supply_details_available(true)
 
 
 func _on_planet_first_supply_detail_input(event: InputEvent, card: V074TrackCardButton) -> void:
@@ -8398,11 +8455,11 @@ func _general_card_face_data(card: Dictionary) -> Dictionary:
 	# The actual owned instance remains the cost display authority. Registered
 	# definitions provide the same static cost for an owned transition DTO,
 	# which may omit instance fields. Purchase cash is a separate quote.
-	if card.has("primary_asset_cost"):
-		var primary_cost := int(card.get("primary_asset_cost", 0))
-		cost_label = "免费" if primary_cost == 0 else "%d %s资产" % [
+	if card.has("primary_asset_cost") or registered_definition.has("primary_asset_cost"):
+		var primary_cost := int(card.get("primary_asset_cost", registered_definition.get("primary_asset_cost", 0)))
+		cost_label = tr("免费") if primary_cost == 0 else tr("%d %s资产") % [
 			primary_cost,
-			_combat_color_label(color_id),
+			tr(_combat_color_label(color_id)),
 		]
 	var result := {
 		"name": name,
@@ -8432,8 +8489,8 @@ func _general_card_face_data(card: Dictionary) -> Dictionary:
 		"block_reason": disabled_reason,
 		"actions": _presentation_actions_for_card(matching_actions, use_case),
 		"keywords": [
-			{"text": use_case, "tooltip": "用途：%s" % use_case, "accent": Color("#fde68a")},
-			{"text": target_type, "tooltip": "目标类型：%s" % target_type, "accent": Color("#bfdbfe")},
+			{"text": use_case, "tooltip": tr("用途：%s") % tr(use_case), "accent": Color("#fde68a")},
+			{"text": target_type, "tooltip": tr("目标类型：%s") % tr(target_type), "accent": Color("#bfdbfe")},
 			{"text": legality_state, "tooltip": disabled_reason if not disabled_reason.is_empty() else "当前可以提交", "accent": Color("#86efac") if actionable else Color("#fca5a5")},
 		],
 		"keywords_authoritative": true,
@@ -8448,7 +8505,7 @@ func _general_card_face_data(card: Dictionary) -> Dictionary:
 		"illustration_silent_fallback": true,
 		"card_frame_key": "card.frame.normal",
 	}
-	result["tooltip"] = ReadableCardDetail.authorized_text(result) + "\n右键查看完整详情"
+	result["tooltip"] = ReadableCardDetail.authorized_text(result) + "\n" + tr("右键查看完整详情")
 	return result
 
 
@@ -8463,8 +8520,8 @@ func _presentation_actions_for_card(
 		var option := option_variant as Dictionary
 		result.append({
 			"label": "%s · %s" % [
-				use_case,
-				str(option.get("target_region_id", option.get("target_slot_id", "目标"))),
+				tr(use_case),
+				tr(_binding_target_label(option)),
 			],
 			"disabled": false,
 		})
@@ -8576,6 +8633,7 @@ func _refresh_queue() -> void:
 		var action_id := str(action.get("action_id", ""))
 		var row := _queue_rail.get_child(index)
 		row.set_meta(&"queue_action_id", action_id)
+		_refresh_facility_queue_row(index, row, action)
 		if focused_action_id.is_empty() or action_id != focused_action_id:
 			continue
 		restore = row.get_child(focused_column) as Button
@@ -9785,16 +9843,15 @@ func _refresh_history() -> void:
 			continue
 		lines.append(line)
 	if lines.is_empty():
-		lines.append("[color=#8ca2bd]等待第一条公开行动[/color]")
-		_current_action_banner.text = "当前：等待公开行动"
+		lines.append("[color=#8ca2bd]%s[/color]" % _feed_term("等待第一条公开行动"))
+		_current_action_banner.text = _feed_term("当前：等待公开行动")
 	elif not current_queue_feedback.is_empty():
-		_current_action_banner.text = "当前：入队 · %s → %s" % [
-			current_queue_feedback["subject_label"], current_queue_feedback["target_label"],
+		_current_action_banner.text = _feed_term("当前：入队 · %s → %s") % [
+			_feed_subject(current_queue_feedback), _feed_target(current_queue_feedback),
 		]
 	else:
-		_current_action_banner.text = "当前：%s" % _plain_public_action_line(
-			entries.back()
-		)
+		_current_action_banner.text = _public_feed_headline(entries.back())
+	_current_action_banner.tooltip_text = "" if entries.is_empty() else _plain_public_action_line(current_queue_feedback if not current_queue_feedback.is_empty() else entries.back())
 	_public_action_feed.text = "\n".join(lines)
 	_public_action_feed_visible_count = maxi(
 		_public_action_feed_visible_count,
@@ -9828,6 +9885,7 @@ func _sync_public_arrangement_source_anchors() -> void:
 func _refresh_central_public_action_arrangement() -> void:
 	if not is_instance_valid(_central_public_action_arrangement):
 		return
+	_central_public_action_arrangement.set("public_region_readout", _feed_region_text)
 	var runtime_projection: Dictionary = _v075_snapshot.get(
 		"v076_public_action_arrangement",
 		{}
@@ -10039,7 +10097,11 @@ func _on_central_public_entry_hovered(entry: Dictionary) -> void:
 		label = "一张匿名牌"
 	if owner.is_empty():
 		owner = "匿名玩家"
-	_current_action_banner.text = "当前：%s · %s · %s" % [owner, label, state]
+	var shown_state := V075PublicActionArrangement.public_state_text(state)
+	_current_action_banner.text = _feed_term("当前：%s · %s · %s") % [
+		_feed_value(owner, "匿名玩家"), _feed_value(label, "一张匿名牌"), _feed_term(shown_state, "公开状态"),
+	]
+	_current_action_banner.tooltip_text = _current_action_banner.text
 
 
 func _public_arrangement_private_key_count(
@@ -10315,6 +10377,72 @@ func _on_central_card_drop_requested(payload: Dictionary) -> void:
 	_render_target_choices(options, "central_drag")
 
 
+func _render_target_choices(options: Array, source_surface: String) -> void:
+	# The inherited buttons own the original bindings, input and focus.
+	super._render_target_choices(options, source_surface)
+	if _v075_card_domain(_selected_card_definition_id) != "facility":
+		return
+	# Legacy facility options omit action_domain. The current selected definition
+	# identifies them, while an explicitly different domain keeps its original UI.
+	for option: Dictionary in options:
+		if option.get("action_domain", "facility") != "facility":
+			return
+	for i in options.size():
+		var option := options[i] as Dictionary
+		var button := _region_popup_choices.get_child(i) as Button
+		button.set_meta(&"facility_choice_copy", {
+			"region": str(option.get("target_region_id", "")),
+			"mode": str(option.get("facility_action_mode", "")),
+			"role": str(CurrentCardPlayerText.FACILITY_NAMES.get(option.get("facility_type"), "设施")),
+			"industry": str(CurrentCardPlayerText.COLORS.get(option.get("industry_id"), "行业")),
+			"from_drop": source_surface == "central_drag",
+		})
+	_refresh_facility_choice_copy()
+
+
+func _facility_mode_text(mode: String) -> String:
+	return tr(str(FACILITY_ACTION_VERBS.get(mode, "设施行动")))
+
+
+func _facility_public_target_name(region_id: String) -> String:
+	var region := _feed_region_text(region_id)
+	return region if not region.is_empty() else tr("目标区域")
+
+
+func _refresh_facility_choice_copy() -> void:
+	if not is_instance_valid(_region_popup_choices) or not _region_popup.is_visible_in_tree():
+		return
+	var count := _region_popup_choices.get_child_count()
+	var from_drop := false
+	for child in _region_popup_choices.get_children():
+		if not child is Button or not child.has_meta(&"facility_choice_copy"):
+			return
+		var button := child as Button
+		var copy := button.get_meta(&"facility_choice_copy") as Dictionary
+		button.text = "%s · %s · %s · %s" % [
+			_facility_public_target_name(str(copy.region)), _facility_mode_text(str(copy.mode)), tr(str(copy.role)), tr(str(copy.industry)),
+		]
+		from_drop = bool(copy.from_drop)
+	if from_drop and count > 0:
+		_region_popup_title.text = tr("拖拽出牌 · 选择合法目标")
+		_region_popup_body.text = tr("这张牌有 %d 个合法目标；选择后在固定行动区确认。") % count
+
+
+func _refresh_facility_queue_row(index: int, row: Node, action: Dictionary) -> void:
+	if not row is HBoxContainer or row.get_meta(&"queue_action_id", "") != action.get("action_id"):
+		return
+	var definition_id := str(action.get("card_definition_id", ""))
+	if _v075_card_domain(definition_id) != "facility":
+		return
+	var label := row.get_child(QueueRowColumn.LABEL) as Label
+	label.text = "%d · %s → %s" % [
+		index + 1, tr(_card_type_label(definition_id)), _facility_public_target_name(str(action.get("target_region_id", ""))),
+	]
+	(row.get_child(QueueRowColumn.EARLIER) as Button).tooltip_text = tr("提前")
+	(row.get_child(QueueRowColumn.LATER) as Button).tooltip_text = tr("延后")
+	(row.get_child(QueueRowColumn.REMOVE) as Button).tooltip_text = tr("移除")
+
+
 func _refresh_card_interaction_snapshot() -> void:
 	# Refresh the viewer-authorized cache before a rapid requeue drop; this
 	# read-only edge never mutates authority, assets, ticks, or RNG.
@@ -10336,7 +10464,7 @@ func _append_unique_action_feed_entry(
 ) -> void:
 	var identity := str(entry.get("public_receipt_identity", ""))
 	if identity.is_empty():
-		identity = "fallback:%s" % _plain_public_action_line(entry)
+		identity = "fallback:%s" % _public_feed_dedup_text(entry)
 	if seen_receipts.has(identity):
 		_action_feed_duplicate_entry_count += 1
 		return
@@ -10387,6 +10515,10 @@ func _append_local_public_feedback(entry: Dictionary, queued_action_id := "", tr
 		"status_label": str(entry.get("status_label", "RESOLVED")),
 		"result_label": str(entry.get("result_label", "成功")),
 	}
+	if entry.has("feed_combat"):
+		sanitized["feed_combat"] = (entry["feed_combat"] as Dictionary).duplicate()
+	if entry.has("feed_region_id"):
+		sanitized["feed_region_id"] = str(entry["feed_region_id"])
 	_local_public_feedback.append(sanitized)
 	if track_purchase and not _viewer_player_id.is_empty() and _v075_snapshot.get("viewer_id") == _viewer_player_id:
 		_latest_track_purchase_feedback = {
@@ -10419,6 +10551,8 @@ func _append_combat_public_feedback(cue: Dictionary) -> void:
 		"action_label": _combat_map_cue_title(event_kind),
 		"subject_label": summary if not summary.is_empty() else "一张匿名牌",
 		"target_label": _region_label(_combat_cue_target_region(payload)),
+		"feed_region_id": _combat_cue_target_region(payload),
+		"feed_combat": _feed_combat_facts(event_kind, payload),
 		"cost_label": _public_asset_cost_label(payload),
 		"status_label": _public_status_label(event_kind, payload),
 		"result_label": _public_result_label(event_kind, payload),
@@ -10513,6 +10647,7 @@ func _public_history_entry(row: Dictionary) -> Dictionary:
 		"action_label": action_label,
 		"subject_label": _public_card_or_effect_label(row, reason, outcome),
 		"target_label": _region_label(target_region),
+		"feed_region_id": target_region if target_region.begins_with("region.") else "",
 		"cost_label": _public_asset_cost_label(row),
 		"status_label": str(display.get("status", "UNCONFIRMED")),
 		"result_label": str(display.get("result", "结果待确认")),
@@ -10540,6 +10675,8 @@ func _combat_history_entry(row: Dictionary) -> Dictionary:
 		"action_label": _combat_map_cue_title(event_kind),
 		"subject_label": summary if not summary.is_empty() else "一张匿名牌",
 		"target_label": _region_label(_combat_cue_target_region(payload)),
+		"feed_region_id": _combat_cue_target_region(payload),
+		"feed_combat": _feed_combat_facts(event_kind, payload),
 		"cost_label": _public_asset_cost_label(payload),
 		"status_label": _public_status_label(event_kind, payload),
 		"result_label": _public_result_label(event_kind, payload),
@@ -10582,23 +10719,244 @@ func _combat_public_display_payload(row: Dictionary) -> Dictionary:
 	return result
 
 
+func _feed_term(source: String, fallback := "公开效果") -> String:
+	# Only authored terms from this context are eligible. A future receipt field
+	# or debug identifier cannot accidentally become a player-facing caption.
+	var english := str(PUBLIC_FEED_ENGLISH.get_message(source, &"public_action_feed"))
+	if english.is_empty():
+		source = fallback
+		english = str(PUBLIC_FEED_ENGLISH.get_message(fallback, &"public_action_feed"))
+	return source if TranslationServer.get_locale().get_slice("_", 0) == "zh" else english
+
+
+func _feed_region_text(value: String) -> String:
+	# Region IDs are zero-based internal keys. Use the public map's own name
+	# so the displayed number agrees with the planet and target selector.
+	if value.begins_with("region."):
+		var projection := _snapshot.get("map_player_projection", {}) as Dictionary
+		if projection.is_empty():
+			projection = _v075_snapshot.get("map_player_projection", {}) as Dictionary
+		var popup := (projection.get("region_popup_by_id", {}) as Dictionary).get(value, {}) as Dictionary
+		value = str(popup.get("display_name", ""))
+	for prefix: String in ["Region ", "区域 "]:
+		if value.begins_with(prefix):
+			var suffix := value.trim_prefix(prefix)
+			if suffix.length() <= 4 and suffix.is_valid_int() and suffix.to_int() > 0:
+				return _feed_term("区域 %s") % suffix
+	return ""
+
+
+func _feed_value(value: String, fallback: String) -> String:
+	if value.begins_with("AI玩家 "):
+		var seat := value.trim_prefix("AI玩家 ")
+		if seat.is_valid_int() and seat.to_int() >= 1 and seat.to_int() <= 8:
+			return _feed_term("AI玩家 %d") % seat.to_int()
+	for prefix: String in ["公开成本 ", "资产消耗 "]:
+		if value.begins_with(prefix):
+			var amount := value.trim_prefix(prefix)
+			if amount.is_valid_int() and amount.to_int() >= 0:
+				return _feed_term(prefix + "%d") % amount.to_int()
+	var region := _feed_region_text(value)
+	if not region.is_empty():
+		return region
+	var colors := ["生命", "能源", "工业", "科技", "商业", "航运"]
+	if value in CurrentCardPlayerText.MONSTER_NAMES.values() or value in CurrentCardPlayerText.MILITARY_NAMES.values():
+		return tr(value)
+	for noun: String in ["工厂", "市场", "仓库"]:
+		if value.ends_with(noun) and value.trim_suffix(noun) in colors:
+			return tr(value)
+	if value.ends_with("商品") and value.trim_suffix("商品") in colors:
+		return _feed_term("%s商品") % _feed_term(value.trim_suffix("商品"))
+	var parts := value.split(" · ")
+	if parts.size() == 2 and parts[0] in ["工厂", "市场", "仓库", "军队", "怪兽"] and parts[1] in colors:
+		return "%s · %s" % [_feed_term(parts[0]), _feed_term(parts[1])]
+	return _feed_term(value, fallback)
+
+
+func _feed_combat_facts(event_kind: String, payload: Dictionary) -> Dictionary:
+	var facts := {"event": event_kind}
+	# These are the same published fields used by _combat_map_cue_summary.
+	# Private costs, actors, instance IDs and an arbitrary summary stay out.
+	for key: String in ["damage_amount", "new_rank", "source_rank", "region_damage_budget", "refresh_percent"]:
+		if payload.get(key) is int:
+			facts[key] = payload[key]
+	if payload.get("facility_type") in ["factory", "market", "warehouse"]:
+		facts["facility_type"] = payload["facility_type"]
+	return facts
+
+
+func _feed_combat_text(facts: Dictionary, status: String) -> String:
+	if status == "FIZZLED":
+		return _feed_term("行动未生效")
+	if status == "UNCONFIRMED":
+		return _feed_term("公开结果待确认")
+	match str(facts.get("event", "")):
+		"monster_refreshed":
+			if facts.has("refresh_percent"):
+				return _feed_term("同族牌恢复 %d%% 最大生命") % int(facts["refresh_percent"])
+			return _feed_term("同族牌恢复生命")
+		"monster_upgraded":
+			var level := int(facts.get("new_rank", facts.get("source_rank", 0)))
+			return _feed_term("升级至 L%d，旧技能冷却保持") % level if level > 0 else _feed_term("怪兽已升级")
+		"monster_trample_resolved":
+			if facts.has("region_damage_budget") or facts.has("damage_amount"):
+				return _feed_term("践踏伤害预算 %d") % int(facts.get("region_damage_budget", facts.get("damage_amount")))
+			return _feed_term("践踏已结算")
+		"monster_basic_attack":
+			if facts.has("damage_amount"):
+				return _feed_term("到达后基础攻击 · %d 伤害") % int(facts["damage_amount"])
+			return _feed_term("到达后基础攻击")
+		"monster_damaged":
+			if facts.has("damage_amount"):
+				return _feed_term("怪兽受到 %d 伤害") % int(facts["damage_amount"])
+			return _feed_term("怪兽受到伤害")
+		"facility_combat_damaged":
+			var facility := str({"factory": "工厂", "market": "市场", "warehouse": "仓库"}.get(facts.get("facility_type", ""), ""))
+			return _feed_term("%s受到战斗伤害") % _feed_term(facility) if not facility.is_empty() else _feed_term("设施受到战斗伤害")
+	var caption := str({
+		"monster_deployed": "怪兽已部署", "monster_replaced": "旧怪兽撤回，新怪兽部署",
+		"monster_moved": "沿动态地区最短路径移动", "monster_private_skill_resolved": "私密技能公开效果已结算",
+		"monster_downed": "怪兽倒地", "monster_destroyed": "怪兽被摧毁",
+		"military_region_assault": "区域总伤害预算已分配", "military_monster_assault": "锁定怪兽受到一次攻击",
+		"military_withdrawn": "任务完成，军队撤离并进入弃牌池", "armor_absorbed": "护甲吸收伤害",
+	}.get(facts.get("event", ""), "公开战斗效果"))
+	return _feed_term(caption)
+
+
+func _feed_subject(entry: Dictionary) -> String:
+	var facts := entry.get("feed_combat", {}) as Dictionary
+	if not facts.is_empty():
+		return _feed_combat_text(facts, str(entry.get("status_label", "UNCONFIRMED")))
+	return _feed_value(str(entry.get("subject_label", "")), "公开效果")
+
+
+func _feed_target(entry: Dictionary) -> String:
+	if entry.has("feed_region_id") and not str(entry["feed_region_id"]).is_empty():
+		var region := _feed_region_text(str(entry["feed_region_id"]))
+		return region if not region.is_empty() else _feed_term("公开目标")
+	return _feed_value(str(entry.get("target_label", "")), "未公布目标")
+
+
+func _feed_state(entry: Dictionary) -> String:
+	return _feed_term(V075PublicActionArrangement.public_state_text(str(entry.get("status_label", "UNCONFIRMED"))))
+
+
+func _configure_public_feed_keyboard() -> void:
+	_public_feed_scroll.focus_mode = Control.FOCUS_ALL
+	_public_feed_scroll.draw_focus_border = true
+	var outline := StyleBoxFlat.new()
+	outline.draw_center = false
+	outline.border_color = Color("#8adfea")
+	outline.set_border_width_all(2)
+	_public_feed_scroll.add_theme_stylebox_override(&"focus", outline)
+	_public_feed_scroll.gui_input.connect(_on_public_feed_gui_input)
+	var layout_button := %PlanetFirstLayoutButton as Button
+	var previous_pause_next := _pause_button.focus_next
+	var previous_layout_previous := layout_button.focus_previous
+	var sync_focus_order := func() -> void:
+		if not is_instance_valid(_pause_button) or not is_instance_valid(layout_button) or not is_instance_valid(_public_feed_scroll):
+			return
+		if not _public_feed_scroll.is_visible_in_tree():
+			_pause_button.focus_next = previous_pause_next
+			layout_button.focus_previous = previous_layout_previous
+			return
+		if not _pause_button.is_inside_tree() or not layout_button.is_inside_tree():
+			return
+		# These adjacent stable table controls straddle the visible history. They
+		# do not depend on the lifetime of individual cards in the rotating rail.
+		_pause_button.focus_next = _pause_button.get_path_to(_public_feed_scroll)
+		_public_feed_scroll.focus_previous = _public_feed_scroll.get_path_to(_pause_button)
+		_public_feed_scroll.focus_next = _public_feed_scroll.get_path_to(layout_button)
+		layout_button.focus_previous = layout_button.get_path_to(_public_feed_scroll)
+	_public_feed_scroll.visibility_changed.connect(sync_focus_order)
+	sync_focus_order.call()
+	_current_action_banner.mouse_filter = Control.MOUSE_FILTER_PASS
+	_refresh_public_feed_accessibility()
+
+
+func _refresh_public_feed_accessibility() -> void:
+	_public_feed_scroll.accessibility_name = tr("公开行动记录")
+	_public_feed_scroll.accessibility_description = tr("上下键逐行滚动，上下翻页键翻页，Tab 离开。")
+
+
+func _on_public_feed_gui_input(event: InputEvent) -> void:
+	if not _public_feed_scroll.has_focus() or not event is InputEventKey:
+		return
+	var key := event as InputEventKey
+	if not key.pressed or key.alt_pressed or key.ctrl_pressed or key.meta_pressed or key.shift_pressed:
+		return
+	var font := _public_action_feed.get_theme_font(&"normal_font")
+	var line := maxi(1, ceili(font.get_height(_public_action_feed.get_theme_font_size(&"normal_font_size"))))
+	var page := maxi(line, int(_public_feed_scroll.get_v_scroll_bar().page) - line)
+	match key.keycode:
+		KEY_UP:
+			_public_feed_scroll.scroll_vertical -= line
+		KEY_DOWN:
+			_public_feed_scroll.scroll_vertical += line
+		KEY_PAGEUP:
+			_public_feed_scroll.scroll_vertical -= page
+		KEY_PAGEDOWN:
+			_public_feed_scroll.scroll_vertical += page
+		_:
+			return
+	_public_feed_scroll.accept_event()
+
+
 func _public_action_line(entry: Dictionary) -> String:
-	return "[color=#7fd8d0]%s[/color] · [b]%s[/b] · %s → %s · [color=#8fb8e8]%s[/color] · %s · [color=#f0c76b]%s[/color]" % [
-		_bbcode_safe(str(entry.get("actor_label", "匿名玩家"))),
-		_bbcode_safe(str(entry.get("action_label", "行动"))),
-		_bbcode_safe(str(entry.get("subject_label", "一张匿名牌"))),
-		_bbcode_safe(str(entry.get("target_label", "公开目标"))),
-		_bbcode_safe(V075PublicActionArrangement.public_state_text(str(entry.get("status_label", "UNCONFIRMED")))),
-		_bbcode_safe(str(entry.get("cost_label", "成本已结算"))),
-		_bbcode_safe(str(entry.get("result_label", "结果待确认"))),
-	]
+	return _public_feed_detail(entry, true)
+
+
+func _plain_public_action_line(entry: Dictionary) -> String:
+	return _public_feed_detail(entry, false)
+
+
+func _public_feed_detail(entry: Dictionary, rich: bool) -> String:
+	var actor := _feed_value(str(entry.get("actor_label", "")), "匿名玩家")
+	var action := _feed_value(str(entry.get("action_label", "")), "行动")
+	var subject := _feed_subject(entry)
+	var target := _feed_target(entry)
+	var state := _feed_state(entry)
+	var parts: PackedStringArray = []
+	parts.append("[color=#7fd8d0]%s[/color]" % _bbcode_safe(actor) if rich else actor)
+	parts.append("[b]%s[/b]" % _bbcode_safe(action) if rich else action)
+	if target == _feed_term("未公布目标"):
+		parts.append(_bbcode_safe(subject) if rich else subject)
+	else:
+		parts.append("%s → %s" % [_bbcode_safe(subject), _bbcode_safe(target)] if rich else "%s → %s" % [subject, target])
+	parts.append("[color=#8fb8e8]%s[/color]" % _bbcode_safe(state) if rich else state)
+	var raw_cost := str(entry.get("cost_label", ""))
+	if raw_cost in ["无消耗", "免费取得", "零资产费 · 1个普通行动"] or raw_cost.begins_with("公开成本 ") or raw_cost.begins_with("资产消耗 "):
+		var cost := _feed_value(raw_cost, "")
+		if not cost.is_empty():
+			parts.append(_bbcode_safe(cost) if rich else cost)
+	var raw_result := str(entry.get("result_label", ""))
+	if not raw_result.is_empty() and not (raw_result == "成功" and entry.get("status_label") == "RESOLVED"):
+		var result := _feed_value(raw_result, "结果待确认")
+		if result != state and result != subject:
+			parts.append("[color=#f0c76b]%s[/color]" % _bbcode_safe(result) if rich else result)
+	return " · ".join(parts)
+
+
+func _public_feed_headline(entry: Dictionary) -> String:
+	var target := _feed_target(entry)
+	var action := _feed_value(str(entry.get("action_label", "")), "行动")
+	var status := str(entry.get("status_label", "UNCONFIRMED"))
+	var facts := entry.get("feed_combat", {}) as Dictionary
+	if status == "RESOLVED" and facts.get("event") == "facility_combat_damaged":
+		var named := str({"factory":"工厂受损", "market":"市场受损", "warehouse":"仓库受损"}.get(facts.get("facility_type", ""), ""))
+		action = tr(named) if not named.is_empty() else _feed_term("设施受损")
+	elif status in ["FIZZLED", "UNCONFIRMED"]:
+		action = _feed_state(entry)
+	if target in [_feed_term("公开目标"), _feed_term("未公布目标")]:
+		return action
+	return "%s · %s" % [target, action]
 
 
 func _bbcode_safe(value: String) -> String:
 	return value.replace("[", "［").replace("]", "］")
 
 
-func _plain_public_action_line(entry: Dictionary) -> String:
+func _public_feed_dedup_text(entry: Dictionary) -> String:
 	return "%s · %s · %s → %s · %s · %s" % [
 		str(entry.get("actor_label", "匿名玩家")),
 		str(entry.get("action_label", "行动")),
@@ -12157,9 +12515,7 @@ func _select_hand_card_without_rebuild(payload: Dictionary) -> void:
 	var summary := _card_summary(payload, "hand_dock")
 	_emit_playtest_event("card_selected", summary)
 	_emit_playtest_event("target_selection_started", summary)
-	_action_status.text = "已选 %s · 请选择地区目标" % _card_type_label(
-		_selected_card_definition_id
-	)
+	_action_status.text = tr("已选 %s · 请选择地区目标") % tr(_card_type_label(_selected_card_definition_id))
 	_set_hand_selection_visual(_selected_card_id)
 	# Region-target cards give the map primary pointer ownership.  The public
 	# arrangement remains the same presentation owner, but its expanded rail
@@ -12912,16 +13268,26 @@ func _update_current_action_panel() -> void:
 			var domain := _v075_card_domain(_selected_card_definition_id)
 			var facility_sync_pending := domain == "facility" and (not _v076_facility_target_context.is_empty() or _v076_facility_publication_busy())
 			var title := _card_type_label(_selected_card_definition_id)
-			_current_action_title.text = "打出卡牌 · %s" % title
+			_current_action_title.text = tr("打出卡牌 · %s") % tr(title)
 			var target_label := "请选择高亮目标"
 			if not _pending_confirm_binding.is_empty():
-				target_label = _binding_target_label(_pending_confirm_binding)
-			_current_action_details.text = "成本：%s资产 %d｜任务：%s\n目标：%s" % [
-				_combat_color_label(color_id),
-				cost,
-				"怪兽模式" if domain == "monster" else "公共批次行动",
-				target_label,
-			]
+				if domain == "facility":
+					target_label = _facility_public_target_name(str(_pending_confirm_binding.get("target_region_id", "")))
+				else:
+					target_label = _binding_target_label(_pending_confirm_binding)
+			var cost_copy := tr("免费") if cost == 0 else tr("{color}资产 {amount}").format({
+				"color": tr(_combat_color_label(color_id)), "amount": cost,
+			})
+			var action_copy := tr("怪兽模式") if domain == "monster" else tr("公共批次行动")
+			if domain == "facility" and FACILITY_ACTION_VERBS.has(_pending_confirm_binding.get("facility_action_mode")):
+				action_copy = _facility_mode_text(str(_pending_confirm_binding["facility_action_mode"]))
+			elif domain == "monster":
+				var chosen_mode := str(_pending_confirm_binding.get("monster_card_mode", ""))
+				if MONSTER_CARD_MODE_LABELS.has(chosen_mode):
+					action_copy = tr(MONSTER_CARD_MODE_LABELS[chosen_mode])
+			_current_action_details.text = tr("成本：{cost}｜任务：{action}\n目标：{target}").format({
+				"cost": cost_copy, "action": action_copy, "target": tr(target_label),
+			})
 			if str(card.get("card_type", "")) == "warehouse" and _commodity_candidate_enabled() \
 					and ((_v075_snapshot.get("commodity_economy", {}) as Dictionary).get("warehouse_buffers") is Array):
 				_current_action_details.text += "\n试行仓库：缓冲余货，实际售出才计GDP"
@@ -12938,7 +13304,7 @@ func _update_current_action_panel() -> void:
 				if not _pending_confirm_binding.is_empty()
 				else "当前没有合法目标"
 				if legal_count == 0
-				else "可选合法目标 %d 个" % legal_count
+				else tr("可选合法目标 %d 个") % legal_count
 			)
 			_current_action_reason.visible = true
 			_current_action_confirm_button.text = "确认出牌"
@@ -13057,8 +13423,13 @@ func _update_current_action_panel() -> void:
 			_current_action_reason.visible = true
 		_:
 			_current_action_title.text = "当前行动 · 请选择卡牌"
-			var hand_help := "在牌轨按 H 到手牌，Shift+F10 看全文。" if _active_hand_category == "general" else "按 Tab 浏览牌桌。"
-			_current_action_details.text = hand_help + "\n点击手牌选择行动。" + HAND_DRAG_HELP
+			var hand_help := tr("在牌轨按 H 到手牌，Shift+F10 看全文。") if _active_hand_category == "general" else tr("按 Tab 浏览牌桌。")
+			var opening_help := _opening_build_prompt()
+			if opening_help.is_empty():
+				_current_action_details.text = hand_help + "\n" + tr("点击手牌选择行动。") + " " + tr(HAND_DRAG_HELP)
+			else:
+				_current_action_title.text = tr("在星球上建造")
+				_current_action_details.text = opening_help
 			_current_action_reason.text = ""
 			_current_action_reason.visible = false
 			_current_action_confirm_button.text = "确认"
@@ -13072,6 +13443,34 @@ func _update_current_action_panel() -> void:
 		_current_action_confirm_button.disabled = true
 	_update_v076_queue_control_minimum(get_viewport_rect().size)
 	_schedule_v076_dock_minimum_settle()
+
+
+func _opening_build_prompt() -> String:
+	if _v075_snapshot.get("phase") != "submission" or int(_v075_snapshot.get("batch_number", 0)) != 1 or _active_hand_category != "general":
+		return ""
+	if not _live_owned_card_queue_feedback().is_empty():
+		return tr("行动已排队。锁定提交后，查看实际结算结果。")
+	var facts := (_v075_snapshot.get("personal_dbg", {}) as Dictionary).get("facts", {}) as Dictionary
+	var free_starters := {}
+	for card: Dictionary in facts.get("hand", []):
+		var role := str(card.get("card_type", ""))
+		var id := str(card.get("instance_id", ""))
+		if role in ["factory", "market"] and str(card.get("definition_id", "")).begins_with("starter.facility.") and card.get("primary_asset_cost") == 0 and not _pending_public_card_instance_ids.has(id):
+			free_starters[id] = role
+	var buildable := {}
+	for option: Dictionary in _v075_snapshot.get("legal_actions", []):
+		var id := str(option.get("card_instance_id", ""))
+		if free_starters.has(id) and option.get("facility_action_mode") == "BUILD_NEW":
+			buildable[free_starters[id]] = true
+			if buildable.size() == 2:
+				break
+	if buildable.has("factory") and buildable.has("market"):
+		return tr("从手牌选工厂或市场（0 资产）。\n选区、确认，再锁定提交。")
+	if buildable.has("factory"):
+		return tr("从手牌选工厂（0 资产）。\n选区、确认，再锁定提交。")
+	if buildable.has("market"):
+		return tr("从手牌选市场（0 资产）。\n选区、确认，再锁定提交。")
+	return ""
 
 
 func _selected_hand_card() -> Dictionary:
@@ -13140,6 +13539,7 @@ func _register_selected_card_transition_source() -> void:
 
 
 func _apply_hand_drag_affordance() -> void:
+	var drag_help := tr(HAND_DRAG_HELP)
 	for child in _hand_rail.get_children():
 		if not child.has_method("payload"):
 			continue
@@ -13151,8 +13551,8 @@ func _apply_hand_drag_affordance() -> void:
 			continue
 		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		var base_tooltip := card.tooltip_text.strip_edges()
-		if not base_tooltip.ends_with(HAND_DRAG_HELP):
-			card.tooltip_text = HAND_DRAG_HELP if base_tooltip.is_empty() else "%s\n%s" % [base_tooltip, HAND_DRAG_HELP]
+		if not base_tooltip.ends_with(drag_help):
+			card.tooltip_text = drag_help if base_tooltip.is_empty() else "%s\n%s" % [base_tooltip, drag_help]
 		if card is V075InteractiveCardFace:
 			var face := (card as V075InteractiveCardFace).card_face()
 			if is_instance_valid(face):
@@ -13554,7 +13954,7 @@ func _refresh_public_end_progress(snapshot: Dictionary) -> void:
 func _refresh_track_cash_heading(snapshot: Dictionary) -> void:
 	if not is_instance_valid(_track_heading):
 		return
-	var caption := _track_heading_caption
+	var caption := tr(_track_heading_caption)
 	var track: Variant = snapshot.get("unified_track")
 	var view: Variant = snapshot.get("v076_own_track_purchase_quotes")
 	if (
@@ -13567,7 +13967,7 @@ func _refresh_track_cash_heading(snapshot: Dictionary) -> void:
 		and view.get("schema_version") == "v076.own_track_purchase_quotes.v1"
 		and view.get("credits_remaining") is int and view["credits_remaining"] >= 0
 	):
-		caption += " · 现金 %d" % view["credits_remaining"]
+		caption += tr(" · 现金 %d") % view["credits_remaining"]
 	if _track_heading.text != caption:
 		_track_heading.text = caption
 
@@ -13696,24 +14096,19 @@ func _render_monster_card_mode_popup(payload: Dictionary, focus_deployment := fa
 		if mode_options.is_empty():
 			var unavailable := Label.new()
 			unavailable.custom_minimum_size = Vector2(0.0, 26.0)
-			unavailable.text = "%s · 当前不可用" % str(
-				MONSTER_CARD_MODE_LABELS.get(mode, mode)
-			)
+			unavailable.text = tr("%s · 当前不可用") % tr(MONSTER_CARD_MODE_LABELS[mode])
 			unavailable.add_theme_color_override(
 				"font_color",
 				Color("#68788d")
 			)
 			_region_popup_choices.add_child(unavailable)
-	_region_popup_body.text = (
+	_region_popup_body.text = tr(
 		"[indent][b]%s[/b] · %s\n"
 		+ "模式在锁定前选择；结算时不会自动转换。\n"
 		+ "可用模式 %d / %d · 目标选项 %d[/indent]"
 	) % [
-		_card_type_label(str(payload.get("definition_id", ""))),
-		str(COLOR_LABELS.get(
-			str(payload.get("primary_color", "")),
-			payload.get("primary_color", "")
-		)),
+		tr(_card_type_label(str(payload.get("definition_id", "")))),
+		tr(_combat_color_label(str(payload.get("primary_color", "")))),
 		available_mode_count,
 		MONSTER_CARD_MODES.size(),
 		options.size(),
@@ -13768,10 +14163,10 @@ func _monster_mode_target_label(option: Dictionary) -> String:
 	var mode := str(option.get("monster_card_mode", ""))
 	var region_label := _region_label(str(option.get("target_region_id", "")))
 	if mode == "DEPLOY_NEW":
-		return "部署至 %s" % region_label
+		return tr("部署至 %s") % region_label
 	if mode == "REPLACE_EXISTING":
-		return "现有怪兽 → %s" % region_label
-	return "现有怪兽 · %s" % region_label
+		return tr("现有怪兽 → %s") % region_label
+	return tr("现有怪兽 · %s") % region_label
 
 
 func _queue_monster_card_mode(option: Dictionary) -> void:
@@ -13799,11 +14194,8 @@ func _queue_monster_card_mode(option: Dictionary) -> void:
 		)).to_lower(),
 		"source_surface": "monster_mode_popup",
 	})
-	_action_status.text = "%s · 已预绑定，等待锁定" % str(
-		MONSTER_CARD_MODE_LABELS.get(
-			str(current.get("monster_card_mode", "")),
-			current.get("monster_card_mode", "")
-		)
+	_action_status.text = tr("%s · 已预绑定，等待锁定") % tr(
+		MONSTER_CARD_MODE_LABELS[str(current["monster_card_mode"])]
 	)
 	_pending_confirm_binding = current
 	_pending_target_event = {

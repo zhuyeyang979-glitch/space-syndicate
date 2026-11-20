@@ -218,10 +218,13 @@ func _compact_caption() -> String:
 	# Consume only the Coordinator's already player-facing text. Full goals,
 	# limits and progress sentences remain unchanged in the scrollable panel.
 	var lines := _goal.text.split("\n", false)
-	var title := str(lines[0]).strip_edges() if not lines.is_empty() else "当前章节"
+	var title := str(lines[0]).strip_edges() if not lines.is_empty() else tr("当前章节")
 	var progress: Array[String] = []
 	for raw: String in lines:
 		var line := raw.strip_edges()
+		if line.begins_with(tr("建造进度：")):
+			progress.append(line)
+			continue
 		if line.begins_with("购入：") or line.begins_with("购牌：") \
 			or line.begins_with("活跃家族：") or line.begins_with("建成：") \
 			or line.begins_with("付费建成：") or line.begins_with("已保有设施："):
@@ -229,9 +232,10 @@ func _compact_caption() -> String:
 			short_line = short_line.replace("购牌：已确认 ", "购牌 ").replace(" 张普通设施卡。", "").replace(" 张怪兽卡。", "")
 			short_line = short_line.replace("购入：", "购入 ").replace(" 张 I 阶军队；抽回：", " · 抽回 ").replace(" 张。", "")
 			progress.append(short_line)
+	var caption := tr("%s · 查看目标") % title
 	if progress.is_empty():
-		return title + " · 查看目标"
-	return title + " · 查看目标\n" + "  ".join(progress)
+		return caption
+	return caption + "\n" + "  ".join(progress)
 
 
 func _build_surface() -> void:

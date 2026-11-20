@@ -98,6 +98,19 @@ func configure(
 		_apply_visual_state(false)
 
 
+func refresh_language_copy(copy: Dictionary) -> void:
+	if not _has_configured_inputs or not is_node_ready():
+		return
+	# Preserve visual staging, input gates, metadata, current selection and leases.
+	for field: String in ["name", "type", "rank", "cost", "route", "effect", "short_effect", "summary", "full_effect", "requirement", "use_case", "purpose", "target", "target_type", "actions", "keywords", "tooltip"]:
+		if copy.has(field):
+			_presentation_data[field] = copy[field]
+	_face.set_card_data(_presentation_data)
+	tooltip_text = str(_presentation_data.get("tooltip", _face.tooltip_text))
+	_face.tooltip_text = tooltip_text
+	ReadableCardDetail.refresh_open_for(self, _presentation_data)
+
+
 func payload() -> Dictionary:
 	return _payload.duplicate(true)
 

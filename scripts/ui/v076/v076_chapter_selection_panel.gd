@@ -251,11 +251,14 @@ func _add_chapter_card(row: Dictionary) -> void:
 	var state := "未解锁" if not bool(row["unlocked"]) else "已完成" if bool(row["completed"]) else "可开始"
 	var chip := _add_text(header, state, 16, Color("#22c55e") if bool(row["unlocked"]) else Color("#fbbf24"))
 	chip.custom_minimum_size.x = 76.0
-	_add_text(stack, "目标：" + str(row["objective"]), 18, Color("#e2e8f0"))
-	_add_text(stack, "初始设定：\n" + "\n".join(row["initial_setup_lines"] as Array), 16, Color("#cbd5e1"))
+	_add_text(stack, tr("目标：%s", "chapter_select") % tr(str(row["objective"])), 18, Color("#e2e8f0"))
+	var setup_lines: Array[String] = []
+	for line in row["initial_setup_lines"]:
+		setup_lines.append(tr(str(line)))
+	_add_text(stack, tr("初始设定：\n%s") % "\n".join(setup_lines), 16, Color("#cbd5e1"))
 	var reason := "本章已完成，可以重新挑战。" if bool(row["completed"]) else "已解锁，可按以上设定开始。"
 	if not bool(row["unlocked"]):
-		reason = "解锁条件：" + str(row["lock_reason"])
+		reason = tr("解锁条件：%s") % tr(str(row["lock_reason"]))
 	_add_text(stack, reason, 16, Color("#94a3b8") if bool(row["unlocked"]) else Color("#fbbf24"))
 	var action_row := HBoxContainer.new()
 	stack.add_child(action_row)
@@ -419,7 +422,7 @@ func _request_start(chapter_id: String, source_button: Button) -> void:
 	_focus_chapter_id = chapter_id
 	_focus_variant_id = ""
 	_pending_id = chapter_id
-	_status.text = "正在开始：" + str(row["title"])
+	_status.text = tr("正在开始：%s") % tr(str(row["title"]))
 	_refresh_button_states()
 	_close_button.grab_focus()
 	chapter_start_requested.emit(chapter_id)

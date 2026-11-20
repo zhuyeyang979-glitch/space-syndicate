@@ -1114,6 +1114,8 @@ func _root_lobby_snapshot() -> Dictionary:
 	var can_start_new_game := true
 	var flow := _v075_application_flow()
 	var standard := flow != null
+	var chapters := get_node_or_null(chapter_coordinator_path) if not chapter_coordinator_path.is_empty() else null
+	var first_game: bool = not can_continue and is_instance_valid(chapters) and chapters.has_method("offer_first_game") and bool(chapters.call("offer_first_game"))
 	var setup_detail := "设置席位、地图和种子" if standard else "先设置席位、AI、角色与起始怪兽牌"
 	var commodity_tooltip := "真实商品产销、仓储与物流；全场设施行动达到本局目标后结算；胜者仍按设施、资产、座位比较，GDP不直接判胜。仅支持新局，暂不支持中途保存。"
 	if standard:
@@ -1140,8 +1142,12 @@ func _root_lobby_snapshot() -> Dictionary:
 			{"text": "排名｜设施优先", "accent": Color("#c084fc"), "tooltip": "设施数相同时比较六色总资产，再按公开席位顺序决定名次。"} if standard else {"text": "牌轨 匿名｜亮牌不亮人", "accent": Color("#c084fc"), "tooltip": "出牌公开，牌主隐藏。"},
 		],
 		"actions": [
-			{"id": "tutorial_chapters", "kicker": "00｜入门", "label": "教学章节", "detail": "从零建造：目标、重试和本机进度", "tooltip": "选择教学关卡" if can_start_new_game else "请先完成当前对局", "accent": Color("#38bdf8"), "disabled": not can_start_new_game},
-			{"id": "new_run", "kicker": "01｜开桌", "label": "开始新局", "detail": setup_detail if can_start_new_game else "当前对局进行中，请先继续牌桌", "tooltip": "进入开局准备" if can_start_new_game else "完成当前对局后可开始新局", "accent": Color("#22c55e"), "featured": true, "disabled": not can_start_new_game},
+			{"id": "tutorial_chapters", "kicker": "00｜入门",
+				"label": "你的第一局" if first_game else "教学章节",
+				"detail": "在星球上建造第一座工厂或市场。" if first_game else "从零建造：目标、重试和本机进度",
+				"tooltip": "进入第一章，自己选择建造路线。" if first_game else "选择教学关卡" if can_start_new_game else "请先完成当前对局",
+				"accent": Color("#38bdf8"), "featured": first_game, "disabled": not can_start_new_game},
+			{"id": "new_run", "kicker": "01｜开桌", "label": "开始新局", "detail": setup_detail if can_start_new_game else "当前对局进行中，请先继续牌桌", "tooltip": "进入开局准备" if can_start_new_game else "完成当前对局后可开始新局", "accent": Color("#22c55e"), "featured": not first_game, "disabled": not can_start_new_game},
 			{"id": "compendium", "kicker": "02｜资料", "label": "资料库", "detail": "浏览标准牌与起始牌的公开定义", "accent": Color("#f472b6")},
 		],
 		"utilities": [

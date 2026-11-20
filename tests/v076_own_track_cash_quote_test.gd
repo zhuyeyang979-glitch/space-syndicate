@@ -7,7 +7,7 @@ const Owner := preload("res://scripts/v075_runtime/v075_runtime_owner.gd")
 const MAIN_SCENE := "res://scenes/main.tscn"
 const TrackButton := preload("res://scripts/ui/v074/v074_track_card_button.gd")
 const Feedback := preload("res://scripts/ui/v076/v076_player_action_feedback.gd")
-const Composition := preload("res://scenes/runtime/V075RuntimeComposition.tscn")
+const COMPOSITION_SCENE := "res://scenes/runtime/V075RuntimeComposition.tscn"
 const TrackCore := preload("res://scripts/v07_semantic/v07_unified_card_track_core.gd")
 
 var _checks := 0
@@ -39,6 +39,10 @@ func _run() -> void:
 		"human_fun_proven": false,
 	}))
 	quit(0 if _failures.is_empty() else 1)
+
+
+func _expected_stock_copy(chinese: String, english: String) -> String:
+	return english if TranslationServer.get_locale().get_slice("_", 0) == "en" else chinese
 
 
 func _test_cash_authority() -> void:
@@ -135,8 +139,8 @@ func _test_private_display_contract() -> void:
 	var display_payload := normal.duplicate(true)
 	display_payload["normal_card_cash_quote"] = local_quote
 	button.configure(display_payload, "蓝锋骑士", "5 生命资产", null, Color.WHITE, "L4")
-	_expect((button.get("_meta") as Label).text.contains("现金 1") and not (button.get("_meta") as Label).text.contains("5 生命资产"), "actual_track_button_face_uses_cash_price_from_own_payload")
-	_expect(button.tooltip_text.contains("余款 24") and button.tooltip_text.contains("弃牌堆") and button.tooltip_text.contains("打出资产费另计"), "track_tooltip_makes_price_and_dbg_acquisition_route_readable")
+	_expect((button.get("_meta") as Label).text == _expected_stock_copy("现金 1 · 弃牌堆", "1 cash · Discard") and not (button.get("_meta") as Label).text.contains("5 生命资产"), "actual_track_button_face_uses_cash_price_from_own_payload")
+	_expect(button.tooltip_text.contains(_expected_stock_copy("购买费用：现金 1（余款 24）。", "Price: 1 cash. Current balance: 24.")) and button.tooltip_text.contains(_expected_stock_copy("先进入弃牌堆，之后洗牌抽回", "Goes to your discard pile. Draw it after reshuffling.")) and button.tooltip_text.contains(_expected_stock_copy("打出资产费另计", "Its play cost is separate.")), "track_tooltip_makes_price_and_dbg_acquisition_route_readable")
 	var exhausted := cash.capture_checkpoint_v1()
 	exhausted["credits"] = 0
 	cash.rollback_v1(exhausted) # Explicit fixture only; no production/gameplay grant.
@@ -148,7 +152,8 @@ func _test_private_display_contract() -> void:
 	var exact_shortfall_text := str(screen.call("_own_track_purchase_cost_text", exhausted_quote))
 	_expect(exact_shortfall_text == "需要¥1｜现有¥0｜还差¥1", "exhausted_quote_formats_exact_needed_current_and_shortfall")
 	button.configure(display_payload, "蓝锋骑士", "", null, Color.WHITE, "L4")
-	_expect(button.tooltip_text.contains("现金不足") and (button.get("_meta") as Label).text.contains("现金不足") and str(button.get_meta("human_claimability_label", "")) == "不可取得", "retained_card_refresh_shows_specific_cash_disabled_feedback")
+	_expect(button.tooltip_text.contains(_expected_stock_copy("现金不足，暂时不能购买普通牌。", "You need more cash to buy this card.")) and (button.get("_meta") as Label).text == _expected_stock_copy("现金 1 · 现金不足", "1 cash · Low cash") and str(button.get_meta("human_claimability_label", "")) == "不可取得", "retained_card_refresh_shows_specific_cash_disabled_feedback")
+	_check_legacy_supply_copy(display_payload, local_quote)
 	var action_details := screen.get("_current_action_details") as Label
 	var action_reason := screen.get("_current_action_reason") as Label
 	var action_confirm := screen.get("_current_action_confirm_button") as Button
@@ -177,38 +182,66 @@ func _test_track_cash_heading(owner: Node, screen: Control, snapshot: Dictionary
 		private_track["own_segment_items"] = items
 		sample[view_key] = owner.call("_v076_own_track_purchase_quotes", viewer, sample)
 		screen.call("_refresh_track_cash_heading", sample)
-		_expect(heading.text == "统一卡牌轨 · 现金 24" and sample[view_key]["quotes_by_source_id"].is_empty(), "balance is independent of ordinary offers")
+		_expect(heading.text == _expected_stock_copy("统一卡牌轨 · 现金 24", "Shared supply · Cash 24") and sample[view_key]["quotes_by_source_id"].is_empty(), "balance is independent of ordinary offers")
 	var quote: Dictionary = sample[view_key]
 	quote["credits_remaining"] = 0
 	screen.call("_refresh_track_cash_heading", sample)
-	_expect(heading.text == "统一卡牌轨 · 现金 0", "zero is a real account balance")
+	_expect(heading.text == _expected_stock_copy("统一卡牌轨 · 现金 0", "Shared supply · Cash 0"), "zero is a real account balance")
 	for malformed in [null, -1, "0"]:
 		quote["credits_remaining"] = malformed
 		screen.call("_refresh_track_cash_heading", sample)
-		_expect(heading.text == "统一卡牌轨", "malformed balance is hidden")
+		_expect(heading.text == _expected_stock_copy("统一卡牌轨", "Shared supply"), "malformed balance is hidden")
 	quote.erase("credits_remaining")
 	screen.call("_refresh_track_cash_heading", sample)
-	_expect(heading.text == "统一卡牌轨", "legacy quote without a balance is hidden")
+	_expect(heading.text == _expected_stock_copy("统一卡牌轨", "Shared supply"), "legacy quote without a balance is hidden")
 	quote["credits_remaining"] = 24
 	screen.call("_refresh_track_cash_heading", sample)
 	screen.set("_viewer_player_id", rival)
 	screen.call("_refresh_track_cash_heading", sample)
-	_expect(heading.text == "统一卡牌轨", "one seat cannot retain another seat's cash")
+	_expect(heading.text == _expected_stock_copy("统一卡牌轨", "Shared supply"), "one seat cannot retain another seat's cash")
 	screen.set("_viewer_player_id", viewer)
 	for field in ["schema_version", "viewer_id"]:
 		var original: Variant = quote[field]
 		quote[field] = "unrelated"
 		screen.call("_refresh_track_cash_heading", sample)
-		_expect(heading.text == "统一卡牌轨", "unrelated private quote is hidden")
+		_expect(heading.text == _expected_stock_copy("统一卡牌轨", "Shared supply"), "unrelated private quote is hidden")
 		quote[field] = original
 	sample["unified_track"].erase("viewer_private_facts")
 	screen.call("_refresh_track_cash_heading", sample)
-	_expect(heading.text == "统一卡牌轨" and (owner.call("_v076_own_track_purchase_quotes", viewer, sample) as Dictionary).is_empty(), "a public-only track cannot authorize the cash balance")
+	_expect(heading.text == _expected_stock_copy("统一卡牌轨", "Shared supply") and (owner.call("_v076_own_track_purchase_quotes", viewer, sample) as Dictionary).is_empty(), "a public-only track cannot authorize the cash balance")
 	screen.set("_viewer_player_id", bound_viewer)
 
 
+func _check_legacy_supply_copy(display: Dictionary, local_quote: Dictionary) -> void:
+	var button := TrackButton.new()
+	var copy := display.duplicate(true)
+	var quote := local_quote.duplicate(true)
+	quote.erase("credits_remaining")
+	quote.erase("acquisition_route")
+	copy["normal_card_cash_quote"] = quote
+	button.configure(copy, "蓝锋骑士", "5 生命资产", null, Color.WHITE, "L4")
+	_expect((button.get("_meta") as Label).text == _expected_stock_copy("现金 1 · 弃牌堆", "1 cash · Discard") and button.tooltip_text.contains(_expected_stock_copy("购买费用：现金 1。", "Price: 1 cash.")) and not button.tooltip_text.contains(_expected_stock_copy("余款", "balance:")), "legacy_known_price_omits_missing_balance")
+	_expect((button.get("_badge") as Label).text == "L4", "nonrail_configure_keeps_callers_badge")
+	for incomplete in [{}, {"schema_version":"v076.normal_card_cash_quote.v1"}, {"schema_version":"v076.normal_card_cash_quote.v1","cash_price":"1"}, {"schema_version":"v076.normal_card_cash_quote.v1","cash_price":-1}]:
+		copy["normal_card_cash_quote"] = incomplete
+		button.configure(copy, "蓝锋骑士", "5 生命资产", null, Color.WHITE, "L4")
+		_expect((button.get("_meta") as Label).text == _expected_stock_copy("购买价待确认", "Price pending") and not button.tooltip_text.contains(_expected_stock_copy("现金 0", "0 cash")), "unquoted_or_malformed_price_remains_unknown")
+	var rejected := local_quote.duplicate(true)
+	rejected["credits_remaining"] = 0
+	rejected["credits_affordable"] = false
+	rejected["disabled_text"] = "specific published reason"
+	copy["normal_card_cash_quote"] = rejected
+	button.configure(copy, "蓝锋骑士", "5 生命资产", null, Color.WHITE, "L4")
+	_expect(button.tooltip_text.contains("specific published reason") and str(button.get_meta("human_claimability_label")) == "不可取得", "supplied_rejection_survives_retained_card_refresh")
+	button.free()
+
+
 func _test_formal_purchase() -> void:
-	var flow := Composition.instantiate()
+	var composition := load(COMPOSITION_SCENE) as PackedScene
+	if composition == null:
+		_expect(false, "real composition scene loads for the acquisition test")
+		return
+	var flow := composition.instantiate()
 	root.add_child(flow)
 	await process_frame
 	var started := _submit(flow, "new_game.start", {"player_count": 4, "seed": 900626424, "map_seed": 900626424, "region_count": 16, "geography_complexity": "STANDARD", "land_ocean_profile": "BALANCED"})

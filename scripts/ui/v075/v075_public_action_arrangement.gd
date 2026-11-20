@@ -23,9 +23,7 @@ const CardDefinitions := preload(
 const PresentationReceiptIdentity := preload(
 	"res://scripts/v075/presentation/v075_presentation_receipt_identity_v2.gd"
 )
-const CARD_RUNTIME_CATALOG_V06 := preload(
-	"res://resources/cards/runtime/card_runtime_catalog_v06.tres"
-)
+const CurrentCardPlayerText := preload("res://scripts/ui/v076/v076_current_card_player_text.gd")
 const CARD_ILLUSTRATION_CATALOG := preload(
 	"res://resources/presentation/alpha01_card_illustration_catalog.tres"
 )
@@ -156,7 +154,7 @@ var _transition_failure_count := 0
 var _anchor_transition_retired_count := 0
 var _last_anchor_transition_retirement: Dictionary = {}
 var _last_hover_entry: Dictionary = {}
-var _catalog_snapshot_cache: Dictionary = {}
+var public_region_readout := Callable()
 var _drawer_panel_input_intercept_count := 0
 var _drawer_handle_input_count := 0
 var _drawer_root_input_intercept_count := 0
@@ -402,6 +400,7 @@ func apply_public_arrangement(
 	_build_popout()
 	var raw_phase := str(projection_context.get("phase", ""))
 	var projection_signature := {
+		"locale": TranslationServer.get_locale(),
 		"phase": raw_phase,
 		"batch_id": str(projection_context.get("batch_id", "")),
 		"revision": int(projection_context.get("revision", -1)),
@@ -495,10 +494,10 @@ func apply_public_arrangement(
 		if not _popout_expanded:
 			_set_popout_expanded(true, true)
 	if is_instance_valid(_popout_count):
-		_popout_count.text = "%d 张" % entries.size()
+		_popout_count.text = tr("1 张") if entries.size() == 1 else tr("%d 张") % entries.size()
 	if is_instance_valid(_popout_handle):
 		_popout_handle.text = "▤ %d ›" % entries.size()
-		_popout_handle.tooltip_text = "公开排列 · %d 张 · 展开" % entries.size()
+		_popout_handle.tooltip_text = tr("公开排列 · 展开")
 	if had_content and is_inside_tree():
 		_arrangement_animation_count += 1
 		modulate = Color(0.78, 0.9, 1.0, 0.86)
@@ -1169,7 +1168,7 @@ func _resolution_public_label(receipt: Dictionary) -> String:
 	if facility_type.is_empty():
 		facility_type = str((receipt.get("action_binding", {}) as Dictionary).get("facility_type", ""))
 	if not facility_type.is_empty():
-		return {"factory": "工厂", "market": "市场", "warehouse": "仓库"}.get(facility_type, facility_type)
+		return {"factory": "工厂", "market": "市场", "warehouse": "仓库"}.get(facility_type, "设施")
 	return "战斗行动" if domain in ["monster", "military"] else "公开行动"
 
 
@@ -1190,10 +1189,18 @@ func _update_resolution_header() -> void:
 		_popout_phase.text = _last_public_phase
 		return
 	var label := _resolution_public_label(_resolution_current_receipt)
-	var detail := _resolution_public_detail(_resolution_current_receipt)
-	_popout_phase.text = "%s · %s" % [public_state_text(_resolution_stage), label]
+	var receipt := _resolution_current_receipt
+	var detail := tr(str(public_outcome_display(receipt).get("result", "结果待确认")))
+	var target := str(receipt.get("target_region_id", ""))
+	if target.is_empty():
+		target = str(receipt.get("region_id", ""))
+	if not target.is_empty() and public_region_readout.is_valid():
+		var region := str(public_region_readout.call(target))
+		if not region.is_empty():
+			detail += " · " + region
+	_popout_phase.text = "%s · %s" % [tr(public_state_text(_resolution_stage)), tr(label)]
 	if is_instance_valid(_popout_detail):
-		_popout_detail.text = "%s · %s" % [label, detail]
+		_popout_detail.text = "%s · %s" % [tr(label), detail]
 
 
 func register_card_source_transition(
@@ -1552,14 +1559,11 @@ func _render_card_faces_sync(entries: Array) -> void:
 			face = wrapper.get_child(wrapper.get_child_count() - 1) \
 				as V075InteractiveCardFace
 		_popout_card_rail.move_child(wrapper, index)
-		var seat_text := str(entry.get(
-			"seat_label",
-			entry.get("owner_hint", "公开")
-		))
+		var seat_text := _arrangement_seat(entry)
 		if seat.text != seat_text:
 			seat.text = seat_text
 		var repeat_entry_started_usec: int = Time.get_ticks_usec()
-		var entry_signature := var_to_str(entry)
+		var entry_signature := TranslationServer.get_locale() + ":" + var_to_str(entry)
 		var repeat_entry_changed: bool = new_wrapper or str(wrapper.get_meta(
 			"entry_signature",
 			""
@@ -1609,9 +1613,7 @@ func _render_card_faces_sync(entries: Array) -> void:
 		if is_new_entry and _is_ai_public_card_entry(entry):
 			_queue_anchor_transition(entry)
 	if latest_face != null:
-		_popout_preview_label.text = "最新：%s · Hover 查看效果" % str(
-			_last_entries.back().get("label", "公开牌")
-		)
+		_popout_preview_label.text = tr("最新：%s · Hover 查看效果") % _arrangement_entry_name(_last_entries.back())
 	_v076_record_repeat_projection("render_loop", Time.get_ticks_usec() - repeat_render_loop_started_usec)
 	repeat_render_section_started_usec = Time.get_ticks_usec()
 	_trigger_pending_transitions(entries)
@@ -1683,6 +1685,7 @@ func _visual_reuse_data(value: Variant, depth: int = 0) -> bool:
 
 func _public_rail_layout_readset(visible_rail: bool) -> Dictionary:
 	var readset: Dictionary = {
+		"locale": TranslationServer.get_locale(),
 		"viewport_rect": get_viewport_rect(),
 		"root_rect": get_rect(),
 		"root_transform": get_global_transform(),
@@ -1759,128 +1762,98 @@ func _queue_anchor_transition(entry: Dictionary) -> void:
 	_pending_anchor_transitions[presentation_id] = entry.duplicate(true)
 
 
+# Public resolution cards can only read the registry after an authorized face
+# projection supplies its definition. A hidden or unknown face gets no lookup.
 func _face_data_for_entry(entry: Dictionary) -> Dictionary:
 	var mode := str(entry.get("card_face_mode", "back"))
-	# Anonymous/none projection is never authorization for catalog lookup.
 	var definition_id := str(entry.get("card_definition_id", "")) if mode == "face" else ""
-	var definition := CardDefinitions.definition(definition_id)
-	var local_face := mode == "face" and not definition.is_empty()
-	var catalog_id := definition_id.trim_prefix("starter.")
-	var catalog_definition := _catalog_card_snapshot(catalog_id)
-	if catalog_definition.is_empty() and not definition_id.is_empty():
-		catalog_definition = _catalog_card_snapshot(definition_id)
-	var catalog_machine := catalog_definition.get("machine", {}) as Dictionary
-	var catalog_player := catalog_definition.get("player", {}) as Dictionary
-	var color_id := str(definition.get(
-		"primary_color",
-		catalog_machine.get("industry_id", "technology")
-	))
-	var level := int(definition.get(
-		"level",
-		catalog_machine.get("rank", 1)
-	))
-	var card_name := str(entry.get("label", "公开行动"))
-	var effect := str(entry.get("detail", entry.get("summary", "按公开顺序结算")))
-	var card_type := str(catalog_player.get("type", "公开牌"))
-	var card_cost := str(catalog_player.get("cost", "公开"))
-	var card_rank := str(catalog_player.get("rank", "L%d" % level))
-	if local_face and not catalog_player.is_empty():
-		card_name = str(catalog_player.get("name", card_name))
-		effect = str(catalog_player.get(
-			"short_effect",
-			catalog_player.get("effect", effect)
-		))
-		color_id = str(catalog_player.get("primary_color", color_id))
-		level = int(catalog_player.get("level", level))
-		card_type = str(catalog_player.get("type", card_type))
-		card_cost = str(catalog_player.get("cost", card_cost))
-		card_rank = str(catalog_player.get("rank", card_rank))
-	if local_face and str(definition.get("origin_class", "")) == CardDefinitions.ORIGIN_STARTER:
-		card_cost = "打出免费"
-	if not local_face:
-		card_name = "匿名牌" if mode == "back" else str(entry.get("label", "明确 PASS"))
-		color_id = "technology" if mode == "back" else "shipping"
-		level = 1
-		if mode == "none":
-			effect = str(entry.get("detail", "当前没有合法公开牌"))
-		card_type = "牌背" if mode == "back" else "公开状态"
-		card_cost = "匿名"
-		card_rank = "—"
-	var use_case := str(entry.get(
-		"use_case",
-		catalog_player.get(
-			"use_case",
-			"公开建设" if local_face else ("公开牌背" if mode == "back" else "公开状态")
-		)
-	))
-	var target := str(entry.get(
-		"target_type",
-		entry.get(
-			"target_label",
-			catalog_player.get("target_type", "公开目标" if local_face else "公开顺序")
-		)
-	))
-	if mode == "back":
-		# Do not let optional malformed entry fields infer hidden semantics.
-		effect = "牌面尚未公开。"
-		use_case = "公开牌背"
-		target = "未公开"
-	var state_text := public_state_text(str(entry.get("state", "公开")))
-	if local_face and bool(entry.get("viewer_owned", false)) and state_text == "等待提交" \
-		and str(entry.get("projection_role", "")) == "public_pending_card" \
-		and str(entry.get("authority_zone", "")) == "pending_public_submission":
-		state_text = "待锁定"
-	# This public surface is inspection-only. Reuse the two existing miniature
-	# roles for target and public state, without borrowing hand-play legality.
-	var keywords: Array = [
-		{"text": target, "tooltip": "目标：%s" % target, "accent": Color("#bfdbfe")},
-		{"text": state_text, "tooltip": "状态：%s" % state_text, "accent": Color("#86efac")},
-	]
+	var definition := CardDefinitions.definition(definition_id) if not definition_id.is_empty() else {}
+	var card := CurrentCardPlayerText.for_registered_card(definition) if not definition.is_empty() else {}
+	if not card.is_empty():
+		var price := int(definition["primary_asset_cost"])
+		if definition.get("origin_class") == CardDefinitions.ORIGIN_STARTER:
+			card["cost"] = "打出免费"
+		elif price > 0:
+			var color := str(CurrentCardPlayerText.COLORS[definition["primary_color"]])
+			card["cost"] = tr("%d %s资产") % [price, tr(color)]
+	var face := mode == "face" and not card.is_empty()
+	var concealed := not face and mode != "none"
+	var state := public_state_text(str(entry.get("state", "公开")))
+	if face and entry.get("viewer_owned") == true and state == "等待提交" \
+		and entry.get("projection_role") == "public_pending_card" and entry.get("authority_zone") == "pending_public_submission":
+		state = "待锁定"
+	var name_text := str(card.get("name", "")) if face else ("匿名牌" if concealed else _arrangement_public_title(entry))
+	var effect := str(card.get("short_effect", "")) if face else ("牌面尚未公开。" if concealed else _arrangement_public_outcome(entry))
+	var use_case := str(card.get("use_case", "")) if face else ("公开牌背" if concealed else "公开状态")
+	var target := "未公开" if concealed else ("公开顺序" if not face else _arrangement_target(entry, card))
+	var seat := _arrangement_seat(entry)
+	var art := str(CARD_ILLUSTRATION_CATALOG.presentation_key_for_card(definition_id.trim_prefix("starter."))) if face else ""
 	var result := {
-		"name": card_name,
-		"effect": effect,
-		"summary": effect if mode == "back" else str(entry.get("summary", effect)),
-		"short_effect": effect,
-		"full_effect": str(catalog_player.get("effect", effect)) if local_face else effect,
-		"requirement": str(catalog_player.get("requirement", catalog_player.get("play_requirement", ""))) if local_face else "",
-		"type": card_type,
-		"rank": card_rank if local_face else "—",
-		"cost": card_cost if local_face else "匿名",
-		"kind": str(catalog_machine.get("category_id", "normal_card")) if local_face else "public_projection",
-		"route": str(entry.get("seat_label", entry.get("owner_hint", "公开"))),
-		"use_case": use_case,
-		"purpose": use_case,
-		"target": target,
-		"target_type": target,
-		"play_state": state_text,
-		"action_state": state_text,
-		"legality_state": state_text, # Display role only, never play authority.
-		"disabled": false,
-		"disabled_reason": "",
-		"keywords": keywords,
-		"keywords_authoritative": true,
+		"name": name_text, "type": str(card.get("type", "")) if face else ("牌背" if concealed else "公开状态"),
+		"rank": str(card.get("rank", "")) if face else "—", "cost": str(card.get("cost", "")) if face else "匿名",
+		"short_effect": effect, "effect": effect, "summary": effect,
+		"full_effect": str(card.get("effect", "")) if face else effect,
+		"requirement": str(card.get("requirement", "")) if face else "",
+		"kind": "normal_card" if face else "public_projection", "route": seat, "use_case": use_case, "purpose": use_case,
+		"target": target, "target_type": target, "play_state": state, "action_state": state, "legality_state": state,
+		"disabled": false, "disabled_reason": "", "keywords_authoritative": true,
+		"public_mini_badges": true,
+		"keywords": [
+			{"text": target, "tooltip": tr("目标：%s") % tr(target), "accent": Color("#bfdbfe")},
+			{"text": state, "tooltip": tr("状态：%s") % tr(state), "accent": Color("#86efac")},
+		],
 		"actions": [{"label": "查看公开详情", "disabled": false}],
 		"accent": Color(str(entry.get("accent", "#52d6b8"))) if str(entry.get("accent", "")).begins_with("#") else Color("#52d6b8"),
-		"presentation": "dock_mini",
-		"illustration_key": str(
-			CARD_ILLUSTRATION_CATALOG.presentation_key_for_card(
-				definition_id.trim_prefix("starter.")
-			)
-		),
-		"card_frame_key": "card.frame.normal",
+		"presentation": "dock_mini", "illustration_key": str(art), "card_frame_key": "card.frame.normal",
 	}
-	result["tooltip"] = ReadableCardDetail.authorized_text(result) + "\n右键查看完整详情"
+	result["tooltip"] = ReadableCardDetail.authorized_text(result) + "\n" + tr("右键查看完整详情")
 	return result
 
 
-func _catalog_card_snapshot(card_id: String) -> Dictionary:
-	if card_id.is_empty():
-		return {}
-	if _catalog_snapshot_cache.has(card_id):
-		return _catalog_snapshot_cache.get(card_id, {}) as Dictionary
-	var snapshot := CARD_RUNTIME_CATALOG_V06.card_snapshot(card_id)
-	_catalog_snapshot_cache[card_id] = snapshot
-	return snapshot
+func _arrangement_seat(entry: Dictionary) -> String:
+	var seat := str(entry.get("seat_label", entry.get("owner_hint", "公开")))
+	if seat in ["你", "匿名", "匿名玩家", "公开"]:
+		return tr(seat)
+	if seat.begins_with("AI玩家 "):
+		var number := seat.trim_prefix("AI玩家 ")
+		if number.is_valid_int() and number.to_int() >= 1 and number.to_int() <= 8:
+			return tr("AI玩家 %d") % number.to_int()
+	return tr("匿名")
+
+
+func _arrangement_public_title(entry: Dictionary) -> String:
+	# "none" means a public event with no face. A pass is only named for a
+	# published pass; a direct-action event must never become a pass by default.
+	return "明确跳过" if entry.get("state") == "PASS" or entry.get("label") == "明确跳过" else "公开行动"
+
+
+func _arrangement_public_outcome(entry: Dictionary) -> String:
+	return "当前没有合法公开牌" if entry.get("state") == "PASS" and entry.get("detail") == "当前没有合法公开牌" else public_state_text(str(entry.get("state", "公开")))
+
+
+func _arrangement_target(entry: Dictionary, card: Dictionary) -> String:
+	var caption := str(entry.get("detail", ""))
+	if caption.begins_with("目标：region.") and public_region_readout.is_valid():
+		var region := str(public_region_readout.call(caption.trim_prefix("目标：")))
+		if not region.is_empty():
+			return region
+	if caption in ["目标：已预绑定怪兽", "已预绑定目标"]:
+		return tr("已预绑定怪兽" if caption == "目标：已预绑定怪兽" else "已预绑定目标")
+	var kind := str(entry.get("target_type", entry.get("target_label", "")))
+	if kind in ["区域", "设施", "怪兽", "自身", "自己的怪兽", "敌方设施", "敌方怪兽", "已预绑定怪兽", "已预绑定目标", "公开目标", "公开顺序"]:
+		return kind
+	return str(card.get("target", "公开目标"))
+
+
+func _arrangement_entry_name(entry: Dictionary) -> String:
+	var mode := str(entry.get("card_face_mode", "back"))
+	if mode == "face":
+		var definition_id := str(entry.get("card_definition_id", ""))
+		if not definition_id.is_empty():
+			var card := CurrentCardPlayerText.for_registered_card(CardDefinitions.definition(definition_id))
+			if not card.is_empty():
+				return tr(str(card["name"]))
+	return tr(_arrangement_public_title(entry) if mode == "none" else "匿名牌")
 
 
 func _v076_take_anonymous_transition_ghost() -> V075InteractiveCardFace:
@@ -2313,12 +2286,14 @@ func _on_face_hovered(payload: Dictionary, presentation_id := "") -> void:
 	if not str(presentation_id).is_empty():
 		_hovered_presentation_ids[str(presentation_id)] = true
 	_last_hover_entry = payload.duplicate(true)
+	var shown := _face_data_for_entry(payload)
 	var detail := _submission_overlap_detail if _submission_overlap_mounted() else _popout_detail
 	detail.text = "%s · %s" % [
-		str(payload.get("name", payload.get("label", "公开牌"))),
-		str(payload.get("effect", payload.get("detail", "公开效果"))),
+		tr(str(shown["name"])), tr(str(shown["effect"])),
 	]
-	public_entry_hovered.emit(payload.duplicate(true))
+	var public_hover := payload.duplicate(true)
+	public_hover["label"] = shown["name"]
+	public_entry_hovered.emit(public_hover)
 
 
 func _on_face_unhovered(presentation_id := "") -> void:
@@ -2332,8 +2307,7 @@ func _on_face_activated(_ignored_payload: Dictionary, entry: Dictionary, detail:
 	var face_data := _face_data_for_entry(entry)
 	var target_detail := detail if is_instance_valid(detail) else _popout_detail
 	target_detail.text = "%s · %s" % [
-		str(face_data.get("name", entry.get("label", "公开牌"))),
-		str(face_data.get("effect", entry.get("detail", entry.get("summary", "公开效果")))),
+		tr(str(face_data["name"])), tr(str(face_data["effect"])),
 	]
 
 
@@ -3213,9 +3187,7 @@ func bounded_render_step(issuer: Node) -> void:
 				continue
 			var latest: V075InteractiveCardFace = _v076_bounded_job.get("latest_face") as V075InteractiveCardFace
 			if is_instance_valid(latest) and not entries.is_empty():
-				_popout_preview_label.text = "最新：%s · Hover 查看效果" % str(
-					entries.back().get("label", "公开牌")
-				)
+				_popout_preview_label.text = tr("最新：%s · Hover 查看效果") % _arrangement_entry_name(entries.back())
 			_v076_bounded_job["phase"] = "layout"
 			_v076_bounded_job["rows_frame"] = Engine.get_process_frames()
 			break
@@ -3317,14 +3289,11 @@ func _v076_bounded_render_row(entry_variant: Variant, index: int) -> void:
 	if _v076_bounded_job.is_empty() or _presentation_session_generation != row_session or int(_v076_bounded_job.get("lease", 0)) != row_lease:
 		return
 	_popout_card_rail.move_child(wrapper, index)
-	var seat_text := str(entry.get(
-		"seat_label",
-		entry.get("owner_hint", "公开")
-	))
+	var seat_text := _arrangement_seat(entry)
 	if seat.text != seat_text:
 		seat.text = seat_text
 	var repeat_entry_started_usec: int = Time.get_ticks_usec()
-	var entry_signature := var_to_str(entry)
+	var entry_signature := TranslationServer.get_locale() + ":" + var_to_str(entry)
 	var repeat_entry_changed: bool = new_wrapper or str(wrapper.get_meta(
 		"entry_signature",
 		""

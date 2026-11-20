@@ -615,7 +615,7 @@ func pop_out_combat_observatory_window(
 			maxi(320, ceili(panel_minimum.x)),
 			minimum_height if compact_summary else maxi(380, ceili(panel_minimum.y))
 		)
-		popup.title = _combat_observatory_event_title(str(record.get("event_kind", "")))
+		popup.title = _observatory_popup_caption(record, bool(record.get("automatic_summary_collapsed", false)))
 		popup.close_requested.connect(close_combat_observatory_window.bind(receipt_id))
 		add_child(popup)
 		var viewport_size := get_viewport_rect().size
@@ -638,7 +638,8 @@ func pop_out_combat_observatory_window(
 			ancestor = ancestor.get_parent()
 		popup.position = _combat_popout_initial_position(viewport_size, popup.size, cascade, header_bottom)
 	if automatic_for_visibility:
-		var position: Variant = _automatic_combat_popup_position(popup, popup.position)
+		var automatic_summary := bool(record.get("automatic_summary_collapsed", false)) and not bool(record.get("expanded", true)) and not bool(record.get("pinned", false)) and not bool(record.get("user_presentation_choice", false)) and not bool(record.get("manual_expansion_requested", false))
+		var position: Variant = _automatic_combat_popup_position(popup, popup.position, automatic_summary)
 		if position == null:
 			if creates_popup:
 				popup.free()
@@ -647,6 +648,7 @@ func pop_out_combat_observatory_window(
 				_combat_observatory_windows[receipt_id] = record
 			return false
 		popup.position = position as Vector2i
+		record["last_automatic_popup_bounds"] = Rect2i(popup.position, popup.size)
 		record["automatic_visibility_docked"] = false
 	panel.reparent(popup, false)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -655,7 +657,7 @@ func pop_out_combat_observatory_window(
 	var popout_button := record.get("popout_button", null) as Button
 	if is_instance_valid(popout_button):
 		popout_button.text = "收回"
-		popout_button.tooltip_text = "将同一战斗窗口收回侧栏；保留当前演出"
+		_set_observatory_tooltip(popout_button, "将同一战斗窗口收回侧栏；保留当前演出")
 	_combat_observatory_windows[receipt_id] = record
 	if not bool(record.get("expanded", true)):
 		call_deferred("_sync_combat_observatory_popup_geometry", receipt_id)
@@ -707,7 +709,7 @@ func _dock_combat_observatory_window(receipt_id: String, player_requested: bool)
 	var popout_button := record.get("popout_button", null) as Button
 	if is_instance_valid(popout_button):
 		popout_button.text = "弹出"
-		popout_button.tooltip_text = "弹出可拖动、缩放的战斗窗口；保留当前演出"
+		_set_observatory_tooltip(popout_button, "弹出可拖动、缩放的战斗窗口；保留当前演出")
 	panel.visible = not bool(record.get("hidden", false))
 	_combat_observatory_windows[receipt_id] = record
 	if player_requested:
@@ -729,7 +731,7 @@ static func _combat_popout_initial_position(viewport_size: Vector2, popup_size: 
 	)
 
 
-func _automatic_combat_popup_position(popup: Window, preferred: Vector2i) -> Variant:
+func _automatic_combat_popup_position(popup: Window, preferred: Vector2i, compact_summary := false) -> Variant:
 	var shell: Control
 	var ancestor := get_parent()
 	while is_instance_valid(ancestor):
@@ -750,6 +752,11 @@ func _automatic_combat_popup_position(popup: Window, preferred: Vector2i) -> Var
 		"TableArea/V075RightSidebar/V075CombatStackHost/V075CombatOverlay/Margin/Rows/WindowControls"
 	) as Control
 	var window_controls := _combat_observatory_visible_control_rect(controls)
+	var public_history := Rect2()
+	var planet := Rect2()
+	if compact_summary:
+		public_history = _combat_observatory_visible_control_rect(shell.get_node_or_null("TableArea/V075RightSidebar/PublicActionFeedPanel") as Control)
+		planet = _combat_observatory_visible_control_rect(shell.get_node_or_null("TableArea/PlanetBoard/PlanetRows/PlanetStageViewport") as Control)
 	var viewport := get_viewport_rect()
 	var resize_margin := maxi(0, popup.get_theme_constant("resize_margin"))
 	var title_margin := maxi(0, popup.get_theme_constant("title_height")) + resize_margin
@@ -761,12 +768,20 @@ func _automatic_combat_popup_position(popup: Window, preferred: Vector2i) -> Var
 		return null
 	var preferred_x := clampi(preferred.x, left, right)
 	var preferred_y := clampi(preferred.y, top, bottom)
+	var candidates_y: Array[int] = [preferred_y, top, bottom]
+	if public_history.has_area():
+		candidates_y.append(clampi(floori(public_history.position.y - popup.size.y - resize_margin - 8.0), top, bottom))
+		candidates_y.append(clampi(ceili(public_history.end.y + title_margin + 8.0), top, bottom))
 	for x in [preferred_x, left]:
-		for y in [preferred_y, top, bottom]:
+		for y in candidates_y:
 			var position := Vector2i(x, y)
 			var bounds := Rect2(Vector2(position), Vector2(popup.size)).grow_individual(
 				resize_margin, title_margin, resize_margin, resize_margin
 			)
+			if public_history.has_area() and bounds.intersects(public_history.grow(4.0)):
+				continue
+			if planet.has_area() and bounds.has_point(planet.get_center()):
+				continue
 			if viewport.encloses(bounds) and (
 				not window_controls.has_area() or not bounds.intersects(window_controls.grow(8.0))
 			):
@@ -884,6 +899,10 @@ func set_combat_observatory_window_expanded(
 	return true
 
 
+func _combat_popup_geometry_was_adjusted(record: Dictionary, popup: Window) -> bool:
+	return is_instance_valid(popup) and popup.visible and record.has("last_automatic_popup_bounds") and record["last_automatic_popup_bounds"] != Rect2i(popup.position, popup.size)
+
+
 func _collapse_completed_automatic_military_window(receipt_id: String) -> void:
 	_collapse_completed_automatic_attack_window(receipt_id, true)
 
@@ -910,8 +929,10 @@ func _collapse_completed_automatic_attack_window(receipt_id: String, allow_expan
 	var stage_evidence := (record.get("evidence", {}) as Dictionary).get("attack_stage", {}) as Dictionary
 	var outcome := str(stage_evidence.get("outcome_label", "")).strip_edges()
 	var popup := record.get("popup_window", null) as Window
+	if _combat_popup_geometry_was_adjusted(record, popup):
+		return
 	if is_instance_valid(popup) and not outcome.is_empty():
-		popup.title = "%s - %s" % [_combat_observatory_event_title(str(record.get("event_kind", ""))), outcome]
+		popup.title = _observatory_popup_caption(record, true)
 	record["automatic_summary_collapsed"] = true
 	_combat_observatory_windows[receipt_id] = record
 	set_combat_observatory_window_expanded(receipt_id, false)
@@ -945,7 +966,7 @@ func _show_completed_summary_from_dock(receipt_id: String, outcome: String) -> v
 		return
 	var popup := (_combat_observatory_windows[receipt_id] as Dictionary).get("popup_window") as Window
 	if is_instance_valid(popup) and not outcome.is_empty():
-		popup.title = "%s - %s" % [_combat_observatory_event_title(str(record.get("event_kind", ""))), outcome]
+		popup.title = _observatory_popup_caption(record, true)
 
 
 # A collapsed body must shrink the real embedded Window, not just its panel.
@@ -972,6 +993,8 @@ func _sync_combat_observatory_popup_geometry(receipt_id: String) -> void:
 			var bottom_right := Vector2i(floori(viewport.end.x) - inset, floori(viewport.end.y) - inset) - popup.size
 			popup.position = popup.position.clamp(top_left, bottom_right.max(top_left))
 		return
+	if bool(record.get("automatic_summary_collapsed", false)) and not bool(record.get("manual_expansion_requested", false)) and not bool(record.get("user_presentation_choice", false)) and not bool(record.get("pinned", false)) and _combat_popup_geometry_was_adjusted(record, popup):
+		return
 	popup.min_size = Vector2i(320, maxi(48, int(ceilf(minimum.y))))
 	popup.size = Vector2i(maxi(popup.size.x, int(ceilf(minimum.x))), popup.min_size.y)
 	if not bool(record.get("automatic_summary_collapsed", false)):
@@ -989,11 +1012,13 @@ func _sync_combat_observatory_popup_geometry(receipt_id: String) -> void:
 	if bool(record.get("user_presentation_choice", false)) or bool(record.get("manual_expansion_requested", false)) or bool(record.get("pinned", false)) or ObservatoryFocusPolicy.focused_popup_owns_selection(record):
 		popup.position = preferred
 		return
-	var position: Variant = _automatic_combat_popup_position(popup, preferred)
+	var position: Variant = _automatic_combat_popup_position(popup, preferred, true)
 	if position == null:
 		_dock_combat_observatory_window(receipt_id, false)
 	else:
 		popup.position = position as Vector2i
+		record["last_automatic_popup_bounds"] = Rect2i(popup.position, popup.size)
+		_combat_observatory_windows[receipt_id] = record
 
 
 func set_combat_observatory_window_pinned(
@@ -1013,7 +1038,7 @@ func set_combat_observatory_window_pinned(
 	# Keep the header width stable when toggled; otherwise the pinned caption
 	# can push Close outside the retained popup's initial client rectangle.
 	pin_button.text = "固定"
-	pin_button.tooltip_text = "取消固定此战斗窗口" if pinned else "固定此战斗窗口，优先保留观测"
+	_set_observatory_tooltip(pin_button, "取消固定此战斗窗口" if pinned else "固定此战斗窗口，优先保留观测")
 	if pinned:
 		_combat_observatory_pin_count += 1
 	else:
@@ -1088,7 +1113,7 @@ func _create_combat_observatory_window(
 	panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	panel.tooltip_text = summary
+	_set_observatory_tooltip(panel, _combat_observatory_event_title(event_kind))
 	panel.set_meta("presentation_receipt_id", receipt_id)
 	panel.set_meta("presentation_only", true)
 	var margin := MarginContainer.new()
@@ -1109,7 +1134,7 @@ func _create_combat_observatory_window(
 	select_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	select_button.clip_text = true
 	select_button.text = _combat_observatory_event_title(event_kind)
-	select_button.tooltip_text = "切换到此公开战斗观测窗"
+	_set_observatory_tooltip(select_button, "切换到此公开战斗观测窗")
 	select_button.pressed.connect(
 		_on_combat_observatory_window_selected.bind(receipt_id)
 	)
@@ -1119,7 +1144,7 @@ func _create_combat_observatory_window(
 	pin_button.custom_minimum_size = Vector2(48.0, 25.0)
 	pin_button.toggle_mode = true
 	pin_button.text = "固定"
-	pin_button.tooltip_text = "固定后自动清理会优先保留此窗口"
+	_set_observatory_tooltip(pin_button, "固定后自动清理会优先保留此窗口")
 	pin_button.toggled.connect(
 		_on_combat_observatory_window_pinned.bind(receipt_id)
 	)
@@ -1130,7 +1155,7 @@ func _create_combat_observatory_window(
 	expand_button.toggle_mode = true
 	expand_button.button_pressed = true
 	expand_button.text = "收起"
-	expand_button.tooltip_text = "展开或收起只读公开细节"
+	_set_observatory_tooltip(expand_button, "展开或收起只读公开细节")
 	expand_button.toggled.connect(
 		_on_combat_observatory_window_expanded.bind(receipt_id)
 	)
@@ -1139,13 +1164,13 @@ func _create_combat_observatory_window(
 	close_button.name = "CloseWindow"
 	close_button.custom_minimum_size = Vector2(28.0, 25.0)
 	close_button.text = "×"
-	close_button.tooltip_text = "关闭窗口；可从重新打开菜单恢复，战斗照常结算"
+	_set_observatory_tooltip(close_button, "关闭窗口；可从重新打开菜单恢复，战斗照常结算")
 	close_button.pressed.connect(close_combat_observatory_window.bind(receipt_id))
 	var popout_button := Button.new()
 	popout_button.name = "PopOutWindow"
 	popout_button.custom_minimum_size = Vector2(44.0, 25.0)
 	popout_button.text = "弹出"
-	popout_button.tooltip_text = "弹出可拖动、缩放的战斗窗口；保留当前演出"
+	_set_observatory_tooltip(popout_button, "弹出可拖动、缩放的战斗窗口；保留当前演出")
 	popout_button.pressed.connect(_toggle_combat_observatory_popout.bind(receipt_id))
 	header.add_child(popout_button)
 	header.add_child(close_button)
@@ -1653,6 +1678,33 @@ func _combat_observatory_control_rect(control: Control) -> Rect2:
 			maxf(maximum.y, corner.y)
 		)
 	return Rect2(minimum + viewport_offset, maximum - minimum)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		for record: Dictionary in _combat_observatory_windows.values():
+			var panel := record.get("panel") as Control
+			if is_instance_valid(panel):
+				for control in [panel] + panel.find_children("*", "Button", true, false):
+					if control.has_meta(&"observatory_tooltip_source"):
+						control.tooltip_text = tr(str(control.get_meta(&"observatory_tooltip_source")))
+			var popup := record.get("popup_window") as Window
+			if is_instance_valid(popup):
+				popup.title = _observatory_popup_caption(record, bool(record.get("automatic_summary_collapsed", false)))
+
+
+func _set_observatory_tooltip(control: Control, source: String) -> void:
+	control.set_meta(&"observatory_tooltip_source", source)
+	control.tooltip_text = tr(source)
+
+
+func _observatory_popup_caption(record: Dictionary, settled: bool) -> String:
+	var title := tr(_combat_observatory_event_title(str(record.get("event_kind", ""))))
+	if not settled:
+		return title
+	var stage := record.get("attack_stage") as V076CombatAttackStage
+	var outcome := stage.localized_settled_outcome() if is_instance_valid(stage) else ""
+	return "%s - %s" % [title, outcome if not outcome.is_empty() else tr("已结算")]
 
 
 func _combat_observatory_event_title(event_kind: String) -> String:

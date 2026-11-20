@@ -10,6 +10,7 @@ const CardRegistry := preload("res://scripts/v075/cards/v075_card_definition_reg
 const SelectionScene := preload("res://scenes/ui/v076/V076ChapterSelectionPanel.tscn")
 const WarehousePracticeOverlayScene := preload("res://scenes/ui/v076/V076WarehousePracticeReadOnlyOverlay.tscn")
 const ChapterGoalReadableLayout := preload("res://scenes/ui/v076/v076_chapter_goal_readable_layout.tscn")
+const FIRST_BUILD_GUIDE := "选择一张免费的起始工厂牌或市场牌。在中央星球选一个可建造的区域，确认并锁定提交。"
 const SAVE_DIRECTORY := "user://v076_chapter_progress"
 const REOPEN_META := "v076_chapter_return_to_selector"
 const FIFTH_CHAPTER_MONSTER_GUIDANCE := "在统一卡牌轨用现金购入 I 阶怪兽卡。卡先进入弃牌堆，正常洗牌抽回手后，支付该卡主色的 2 点资产部署。"
@@ -80,6 +81,11 @@ func _ready() -> void:
 			call_deferred("open_chapters")
 
 
+func offer_first_game() -> bool:
+	var completed := _progress.get("completed_by_chapter", {}) as Dictionary
+	return not _progress.is_empty() and not completed.has(Catalog.FIRST_CHAPTER_ID)
+
+
 func selection_panel() -> Control:
 	return _selector
 
@@ -105,7 +111,7 @@ func _selection_projection() -> Dictionary:
 		var access := Progress.chapter_access(_progress, id)
 		var row := {
 			"chapter_id": id, "title": str(definition.get("title", "")),
-			"objective": str(definition.get("description", "")),
+			"objective": FIRST_BUILD_GUIDE if id == Catalog.FIRST_CHAPTER_ID else str(definition.get("description", "")),
 			"initial_setup_lines": _chapter_setup_lines(definition),
 			"unlocked": bool(access.get("available", false)),
 			"lock_reason": _chapter_lock_reason(definition),
@@ -114,7 +120,7 @@ func _selection_projection() -> Dictionary:
 		if id == Catalog.SECOND_CHAPTER_ID:
 			row["variants"] = Catalog.variants(id)
 		rows.append(row)
-	return {"title": "教学章节", "subtitle": "选择已解锁的章节。完成进度保存在本机，可重玩已完成章节。" + _save_message, "chapters": rows}
+	return {"title": "教学章节", "subtitle": tr("选择已解锁的章节。完成进度保存在本机，可重玩已完成章节。") + (" " + tr(_save_message.strip_edges()) if not _save_message.is_empty() else ""), "chapters": rows}
 
 
 func _start_chapter(id: String, variant_id: String = "") -> void:
@@ -240,7 +246,7 @@ func _observe_completed_batch(batch: Dictionary) -> void:
 			_progress = recorded["state"] as Dictionary
 			var persisted := _persist_progress()
 			_refresh_goal_text()
-			_show_result(_chapter_completion_message(persisted), "completed")
+			_show_result(_chapter_completion_message(persisted, batch), "completed")
 		return
 	_refresh_goal_text()
 
@@ -317,6 +323,7 @@ func _show_result(message: String, status: String) -> void:
 	_status = status
 	_result_text.text = message
 	_ensure_result_window()
+	_result_window.title = tr("章节反馈")
 	_backdrop.show()
 	_result.show()
 	# Windows render above CanvasLayer: keep every live combat window intact.
@@ -462,7 +469,6 @@ func _ensure_result_window() -> void:
 	_result_window = Window.new()
 	_result_window.name = "ChapterResultWindow"
 	_result_window.visible = false
-	_result_window.title = "章节反馈"
 	_result_window.transient = true
 	_result_window.exclusive = true
 	_result_window.unresizable = true
@@ -677,7 +683,10 @@ func _refresh_goal_text() -> void:
 	var chapter := Catalog.definition(_active_id, _active_variant_id)
 	var state: Dictionary = _objective.call("snapshot")
 	var lines: Array[String] = [str(chapter.get("title", "")), "目标：" + str(chapter.get("description", ""))]
-	if _active_id == Catalog.FIFTH_CHAPTER_ID:
+	if _active_id == Catalog.FIRST_CHAPTER_ID:
+		lines = [tr(str(chapter.get("title", ""))), tr(FIRST_BUILD_GUIDE),
+			tr("建造进度：%d / %d") % [int(state.get("committed_action_count", 0)), int(state.get("minimum_committed_actions", 1))]]
+	elif _active_id == Catalog.FIFTH_CHAPTER_ID:
 		lines.append("已保有设施：%d · 异区 %d/2 · 怪兽 购%d 抽%d 活%d" % [
 			int(state.get("owned_confirmed_facility_count", 0)), mini(int(state.get("owned_facility_region_count", 0)), 2),
 			int(state.get("acquired_monster_count", 0)), int(state.get("drawn_monster_count", 0)),
@@ -705,14 +714,54 @@ func _refresh_goal_text() -> void:
 	if is_instance_valid(_goal_readable_layout):
 		_goal_readable_layout.call("request_layout")
 
-func _chapter_completion_message(persisted: bool) -> String:
+func _chapter_completion_message(persisted: bool, batch: Dictionary = {}) -> String:
 	var chapter := Catalog.definition(_active_id, _active_variant_id)
 	var outcome := "目标行动已成功提交，整批正常结算。"
-	if _active_id == Catalog.FOURTH_CHAPTER_ID:
+	if _active_id == Catalog.FIRST_CHAPTER_ID:
+		outcome = _first_facility_result(batch)
+	elif _active_id == Catalog.FOURTH_CHAPTER_ID:
 		outcome = _military_result_outcome()
 	elif _active_id == Catalog.FIFTH_CHAPTER_ID:
 		outcome = "两处本人设施仍在，一只同色怪兽已支付费用并保持活跃；完整批次已结算。"
-	return "章节完成：%s\n目标：%s\n%s\n可返回章节选择、重玩本章或继续当前对局。\n%s" % [str(chapter.get("title", "")), str(chapter.get("description", "")), outcome, "进度已保存，可在下次启动时继续。" if persisted else "进度未能保存：" + _save_message]
+	var save_status := tr("进度已保存，可在下次启动时继续。") if persisted else tr("进度未能保存：%s") % tr(_save_message)
+	return tr("章节完成：%s\n目标：%s\n%s\n可返回章节选择、重玩本章或继续当前对局。\n%s") % [
+		tr(str(chapter.get("title", ""))), tr(str(chapter.get("description", ""))), tr(outcome), save_status,
+	]
+
+
+func _first_facility_result(batch: Dictionary) -> String:
+	var fallback := tr("本批已结算。")
+	if not _objective_context_is_current() or batch.get("status") != "resolved":
+		return fallback
+	var state := _objective.call("snapshot") as Dictionary
+	var completion := state.get("completion", {}) as Dictionary
+	if completion.get("match_id") != _objective_match_id or completion.get("local_player_id") != _objective_local_player_id \
+		or completion.get("completed_batch_id") != batch.get("batch_id") or completion.get("batch_state_fingerprint") != batch.get("state_fingerprint"):
+		return fallback
+	# Read only the current resolved batch, including the occupied slot after resolution.
+	var action_ids := completion.get("committed_action_ids", []) as Array
+	var receipt_ids := completion.get("source_receipt_ids", []) as Array
+	var orders := batch.get("authority_queue", []) as Array
+	var receipts := batch.get("resolution_receipts", []) as Array
+	var slots := (batch.get("facility_substate", {}) as Dictionary).get("facility_slots", {}) as Dictionary
+	for index in mini(orders.size(), receipts.size()):
+		var action := (orders[index] as Dictionary).get("action", {}) as Dictionary
+		var receipt := receipts[index] as Dictionary
+		if not action_ids.has(action.get("action_id")) or not receipt_ids.has(receipt.get("receipt_id")) \
+			or receipt.get("action_id") != action.get("action_id") or receipt.get("actor_id") != _objective_local_player_id \
+			or receipt.get("outcome_id") != "facility_action_resolved" or receipt.get("facility_created") != true:
+			continue
+		var slot := slots.get(action.get("target_slot_id", ""), {}) as Dictionary
+		if action.get("actor_id") != _objective_local_player_id or action.get("facility_action_mode") != "BUILD_NEW" \
+			or slot.get("occupancy") != "occupied" or slot.get("owner_id") != _objective_local_player_id \
+			or slot.get("facility_type") != action.get("facility_type") or slot.get("region_id") != action.get("region_id"):
+			continue
+		var region := str(_screen.call("_feed_region_text", str(slot.get("region_id", ""))))
+		if not region.is_empty():
+			match str(slot.get("facility_type", "")):
+				"factory": return tr("你在%s建成了一座工厂。") % region
+				"market": return tr("你在%s建成了一座市场。") % region
+	return fallback
 
 
 func _military_result_outcome() -> String:
@@ -747,19 +796,19 @@ func _chapter_setup_lines(chapter: Dictionary) -> Array[String]:
 	var asset_labels: Array[String] = []
 	var color_names := {"life": "生命", "energy": "能量", "industry": "工业", "technology": "科技", "commerce": "商业", "shipping": "航运"}
 	for color in ["life", "energy", "industry", "technology", "commerce", "shipping"]:
-		asset_labels.append("%s%d" % [str(color_names.get(color, color)), int(assets.get(color, 0))])
+		asset_labels.append(tr("%s%d") % [tr(str(color_names[color])), int(assets.get(color, 0))])
 	var dbg := setup.get("initial_dbg", {}) as Dictionary
 	var domains := ((setup.get("card_pool", {}) as Dictionary).get("open_domains", []) as Array)
 	var domain_names := {"facility": "设施", "monster": "怪兽", "military": "军队", "commodity": "商品"}
 	var open_names: Array[String] = []
 	for domain in domains:
-		open_names.append(str(domain_names.get(str(domain), str(domain))))
+		open_names.append(tr(str(domain_names.get(str(domain), str(domain)))))
 	var player_count := int(parameters.get("player_count", 4))
 	var ai := setup.get("ai", {}) as Dictionary
 	var lines: Array[String] = [
-		"%d 人（你与 %d 席默认 AI）；%d 区域地图。" % [player_count, int(ai.get("seat_count", player_count - 1)), int(parameters.get("region_count", 6))],
-		"初始资源：%s；预建设施 %d。" % [" / ".join(asset_labels), (setup.get("initial_facilities", []) as Array).size()],
-		"牌组：%d 张 Starter，起手 %d 张。开放卡池：%s。" % [int(dbg.get("starter_card_count", 12)), int(dbg.get("hand_limit", 5)), " / ".join(open_names)],
+		tr("%d 人（你与 %d 席默认 AI）；%d 区域地图。") % [player_count, int(ai.get("seat_count", player_count - 1)), int(parameters.get("region_count", 6))],
+		tr("初始资源：%s；预建设施 %d。") % [" / ".join(asset_labels), (setup.get("initial_facilities", []) as Array).size()],
+		tr("牌组：%d 张 Starter，起手 %d 张。开放卡池：%s。") % [int(dbg.get("starter_card_count", 12)), int(dbg.get("hand_limit", 5)), " / ".join(open_names)],
 		"角色能力：本章无额外角色能力。完成后可继续对局或返回章节选择。",
 	]
 	if str(chapter.get("chapter_id", "")) == Catalog.THIRD_CHAPTER_ID:
@@ -784,5 +833,5 @@ func _chapter_lock_reason(chapter: Dictionary) -> String:
 		return "请先完成前置章节。"
 	var titles: Array[String] = []
 	for id in prerequisites:
-		titles.append(str(Catalog.definition(str(id)).get("title", str(id))))
-	return "请先完成：%s。" % "、".join(titles)
+		titles.append(tr(str(Catalog.definition(str(id)).get("title", ""))))
+	return tr("请先完成：%s。") % tr("、").join(titles)

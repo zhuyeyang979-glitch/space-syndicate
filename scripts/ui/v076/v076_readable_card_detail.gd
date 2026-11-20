@@ -9,6 +9,7 @@ const PlayerActionFeedback := preload("res://scripts/ui/v076/v076_player_action_
 static var _v076_close_prefilter_skips: int = 0
 var _source_instance_id := 0
 var _hand_ref: WeakRef
+var _detail_body: Label
 var _keyboard_scroll: ScrollContainer
 var _readable_profile: bool = false
 var _bounds_refresh_scheduled := false
@@ -22,15 +23,15 @@ static func _display_text(data: Dictionary, key: String, fallback := "") -> Stri
 static func authorized_text(data: Dictionary) -> String:
 	# A public back stays anonymous even if a malformed DTO contains extra fields.
 	if _display_text(data, "type") == "牌背" or _display_text(data, "name") == "匿名牌":
-		return "匿名牌\n牌面尚未公开。\n名称、费用、效果和目标保持隐藏。"
+		return TranslationServer.translate("匿名牌\n牌面尚未公开。\n名称、费用、效果和目标保持隐藏。")
 	var lines: Array[String] = []
 	var name := _display_text(data, "name")
 	if not name.is_empty():
-		lines.append(name)
+		lines.append(TranslationServer.translate(name))
 	for field in [["费用", "cost"], ["类型", "type"], ["等级", "rank"], ["路线", "route"]]:
 		var value := _display_text(data, str(field[1]))
 		if not value.is_empty():
-			lines.append("%s：%s" % [str(field[0]), value])
+			lines.append(TranslationServer.translate("%s：%s") % [TranslationServer.translate(str(field[0])), TranslationServer.translate(value)])
 	for field in [
 		["用途", "use_case", "purpose"], ["目标", "target", "target_type"],
 		["状态", "legality_state", "action_state"],
@@ -47,14 +48,14 @@ static func authorized_text(data: Dictionary) -> String:
 		if str(field[1]) == "disabled_reason" and not value.is_empty():
 			value = PlayerActionFeedback.display_message(value, false)
 		if not value.is_empty():
-			lines.append("%s：%s" % [str(field[0]), value])
+			lines.append(TranslationServer.translate("%s：%s") % [TranslationServer.translate(str(field[0])), TranslationServer.translate(value)])
 	var effect := _display_text(data, "full_effect")
 	if effect.is_empty():
 		effect = _display_text(data, "effect")
 	if effect.is_empty():
 		effect = _display_text(data, "summary")
 	if not effect.is_empty():
-		lines.append("效果：%s" % effect)
+		lines.append(TranslationServer.translate("效果：%s") % TranslationServer.translate(effect))
 	return "\n".join(lines)
 
 
@@ -75,6 +76,16 @@ static func active_for(source: Control) -> PanelContainer:
 	if not is_instance_valid(scope):
 		return null
 	return scope.get_node_or_null(NodePath(DETAIL_NAME)) as PanelContainer
+
+
+static func refresh_open_for(source: Control, presentation: Dictionary) -> void:
+	var active := active_for(source) as V076ReadableCardDetail
+	if not is_instance_valid(active) or not active.is_visible_in_tree() or active._source_instance_id != source.get_instance_id():
+		return
+	if is_instance_valid(active._detail_body):
+		# Keep this panel, its focused Control and its ScrollContainer. Godot
+		# clamps the existing offset only if the new content ends sooner.
+		active._detail_body.text = authorized_text(presentation)
 
 
 static func close_for(source: Control) -> void:
@@ -173,6 +184,7 @@ static func open_for(
 	rows.add_child(scroll)
 	var body := Label.new()
 	body.name = "ReadableCardDetailBody"
+	panel._detail_body = body
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING

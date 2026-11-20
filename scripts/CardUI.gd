@@ -185,13 +185,15 @@ func _apply_data() -> void:
 	name_label.text = _short_card_text(card_name, 12) if hand_mini else card_name
 	effect_label.text = _dock_effect_line() if dock_mini else (_mini_effect_line() if hand_mini else (_inspector_full_effect_text() if inspector_full else effect_text))
 	type_label.text = display_type if dock_mini else (_mini_route_text(display_type) if hand_mini else (_inspector_full_route_text(display_type) if inspector_full else display_type))
+	if dock_mini and card_type == "起始设施牌":
+		type_label.text = tr(card_type)
 	type_label.tooltip_text = _mini_route_text(display_type) if hand_mini else display_type
 	stat_label.text = _mini_rank_text() if hand_mini else stats_text
 	if route_glyph_label != null:
 		route_glyph_label.text = type_glyph
-		route_glyph_label.tooltip_text = "牌型：%s" % display_type
+		route_glyph_label.tooltip_text = tr("牌型：%s") % tr(display_type)
 	if route_glyph_badge != null:
-		route_glyph_badge.tooltip_text = "牌型：%s" % display_type
+		route_glyph_badge.tooltip_text = tr("牌型：%s") % tr(display_type)
 	tooltip_text = "%s\n%s\n%s" % [card_name, display_type, effect_text]
 	art_label.text = _mini_status_text() if hand_mini else (_inspector_status_text() if inspector_full else _art_hint_for_type(card_type))
 	_apply_card_art(display_type, hand_mini)
@@ -627,7 +629,7 @@ func _player_facing_type_label(value: String) -> String:
 	match trimmed:
 		"怪兽", "怪兽牌", "怪兽与军队单位牌":
 			return "怪兽"
-		"设施", "公共设施", "设施牌", "公共设施牌":
+		"设施", "公共设施", "设施牌", "公共设施牌", "起始设施牌":
 			return "公共设施"
 		"订单", "订单牌":
 			return "订单"
@@ -895,8 +897,14 @@ func _keyword_target_text(target: String) -> String:
 
 func _add_keyword_chip(entry: Dictionary, hand_mini: bool) -> void:
 	var dock_mini := _is_dock_mini_card()
-	var text := str(entry.get("text", "")).strip_edges()
-	if dock_mini and not readable_profile_enabled():
+	var source := str(entry.get("text", "")).strip_edges()
+	var text := tr(source)
+	var public_mini: bool = dock_mini and not readable_profile_enabled() and _card_data.get("public_mini_badges") == true
+	if public_mini and TranslationServer.get_locale().get_slice("_", 0) == "en":
+		var badge_text := tr(source, &"public_action_mini")
+		if badge_text != source:
+			text = badge_text
+	if dock_mini and not readable_profile_enabled() and TranslationServer.get_locale().get_slice("_", 0) != "en":
 		text = _short_card_text(text, 5)
 	if text == "":
 		return
@@ -917,7 +925,7 @@ func _add_keyword_chip(entry: Dictionary, hand_mini: bool) -> void:
 	chip.add_child(margin)
 	var label := Label.new()
 	label.name = "CardFaceKeywordChipLabel"
-	label.text = text if readable_profile_enabled() else _short_card_text(text, 8 if hand_mini else 10)
+	label.text = text if readable_profile_enabled() or dock_mini else _short_card_text(text, 8 if hand_mini else 10)
 	label.tooltip_text = chip.tooltip_text
 	label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	label.clip_text = true
@@ -925,6 +933,15 @@ func _add_keyword_chip(entry: Dictionary, hand_mini: bool) -> void:
 	label.add_theme_font_size_override("font_size", 12 if readable_profile_enabled() else (9 if dock_mini else (7 if hand_mini else 8)))
 	label.add_theme_color_override("font_color", accent.lightened(0.18))
 	margin.add_child(label)
+	if public_mini:
+		# The label clips overflowing glyphs, so its built-in minimum omits their
+		# width. Size this badge from the actual translated text and font.
+		var font := label.get_theme_font(&"font")
+		var pixels := label.get_theme_font_size(&"font_size")
+		var ink := ceilf(font.get_string_size(label.tr(label.text), HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x)
+		var padding := margin.get_theme_constant(&"margin_left") + margin.get_theme_constant(&"margin_right")
+		var border := chip.get_theme_stylebox(&"panel").get_minimum_size().x
+		chip.custom_minimum_size.x = clampf(ink + padding + border, 28.0, 82.0)
 
 
 func _keyword_chip_style(accent: Color) -> StyleBoxFlat:
@@ -1146,7 +1163,7 @@ func _interaction_border_weight() -> float:
 
 
 func _short_card_text(value: String, limit: int) -> String:
-	var text := value.strip_edges()
+	var text := tr(value.strip_edges())
 	if text.length() <= limit:
 		return text
 	return "%s..." % text.left(maxi(1, limit - 3))

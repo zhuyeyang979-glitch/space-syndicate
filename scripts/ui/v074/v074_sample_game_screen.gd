@@ -327,30 +327,14 @@ func _refresh_track() -> void:
 			)
 		card.set_meta("track_projection_scope", projection_scope)
 		var kind := str(item.get("card_kind", ""))
-		var color_id := str(item.get("primary_color", "industry"))
-		var title := "商品 · %s" % COLOR_LABELS.get(color_id, color_id)
-		var badge := "COMMODITY"
-		var meta := "库存 0/5 · 点击直接取得"
-		if kind == "normal_card":
-			title = "%s · %s" % [
-				_card_type_label(str(item.get(
-					"card_definition_id",
-					""
-				))),
-				COLOR_LABELS.get(color_id, color_id),
-			]
-			badge = "NORMAL · L1"
-			meta = "成本 %d · 弃牌 · 满手可取" % int(
-				item.get("primary_asset_cost", 1)
-			)
+		var color_id := str(item.get("primary_color", ""))
+		var title := _visible_supply_title(item)
 		var art := _card_art(item)
-		card.configure(
+		card.configure_supply(
 			item,
 			title,
-			meta,
 			art,
-			COLOR_VALUES.get(color_id, Color.WHITE),
-			badge
+			COLOR_VALUES.get(color_id, Color.WHITE)
 		)
 		card.custom_minimum_size = Vector2(96.0, 106.0)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -396,7 +380,7 @@ func _refresh_track() -> void:
 		vacancy.set_meta("track_projection_scope", projection_scope)
 		vacancy.set_meta("track_local_slot_index", slot_index)
 		vacancy.set_meta("track_vacancy_identity", vacancy_identity)
-		vacancy.set_meta("accessibility_label", "第%d轨位已取走，等待共享轨自然滚动" % (slot_index + 1))
+		vacancy.set_meta("accessibility_label", tr("第%d轨位已取走，等待共享轨自然滚动") % (slot_index + 1))
 		desired_children.insert(slot_index, vacancy)
 		retained_nodes[vacancy.get_instance_id()] = true
 		_track_vacancy_slot_count += 1
@@ -1365,6 +1349,14 @@ func _track_children_match_authoritative_slots(
 	return matched_kind_count > 0 or vacancy_kind
 
 
+func _visible_supply_title(item: Dictionary) -> String:
+	var color := tr(str(COLOR_LABELS.get(item.get("primary_color", ""), "颜色未知")))
+	if item.get("card_kind") == "normal_card":
+		var source_type := _card_type_label(str(item.get("card_definition_id", "")))
+		return "%s · %s" % [tr(source_type), color]
+	return tr("商品 · %s") % color
+
+
 func _build_track_vacancy_slot(
 	slot_index: int,
 	vacancy_identity: String
@@ -1381,7 +1373,7 @@ func _build_track_vacancy_slot(
 	vacancy.set_meta("track_vacancy", true)
 	vacancy.set_meta(
 		"accessibility_label",
-		"第%d轨位已取走，等待共享轨自然滚动" % (slot_index + 1)
+		tr("第%d轨位已取走，等待共享轨自然滚动") % (slot_index + 1)
 	)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.035, 0.055, 0.09, 0.62)

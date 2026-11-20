@@ -29,7 +29,7 @@
   },
   {
     "path": "scenes/ui/V073SampleGameScreen.tscn",
-    "sha256": "2896f6cb8a0fb2f902fd6eb3e10581f7c603d28ca1aed064a3e456193c3359f2"
+    "sha256": "4416ed813d5e3ce036961c5c2295fd0bfc58189b2e136df06aca542363bba366"
   },
   {
     "path": "scenes/ui/v075/V075SampleGameScreen.tscn",
@@ -53,7 +53,7 @@
   },
   {
     "path": "scripts/CardUI.gd",
-    "sha256": "14b6687c5feb8b5bab9a09bb1b149f4064aad3e4ee83abd468be1ead4f6415a3"
+    "sha256": "7f5704a66cc90ca9b49c5925b3312eacd9390eb867f20f9ecd113d56a309f7bd"
   },
   {
     "path": "scripts/presentation/v074/v074_planet_presentation_adapter_v1.gd",
@@ -65,7 +65,7 @@
   },
   {
     "path": "scripts/presentation/v076_combat_attack_stage.gd",
-    "sha256": "e6993948f04304ad2890fb2273f6a7eaf0c640b7d46ad86a8adf07096e092766"
+    "sha256": "0ea5137fba9d9f390e36442b333e468274678a903f9278561253fb469ade53b2"
   },
   {
     "path": "scripts/presentation/v076_facility_damage_plan_worker_job.gd",
@@ -101,7 +101,7 @@
   },
   {
     "path": "scripts/runtime/menu_lifecycle_application_flow_controller.gd",
-    "sha256": "70daa728a0b75bb1de381eae132000bb7c744cc8e381f3ca1aff5de234a1ec17"
+    "sha256": "05e80e774fe6ca2c26e31ed9f81e7913ccaf3b0ad3f0845831c4d0957d14bc1d"
   },
   {
     "path": "scripts/ui/bottom_countdown_bar.gd",
@@ -145,19 +145,19 @@
   },
   {
     "path": "scripts/ui/v074/v074_sample_game_screen.gd",
-    "sha256": "5d089a82fb62901631643f4e74a59fd20a55e783e592cf7b06bbcd6b61216cae"
+    "sha256": "6b9c06a4c09b31277e12f07aaf5f7ce36748129bea36c4d1c727137358936c2d"
   },
   {
     "path": "scripts/ui/v074/v074_track_card_button.gd",
-    "sha256": "693c75ae7a913c83b47c8e174f5cab80a533b9bf3df0d02e5f227d80ed5bf029"
+    "sha256": "c65d5e19274d10299feaede9b645ddf2759cea50cad8263fbc853aab5a51dcfc"
   },
   {
     "path": "scripts/ui/v075/v075_combat_player_surface.gd",
-    "sha256": "cc958d2c8248634d9d8585e57fda4909fe05c3f51880fd953ed9ae09f3f6fed5"
+    "sha256": "1b344d58ff8a76c2f6022de06cb5acfb5806a5dcf9f517aa815a5fc9780a3b0b"
   },
   {
     "path": "scripts/ui/v075/v075_interactive_card_face.gd",
-    "sha256": "a2b7e4d6a4c11ae956e4c5e489b0edc4473be279175cb581131c2972126032e8"
+    "sha256": "74469dfbc1ded22c64ace586001e2a8ac62a4e8254f4f50810b029de717bc013"
   },
   {
     "path": "scripts/ui/v075/v075_new_game_loading_overlay.gd",
@@ -165,19 +165,19 @@
   },
   {
     "path": "scripts/ui/v075/v075_public_action_arrangement.gd",
-    "sha256": "38f5069cf5acb9e2ebcd4c464c5df647f949efb2d920a2850ce238781d2efe8a"
+    "sha256": "fa8dff321b6f4c4304ee0130ee3930509f5809248b005646e4d0da57d3cc2f4a"
   },
   {
     "path": "scripts/ui/v075/v075_sample_game_screen.gd",
-    "sha256": "344e840c42de005982e64eed2a8dd5764a6e87d7aa72bea19b5ecfd8c2b0d0de"
+    "sha256": "a5513a9ad7ea1ff67b1a387bb06dcfecdee6e035f02c3efcbc14d277e1951173"
   },
   {
     "path": "scripts/ui/v076/v076_chapter_goal_readable_layout.gd",
-    "sha256": "25080685804157052fdcf6d57b9cab9a1cbec9d013c72496a6066e7f9f6733de"
+    "sha256": "64289cb8bcbbeff9f2b9056e093fd8f477d3f9f28804807a1bd3ab936d6d882d"
   },
   {
     "path": "scripts/ui/v076/v076_chapter_selection_panel.gd",
-    "sha256": "03584e48f6c20edcd5c14a250e47082184c43e5f41bb9a242f4c129adaa935e8"
+    "sha256": "f03d85f649b802b8c70d17c1c9acb75d2782ff823ea248994572a23441dde609"
   },
   {
     "path": "scripts/ui/v076/v076_combat_reopen_header_bridge.gd",
@@ -205,7 +205,7 @@
   },
   {
     "path": "scripts/ui/v076/v076_readable_card_detail.gd",
-    "sha256": "92ed891b2f12795785509d72dc3774d8dbadffcfa4d07b1f7ab25eb54047d27a"
+    "sha256": "32d54e678e34957979802289ce3fce3916671812bd34dfc9d184f3a2e5e9c386"
   },
   {
     "path": "scripts/ui/v076/v076_vertical_supply_rail_layout.gd",
@@ -305,7 +305,7 @@
   },
   {
     "path": "scripts/v076/chapter/v076_chapter_coordinator.gd",
-    "sha256": "3e927896dd8c2582c48ef6de9c1f86b536eb7ef47eaeccccc074ae896954149f"
+    "sha256": "2b02b9cd8e14f05cc6bccb314adcb2dda385a6dc320612b664dc6028753d5a7b"
   },
   {
     "path": "scripts/v076/chapter/v076_chapter_objective_adapter.gd",

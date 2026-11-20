@@ -495,6 +495,7 @@ text = "完成维护"
 [node name="LockButton" type="Button" parent="RootMargin/Shell/DockPanel/DockMargin/DockRows/CommandRow" unique_id=1400208016]
 unique_name_in_owner = true
 layout_mode = 2
+tooltip_text = "锁定本轮提交的行动，等待结算。"
 text = "锁定提交"
 icon = ExtResource("5_lock")
 expand_icon = true

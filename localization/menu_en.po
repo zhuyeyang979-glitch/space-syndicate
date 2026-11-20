@@ -249,3 +249,2265 @@ msgstr "Settings · Back"
 
 msgid "牌桌状态速览。"
 msgstr "Game overview."
+
+msgid "章节反馈"
+msgstr "Chapter Results"
+
+msgid "第三章：孪星兽栏"
+msgstr "Chapter 3: Twin-Star Menagerie"
+
+msgid "购入并抽回不同家族的怪兽卡，支付资源部署，让本人同时拥有两只活跃怪兽。"
+msgstr "Buy and draw monster cards from two families. Pay to deploy them and keep both active at once."
+
+msgid "目标行动已成功提交，整批正常结算。"
+msgstr "Your action went through and the batch resolved."
+
+msgid "章节完成：%s\n目标：%s\n%s\n可返回章节选择、重玩本章或继续当前对局。\n%s"
+msgstr "Chapter complete: %s\nObjective: %s\n%s\nYou can replay this chapter, return to chapter select, or keep playing.\n%s"
+
+msgid "进度已保存，可在下次启动时继续。"
+msgstr "Chapter progress saved for your next session."
+
+msgid "进度未能保存：%s"
+msgstr "Progress could not be saved: %s"
+
+msgid "未使用 E 盘试玩配置目录。"
+msgstr "This session is outside the playtest profile on drive E."
+
+msgid "无法创建进度目录。"
+msgstr "The progress folder could not be created."
+
+msgid "保存文件名冲突，原记录已保留。"
+msgstr "A save with this name already exists. Your existing save is intact."
+
+msgid "无法写入进度记录。"
+msgstr "The progress file could not be written."
+
+msgid "保存写入未完成。"
+msgstr "The save could not be written in full."
+
+msgid "保存回读未通过校验。"
+msgstr "The saved data could not be verified."
+
+msgid "重新挑战（返回章节选择）"
+msgstr "Replay from Chapter Select"
+
+msgid "返回章节选择"
+msgstr "Chapter Select"
+
+msgid "继续练习"
+msgstr "Continue Practice"
+
+msgid "继续本局"
+msgstr "Continue Game"
+
+msgid "结束本次练习？已完成的章节进度保留；当前尚未完成的对局会结束。\n选择继续练习可以回到原对局。"
+msgstr "End this practice session? Completed chapters stay saved. Leaving ends this game.\nChoose Continue Practice to return to it."
+
+msgid "章节目标未能开始，请重试新对局。"
+msgstr "The chapter objective could not start. Try starting a new game."
+
+msgid "本局已结束，本章目标尚未完成。可以重新开始本章，按章节目标选择卡牌与建造操作。"
+msgstr "The game ended before you met the objective. You can replay the chapter and try a different set of actions."
+
+msgid "无法返回章节选择，请继续当前对局。"
+msgstr "Chapter Select could not open. You can continue this game."
+
+# Public action feed. Dynamic labels use an explicit context and approved public fields.
+msgctxt "public_action_feed"
+msgid "匿名玩家"
+msgstr "Anonymous player"
+
+msgctxt "public_action_feed"
+msgid "你"
+msgstr "You"
+
+msgctxt "public_action_feed"
+msgid "AI玩家"
+msgstr "AI player"
+
+msgctxt "public_action_feed"
+msgid "AI玩家 %d"
+msgstr "AI %d"
+
+msgctxt "public_action_feed"
+msgid "行动"
+msgstr "Action"
+
+msgctxt "public_action_feed"
+msgid "公开行动"
+msgstr "Public Actions"
+
+msgctxt "public_action_feed"
+msgid "公开效果"
+msgstr "Public effect"
+
+msgctxt "public_action_feed"
+msgid "一张匿名牌"
+msgstr "Face-down card"
+
+msgctxt "public_action_feed"
+msgid "一项匿名效果"
+msgstr "Anonymous effect"
+
+msgctxt "public_action_feed"
+msgid "公开目标"
+msgstr "Public target"
+
+msgctxt "public_action_feed"
+msgid "未公布目标"
+msgstr "No public target"
+
+msgctxt "public_action_feed"
+msgid "私密目标"
+msgstr "Private target"
+
+msgctxt "public_action_feed"
+msgid "已预绑定怪兽"
+msgstr "Selected monster"
+
+msgctxt "public_action_feed"
+msgid "已预绑定目标"
+msgstr "Selected target"
+
+msgctxt "public_action_feed"
+msgid "按公开结算顺序"
+msgstr "In resolution order"
+
+msgctxt "public_action_feed"
+msgid "目标按公开规则显示"
+msgstr "Public target"
+
+msgctxt "public_action_feed"
+msgid "等待第一条公开行动"
+msgstr "No actions to show yet."
+
+msgctxt "public_action_feed"
+msgid "当前：等待公开行动"
+msgstr "Waiting for a public action"
+
+msgctxt "public_action_feed"
+msgid "当前：%s"
+msgstr "Latest: %s"
+
+msgctxt "public_action_feed"
+msgid "当前：入队 · %s → %s"
+msgstr "Queued: %s → %s"
+
+msgctxt "public_action_feed"
+msgid "当前：%s · %s · %s"
+msgstr "%s · %s · %s"
+
+msgctxt "public_action_feed"
+msgid "公开成本 %d"
+msgstr "Public cost: %d"
+
+msgctxt "public_action_feed"
+msgid "资产消耗 %d"
+msgstr "Assets spent: %d"
+
+msgctxt "public_action_feed"
+msgid "成本已结算"
+msgstr "Cost settled"
+
+msgctxt "public_action_feed"
+msgid "成本按规则结算"
+msgstr "Cost follows the action rules"
+
+msgctxt "public_action_feed"
+msgid "无消耗"
+msgstr "No cost"
+
+msgctxt "public_action_feed"
+msgid "免费取得"
+msgstr "No purchase cost"
+
+msgctxt "public_action_feed"
+msgid "已购入"
+msgstr "Purchased"
+
+msgctxt "public_action_feed"
+msgid "资产预留"
+msgstr "Assets reserved"
+
+msgctxt "public_action_feed"
+msgid "按权威回执结算"
+msgstr "See action details for cost"
+
+msgctxt "public_action_feed"
+msgid "零资产费 · 1个普通行动"
+msgstr "No asset cost · 1 regular action"
+
+msgctxt "public_action_feed"
+msgid "公开状态"
+msgstr "Public status"
+
+msgctxt "public_action_feed"
+msgid "等待行动"
+msgstr "Waiting"
+
+msgctxt "public_action_feed"
+msgid "已提交"
+msgstr "Submitted"
+
+msgctxt "public_action_feed"
+msgid "已排队"
+msgstr "Queued"
+
+msgctxt "public_action_feed"
+msgid "已锁定"
+msgstr "Locked in"
+
+msgctxt "public_action_feed"
+msgid "正在展示"
+msgstr "Revealing"
+
+msgctxt "public_action_feed"
+msgid "结算中"
+msgstr "Resolving"
+
+msgctxt "public_action_feed"
+msgid "效果已展示"
+msgstr "Effect shown"
+
+msgctxt "public_action_feed"
+msgid "已结算"
+msgstr "Resolved"
+
+msgctxt "public_action_feed"
+msgid "未生效"
+msgstr "No effect"
+
+msgctxt "public_action_feed"
+msgid "已撤离"
+msgstr "Withdrawn"
+
+msgctxt "public_action_feed"
+msgid "跳过"
+msgstr "Passed"
+
+msgctxt "public_action_feed"
+msgid "已取得"
+msgstr "Acquired"
+
+msgctxt "public_action_feed"
+msgid "资格已达成"
+msgstr "Qualified"
+
+msgctxt "public_action_feed"
+msgid "终局已结算"
+msgstr "Final scoring complete"
+
+msgctxt "public_action_feed"
+msgid "待确认"
+msgstr "Unconfirmed"
+
+msgctxt "public_action_feed"
+msgid "等待提交"
+msgstr "Awaiting submission"
+
+msgctxt "public_action_feed"
+msgid "等待结算"
+msgstr "Waiting to resolve"
+
+msgctxt "public_action_feed"
+msgid "即将结算"
+msgstr "Up next"
+
+msgctxt "public_action_feed"
+msgid "正在结算"
+msgstr "Resolving"
+
+msgctxt "public_action_feed"
+msgid "公开"
+msgstr "Revealed"
+
+msgctxt "public_action_feed"
+msgid "行动未生效"
+msgstr "The action had no effect"
+
+msgctxt "public_action_feed"
+msgid "公开结果待确认"
+msgstr "Outcome unconfirmed"
+
+msgctxt "public_action_feed"
+msgid "结果待确认"
+msgstr "Outcome unconfirmed"
+
+msgctxt "public_action_feed"
+msgid "结果待权威确认"
+msgstr "Outcome unconfirmed"
+
+msgctxt "public_action_feed"
+msgid "成功"
+msgstr "Succeeded"
+
+msgctxt "public_action_feed"
+msgid "当前没有合法牌"
+msgstr "No legal card to play"
+
+msgctxt "public_action_feed"
+msgid "当前没有合法公开牌"
+msgstr "No legal public card to play"
+
+msgctxt "public_action_feed"
+msgid "继续等待下位玩家"
+msgstr "Next player"
+
+msgctxt "public_action_feed"
+msgid "明确 PASS"
+msgstr "Passed"
+
+msgctxt "public_action_feed"
+msgid "出牌"
+msgstr "Play card"
+
+msgctxt "public_action_feed"
+msgid "已进入公开排列"
+msgstr "Added to the action queue"
+
+msgctxt "public_action_feed"
+msgid "直接行动"
+msgstr "Direct action"
+
+msgctxt "public_action_feed"
+msgid "已提交私密行动"
+msgstr "Private action submitted"
+
+msgctxt "public_action_feed"
+msgid "商品配置"
+msgstr "Assign commodity"
+
+msgctxt "public_action_feed"
+msgid "一项商品行动"
+msgstr "Commodity action"
+
+msgctxt "public_action_feed"
+msgid "原绑定设施"
+msgstr "Original facility"
+
+msgctxt "public_action_feed"
+msgid "商品配置已生效"
+msgstr "Commodity assigned"
+
+msgctxt "public_action_feed"
+msgid "条件变化，商品退回；行动不补回"
+msgstr "Conditions changed. Commodity returned; action spent."
+
+msgctxt "public_action_feed"
+msgid "结算"
+msgstr "Resolve action"
+
+msgctxt "public_action_feed"
+msgid "购买"
+msgstr "Buy"
+
+msgctxt "public_action_feed"
+msgid "取得"
+msgstr "Acquire"
+
+msgctxt "public_action_feed"
+msgid "终局结算"
+msgstr "Final scoring"
+
+msgctxt "public_action_feed"
+msgid "胜利资格"
+msgstr "Victory qualification"
+
+msgctxt "public_action_feed"
+msgid "设施行动"
+msgstr "Facility action"
+
+msgctxt "public_action_feed"
+msgid "怪兽行动"
+msgstr "Monster action"
+
+msgctxt "public_action_feed"
+msgid "军队行动"
+msgstr "Military action"
+
+msgctxt "public_action_feed"
+msgid "普通卡进入弃牌堆"
+msgstr "Standard card sent to the discard pile"
+
+msgctxt "public_action_feed"
+msgid "商品进入库存"
+msgstr "Commodity added to inventory"
+
+msgctxt "public_action_feed"
+msgid "终局结果已确认"
+msgstr "Final result confirmed"
+
+msgctxt "public_action_feed"
+msgid "匿名设施牌已结算"
+msgstr "Face-down facility card resolved"
+
+msgctxt "public_action_feed"
+msgid "目标已被先前行动占用"
+msgstr "An earlier action took this slot"
+
+msgctxt "public_action_feed"
+msgid "目标已变化"
+msgstr "Target changed"
+
+msgctxt "public_action_feed"
+msgid "目标归属已变化"
+msgstr "Target changed owners"
+
+msgctxt "public_action_feed"
+msgid "目标等级已变化"
+msgstr "Target rank changed"
+
+msgctxt "public_action_feed"
+msgid "目标状态已变化"
+msgstr "Target condition changed"
+
+msgctxt "public_action_feed"
+msgid "目标已不满足条件"
+msgstr "Target no longer eligible"
+
+msgctxt "public_action_feed"
+msgid "效果已生效"
+msgstr "Effect applied"
+
+msgctxt "public_action_feed"
+msgid "商品已进入库存"
+msgstr "Commodity added to inventory"
+
+msgctxt "public_action_feed"
+msgid "卡牌已进入弃牌堆"
+msgstr "Card sent to the discard pile"
+
+msgctxt "public_action_feed"
+msgid "已达成资格，等待本轮结束"
+msgstr "Qualified; waiting for the round to end"
+
+msgctxt "public_action_feed"
+msgid "待本批锁定"
+msgstr "Waiting for this batch to lock"
+
+msgctxt "public_action_feed"
+msgid "已接受"
+msgstr "Accepted"
+
+msgctxt "public_action_feed"
+msgid "已拒绝"
+msgstr "Rejected"
+
+msgctxt "public_action_feed"
+msgid "入队"
+msgstr "Queue"
+
+msgctxt "public_action_feed"
+msgid "攻击"
+msgstr "Attack"
+
+msgctxt "public_action_feed"
+msgid "移动"
+msgstr "Move"
+
+msgctxt "public_action_feed"
+msgid "撤离"
+msgstr "Withdraw"
+
+msgctxt "public_action_feed"
+msgid "怪兽私密技能"
+msgstr "Private monster skill"
+
+msgctxt "public_action_feed"
+msgid "军队直接行动"
+msgstr "Direct military action"
+
+msgctxt "public_action_feed"
+msgid "自己的完整详情仅在行动区可见"
+msgstr "Details in your action panel"
+
+msgctxt "public_action_feed"
+msgid "公开战斗效果"
+msgstr "Public combat effect"
+
+msgctxt "public_action_feed"
+msgid "公开战斗结果"
+msgstr "Public combat result"
+
+msgctxt "public_action_feed"
+msgid "区域 %s"
+msgstr "Region %s"
+
+msgctxt "public_action_feed"
+msgid "公开区域"
+msgstr "Public region"
+
+msgctxt "public_action_feed"
+msgid "工厂"
+msgstr "Factory"
+
+msgctxt "public_action_feed"
+msgid "市场"
+msgstr "Market"
+
+msgctxt "public_action_feed"
+msgid "仓库"
+msgstr "Warehouse"
+
+msgctxt "public_action_feed"
+msgid "设施"
+msgstr "Facility"
+
+msgctxt "public_action_feed"
+msgid "怪兽"
+msgstr "Monster"
+
+msgctxt "public_action_feed"
+msgid "军队"
+msgstr "Military"
+
+msgctxt "public_action_feed"
+msgid "设施受损"
+msgstr "Facility damaged"
+
+msgctxt "public_action_feed"
+msgid "怪兽践踏"
+msgstr "Monster trample"
+
+msgctxt "public_action_feed"
+msgid "商品库存"
+msgstr "Commodity inventory"
+
+msgctxt "public_action_feed"
+msgid "弃牌堆"
+msgstr "Discard pile"
+
+msgctxt "public_action_feed"
+msgid "个人牌区"
+msgstr "Personal cards"
+
+msgctxt "public_action_feed"
+msgid "手牌"
+msgstr "Hand"
+
+msgctxt "public_action_feed"
+msgid "生命"
+msgstr "Life"
+
+msgctxt "public_action_feed"
+msgid "能源"
+msgstr "Energy"
+
+msgctxt "public_action_feed"
+msgid "工业"
+msgstr "Industry"
+
+msgctxt "public_action_feed"
+msgid "科技"
+msgstr "Technology"
+
+msgctxt "public_action_feed"
+msgid "商业"
+msgstr "Commerce"
+
+msgctxt "public_action_feed"
+msgid "航运"
+msgstr "Shipping"
+
+msgctxt "public_action_feed"
+msgid "%s商品"
+msgstr "%s commodity"
+
+msgctxt "public_action_feed"
+msgid "怪兽已部署"
+msgstr "Monster deployed"
+
+msgctxt "public_action_feed"
+msgid "同族牌恢复 %d%% 最大生命"
+msgstr "Same-family card restored %d%% of maximum health"
+
+msgctxt "public_action_feed"
+msgid "同族牌恢复生命"
+msgstr "Same-family card restored health"
+
+msgctxt "public_action_feed"
+msgid "升级至 L%d，旧技能冷却保持"
+msgstr "Reached level %d; existing skill cooldowns unchanged"
+
+msgctxt "public_action_feed"
+msgid "怪兽已升级"
+msgstr "Monster upgraded"
+
+msgctxt "public_action_feed"
+msgid "旧怪兽撤回，新怪兽部署"
+msgstr "Previous monster withdrawn; new monster deployed"
+
+msgctxt "public_action_feed"
+msgid "沿动态地区最短路径移动"
+msgstr "Moved along the shortest regional route"
+
+msgctxt "public_action_feed"
+msgid "践踏伤害预算 %d"
+msgstr "Trample damage budget: %d"
+
+msgctxt "public_action_feed"
+msgid "践踏已结算"
+msgstr "Trample resolved"
+
+msgctxt "public_action_feed"
+msgid "到达后基础攻击 · %d 伤害"
+msgstr "Basic attack on arrival: %d damage"
+
+msgctxt "public_action_feed"
+msgid "到达后基础攻击"
+msgstr "Basic attack on arrival"
+
+msgctxt "public_action_feed"
+msgid "私密技能公开效果已结算"
+msgstr "Public effect of a private skill resolved"
+
+msgctxt "public_action_feed"
+msgid "怪兽受到 %d 伤害"
+msgstr "Monster took %d damage"
+
+msgctxt "public_action_feed"
+msgid "怪兽受到伤害"
+msgstr "Monster damaged"
+
+msgctxt "public_action_feed"
+msgid "怪兽倒地"
+msgstr "Monster downed"
+
+msgctxt "public_action_feed"
+msgid "怪兽被摧毁"
+msgstr "Monster destroyed"
+
+msgctxt "public_action_feed"
+msgid "区域总伤害预算已分配"
+msgstr "Region damage budget allocated"
+
+msgctxt "public_action_feed"
+msgid "锁定怪兽受到一次攻击"
+msgstr "One attack against the selected monster"
+
+msgctxt "public_action_feed"
+msgid "任务完成，军队撤离并进入弃牌池"
+msgstr "Mission complete. Military unit withdrawn to the discard pile."
+
+msgctxt "public_action_feed"
+msgid "设施受到战斗伤害"
+msgstr "Facility took combat damage"
+
+msgctxt "public_action_feed"
+msgid "%s受到战斗伤害"
+msgstr "%s took combat damage"
+
+msgctxt "public_action_feed"
+msgid "护甲吸收伤害"
+msgstr "Armor absorbed damage"
+
+msgctxt "public_action_feed"
+msgid "历史"
+msgstr "History"
+
+msgctxt "public_action_feed"
+msgid "战斗行动"
+msgstr "Combat action"
+
+msgctxt "public_action_feed"
+msgid "一项公开效果"
+msgstr "Public effect"
+
+msgctxt "public_action_feed"
+msgid "匿名牌"
+msgstr "Face-down card"
+
+msgctxt "public_action_feed"
+msgid "公开牌"
+msgstr "Revealed card"
+
+msgctxt "public_action_feed"
+msgid "匿名效果"
+msgstr "Anonymous effect"
+
+msgctxt "public_action_feed"
+msgid "怪兽牌"
+msgstr "Monster card"
+
+msgctxt "public_action_feed"
+msgid "军队牌"
+msgstr "Military card"
+
+msgctxt "public_action_feed"
+msgid "公开信息"
+msgstr "Public information"
+
+msgctxt "public_action_feed"
+msgid "等待"
+msgstr "Waiting"
+
+msgid "公开行动"
+msgstr "Public Actions"
+
+msgid "当前：等待公开行动"
+msgstr "Waiting for a public action"
+
+msgid "[color=#8ca2bd]等待第一条公开行动[/color]"
+msgstr "[color=#8ca2bd]No actions to show yet.[/color]"
+
+msgid "镜像猎兵"
+msgstr "Mirror Hunter"
+
+msgid "棱刃重甲"
+msgstr "Prism Blade Colossus"
+
+msgid "孢雾海皇"
+msgstr "Spore Tide Emperor"
+
+msgid "流星哨兵"
+msgstr "Meteor Sentinel"
+
+msgid "砂铠陆行兽"
+msgstr "Sand Armor Rover"
+
+msgid "蓝锋骑士"
+msgstr "Blue Edge Knight"
+
+msgid "怪兽"
+msgstr "Monster"
+
+msgid "怪兽牌"
+msgstr "Monster Card"
+
+msgid "兽"
+msgstr "M"
+
+msgid "区域"
+msgstr "Region"
+
+msgid "设施"
+msgstr "Facility"
+
+msgid "生命"
+msgstr "Life"
+
+msgid "能源"
+msgstr "Energy"
+
+msgid "工业"
+msgstr "Industry"
+
+msgid "航运"
+msgstr "Shipping"
+
+msgid "科技"
+msgstr "Tech"
+
+msgid "商业"
+msgstr "Commerce"
+
+msgid "免费"
+msgstr "Free"
+
+msgid "%d %s资产"
+msgstr "%d %s"
+
+msgid "预览 · 右键全文"
+msgstr "Right-click for details"
+
+msgid "可出牌"
+msgstr "Ready"
+
+msgid "不可用"
+msgstr "Unavailable"
+
+msgid "资产不足"
+msgstr "Need assets"
+
+msgid "预算不足"
+msgstr "Over budget"
+
+msgid "已提交，等待公开结算"
+msgstr "Queued for resolution"
+
+msgid "等待出牌窗口"
+msgstr "Wait for the play phase"
+
+msgid "本轮已锁定"
+msgstr "Turn locked"
+
+msgid "暂无合法目标或资源"
+msgstr "No valid target or resources"
+
+msgid "当前可以提交"
+msgstr "Ready to submit"
+
+msgid "用途：%s"
+msgstr "Use: %s"
+
+msgid "目标类型：%s"
+msgstr "Target: %s"
+
+msgid "牌型：%s"
+msgstr "Card type: %s"
+
+msgid "部署或强化自己的怪兽"
+msgstr "Deploy or reinforce your monster"
+
+msgid "合法区域或自己的怪兽"
+msgstr "An eligible region or your own monster"
+
+msgid "新部署需剩余控制容量且没有同族；回血、升级仅用于自己控制的同族；异族替换需容量已满。"
+msgstr "Deploy if you have room and do not control this family. Heal or upgrade only a monster of the same family. Replacing a different family requires full capacity."
+
+msgid "部署；同族回血或升级；满容量异族替换。"
+msgstr "Deploy, heal, upgrade or replace."
+
+msgid "先选择操作与目标：新部署占用怪兽控制容量；同级或低阶同族牌按牌面等级回血；更高阶同族牌升级至牌面等级并恢复新最大生命，已有技能冷却保留，新解锁技能可用；容量已满时可撤回自己的异族怪兽并部署本牌。操作与目标绑定后不会自动改选。\n怪兽在地图上自主行动；其私有技能在独立技能区使用。卡牌使用后进入自己的弃牌堆。"
+msgstr "Choose an action and a target. Deploying uses a control slot. A card of the same family at an equal or lower rank heals according to the card’s rank. A higher-rank card upgrades the monster and restores its health to the new maximum. Existing cooldowns carry over, and newly unlocked skills are ready. At full capacity, you can withdraw a monster of another family and deploy this one. The chosen action and target stay fixed.\nMonsters move on their own. Use their private skills in the skill panel. Played cards go to your discard pile."
+
+msgid "费用"
+msgstr "Cost"
+
+msgid "类型"
+msgstr "Type"
+
+msgid "等级"
+msgstr "Rank"
+
+msgid "路线"
+msgstr "Color"
+
+msgid "用途"
+msgstr "Use"
+
+msgid "目标"
+msgstr "Target"
+
+msgid "状态"
+msgstr "Status"
+
+msgid "限制"
+msgstr "Requirements"
+
+msgid "当前限制"
+msgstr "Currently blocked"
+
+msgid "%s：%s"
+msgstr "%s: %s"
+
+msgid "效果：%s"
+msgstr "Effect: %s"
+
+msgid "右键查看完整详情"
+msgstr "Right-click for full details"
+
+msgid "卡牌详情 · ↑↓滚动"
+msgstr "Card details · Scroll with ↑ and ↓"
+
+msgid "卡牌详情 · 滚轮阅读全文"
+msgstr "Card details · Scroll to read more"
+
+msgid "关闭"
+msgstr "Close"
+
+msgid "关闭详情，继续选择或拖动卡牌（Esc）"
+msgstr "Close details and return to the cards (Esc)"
+
+msgid "↑↓ 逐行滚动，PgUp / PgDn 翻页，Esc 返回手牌"
+msgstr "↑/↓ to scroll, PgUp/PgDn to change page, Esc to return to hand"
+
+msgid "怪兽牌 · 预绑定模式"
+msgstr "Choose a Monster Action"
+
+msgid "部署新怪兽"
+msgstr "Deploy"
+
+msgid "同族回血"
+msgstr "Heal"
+
+msgid "同族升级"
+msgstr "Upgrade"
+
+msgid "异族替换"
+msgstr "Replace"
+
+msgid "容量以内且没有同族活动来源时，在预绑定地区部署"
+msgstr "Deploy in the selected region if you have room and no active monster of this family."
+
+msgid "同族等级不高于当前来源，按牌面等级恢复生命"
+msgstr "Heal your monster with a card of the same family at an equal or lower rank. Healing depends on card rank."
+
+msgid "同族牌等级更高，升至牌面等级并恢复新最大生命"
+msgstr "Use a higher-rank card of the same family to upgrade your monster and restore its health to the new maximum."
+
+msgid "容量已满且族群不同，撤回旧来源并部署新来源"
+msgstr "At full capacity, withdraw one of your monsters of a different family to deploy this one."
+
+msgid "部署至 %s"
+msgstr "Deploy to %s"
+
+msgid "现有怪兽 → %s"
+msgstr "Replace monster → %s"
+
+msgid "现有怪兽 · %s"
+msgstr "Active monster · %s"
+
+msgid "%s · 当前不可用"
+msgstr "%s · Unavailable"
+
+msgid "[indent][b]%s[/b] · %s\n模式在锁定前选择；结算时不会自动转换。\n可用模式 %d / %d · 目标选项 %d[/indent]"
+msgstr "[indent][b]%s[/b] · %s\nChoose before locking in. The action stays fixed during resolution.\nActions available: %d/%d · Target options: %d[/indent]"
+
+msgid "%s · 已预绑定，等待锁定"
+msgstr "%s selected · Ready to lock in"
+
+msgid "打出卡牌 · %s"
+msgstr "Play Card · %s"
+
+msgid "怪兽模式"
+msgstr "Monster action"
+
+msgid "公共批次行动"
+msgstr "Public action"
+
+msgid "请选择高亮目标"
+msgstr "Choose a highlighted target"
+
+msgid "已预绑定怪兽"
+msgstr "Selected monster"
+
+msgid "已预绑定目标"
+msgstr "Selected target"
+
+msgid "当前没有合法目标"
+msgstr "No eligible target"
+
+msgid "可选合法目标 %d 个"
+msgstr "Eligible targets: %d"
+
+msgid "目标合法，请确认；或取消重新选择"
+msgstr "Confirm to queue this play, or cancel to choose again."
+
+msgid "确认出牌"
+msgstr "Confirm Play"
+
+msgid "取消"
+msgstr "Cancel"
+
+msgid "已记录目标，正在同步已结算行动"
+msgstr "Target selected. Updating resolved actions."
+
+msgid "队列预算不足。可先撤回占用同色资产的行动，再打出这张手牌。"
+msgstr "Not enough assets for the queue. Withdraw an action that uses the same color to free assets for this card."
+
+msgid "怪兽 · 私密技能"
+msgstr "Monster Skills"
+
+msgid "%s · 私密技能"
+msgstr "%s · Private Skills"
+
+msgid "仅自己可见"
+msgstr "Only you can see this"
+
+msgid "操控怪兽"
+msgstr "Active monster"
+
+msgid "选择要查看状态和使用私密技能的怪兽"
+msgstr "Choose the monster whose status and skills you want to see."
+
+msgid "怪兽技能牌仅当前所有者可见"
+msgstr "Only the owner can see these monster skills."
+
+msgid "当前没有可显示的怪兽技能"
+msgstr "No monster skills to show."
+
+msgid "已解锁 %d 招，未追踪敌方设施\n维护时重新追踪"
+msgstr "%d skills unlocked. No enemy facility is tracked.\nTargets refresh during maintenance."
+
+msgid "暂无可用目标\n维护开始时重新追踪"
+msgstr "No available target.\nTargets refresh when maintenance starts."
+
+msgid "终极"
+msgstr "Ultimate"
+
+msgid "消耗"
+msgstr "Cost"
+
+msgid "无"
+msgstr "None"
+
+msgid "就绪"
+msgstr "Ready"
+
+msgid "等待安全边界"
+msgstr "Pending"
+
+msgid "结算中"
+msgstr "Resolving"
+
+msgid "冷却"
+msgstr "Cooldown"
+
+msgid "等级锁定"
+msgstr "Rank locked"
+
+msgid "已撤销"
+msgstr "Revoked"
+
+msgid "请求确认中"
+msgstr "Request pending"
+
+msgid "指定目标"
+msgstr "Selected target"
+
+msgid "无需目标"
+msgstr "No target"
+
+msgid "自身"
+msgstr "Self"
+
+msgid "敌方设施"
+msgstr "Enemy facility"
+
+msgid "敌方怪兽"
+msgstr "Enemy monster"
+
+msgid "地区"
+msgstr "Region"
+
+msgid "当前地区"
+msgstr "Current region"
+
+msgid "目标 · %s"
+msgstr "Target · %s"
+
+msgid "%s · %d批"
+msgstr "%s · %d"
+
+msgid "未命名技能"
+msgstr "Unnamed Skill"
+
+msgid "%s；状态%s；目标%s；消耗%s；冷却剩余%d批%s"
+msgstr "%s · %s\nTarget: %s · Cost: %s\nCooldown (batches): %d%s"
+
+msgid "；终极技能"
+msgstr " · Ultimate"
+
+msgid "、"
+msgstr ", "
+
+msgid "技能请求已接受。"
+msgstr "Skill request accepted."
+
+msgid "可用资产不足，已预留的资产不能重复使用。"
+msgstr "Not enough available assets. Reserved assets cannot be used again."
+
+msgid "腐蚀吐息"
+msgstr "Corrosive Breath"
+
+msgid "瘴气炮"
+msgstr "Miasma Cannon"
+
+msgid "瘴气结界"
+msgstr "Miasma Barrier"
+
+msgid "灾厄压迫"
+msgstr "Calamity Pressure"
+
+msgid "火花电击"
+msgstr "Spark Shock"
+
+msgid "高空气旋"
+msgstr "High-Altitude Cyclone"
+
+msgid "白谱光线"
+msgstr "White Spectrum Ray"
+
+msgid "轨降擒投"
+msgstr "Orbital Grapple"
+
+msgid "重壳冲锋"
+msgstr "Heavy Shell Charge"
+
+msgid "甩尾"
+msgstr "Tail Sweep"
+
+msgid "地底潜行"
+msgstr "Burrow Armor"
+
+msgid "泥石流"
+msgstr "Mudslide"
+
+msgid "蓝锋轻斩"
+msgstr "Blue Edge Light Slash"
+
+msgid "回旋刃撞"
+msgstr "Rotating Blade Crash"
+
+msgid "热负荷射线"
+msgstr "Heat Load Ray"
+
+msgid "热负荷闪光"
+msgstr "Heat Load Flash"
+
+msgid "电击踢"
+msgstr "Electric Kick"
+
+msgid "闪光手刀"
+msgstr "Flash Hand Blade"
+
+msgid "水平裂刃"
+msgstr "Horizontal Rift Blade"
+
+msgid "垂直裂刃"
+msgstr "Vertical Rift Blade"
+
+msgid "折射劣光"
+msgstr "Refracted Weak Ray"
+
+msgid "劣质炸弹"
+msgstr "Low-Grade Bomb"
+
+msgid "改良光线"
+msgstr "Improved Ray"
+
+msgid "优质光线"
+msgstr "High-Grade Ray"
+
+msgid "起始设施牌"
+msgstr "Starter Facility"
+
+msgid "设施牌"
+msgstr "Facility Card"
+
+msgid "公共设施"
+msgstr "Facility"
+
+msgid "行动"
+msgstr "Action"
+
+msgid "站"
+msgstr "F"
+
+msgid "行"
+msgstr "A"
+
+msgid "工厂"
+msgstr "Factory"
+
+msgid "市场"
+msgstr "Market"
+
+msgid "仓库"
+msgstr "Warehouse"
+
+msgid "军队"
+msgstr "Military"
+
+msgid "同色、同类型的设施槽位"
+msgstr "A facility slot of the same color and type"
+
+msgid "建设、升级或修复"
+msgstr "Build, upgrade or repair"
+
+msgid "建设设施"
+msgstr "Build a facility"
+
+msgid "选定目标"
+msgstr "Selected target"
+
+msgid "私密目标"
+msgstr "Private target"
+
+msgid "暂不可用"
+msgstr "Unavailable"
+
+msgid "装同色商品可生产"
+msgstr "Load matching goods to produce"
+
+msgid "装同色商品增需求"
+msgstr "Load matching goods to raise demand"
+
+msgid "建造需同色同类型的空槽。修复需自己的同色同类型受损设施。"
+msgstr "Build in an empty slot of the matching color and type. To repair, choose a damaged facility of that color and type that you own."
+
+msgid "空槽建造；高阶升级；受损修复。"
+msgstr "Build, upgrade or repair."
+
+msgid "建造需空槽；升级需自己的较低等级设施；修复需自己的受损设施，且牌面等级不高于设施等级。"
+msgstr "Build in an empty slot. Upgrade a lower-rank facility you own, or repair a damaged one of equal or higher rank."
+
+msgid "选择一种操作并绑定目标：空槽建造本牌等级的设施；高阶牌将自己的同类设施升至牌面等级；同级或低阶牌修复自己的同类受损设施。锁定时预留整批资产。结算中目标失效时退回预留资产，卡牌仍进入弃牌堆；操作和目标不会自动更换。\n已占有设施参与对应色系的经济结算，实际收益请查看结算后的资源反馈。"
+msgstr "Choose an action and target. Build a facility of this rank in an empty slot, use a higher-rank card to upgrade your facility of that type, or repair a damaged one using a card of equal or lower rank. Locking in reserves the assets for the batch. If the target becomes invalid during resolution, the reserved assets return and the card goes to your discard pile. The action and target stay fixed.\nOwned facilities contribute to their color’s economy. Check the resource results after resolution."
+
+msgid "匿名牌\n牌面尚未公开。\n名称、费用、效果和目标保持隐藏。"
+msgstr "Face-down card\nThis card has not been revealed. Its name, cost, effect and target are hidden."
+
+msgid "建造"
+msgstr "Build"
+
+msgid "升级"
+msgstr "Upgrade"
+
+msgid "修复"
+msgstr "Repair"
+
+msgid "取消当前行动"
+msgstr "Cancel this action"
+
+msgid "当前行动"
+msgstr "Current Action"
+
+msgid "可用资产不足（已预留的资产不能重复使用），请选择其他卡牌。"
+msgstr "Not enough available assets. Reserved assets cannot be spent again. Choose another card."
+
+msgid "整批预留资产不足，请调整行动或撤回同色行动后再确认。"
+msgstr "Not enough assets for the batch. Adjust the queue or withdraw an action using the same color."
+
+msgid "完成维护"
+msgstr "Finish Maintenance"
+
+msgid "生命工厂"
+msgstr "Life Factory"
+
+msgid "生命市场"
+msgstr "Life Market"
+
+msgid "生命仓库"
+msgstr "Life Warehouse"
+
+msgid "能源工厂"
+msgstr "Energy Factory"
+
+msgid "能源市场"
+msgstr "Energy Market"
+
+msgid "能源仓库"
+msgstr "Energy Warehouse"
+
+msgid "工业工厂"
+msgstr "Industry Factory"
+
+msgid "工业市场"
+msgstr "Industry Market"
+
+msgid "工业仓库"
+msgstr "Industry Warehouse"
+
+msgid "科技工厂"
+msgstr "Tech Factory"
+
+msgid "科技市场"
+msgstr "Tech Market"
+
+msgid "科技仓库"
+msgstr "Tech Warehouse"
+
+msgid "商业工厂"
+msgstr "Commerce Factory"
+
+msgid "商业市场"
+msgstr "Commerce Market"
+
+msgid "商业仓库"
+msgstr "Commerce Warehouse"
+
+msgid "航运工厂"
+msgstr "Shipping Factory"
+
+msgid "航运市场"
+msgstr "Shipping Market"
+
+msgid "航运仓库"
+msgstr "Shipping Warehouse"
+
+msgid "建造或修复工厂"
+msgstr "Build or repair a factory"
+
+msgid "建造或修复工厂，装同色商品可生产"
+msgstr "Build or repair a factory. Load matching goods to produce them."
+
+msgid "用本牌建造 I 级工厂，或修复自己的同类受损设施。基础经济按设施所在区域的效率，将己方占有设施的贡献计入对应颜色的 GDP。\n本张起始牌的资产费用为零，合成后的标准牌按新等级付费。目标失效时，操作和目标不会自动更换，本牌仍进入弃牌堆。"
+msgstr "Build a rank I factory or repair one of your damaged factories. In the basic economy, contributions to GDP in that color depend on the efficiency of the region.\nThis starter card costs no assets. A merged standard card uses its new rank’s cost. If the target becomes invalid, the action and target stay fixed, and the card still goes to your discard pile."
+
+msgid "用本牌建造 I 级工厂，或修复自己的同类受损设施。建成后，可将自己的同色商品牌装入工厂，生产该商品。安装商品另占一次行动。实际售出才计入 GDP。\n本张起始牌的资产费用为零，合成后的标准牌按新等级付费。目标失效时，操作和目标不会自动更换，本牌仍进入弃牌堆。"
+msgstr "Build a rank I factory or repair one of your damaged factories. After construction, load one of your matching commodity cards into the factory to produce it. Loading goods takes a separate action. Only actual sales count toward GDP.\nThis starter card costs no assets. A merged standard card uses its new rank’s cost. If the target becomes invalid, the action and target stay fixed, and the card still goes to your discard pile."
+
+msgid "建造或修复市场"
+msgstr "Build or repair a market"
+
+msgid "建造或修复市场，装同色商品增需求"
+msgstr "Build or repair a market. Load matching goods to raise demand."
+
+msgid "用本牌建造 I 级市场，或修复自己的同类受损设施。基础经济按设施所在区域的效率，将己方占有设施的贡献计入对应颜色的 GDP。\n本张起始牌的资产费用为零，合成后的标准牌按新等级付费。目标失效时，操作和目标不会自动更换，本牌仍进入弃牌堆。"
+msgstr "Build a rank I market or repair one of your damaged markets. In the basic economy, contributions to GDP in that color depend on the efficiency of the region.\nThis starter card costs no assets. A merged standard card uses its new rank’s cost. If the target becomes invalid, the action and target stay fixed, and the card still goes to your discard pile."
+
+msgid "用本牌建造 I 级市场，或修复自己的同类受损设施。建成后，可将自己的同色商品牌装入市场，增加对该商品的需求。安装商品另占一次行动。实际售出才计入 GDP。\n本张起始牌的资产费用为零，合成后的标准牌按新等级付费。目标失效时，操作和目标不会自动更换，本牌仍进入弃牌堆。"
+msgstr "Build a rank I market or repair one of your damaged markets. After construction, load one of your matching commodity cards into the market to increase demand for it. Loading goods takes a separate action. Only actual sales count toward GDP.\nThis starter card costs no assets. A merged standard card uses its new rank’s cost. If the target becomes invalid, the action and target stay fixed, and the card still goes to your discard pile."
+
+msgid "{color}{amount}"
+msgstr "{amount} {color}"
+
+msgid "{color}资产 {amount}"
+msgstr "{amount} {color}"
+
+msgid "成本：{cost}｜任务：{action}\n目标：{target}"
+msgstr "Cost: {cost} · Action: {action}\nTarget: {target}"
+
+msgid "基础伤害 %d"
+msgstr "Base damage: %d"
+
+msgid "射程：同一区域"
+msgstr "Range: same region"
+
+msgid "射程不超过 1 跳"
+msgstr "Range: up to 1 hop"
+
+msgid "射程不超过 %d 跳"
+msgstr "Range: up to %d hops"
+
+msgid "等待行动"
+msgstr "Waiting"
+
+msgid "已提交"
+msgstr "Submitted"
+
+msgid "已排队"
+msgstr "Queued"
+
+msgid "已锁定"
+msgstr "Locked in"
+
+msgid "正在展示"
+msgstr "Revealing"
+
+msgid "效果已展示"
+msgstr "Effect shown"
+
+msgid "已结算"
+msgstr "Resolved"
+
+msgid "未生效"
+msgstr "No effect"
+
+msgid "已撤离"
+msgstr "Withdrawn"
+
+msgid "跳过"
+msgstr "Passed"
+
+msgid "已取得"
+msgstr "Acquired"
+
+msgid "资格已达成"
+msgstr "Qualified"
+
+msgid "终局已结算"
+msgstr "Final scoring complete"
+
+msgid "待确认"
+msgstr "Unconfirmed"
+
+msgid "等待提交"
+msgstr "Awaiting submission"
+
+msgid "等待结算"
+msgstr "Waiting to resolve"
+
+msgid "即将结算"
+msgstr "Up next"
+
+msgid "正在结算"
+msgstr "Resolving"
+
+msgid "公开"
+msgstr "Revealed"
+
+msgid "公开状态"
+msgstr "Public status"
+
+msgid "结果待确认"
+msgstr "Outcome unconfirmed"
+
+msgid "目标已被先前行动占用"
+msgstr "An earlier action took this slot"
+
+msgid "目标已变化"
+msgstr "Target changed"
+
+msgid "目标归属已变化"
+msgstr "Target changed owners"
+
+msgid "目标等级已变化"
+msgstr "Target rank changed"
+
+msgid "目标状态已变化"
+msgstr "Target condition changed"
+
+msgid "目标已不满足条件"
+msgstr "Target no longer eligible"
+
+msgid "效果已生效"
+msgstr "Effect applied"
+
+msgid "商品已进入库存"
+msgstr "Commodity added to inventory"
+
+msgid "卡牌已进入弃牌堆"
+msgstr "Card sent to the discard pile"
+
+msgid "已达成资格，等待本轮结束"
+msgstr "Qualified; waiting for the round to end"
+
+msgid "终局结果已确认"
+msgstr "Final result confirmed"
+
+msgid "战斗行动"
+msgstr "Combat action"
+
+msgid "公开目标"
+msgstr "Public target"
+
+msgid "AI玩家 %d"
+msgstr "AI %d"
+
+msgid "你"
+msgstr "You"
+
+msgid "匿名玩家"
+msgstr "Anonymous player"
+
+msgid "当前没有合法公开牌"
+msgstr "No legal public card to play"
+
+msgid "公开排列"
+msgstr "Public queue"
+
+msgid "0 张"
+msgstr "0 cards"
+
+msgid "1 张"
+msgstr "1 card"
+
+msgid "%d 张"
+msgstr "%d cards"
+
+msgid "固定"
+msgstr "Pin"
+
+msgid "固定展开牌列"
+msgstr "Keep the queue open"
+
+msgid "展开"
+msgstr "Expand"
+
+msgid "收起"
+msgstr "Collapse"
+
+msgid "展开公开牌列"
+msgstr "Expand the public queue"
+
+msgid "展开公开排列"
+msgstr "Expand the public queue"
+
+msgid "公开排列 · 展开"
+msgstr "Expand the public queue"
+
+msgid "收起公开牌列，恢复地图主视角"
+msgstr "Collapse the queue and return to the planet"
+
+msgid "本批公开排列"
+msgstr "This batch"
+
+msgid "本批牌列"
+msgstr "Batch queue"
+
+msgid "上批结算"
+msgstr "Last batch"
+
+msgid "提交后，牌会从手牌/席位移动到这里。"
+msgstr "Submitted cards appear here."
+
+msgid "最新：%s · Hover 查看效果"
+msgstr "Latest: %s · Hover for details"
+
+msgid "Hover 一张牌查看完整效果。"
+msgstr "Hover over a card for details."
+
+msgid "悬停牌面查看效果"
+msgstr "Hover over a card for details."
+
+msgid "拖到这里出牌"
+msgstr "Drag a card here"
+
+msgid "松开后选择目标并确认"
+msgstr "Release to choose a target and confirm."
+
+msgid "等待玩家出牌 · 牌会在这里形成排列"
+msgstr "Submitted cards appear here."
+
+msgid "30秒·悬停"
+msgstr "Submission · Hover for details"
+
+msgid "历史"
+msgstr "History"
+
+msgid "匿名"
+msgstr "Anonymous"
+
+msgid "匿名牌"
+msgstr "Face-down card"
+
+msgid "牌背"
+msgstr "Card back"
+
+msgid "公开牌"
+msgstr "Revealed card"
+
+msgid "公开牌背"
+msgstr "Public card back"
+
+msgid "公开顺序"
+msgstr "Public order"
+
+msgid "未公开"
+msgstr "Hidden"
+
+msgid "公开建设"
+msgstr "Public construction"
+
+msgid "牌面尚未公开。"
+msgstr "This card is face down."
+
+msgid "待锁定"
+msgstr "Awaiting lock-in"
+
+msgid "目标：%s"
+msgstr "Target: %s"
+
+msgid "状态：%s"
+msgstr "Status: %s"
+
+msgid "查看公开详情"
+msgstr "View public details"
+
+msgid "打出免费"
+msgstr "Free to play"
+
+msgid "明确跳过"
+msgstr "Pass"
+
+msgid "自己的怪兽"
+msgstr "Your monster"
+
+msgid "行星防卫军"
+msgstr "Planetary Defense Force"
+
+msgid "制空战斗机"
+msgstr "Air Superiority Fighter"
+
+msgid "潜航舰队"
+msgstr "Submarine Fleet"
+
+msgid "军队行动牌"
+msgstr "Military Action Card"
+
+msgid "执行一次攻击任务"
+msgstr "Carry out one attack mission."
+
+msgid "含敌方设施的区域或敌方怪兽"
+msgstr "A region with enemy facilities or an enemy monster"
+
+msgid "先选择区域攻击或怪兽攻击，再选择对应合法目标；需要本牌颜色的资产。"
+msgstr "Choose a regional assault or a monster attack, then select a legal target. Pay with assets of this card’s color."
+
+msgid "攻击敌方设施区域或敌方怪兽，任务后撤出。"
+msgstr "Attack a region with enemy facilities or an enemy monster, then withdraw."
+
+msgid "区域攻击将本次总伤害分配给选定区域内锁定的敌方设施；怪兽攻击作用于选定的敌方怪兽。任务独立执行，目标失效时不会自动改靶。攻击后军队撤出，卡牌进入自己的弃牌堆。"
+msgstr "A regional assault divides its damage among the selected region’s locked enemy facilities. A monster attack hits the selected enemy monster. The mission runs independently and cannot switch targets if its original target becomes invalid. After the attack, the unit withdraws and the card goes to your discard pile."
+
+msgid "行动按权威公开顺序排列；匿名身份与未公开牌面保持隐藏。"
+msgstr "Actions appear in public resolution order. Face-down cards stay hidden."
+
+msgid "提交后，玩家行动会在这里形成可悬停排列。"
+msgstr "Submitted actions appear here. Hover to inspect them."
+
+msgid "归属未公开前显示匿名行动；仅当前玩家自己的授权牌面可见。"
+msgstr "Anonymous actions stay hidden. You can inspect your own face-up cards."
+
+msgid "行动会按公开顺序排列；匿名身份与未公开牌面保持隐藏。"
+msgstr "Actions appear in public resolution order. Face-down cards stay hidden."
+
+msgid "归属未公开前显示匿名玩家与一张匿名牌；仅公开回执可展开详情。"
+msgstr "Cards remain face down until revealed. Only public results can be inspected."
+
+msgid "工厂受损"
+msgstr "Factory damaged"
+
+msgid "市场受损"
+msgstr "Market damaged"
+
+msgid "仓库受损"
+msgstr "Warehouse damaged"
+
+msgid "拖牌时，在「拖到这里出牌」处松手。"
+msgstr "Release the card over “Drag a card here”."
+
+msgid "在牌轨按 H 到手牌，Shift+F10 看全文。"
+msgstr "From the supply, press H for your hand. Shift+F10 opens card details."
+
+msgid "按 Tab 浏览牌桌。"
+msgstr "Press Tab to move around the table."
+
+msgid "点击手牌选择行动。"
+msgstr "Select a card in your hand."
+
+msgid "当前行动 · 请选择卡牌"
+msgstr "Choose a card"
+
+msgid "在星球上建造"
+msgstr "Build on the planet"
+
+msgid "行动已排队。锁定提交后，查看实际结算结果。"
+msgstr "Action queued. Lock in, then check the result."
+
+msgid "从手牌选工厂或市场，资产费用为零。选一个合法区域，然后确认。"
+msgstr "Pick a factory or market from your hand. Both cost 0 assets. Choose a region and confirm."
+
+msgid "选一张免费起始工厂牌，再选择建造区域。"
+msgstr "Choose a free starter factory, then pick a region."
+
+msgid "选一张免费起始市场牌，再选择建造区域。"
+msgstr "Choose a free starter market, then pick a region."
+
+msgid "星球全景 | 滚轮贴近"
+msgstr "Planet · Scroll to zoom"
+
+msgid "过渡中 | 地表卷成星球"
+msgstr "Planet · Changing view"
+
+msgid "局部地表 | 双击看牌架"
+msgstr "Surface · Double-click for cards"
+
+msgid "星球全景｜滚轮贴近"
+msgstr "Planet · Scroll to zoom"
+
+msgid "过渡中｜地表卷成星球"
+msgstr "Planet · Changing view"
+
+msgid "局部地表｜双击看牌架"
+msgstr "Surface · Double-click for cards"
+
+msgid "点选区域查看详情"
+msgstr "Select a region to inspect it."
+
+msgid "返回桌面 · Esc"
+msgstr "Back to table · Esc"
+
+msgid "返回桌面；向下滚动三次也可返回"
+msgstr "Return to the table, or scroll down three times."
+
+msgid "你的第一局"
+msgstr "Your First Game"
+
+msgid "在星球上建造第一座工厂或市场。"
+msgstr "Build your first factory or market on the planet."
+
+msgid "进入第一章，自己选择建造路线。"
+msgstr "Open the first chapter and choose where to build."
+
+msgid "选择一张免费的起始工厂牌或市场牌。在中央星球选一个可建造的区域，确认并锁定提交。"
+msgstr "Choose a free starter factory or market from your hand. Pick a legal region on the planet, confirm, then lock in."
+
+msgid "第一章：从零建造"
+msgstr "Chapter 1: Your First Facility"
+
+msgid "用原生零成本 Starter 建成一座设施，完成本批结算。"
+msgstr "Build a facility with a free starter card and let the batch resolve."
+
+msgid "建造进度：%d / %d"
+msgstr "Built: %d / %d"
+
+msgid "建造进度："
+msgstr "Built:"
+
+msgid "你在%s建成了一座工厂。"
+msgstr "You built a factory in %s."
+
+msgid "你在%s建成了一座市场。"
+msgstr "You built a market in %s."
+
+msgid "本批已结算。"
+msgstr "The batch has resolved."
+
+msgid "选择已解锁的章节。完成进度保存在本机，可重玩已完成章节。"
+msgstr "Choose an unlocked chapter. Completed chapters are saved on this device and can be replayed."
+
+msgid "请选择一个已解锁章节。"
+msgstr "Choose an unlocked chapter."
+
+msgid "可开始"
+msgstr "Ready"
+
+msgid "已完成"
+msgstr "Completed"
+
+msgid "未解锁"
+msgstr "Locked"
+
+msgid "开始章节"
+msgstr "Start Chapter"
+
+msgid "重新挑战"
+msgstr "Replay Chapter"
+
+msgid "使用本章公开初始设定开始一局。"
+msgstr "Start a game with these chapter settings."
+
+msgid "本章已完成，可以重新挑战。"
+msgstr "Chapter completed. You can play it again."
+
+msgid "已解锁，可按以上设定开始。"
+msgstr "Ready to play with these settings."
+
+msgid "初始设定：\n%s"
+msgstr "Starting conditions\n%s"
+
+msgid "解锁条件：%s"
+msgstr "Unlocks after: %s"
+
+msgid "正在开始：%s"
+msgstr "Starting: %s"
+
+msgid "%d 人（你与 %d 席默认 AI）；%d 区域地图。"
+msgstr "%d seats including you and %d AI players. The map has %d regions."
+
+msgid "初始资源：%s；预建设施 %d。"
+msgstr "Starting assets: %s. Facilities in play: %d."
+
+msgid "%s%d"
+msgstr "%s %d"
+
+msgid "牌组：%d 张 Starter，起手 %d 张。开放卡池：%s。"
+msgstr "%d starter cards. Draw %d for your opening hand. Card types: %s."
+
+msgid "能量"
+msgstr "Energy"
+
+msgid "商品"
+msgstr "Commodities"
+
+msgid "角色能力：本章无额外角色能力。完成后可继续对局或返回章节选择。"
+msgstr "No bonus role ability. After completing the chapter, keep playing or return to chapter select."
+
+msgid "按目标在正常对局中练习；自由新局仍从主菜单进入。"
+msgstr "Practice in a regular game with a chapter objective. Start free play from the main menu."
+
+msgid "章节设置尚未就绪，请返回主菜单。"
+msgstr "The chapter setup is unavailable. Return to the main menu."
+
+msgid "结束练习"
+msgstr "End Practice"
+
+msgid "章节目标"
+msgstr "Chapter Objective"
+
+msgid "%s · 查看目标"
+msgstr "%s · Goal"
+
+msgid "当前章节"
+msgstr "Current Chapter"
+
+msgid "当前章节 · 查看目标"
+msgstr "Current Chapter · Goal"
+
+msgid "查看本章完整目标；再次点击可收起"
+msgstr "Show the full objective. Select again to collapse."
+
+msgid "保存记录不可读，原文件已保留。"
+msgstr "The progress record could not be read. Your existing file is intact."
+
+msgid "保存记录未通过校验，原文件已保留。"
+msgstr "The progress record could not be verified. Your existing file is intact."
+
+msgid "进度保存需通过 E 盘试玩启动器。"
+msgstr "Use the playtest launcher to save chapter progress."
+
+msgid "请先完成：%s。"
+msgstr "Complete %s first."
+
+msgid "请先完成前置章节。"
+msgstr "Complete the prerequisite chapter first."
+
+msgid "第二章：购买与资源建造"
+msgstr "Chapter 2: Buying and Building"
+
+msgid "第四章：军队与设施攻防"
+msgstr "Chapter 4: Attacking Facilities"
+
+msgid "第五章：群岛经济与兽栏"
+msgstr "Chapter 5: Island Economy and Monsters"
+
+msgid "公开行动记录"
+msgstr "Public action history"
+
+msgid "上下键逐行滚动，上下翻页键翻页，Tab 离开。"
+msgstr "Use Up or Down to scroll, Page Up or Page Down to turn a page, and Tab to leave."
+
+msgid "收回"
+msgstr "Dock"
+
+msgid "弹出"
+msgstr "Pop Out"
+
+msgid "切换到此公开战斗观测窗"
+msgstr "Select this public combat window."
+
+msgid "固定后自动清理会优先保留此窗口"
+msgstr "Keep this window when older views are cleared."
+
+msgid "取消固定此战斗窗口"
+msgstr "Unpin this combat window."
+
+msgid "固定此战斗窗口，优先保留观测"
+msgstr "Pin this combat window to keep it in view."
+
+msgid "展开或收起只读公开细节"
+msgstr "Show or hide the public combat details."
+
+msgid "关闭窗口；可从重新打开菜单恢复，战斗照常结算"
+msgstr "Close this window. Combat continues, and you can reopen it."
+
+msgid "弹出可拖动、缩放的战斗窗口；保留当前演出"
+msgstr "Open this combat view in a movable, resizable window."
+
+msgid "将同一战斗窗口收回侧栏；保留当前演出"
+msgstr "Return this combat view to the sidebar."
+
+msgid "收回当前战斗观测窗"
+msgstr "Dock this combat view."
+
+msgid "弹出当前战斗观测窗"
+msgstr "Pop out this combat view."
+
+msgid "怪兽部署"
+msgstr "Monster Deployment"
+
+msgid "怪兽恢复"
+msgstr "Monster Recovery"
+
+msgid "怪兽升级"
+msgstr "Monster Upgrade"
+
+msgid "怪兽替换"
+msgstr "Monster Replacement"
+
+msgid "怪兽移动"
+msgstr "Monster Movement"
+
+msgid "怪兽践踏"
+msgstr "Monster Trample"
+
+msgid "怪兽攻击"
+msgstr "Monster Attack"
+
+msgid "怪兽技能"
+msgstr "Monster Skill"
+
+msgid "怪兽受击"
+msgstr "Monster Hit"
+
+msgid "怪兽倒地"
+msgstr "Monster Down"
+
+msgid "怪兽摧毁"
+msgstr "Monster Destroyed"
+
+msgid "怪兽撤回"
+msgstr "Monster Withdrawal"
+
+msgid "军队攻区"
+msgstr "Region Assault"
+
+msgid "军队攻怪"
+msgstr "Monster Assault"
+
+msgid "军队撤离"
+msgstr "Military Withdrawal"
+
+msgid "设施受损"
+msgstr "Facility Damage"
+
+msgid "护甲吸收"
+msgstr "Armor Absorption"
+
+msgid "公开战斗"
+msgstr "Public Combat"
+
+msgid "目标失效 · 已结算"
+msgstr "Invalid target · Resolved"
+
+msgid "目标已击倒 · 已结算"
+msgstr "Target down · Resolved"
+
+msgid "HP %d → %d · 已结算"
+msgstr "HP %d → %d · Resolved"
+
+msgid "损伤 %d → %d · 已结算"
+msgstr "Damage %d → %d · Resolved"
+
+msgid "%s %d · 已结算"
+msgstr "%s %d · Resolved"
+
+msgid "%s · 已结算"
+msgstr "%s · Resolved"
+
+msgid "伤害"
+msgstr "Damage"
+
+msgid "效果"
+msgstr "Effect"
+
+msgid "光束突击"
+msgstr "Beam strike"
+
+msgid "区域冲击"
+msgstr "Area impact"
+
+msgid "践踏横扫"
+msgstr "Trample sweep"
+
+msgid "护甲增幅"
+msgstr "Armor boost"
+
+msgid "生命恢复"
+msgstr "Recovery"
+
+msgid "近身攻击"
+msgstr "Melee attack"
+
+msgid "技能施放"
+msgstr "Skill use"
+
+msgid "践踏冲击"
+msgstr "Trample impact"
+
+msgid "遭受攻击"
+msgstr "Attack received"
+
+msgid "击倒"
+msgstr "Knockdown"
+
+msgid "击毁"
+msgstr "Destroyed"
+
+msgid "装甲抵挡"
+msgstr "Armor block"
+
+msgid "设施受击"
+msgstr "Facility hit"
+
+msgid "炮火突击"
+msgstr "Artillery strike"
+
+msgid "集火怪兽"
+msgstr "Focused attack"
+
+msgid "军队撤回"
+msgstr "Military withdrawal"
+
+msgid "怪兽登场"
+msgstr "Monster arrival"
+
+msgid "怪兽更替"
+msgstr "Monster replacement"
+
+msgid "怪兽强化"
+msgstr "Monster upgrade"
+
+msgid "战斗结果"
+msgstr "Combat result"
+
+msgctxt "chapter_select"
+msgid "目标：%s"
+msgstr "Objective: %s"
+
+msgid "拖拽出牌 · 选择合法目标"
+msgstr "Choose a target"
+
+msgid "这张牌有 %d 个合法目标；选择后在固定行动区确认。"
+msgstr "Eligible targets: %d. Select one, then confirm your play."
+
+msgid "已选 %s · 请选择地区目标"
+msgstr "%s selected. Choose a region."
+
+msgid "目标已选 · 请在固定行动区确认或取消"
+msgstr "Target selected. Confirm or cancel your play."
+
+msgid "目标区域"
+msgstr "Target region"
+
+msgid "设施行动"
+msgstr "Facility action"
+
+msgid "行业"
+msgstr "Industry"
+
+msgid "行动已入队，待本批锁定。"
+msgstr "Action queued. Waiting for this batch to lock."
+
+msgid "行动已锁定，等待结算。"
+msgstr "Actions locked. Waiting for resolution."
+
+msgid "本地行动顺序"
+msgstr "Your action order"
+
+msgid "尚未锁定行动"
+msgstr "No actions queued"
+
+msgid "提前"
+msgstr "Move earlier"
+
+msgid "延后"
+msgstr "Move later"
+
+msgid "移除"
+msgstr "Remove"
+
+msgid "商品 · %s"
+msgstr "Goods · %s"
+
+msgid "颜色未知"
+msgstr "Unknown color"
+
+msgid "商品 · 可取得"
+msgstr "Goods · Available"
+
+msgid "商品 · 等待交接"
+msgstr "Goods · Waiting"
+
+msgid "免费 · 商品库存"
+msgstr "Free · Inventory"
+
+msgid "等待交接"
+msgstr "Await handoff"
+
+msgid "现金 %d · 弃牌堆"
+msgstr "%d cash · Discard"
+
+msgid "现金 %d · 现金不足"
+msgstr "%d cash · Low cash"
+
+msgid "购买价待确认"
+msgstr "Price pending"
+
+msgid "当前不可购买"
+msgstr "Unavailable"
+
+msgid "暂不可取"
+msgstr "Unavailable"
+
+msgid "同步中"
+msgstr "Syncing"
+
+msgid "已取走"
+msgstr "Taken"
+
+msgid "等待共享轨滚动"
+msgstr "Await rotation"
+
+msgid "第%d轨位已取走，等待共享轨自然滚动"
+msgstr "Slot %d taken. Waiting for the next supply rotation."
+
+msgid "单击取得并进入商品库存"
+msgstr "Click to add this item to your commodity inventory."
+
+msgid "共享轨交接后解锁；解锁后可单击取得并进入商品库存。"
+msgstr "After the supply rotates, you can claim this item for your inventory."
+
+msgid "购买价格未提供，请查看当前行动详情。"
+msgstr "The purchase price is pending. Check the current action details."
+
+msgid "购买费用：现金 %d（余款 %d）。"
+msgstr "Price: %d cash. Current balance: %d."
+
+msgid "先进入弃牌堆，之后洗牌抽回；打出资产费另计。"
+msgstr "Goes to your discard pile. Draw it after reshuffling. Its play cost is separate."
+
+msgid "单击购买。满手也可买入，不占当前手牌。"
+msgstr "Click to buy. A full hand can still buy this card."
+
+msgid "现金不足，暂时不能购买普通牌。"
+msgstr "You need more cash to buy this card."
+
+msgid "等待共享轨滚动或合法报价"
+msgstr "Wait for the supply to rotate or a valid offer."
+
+msgid "对应颜色资产不足"
+msgstr "Insufficient assets of this color."
+
+msgid "商品库存槽位已满"
+msgstr "Your commodity inventory is full."
+
+msgid "等待合法窗口"
+msgstr "Wait for the next eligible window."
+
+msgid "当前不可取得 · %s"
+msgstr "Unavailable · %s"
+
+msgid "正在同步已结算行动，请稍候再取得。"
+msgstr "The last action is syncing. Wait before claiming a card."
+
+msgid "当前阶段不能取得卡牌"
+msgstr "Cards cannot be claimed in this phase."
+
+msgid "锁定提交"
+msgstr "Lock In"
+
+msgid "锁定本轮提交的行动，等待结算。"
+msgstr "Lock in this round’s actions and wait for resolution."
+
+msgid "正在同步已结算行动，请稍候再操作。"
+msgstr "The last action is syncing. Please wait."
+
+msgid "统一卡牌轨"
+msgstr "Shared supply"
+
+msgid " · 现金 %d"
+msgstr " · Cash %d"
+
+msgid "普通 L%d · %s"
+msgstr "Normal L%d · %s"
+
+msgid "待报价"
+msgstr "No quote"
+
+msgid "可取得"
+msgstr "Ready"
+
+msgid "等待"
+msgstr "Wait"
+
+msgid "普通 · %s"
+msgstr "Normal · %s"
+
+msgid "余额不足"
+msgstr "Low cash"
+
+msgid "购买费用：现金 %d。"
+msgstr "Price: %d cash."
+
+msgid "现金不足"
+msgstr "Insufficient cash"
+
+msgid "区域 01"
+msgstr "Region 01"
+
+msgid "区域 02"
+msgstr "Region 02"
+
+msgid "区域 03"
+msgstr "Region 03"
+
+msgid "区域 04"
+msgstr "Region 04"
+
+msgid "区域 05"
+msgstr "Region 05"
+
+msgid "区域 06"
+msgstr "Region 06"
+
+msgid "区域 07"
+msgstr "Region 07"
+
+msgid "区域 08"
+msgstr "Region 08"
+
+msgid "区域 09"
+msgstr "Region 09"
+
+msgid "区域 10"
+msgstr "Region 10"
+
+msgid "区域 11"
+msgstr "Region 11"
+
+msgid "区域 12"
+msgstr "Region 12"
+
+msgid "区域 13"
+msgstr "Region 13"
+
+msgid "区域 14"
+msgstr "Region 14"
+
+msgid "区域 15"
+msgstr "Region 15"
+
+msgid "区域 16"
+msgstr "Region 16"
+
+msgid "区域 17"
+msgstr "Region 17"
+
+msgid "区域 18"
+msgstr "Region 18"
+
+msgid "区域 19"
+msgstr "Region 19"
+
+msgid "区域 20"
+msgstr "Region 20"
+
+msgid "区域 21"
+msgstr "Region 21"
+
+msgid "区域 22"
+msgstr "Region 22"
+
+msgid "区域 23"
+msgstr "Region 23"
+
+msgid "区域 24"
+msgstr "Region 24"
+
+msgid "区域 25"
+msgstr "Region 25"
+
+msgid "区域 26"
+msgstr "Region 26"
+
+msgid "区域 27"
+msgstr "Region 27"
+
+msgid "区域 28"
+msgstr "Region 28"
+
+msgid "区域 29"
+msgstr "Region 29"
+
+msgid "区域 30"
+msgstr "Region 30"
+
+msgid "动态星球"
+msgstr "Planet Map"
+
+msgid "从手牌选工厂或市场（0 资产）。\n选区、确认，再锁定提交。"
+msgstr "Pick a factory or market (0 assets).\nPick a region, confirm, then lock in."
+
+msgid "从手牌选工厂（0 资产）。\n选区、确认，再锁定提交。"
+msgstr "Pick a factory (0 assets).\nPick a region, confirm, then lock in."
+
+msgid "从手牌选市场（0 资产）。\n选区、确认，再锁定提交。"
+msgstr "Pick a market (0 assets).\nPick a region, confirm, then lock in."
+
+msgctxt "public_action_mini"
+msgid "等待提交"
+msgstr "To submit"
+
+msgctxt "public_action_mini"
+msgid "等待结算"
+msgstr "To resolve"
+
+msgctxt "public_action_mini"
+msgid "待锁定"
+msgstr "To lock"

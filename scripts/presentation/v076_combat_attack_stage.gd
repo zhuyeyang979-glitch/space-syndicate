@@ -69,6 +69,8 @@ var _event_kind := ""
 var _receipt_id := ""
 var _tween: Tween
 var _finished := false
+var _outcome_template := ""
+var _outcome_values: Array = []
 var _playing := false
 var _reduced_motion := false
 var _is_support := false
@@ -140,6 +142,8 @@ func play(
 	_source_image.modulate = Color.WHITE
 	_target_image.modulate = Color.WHITE
 	_damage.visible = false
+	_outcome_template = ""
+	_outcome_values.clear()
 	_outcome.text = ""
 	_is_support = str(_payload.get("public_effect_id", "")) in [
 		"combat.effect.self_heal", "combat.effect.self_armor_gain"
@@ -578,22 +582,40 @@ func _settle_visuals() -> void:
 	_set_flash(0.0)
 	var amount := _public_amount()
 	if _is_fizzle:
-		_outcome.text = "目标失效 · 已结算"
+		_observe_settled_outcome("目标失效 · 已结算")
 	elif bool(_payload.get("destroyed", false)) or str(_payload.get("status", "")) in ["downed", "destroyed"]:
-		_outcome.text = "目标已击倒 · 已结算"
+		_observe_settled_outcome("目标已击倒 · 已结算")
 	elif not _hp_transition.is_empty():
-		_outcome.text = "HP %d → %d · 已结算" % [
+		_observe_settled_outcome("HP %d → %d · 已结算", [
 			int(_hp_transition.get("before")), int(_hp_transition.get("after"))
-		]
+		])
 	elif _valid_nonnegative_int(_payload, "damage_before") and _valid_nonnegative_int(_payload, "damage_after"):
-		_outcome.text = "损伤 %d → %d · 已结算" % [
+		_observe_settled_outcome("损伤 %d → %d · 已结算", [
 			int(_payload.get("damage_before")), int(_payload.get("damage_after"))
-		]
+		])
 	elif amount >= 0:
-		_outcome.text = "%s %d · 已结算" % ["效果" if _is_support else "伤害", amount]
+		_observe_settled_outcome("%s %d · 已结算", ["效果" if _is_support else "伤害", amount])
 	else:
-		_outcome.text = "%s · 已结算" % _skill_label()
+		_observe_settled_outcome("%s · 已结算", [_skill_label()])
 	_set_phase("结算", "settled")
+
+
+func _observe_settled_outcome(template: String, values: Array = []) -> void:
+	# Keep the existing stage's source label and evidence. Native Window titles
+	# can render the same settled public observations in the player's language.
+	_outcome_template = template
+	_outcome_values = values
+	_outcome.text = template if values.is_empty() else template % values
+
+
+func localized_settled_outcome() -> String:
+	if _outcome_template.is_empty():
+		return ""
+	var values: Array = []
+	for value: Variant in _outcome_values:
+		values.append(tr(str(value)) if value is String else value)
+	var template := tr(_outcome_template)
+	return template if values.is_empty() else template % values
 
 
 func _complete(_reason: String) -> void:
