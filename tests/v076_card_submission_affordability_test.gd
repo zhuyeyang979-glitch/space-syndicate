@@ -130,6 +130,7 @@ func _run() -> void:
 
 	_set_asset_fixture(runtime, actor, 1, 1)
 	var original_asset_state := (runtime.get("_asset_state") as Dictionary).duplicate(true)
+	_expect(_card_affordability(runtime, actor, life_two_id).get("accepted") == true, "second life card is affordable before the first is queued")
 	var first := _queue(runtime, actor, life_one_option)
 	_expect(bool(first.get("accepted", false)), "one available life asset allows one standard life card")
 	_expect((runtime.get("_asset_state") as Dictionary) == original_asset_state, "queueing reserves only card escrow and does not pre-reserve six-color assets")
@@ -157,7 +158,25 @@ func _run() -> void:
 	_expect(not emitted_snapshots.is_empty() and (emitted_snapshots[-1] as Dictionary).get("queued_actions", []) == ((runtime.get("_queued_by_player") as Dictionary).get(actor, []) as Array), "final emitted snapshot restores original queue after an intermediate release")
 	_set_asset_fixture(runtime, actor, 1, 1)
 	_expect(bool(runtime.remove_queued_action(actor, str((rollback_tech.get("binding", {}) as Dictionary).get("action_id", ""))).get("accepted", false)), "restored technology card can be removed through its live action identity")
+
+	# The owner reserves six-color assets at Lock. Before Lock a queued card counts toward the planned cost.
+	var assets_before_withdrawal := (runtime.get("_asset_state") as Dictionary).duplicate(true)
+	var blocked := _card_affordability(runtime, actor, life_two_id)
+	_expect(blocked.get("accepted") == false and blocked.get("reason_code") == "full_queue_unaffordable",
+		"the player projection marks the second life card unaffordable while the first is queued")
 	_expect(bool(runtime.remove_queued_action(actor, str((first.get("binding", {}) as Dictionary).get("action_id", ""))).get("accepted", false)), "accepted life card releases through the existing exact-once owner")
+	_expect(_card_affordability(runtime, actor, life_two_id).get("accepted") == true,
+		"withdrawing the first life card immediately restores the same second card's affordability")
+	_expect(runtime.get("_asset_state") == assets_before_withdrawal, "withdrawal recalculates the queue budget without changing six-color assets")
+	var retry := _queue(runtime, actor, life_two_option)
+	var binding := retry.get("binding", {}) as Dictionary
+	_expect(retry.get("accepted") == true and binding.get("card_instance_id") == life_two_id
+		and binding.get("target_slot_id") == life_two_option.get("target_slot_id") and retry.get("queue_size") == 1,
+		"the previously rejected second life card is accepted for its original target")
+	var cleanup := runtime.remove_queued_action(actor, str(binding.get("action_id", "")))
+	_expect(cleanup.get("accepted") == true and runtime.get("_asset_state") == assets_before_withdrawal
+		and ((runtime.get("_queued_by_player") as Dictionary).get(actor, []) as Array).is_empty(),
+		"removing the second life card restores the empty queue for the technology lock check")
 
 	var technology_queue := _queue(runtime, actor, tech_option)
 	_expect(bool(technology_queue.get("accepted", false)), "one technology asset admits the natural purchased technology card")
@@ -313,6 +332,12 @@ func _spend_one_technology_through_asset_core(runtime: Node, actor: String) -> v
 		runtime.call("_sync_asset_balances")
 		runtime.call("_clear_v075_submission_caches")
 		runtime.call("_invalidate_v075_snapshot_caches")
+
+
+func _card_affordability(runtime: Node, actor: String, card_id: String) -> Dictionary:
+	var snapshot := runtime.call("player_snapshot", actor) as Dictionary
+	var per_card := snapshot.get("submission_asset_affordability_by_card", {}) as Dictionary
+	return per_card.get(card_id, {}) as Dictionary
 
 
 func _queue(runtime: Node, actor: String, option: Dictionary) -> Dictionary:
