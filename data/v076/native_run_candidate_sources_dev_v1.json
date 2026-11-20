@@ -133,7 +133,7 @@
   },
   {
     "path": "scripts/ui/v073/v073_playtest_questionnaire.gd",
-    "sha256": "8119b9f201ec27648fbbd710f960c37c3eeb635a3360c875beb61a082d74a15e"
+    "sha256": "d2ca80e6dd33eadaf06ee717b52a09c88c7fab2a1c6dbdf384c26d76cd6fe2ef"
   },
   {
     "path": "scripts/ui/v073/v073_sample_game_screen.gd",
@@ -169,7 +169,7 @@
   },
   {
     "path": "scripts/ui/v075/v075_sample_game_screen.gd",
-    "sha256": "40850e743ae5ef5adcc12844d283fa8b44b68a98bb8673c0caf5ac3a74d2c0bf"
+    "sha256": "ddba7119e4b2b8f4776590ba25f3e6d2ed7b2984c2c8f11deeb5cf56d944a6f3"
   },
   {
     "path": "scripts/ui/v076/v076_chapter_goal_readable_layout.gd",

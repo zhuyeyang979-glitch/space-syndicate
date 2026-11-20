@@ -149,6 +149,7 @@ func _run() -> void:
 		)
 
 	await _assert_ranking_player_information()
+	await _assert_settled_desk_guidance()
 
 	var authority := Bench.make_authority_snapshot()
 	var projection := ProjectionAdapter.new().project_for_viewer(
@@ -1020,6 +1021,85 @@ func _assert_ranking_player_information() -> void:
 		# This explicit fixture closes only its own presentation receipt.
 		screen.finish_final_settlement_fixture(fixture_id)
 	await _assert_optional_postgame_feedback(screen, natural_rows)
+	screen.queue_free()
+	flow.queue_free()
+	await process_frame
+
+
+func _assert_settled_desk_guidance() -> void:
+	# Controlled projection input exercises the production presentation queue on a fresh screen.
+	var screen := ScreenScene.instantiate() as V075SampleGameScreen
+	root.add_child(screen)
+	var flow := FakeFlow.new()
+	flow.set_meta("v075_isolated_preview_flow", true)
+	root.add_child(flow)
+	await process_frame
+	screen.bind_application_flow(flow, {"ruleset_id": "v0.7.5", "viewer_player_id": "player.local"}, {})
+	var title := screen.get_node("%CurrentActionTitle") as Label
+	var details := screen.get_node("%CurrentActionDetails") as Label
+	var reason := screen.get_node("%CurrentActionReason") as Label
+	var scroll := screen.get_node("%CurrentActionDetailsScroll") as ScrollContainer
+	var confirm := screen.get_node("%CurrentActionConfirmButton") as Button
+	var cancel := screen.get_node("%CurrentActionCancelButton") as Button
+	var menu := screen.get_node("%CommercialMenuButton") as Button
+	var overlay := screen.get_node("%SettlementOverlay") as Control
+	var panel := overlay.get_node("Center/Panel") as Control
+	var form := screen.get_node("V073PlaytestQuestionnaire") as V073PlaytestQuestionnaire
+	var feedback: Array[Dictionary] = []
+	screen.playtest_feedback_submitted.connect(func(values: Dictionary) -> void: feedback.append(values))
+	var settlement := {
+		"ruleset_id": "v0.7.5", "settlement_id": "desk.wrapper.completed_feedback",
+		"winner_player_id": "player.local", "standings": [
+			{"rank": 1, "player_id": "player.local", "display_name": "指挥官",
+				"facility_count": 9, "asset_total": 18, "public_order_index": 0},
+		],
+	}
+	for stage: String in ["opening", "settled", "next_opening"]:
+		var ended := stage == "settled"
+		screen.apply_snapshot({
+			"ruleset_id": "v0.7.5", "phase": "settled" if ended else "submission",
+			"match_id": "fixture.desk.2" if stage == "next_opening" else "fixture.desk.1",
+			"match_started": true, "viewer_id": "player.local", "local_player_id": "player.local",
+			"final_settlement": settlement.duplicate(true) if ended else {},
+			"legal_actions": [] if ended else [_monster_mode_binding_fixture()],
+		})
+		await process_frame
+		if not ended:
+			_expect(title.text.contains("选择") and title.text.contains("卡牌")
+				and details.is_visible_in_tree() and details.text.contains("手牌") and confirm.disabled,
+				stage + " active submission still invites a card selection before confirmation")
+			continue
+		screen.present_final_settlement(settlement)
+		var until := Time.get_ticks_msec() + 15000
+		while Time.get_ticks_msec() < until and (
+			not overlay.is_visible_in_tree() or overlay.modulate.a < 0.99 or not panel.scale.is_equal_approx(Vector2.ONE)
+		):
+			await process_frame
+		var shown := overlay.is_visible_in_tree() and overlay.modulate.a >= 0.99 and panel.scale.is_equal_approx(Vector2.ONE)
+		var bridge := screen.card_table_presentation_debug_snapshot()
+		_expect(shown and bridge.get("pending_final_settlement_present_count") == 1,
+			"the production presentation queue displays the controlled settlement exactly once")
+		if not shown:
+			break
+		(screen.get_node("%SettlementClose") as Button).pressed.emit()
+		_expect(form.is_presented() and not overlay.is_visible_in_tree(), "the result action opens the real questionnaire")
+		(form.get_node("%QuestionnaireSubmit") as Button).pressed.emit()
+		await process_frame
+		_expect(feedback.size() == 1 and not form.is_presented() and not overlay.is_visible_in_tree(),
+			"one feedback submission returns to the uncovered settled desk")
+		_expect(title.text.contains("结束"), "the settled action title identifies the finished game")
+		_expect(details.is_visible_in_tree() and details.text.contains("结束") and details.text.contains("菜单")
+			and details.text.contains("下一局"), "visible settled guidance explains the finished game and next menu action")
+		_expect(menu.is_visible_in_tree() and not menu.disabled and menu.text.contains("菜单"),
+			"the referenced desk menu is visible and enabled")
+		_expect(confirm.disabled and cancel.disabled, "settled desk has no enabled action confirmation or cancellation")
+		var public_copy: Array[String] = [title.text, details.text, details.tooltip_text, scroll.tooltip_text]
+		if reason.is_visible_in_tree():
+			public_copy.append(reason.text)
+		var copy := " ".join(public_copy)
+		_expect(not copy.contains("请选择卡牌") and not copy.contains("点击手牌")
+			and not copy.contains("拖到这里出牌") and not copy.contains("完整费用与目标"),
+			"settled desk removes live card and drag instructions from labels and tooltips")
 	screen.queue_free()
 	flow.queue_free()
 	await process_frame

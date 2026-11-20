@@ -64,6 +64,10 @@ func is_presented() -> bool:
 	return _root.visible
 
 
+func completed_for_settlement(settlement_id: String) -> bool:
+	return _submitted and not settlement_id.is_empty() and _active_settlement_id == settlement_id
+
+
 func debug_snapshot() -> Dictionary:
 	return {
 		"visible": _root.visible,

@@ -816,6 +816,8 @@ func _ready() -> void:
 	%RegionPopupClose.pressed.connect(
 		Callable(self, "_on_region_popup_closed_for_action")
 	)
+	playtest_feedback_submitted.connect(_update_current_action_panel.unbind(1))
+	playtest_feedback_skipped.connect(_update_current_action_panel)
 	_merge_button.gui_input.connect(_on_merge_opener_gui_input)
 	_dock_target_rail_in_production_flow()
 	_set_v075_chrome()
@@ -12584,7 +12586,24 @@ func _update_current_action_panel() -> void:
 	_current_action_cancel_button.disabled = _v076_buffered_action_context_by_intent.is_empty() and (
 		_current_action_mode == "idle" or _action_submission_pending
 	)
-	match _current_action_mode:
+	var panel_mode := _current_action_mode
+	if _v075_snapshot.get("phase") == "settled":
+		var settlement := _v075_snapshot.get("final_settlement", {}) as Dictionary
+		var settlement_id := str(settlement.get("settlement_id", ""))
+		if settlement_id == _last_settlement_id and (
+			_questionnaire as V073PlaytestQuestionnaire
+		).completed_for_settlement(settlement_id):
+			panel_mode = "settled"
+	match panel_mode:
+		"settled":
+			_current_action_title.text = "本局已结束"
+			_current_action_details.text = "本局已结束。打开右上角菜单可开始下一局。"
+			_current_action_details_scroll.tooltip_text = _current_action_details.text
+			_current_action_reason.text = ""
+			_current_action_reason.hide()
+			_current_action_confirm_button.text = "确认"
+			_current_action_confirm_button.disabled = true
+			_current_action_cancel_button.disabled = true
 		"purchase":
 			var item := _selected_track_item
 			var rejection_reason := _track_acquisition_rejection_reason(item)
