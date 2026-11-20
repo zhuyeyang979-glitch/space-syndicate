@@ -69,14 +69,19 @@ func _measure(name: String) -> Dictionary:
 		return result
 	start.hide()
 	var option := _military_option()
+	var options: Array[Dictionary] = [option]
+	if name == "ordinary_same_button":
+		var first := _region_preview_option("01", "region.000", ["facility.private.a", "facility.private.b", "facility.private.c"])
+		option = _region_preview_option("02", "region.002", ["facility.private.d"])
+		options = [first, option]
 	var payload := {"instance_id": CARD_ID, "definition_id": DEFINITION_ID, "card_type": "submarine_fleet",
-		"primary_color": "energy", "primary_asset_cost": 1}
+		"primary_color": "energy", "primary_asset_cost": option.primary_asset_cost}
 	# Provide only display state normally delivered to this Screen. Reuse its
 	# production render, identity validator and all input handlers verbatim.
 	_screen.set("_viewer_player_id", VIEWER)
 	_screen.set("_v075_snapshot", {"phase": "submission", "viewer_id": VIEWER,
 		"personal_dbg": {"facts": {"hand": [payload]}}})
-	_screen.set("_combat_projection", {"viewer_player_id": VIEWER, "military_task_options": [option]})
+	_screen.set("_combat_projection", {"viewer_player_id": VIEWER, "military_task_options": options})
 	_screen.set("_selected_card_id", CARD_ID)
 	_screen.set("_selected_card_definition_id", DEFINITION_ID)
 	_screen.set("_selected_card_color", "energy")
@@ -95,6 +100,10 @@ func _measure(name: String) -> Dictionary:
 	_expect(picker_ready, name + " original rendered Choose is visible and fixed Confirm starts disabled")
 	if not picker_ready:
 		return result
+	if name == "ordinary_same_button":
+		var menu := choice.get_parent().get_child(0) as OptionButton
+		_check_region_preview_choices(menu, options)
+		menu.select(1)
 	var before := _target_edge_state(popup)
 	var intents: Array[Dictionary] = []
 	var bound_events: Array[Dictionary] = []
@@ -133,12 +142,65 @@ func _measure(name: String) -> Dictionary:
 		var signals := witness.get("button_signals", {}) as Dictionary
 		_expect(int(signals.get("pressed", 0)) == 1 and after["binding"] == option and not bool(after["popup_visible"]) and not confirm.disabled and bound_events.size() == 1,
 			name + " binds exactly one target and enables fixed Confirm")
+		if name == "ordinary_same_button":
+			var details := _screen.get("_current_action_details") as Label
+			var region := str(_screen.call("_region_label", option.target_region_id))
+			var expected := "目标：%s｜敌方设施1座｜总伤害预算5" % region
+			_expect(details.is_visible_in_tree() and details.text.get_slice("\n", 0) == expected and details.text.contains("资产 2") and not details.text.contains("facility.private"),
+				"fixed Confirm shows the selected region's count and total budget before dispatch")
 	else:
 		var signals := witness.get("button_signals", {}) as Dictionary
 		_expect(int(signals.get("pressed", 0)) == 0 and _target_edge_state(popup) == before
 			and confirm.disabled and bound_events.is_empty(),
 			name + " keeps original picker open and target unbound")
 	return result
+
+
+func _region_preview_option(suffix: String, region: String, ids: Array) -> Dictionary:
+	var option := _military_option()
+	var envelope := {"contract_id": "v075.military.target_envelope.v1", "task_kind": "assault_region",
+		"target_region_id": region, "locked_enemy_facility_ids": ids, "region_damage_budget": 5,
+		"public_information_fingerprint": "c".repeat(64)}
+	option.merge({"option_id": "option.fixture.military." + suffix, "target_region_id": region,
+		"target_slot_id": "slot." + suffix, "primary_asset_cost": 2, "military_target_envelope": envelope,
+		"target_binding": envelope.duplicate(true)}, true)
+	return option
+
+
+func _check_region_preview_choices(menu: OptionButton, options: Array[Dictionary]) -> void:
+	var region := str(_screen.call("_region_label", options[0].target_region_id))
+	var plain := "地区 · %s · 成本 2" % region
+	var second_region := str(_screen.call("_region_label", options[1].target_region_id))
+	var first_text := "%s｜成本2｜敌方设施3座｜总伤害预算5" % region
+	var second_text := "%s｜成本2｜敌方设施1座｜总伤害预算5" % second_region
+	_expect(menu.item_count == 2 and menu.get_item_text(0) == first_text and menu.get_item_text(1) == second_text,
+		"each region menu option shows its own enemy facility count and shared damage budget")
+	_expect(menu.get_item_metadata(0) == options[0] and menu.get_item_metadata(1) == options[1],
+		"rendered region summaries retain both original opaque target bindings")
+	var font := menu.get_theme_font("font")
+	var font_size := menu.get_theme_font_size("font_size")
+	var arrow := menu.get_theme_icon("arrow")
+	var text_width := menu.size.x - menu.get_theme_stylebox("normal").get_minimum_size().x - arrow.get_width() - menu.get_theme_constant("h_separation")
+	var fits := true
+	for index in range(menu.item_count):
+		if font.get_string_size(menu.get_item_text(index), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > text_width:
+			fits = false
+	_expect(fits, "the region summaries fit beside the arrow in the authored chooser")
+	var envelope: Dictionary = options[0].military_target_envelope
+	for change: Dictionary in [{"region_damage_budget": null}, {"region_damage_budget": "5"},
+			{"locked_enemy_facility_ids": []}, {"locked_enemy_facility_ids": ["facility.private.a", ""]},
+			{"locked_enemy_facility_ids": ["facility.private.a", "facility.private.a"]},
+			{"target_region_id": "region.different"}, {"public_information_fingerprint": ""}]:
+		var option := options[0].merged({"military_target_envelope": envelope.merged(change, true)}, true)
+		_expect(_screen.call("_military_option_target_label", option) == plain,
+			"a partial or mismatched public region envelope never invents damage or a count: " + str(change.keys()[0]))
+	var absent := options[0].merged({"military_target_envelope": null}, true)
+	var anonymous := options[0].merged({"owner_player_id": ""}, true)
+	_expect(_screen.call("_military_option_target_label", absent) == plain and _screen.call("_military_option_target_label", anonymous) == plain,
+		"missing or anonymous region data does not reveal a damage preview")
+	var monster := options[0].merged({"task_kind": "assault_monster", "military_target_envelope": {}}, true)
+	_expect(_screen.call("_military_option_target_label", monster) == "怪兽 · 公开怪兽 · 成本 2",
+		"single-target monster choices preserve their original public label")
 
 
 func _region_choice(popup: Control) -> Button:

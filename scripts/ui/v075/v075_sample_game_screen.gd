@@ -12440,14 +12440,41 @@ func _military_options_for_card(card_id: String) -> Array[Dictionary]:
 
 func _military_option_target_label(option: Dictionary) -> String:
 	if str(option.get("task_kind", "")) == "assault_region":
-		return "地区 · %s · 成本 %d" % [
-			_region_label(str(option.get("target_region_id", ""))),
-			int(option.get("primary_asset_cost", option.get("asset_cost", 0))),
-		]
+		var region := _region_label(str(option.get("target_region_id", "")))
+		var cost := int(option.get("primary_asset_cost", option.get("asset_cost", 0)))
+		var preview := _military_region_attack_preview(option)
+		if not preview.is_empty():
+			return "%s｜成本%d｜%s" % [region, cost, preview]
+		return "地区 · %s · 成本 %d" % [region, cost]
 	return "怪兽 · %s · 成本 %d" % [
 		_military_target_name(option),
 		int(option.get("primary_asset_cost", option.get("asset_cost", 0))),
 	]
+
+
+func _military_region_attack_preview(option: Dictionary) -> String:
+	if option.get("task_kind") != "assault_region" or option.get("action_domain") != "military" \
+			or option.get("enabled") != true or option.get("owner_player_id") != _viewer_player_id \
+			or _combat_projection.get("viewer_player_id") != _viewer_player_id:
+		return ""
+	var region_id := str(option.get("target_region_id", ""))
+	var packet: Variant = option.get("military_target_envelope")
+	if not (packet is Dictionary) or region_id.is_empty():
+		return ""
+	var envelope := packet as Dictionary
+	if envelope.get("contract_id") != "v075.military.target_envelope.v1" or envelope.get("task_kind") != "assault_region" \
+			or envelope.get("target_region_id") != region_id or not _positive_int_field(envelope, "region_damage_budget"):
+		return ""
+	var public_fingerprint: Variant = envelope.get("public_information_fingerprint")
+	var facilities: Variant = envelope.get("locked_enemy_facility_ids")
+	if not (public_fingerprint is String) or public_fingerprint.is_empty() or not (facilities is Array) or facilities.is_empty():
+		return ""
+	var seen := {}
+	for facility_id: Variant in facilities:
+		if not (facility_id is String) or facility_id.strip_edges().is_empty() or seen.has(facility_id):
+			return ""
+		seen[facility_id] = true
+	return "敌方设施%d座｜总伤害预算%d" % [seen.size(), envelope.region_damage_budget]
 
 
 func _military_target_name(option: Dictionary) -> String:
@@ -12839,13 +12866,13 @@ func _update_current_action_panel() -> void:
 			_current_action_title.text = "军队直接行动 · %s" % _card_type_label(
 				_selected_card_definition_id
 			)
-			_current_action_details.text = "成本：%s资产 %d｜任务：攻击一次后撤离\n目标：%s" % [
-				_combat_color_label(color_id),
-				cost,
-				_military_target_name(_pending_confirm_binding)
-					if not _pending_confirm_binding.is_empty()
-					else "请选择地区或怪兽",
-			]
+			var cost_and_task := "成本：%s资产 %d｜任务：攻击一次后撤离" % [_combat_color_label(color_id), cost]
+			var target := "请选择地区或怪兽" if _pending_confirm_binding.is_empty() else _military_target_name(_pending_confirm_binding)
+			var preview := _military_region_attack_preview(_pending_confirm_binding)
+			if preview.is_empty():
+				_current_action_details.text = "%s\n目标：%s" % [cost_and_task, target]
+			else:
+				_current_action_details.text = "目标：%s｜%s\n%s" % [target, preview, cost_and_task]
 			var military_count := _military_options_for_card(
 				_selected_card_id
 			).size()
