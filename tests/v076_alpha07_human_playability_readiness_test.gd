@@ -456,6 +456,10 @@ func _assert_viewport(context: Dictionary, viewport_size: Vector2i) -> void:
 	var cancel := screen.find_child("CurrentActionCancelButton", true, false) as Button
 	_expect(confirm != null and confirm.focus_mode == Control.FOCUS_ALL, "%s confirm button is keyboard focusable" % viewport_size)
 	_expect(cancel != null and cancel.focus_mode == Control.FOCUS_ALL, "%s cancel button is keyboard focusable" % viewport_size)
+	for button: Button in [confirm, cancel]:
+		if button != null:
+			_expect(not (button.get_theme_stylebox(&"focus") is StyleBoxEmpty),
+				"%s draws a keyboard focus indicator on %s" % [viewport_size, button.name])
 
 
 func _assert_real_pointer_contract(context: Dictionary) -> void:

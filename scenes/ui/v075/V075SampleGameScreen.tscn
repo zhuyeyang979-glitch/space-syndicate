@@ -1,4 +1,4 @@
-[gd_scene load_steps=17 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="PackedScene" path="res://scenes/ui/v074/V074SampleGameScreen.tscn" id="1_base"]
 [ext_resource type="Script" path="res://scripts/ui/v075/v075_sample_game_screen.gd" id="2_wrapper"]
@@ -13,6 +13,22 @@
 [ext_resource type="Script" path="res://scripts/ui/v076/v076_expanded_playfield_layout.gd" id="10_planet_first"]
 [ext_resource type="PackedScene" path="res://scenes/ui/v076/v076_vertical_supply_rail_layout.tscn" id="11_vertical_supply"]
 [ext_resource type="Script" path="res://scripts/ui/v076/v076_planet_focus_zoom_controller.gd" id="12_planet_focus"]
+
+[sub_resource type="StyleBoxFlat" id="StyleActionButtonFocus"]
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+draw_center = false
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(1, 0.89411765, 0.63137255, 1)
+corner_radius_top_left = 7
+corner_radius_top_right = 7
+corner_radius_bottom_left = 7
+corner_radius_bottom_right = 7
 
 [sub_resource type="StyleBoxFlat" id="StyleCombatOverlay"]
 bg_color = Color(0.026, 0.044, 0.073, 0.985)
@@ -462,6 +478,7 @@ alignment = 2
 unique_name_in_owner = true
 custom_minimum_size = Vector2(72, 28)
 layout_mode = 2
+theme_override_styles/focus = SubResource("StyleActionButtonFocus")
 disabled = true
 text = "取消"
 
@@ -469,6 +486,7 @@ text = "取消"
 unique_name_in_owner = true
 custom_minimum_size = Vector2(92, 28)
 layout_mode = 2
+theme_override_styles/focus = SubResource("StyleActionButtonFocus")
 disabled = true
 text = "确认"
 
