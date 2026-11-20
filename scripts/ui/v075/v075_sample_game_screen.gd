@@ -354,6 +354,9 @@ const COMBAT_MAP_DEFAULT_COLOR := Color("#74d9c6")
 @onready var _commodity_hand_preview_rail: HBoxContainer = %CommodityHandPreviewRail
 @onready var _commodity_hand_empty_hint: Label = %CommodityHandEmptyHint
 @onready var _bottom_countdown_bar: Control = %BottomCountdownOverlay
+@onready var _header_utility_spacer: Control = (
+	$RootMargin/Shell/Header/HeaderMargin/HeaderRows/HeaderUtilityRow/HeaderUtilitySpacer
+)
 @onready var _deck_lifecycle_presentation: Control = (
 	%V076DeckLifecyclePresentation
 )
@@ -795,6 +798,7 @@ func _ready() -> void:
 	_speed_4x_button.pressed.connect(_request_pacing_multiplier.bind(4))
 	get_viewport().size_changed.connect(_on_combat_viewport_size_changed)
 	get_viewport().size_changed.connect(_layout_bottom_countdown)
+	_header_utility_spacer.item_rect_changed.connect(_layout_bottom_countdown)
 	super._ready()
 	# Keyboard queue navigation stays visible inside its own scroll viewport.
 	var queue_scroll := _queue_rail.get_parent() as ScrollContainer
@@ -2188,6 +2192,11 @@ func _layout_bottom_countdown() -> void:
 	var bar_height := 32.0
 	var bar_width := clampf(viewport_size.x * 0.44, 280.0, 560.0)
 	var bar_x := (viewport_size.x - bar_width) * 0.5
+	# The expanding spacer ends one header gap before the first visible control.
+	var free_rect := get_global_transform().affine_inverse() * _header_utility_spacer.get_global_rect()
+	if free_rect.size.x > 0.0:
+		bar_width = minf(bar_width, free_rect.size.x)
+		bar_x = clampf(bar_x, free_rect.position.x, free_rect.end.x - bar_width)
 	var bar_y := clampf(
 		header_bottom - bar_height - 4.0,
 		2.0,
