@@ -44,6 +44,9 @@ func _run() -> void:
 		return
 	var root_lobby := overlay.find_child("MainMenuPlanetLobbyPanel", true, false) as Control
 	_expect(root_lobby != null, "historical MenuRootLobby is attached to the one shell")
+	var context_label := overlay.find_child("MenuContextLabel", true, false) as Label
+	_expect(context_label != null and not context_label.is_visible_in_tree() and context_label.text.is_empty(),
+		"the root lobby omits the return-to-parent caption")
 	var root_snapshot := overlay.call("debug_snapshot") as Dictionary
 	_expect(bool(root_snapshot.get("root_table_menu", false)), "root shell is marked as main menu")
 	var settings_button := root_lobby.call("get_action_button", "settings") as Button
@@ -56,6 +59,8 @@ func _run() -> void:
 	await process_frame
 	var settings := overlay.find_child("CommercialSettingsSurface", true, false) as Control
 	_expect(settings != null and settings.visible, "settings surface is production reachable")
+	_expect(context_label != null and not context_label.is_visible_in_tree(),
+		"compact Settings keeps the shared return caption hidden")
 	if settings != null and settings.has_method("debug_snapshot"):
 		var settings_debug := settings.call("debug_snapshot") as Dictionary
 		_expect(bool(settings_debug.get("presentation_only", false)) and not bool(settings_debug.get("owns_gameplay_state", true)), "settings stays outside gameplay authority")
@@ -86,6 +91,8 @@ func _run() -> void:
 	await process_frame
 	var rules_board := overlay.find_child("RulesQuickReferencePanel", true, false) as Control
 	_expect(rules_board != null and rules_board.is_visible_in_tree(), "Rules Quick Reference is production reachable")
+	_expect(context_label != null and context_label.is_visible_in_tree() and context_label.text == "游戏规则｜返回上级",
+		"the idle Rules page shows the correct return-to-parent caption")
 	if rules_board != null:
 		var title := rules_board.find_child("RulesQuickReferenceTitle", true, false) as Label
 		_expect(title != null and title.is_visible_in_tree() and title.text == "标准局规则速览",
@@ -205,6 +212,8 @@ func _run() -> void:
 	var active_rules_button := root_lobby.call("get_action_button", "rules") as Button if root_lobby != null else null
 	if active_rules_button != null and active_rules_button.is_visible_in_tree():
 		await _click_visible_button(active_rules_button)
+	_expect(context_label != null and context_label.is_visible_in_tree() and context_label.text == "游戏规则｜返回上级",
+		"the active match Rules page shows the correct return-to-parent caption")
 	var active_quick_setup := overlay.find_child("MenuQuickNavSetupButton", true, false) as Button
 	_expect(active_quick_setup != null and active_quick_setup.is_visible_in_tree()
 		and active_quick_setup.disabled,

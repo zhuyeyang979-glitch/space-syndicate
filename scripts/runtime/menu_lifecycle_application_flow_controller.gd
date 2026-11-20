@@ -1140,7 +1140,7 @@ func _quick_nav_active_key(title: String) -> String:
 func _context_text(title: String, show_main_actions: bool) -> String:
 	if show_main_actions and title == "太空辛迪加｜星球赌桌":
 		return ""
-	return "%s｜返回回上级" % title
+	return "%s｜返回上级" % title
 
 
 func _hint_text(title: String, show_main_actions: bool) -> String:
