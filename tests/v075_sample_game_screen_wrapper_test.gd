@@ -148,6 +148,8 @@ func _run() -> void:
 			"settlement title falls back without exposing a private player id"
 		)
 
+	await _assert_ranking_player_information()
+
 	var authority := Bench.make_authority_snapshot()
 	var projection := ProjectionAdapter.new().project_for_viewer(
 		authority,
@@ -863,6 +865,177 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	_finish()
+
+
+func _assert_ranking_player_information() -> void:
+	# A separate real Screen keeps these explicit presentation fixtures out of
+	# the existing wrapper's combat, privacy and acceptance counters.
+	var screen := ScreenScene.instantiate() as V075SampleGameScreen
+	root.add_child(screen)
+	await process_frame
+	var flow := FakeFlow.new()
+	flow.set_meta("v075_isolated_preview_flow", true)
+	root.add_child(flow)
+	screen.bind_application_flow(flow, {"ruleset_id": "v0.7.5", "viewer_player_id": "player.local"}, {})
+	var natural_rows: Array[Dictionary] = [
+		{"rank": 1, "player_id": "player.ai.1", "display_name": "AI 1", "facility_count": 16, "asset_total": 29, "public_order_index": 1},
+		{"rank": 2, "player_id": "player.local", "display_name": "指挥官", "facility_count": 15, "asset_total": 30, "public_order_index": 0},
+		{"rank": 3, "player_id": "player.ai.2", "display_name": "AI 2", "facility_count": 12, "asset_total": 21, "public_order_index": 2},
+		{"rank": 4, "player_id": "player.ai.3", "display_name": "AI 3", "facility_count": 9, "asset_total": 12, "public_order_index": 3},
+	]
+	var asset_tie: Array[Dictionary] = [
+		{"rank": 1, "player_id": "player.ai.1", "display_name": "公开对手", "facility_count": 5, "asset_total": 30, "public_order_index": 1},
+		{"rank": 2, "player_id": "player.local", "display_name": "指挥官", "facility_count": 5, "asset_total": 20, "public_order_index": 0},
+	]
+	var seat_tie := asset_tie.duplicate(true)
+	seat_tie[0]["asset_total"] = 20
+	seat_tie[0]["public_order_index"] = 0
+	seat_tie[1]["public_order_index"] = 1
+	var same_name := asset_tie.duplicate(true)
+	for row: Dictionary in same_name:
+		row["display_name"] = "同名玩家"
+	var raw_alias := asset_tie.duplicate(true)
+	raw_alias[0]["display_name"] = "player.ai.1"
+	raw_alias[1]["display_name"] = "player.public_alias"
+	var absent_local := asset_tie.duplicate(true)
+	absent_local[1]["player_id"] = "player.other"
+	# A familiar local alias is insufficient to claim that this is the local seat.
+	absent_local[1]["display_name"] = "指挥官"
+	var alternate_champion := asset_tie.duplicate(true)
+	alternate_champion[0]["player_id"] = "player.guest"
+	alternate_champion[0]["display_name"] = "巡航员"
+	var missing_names := seat_tie.duplicate(true)
+	missing_names[0].erase("display_name")
+	missing_names[1]["display_name"] = "  PlAyEr.PrIvAtE  "
+	var cases: Array[Dictionary] = [
+		{"name": "natural_four_seats", "rows": natural_rows, "local_index": 1},
+		{"name": "equal_facilities_assets_decide", "rows": asset_tie, "local_index": 1},
+		{"name": "equal_facilities_assets_seat_decides", "rows": seat_tie, "local_index": 1},
+		{"name": "same_public_alias_distinct_seats", "rows": same_name, "local_index": 1},
+		{"name": "raw_id_aliases", "rows": raw_alias, "local_index": 1},
+		{"name": "no_matching_local_seat", "rows": absent_local, "local_index": -1},
+		{"name": "alternate_local_champion", "rows": alternate_champion, "local_index": 0, "local_id": "player.guest"},
+		{"name": "missing_and_mixed_case_alias", "rows": missing_names, "local_index": 1},
+	]
+	var bound_viewer := "player.local"
+	for probe: Dictionary in cases:
+		var context := str(probe["name"])
+		var rows := probe["rows"] as Array
+		var local_id := str(probe.get("local_id", "player.local"))
+		if bound_viewer != local_id:
+			screen.bind_application_flow(flow, {"ruleset_id": "v0.7.5", "viewer_player_id": local_id}, {})
+			bound_viewer = local_id
+		var roster: Array[Dictionary] = []
+		for row: Dictionary in rows:
+			roster.append({"player_id": row["player_id"], "display_name": row.get("display_name", ""),
+				"public_order_index": row["public_order_index"], "is_local_player": row["player_id"] == local_id})
+		screen.apply_snapshot({"ruleset_id": "v0.7.5", "phase": "settled", "match_started": false,
+			"viewer_id": local_id, "local_player_id": local_id, "roster": roster})
+		var fixture_id := "ranking.wrapper." + context
+		var settlement := {"ruleset_id": "v0.7.5", "settlement_id": fixture_id,
+			"winner_player_id": rows[0]["player_id"], "standings": rows}
+		# Adversarial extra fields must never become player copy or tooltips.
+		settlement["opponent_private_assets"] = {"life": 730031, "energy": 730037}
+		settlement["opponent_private_hand"] = ["PRIVATE_HAND_CANARY"]
+		settlement["opponent_cash_ledger_cents"] = 730043
+		var fingerprint := PresentationIdentity.canonical_sha256(settlement)
+		var queued := screen.present_final_settlement_fixture(settlement, fixture_id)
+		_expect(bool(queued.get("accepted", false)), context + " uses the explicit real settlement presentation fixture")
+		await process_frame
+		var overlay := screen.get_node("OverlayLayer/SettlementOverlay") as Control
+		var panel := screen.get_node("OverlayLayer/SettlementOverlay/Center/Panel") as Control
+		var standings := screen.get_node("%SettlementStandings") as VBoxContainer
+		var title := screen.get_node("%SettlementTitle") as Label
+		var basis := panel.find_child("SettlementRankingBasisLabel", true, false) as Label
+		var summary := panel.find_child("SettlementLocalRankLabel", true, false) as Label
+		var basis_text := basis.text if basis != null else ""
+		var facility_at := basis_text.find("设施")
+		var asset_at := basis_text.find("资产")
+		var seat_at := basis_text.find("座位")
+		if seat_at < 0:
+			seat_at = basis_text.find("席位")
+		_expect(basis != null and basis.is_visible_in_tree()
+			and facility_at >= 0 and asset_at > facility_at and seat_at > asset_at
+			and (basis_text.contains("总量") or basis_text.contains("总资产") or basis_text.contains("六色"))
+			and (basis_text.contains("优先") or basis_text.contains("相同") or basis_text.contains("→")),
+			context + " explains facilities then total assets then public seat order without changing the authority ranking")
+		_expect(overlay.visible and standings.get_child_count() == rows.size(),
+			context + " keeps every authoritative standing in the real panel")
+		var marked_rows: Array[int] = []
+		var visible_rows: Array[String] = []
+		for index in range(standings.get_child_count()):
+			var text := _ranking_public_text(standings.get_child(index))
+			visible_rows.append(text)
+			if text.contains("本席"):
+				marked_rows.append(index)
+			if index >= rows.size():
+				continue
+			var row := rows[index] as Dictionary
+			var compact := text.replace(" ", "").replace("\n", "").replace("\t", "")
+			var prefix := RegEx.create_from_string("^[#第\\s]*%d(?:\\s|名|[.、|·])" % int(row["rank"]))
+			_expect(prefix.search(text) != null and compact.contains("设施%d" % int(row["facility_count"]))
+				and (compact.contains("资产%d" % int(row["asset_total"]))
+					or compact.contains("资产总量%d" % int(row["asset_total"]))
+					or compact.contains("总资产%d" % int(row["asset_total"]))),
+				context + " preserves source rank, facilities and asset total in source row " + str(index))
+			var public_name := str(row.get("display_name", "")).strip_edges()
+			if not public_name.is_empty() and not public_name.to_lower().begins_with("player."):
+				_expect(text.contains(public_name), context + " retains the authoritative public alias in row " + str(index))
+			else:
+				var seat_number := int(row["public_order_index"]) + 1
+				var seat_pattern := RegEx.create_from_string("(?:座位|席位)\\s*%d(?=$|\\D)" % seat_number)
+				_expect(seat_pattern.search(text) != null,
+					context + " identifies an unnamed seat by its public seat number in row " + str(index))
+		var local_index := int(probe["local_index"])
+		var summary_text := summary.text if summary != null and summary.is_visible_in_tree() else ""
+		if local_index >= 0:
+			var expected_rank := int((rows[local_index] as Dictionary)["rank"])
+			var rank_pattern := RegEx.create_from_string("(?:第\\s*%d\\s*名|名次\\s*[:：]?\\s*%d)" % [expected_rank, expected_rank])
+			var summary_matches := summary_text.contains("本席") and rank_pattern.search(summary_text) != null
+			_expect(summary_matches or marked_rows == [local_index],
+				context + " identifies the exact local identity through its rank summary or its real row marker")
+			if not summary_text.is_empty():
+				_expect(summary_matches, context + " visible local summary agrees with the authoritative rank")
+			_expect(marked_rows.is_empty() or marked_rows == [local_index],
+				context + " never marks a different seat as local even when aliases match")
+		else:
+			var any_rank := RegEx.create_from_string("(?:第\\s*[0-9]+\\s*名|名次\\s*[:：]?\\s*[0-9]+)")
+			_expect(marked_rows.is_empty() and not (summary_text.contains("本席") and any_rank.search(summary_text) != null),
+				context + " does not invent a local rank or mark a familiar alias when the local identity is absent")
+		var copy := _ranking_public_text(panel)
+		for forbidden in ["player.", "PRIVATE_HAND_CANARY", "730031", "730037", "730043",
+				"opponent_private_assets", "opponent_private_hand", "opponent_cash_ledger_cents"]:
+			_expect(not copy.to_lower().contains(str(forbidden).to_lower()), context + " keeps internal identity and opponent private detail out of visible copy and tooltips: " + forbidden)
+		var winner_name := str((rows[0] as Dictionary).get("display_name", "")).strip_edges()
+		var expected_title := "终局结算"
+		if not winner_name.is_empty() and not winner_name.to_lower().begins_with("player."):
+			expected_title += " · " + winner_name
+		_expect(title.text == expected_title, context + " renders the expected public winner or neutral title")
+		_expect(PresentationIdentity.canonical_sha256(settlement) == fingerprint and flow.issued.is_empty(),
+			context + " neither mutates the immutable settlement or source order nor dispatches authority intents")
+		print("V076_SETTLEMENT_RANKING_WRAPPER|" + JSON.stringify({"case": context,
+			"source_fingerprint": fingerprint, "title": title.text, "rows": visible_rows,
+			"local_summary": summary_text, "marked_rows": marked_rows,
+			"ranking_basis": basis_text, "fixture_class": "PRESENTATION_FIXTURE"}))
+		# This explicit fixture closes only its own presentation receipt.
+		screen.finish_final_settlement_fixture(fixture_id)
+	screen.queue_free()
+	flow.queue_free()
+	await process_frame
+
+
+func _ranking_public_text(node: Node) -> String:
+	var parts: Array[String] = []
+	if node is Control and (node as Control).is_visible_in_tree():
+		if node is Label:
+			parts.append((node as Label).text)
+		if not (node as Control).tooltip_text.is_empty():
+			parts.append((node as Control).tooltip_text)
+	for child: Node in node.get_children():
+		var text := _ranking_public_text(child)
+		if not text.is_empty():
+			parts.append(text)
+	return " ".join(parts)
 
 
 func _valid_runtime_acceptance_source() -> Dictionary:

@@ -56,6 +56,23 @@ corner_radius_bottom_right = 6
 corner_radius_bottom_left = 6
 shadow_size = 18
 
+[sub_resource type="StyleBoxFlat" id="StyleSettlement"]
+content_margin_left = 24.0
+content_margin_top = 18.0
+content_margin_right = 24.0
+content_margin_bottom = 18.0
+bg_color = Color(0.045, 0.06, 0.095, 0.99)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.28, 0.79, 0.7, 0.9)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+shadow_size = 18
+
 [node name="V073SampleGameScreen" type="Control" unique_id=1948222669]
 unique_name_in_owner = true
 layout_mode = 3
@@ -715,7 +732,7 @@ grow_vertical = 2
 [node name="Panel" type="PanelContainer" parent="OverlayLayer/SettlementOverlay/Center" unique_id=1855803494]
 custom_minimum_size = Vector2(620, 430)
 layout_mode = 2
-theme_override_styles/panel = SubResource("StyleOverlay")
+theme_override_styles/panel = SubResource("StyleSettlement")
 
 [node name="Rows" type="VBoxContainer" parent="OverlayLayer/SettlementOverlay/Center/Panel" unique_id=1299465727]
 layout_mode = 2
@@ -726,7 +743,16 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.96, 0.78, 0.33, 1)
 theme_override_font_sizes/font_size = 27
-text = "FINAL SETTLEMENT"
+text = "终局结算"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="SettlementLocalRankLabel" type="Label" parent="OverlayLayer/SettlementOverlay/Center/Panel/Rows"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.52, 0.92, 0.82, 1)
+theme_override_font_sizes/font_size = 21
 horizontal_alignment = 1
 
 [node name="SettlementStandings" type="VBoxContainer" parent="OverlayLayer/SettlementOverlay/Center/Panel/Rows" unique_id=1116271018]
@@ -734,6 +760,14 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 9
+
+[node name="SettlementRankingBasisLabel" type="Label" parent="OverlayLayer/SettlementOverlay/Center/Panel/Rows"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.82, 0.89, 1)
+theme_override_font_sizes/font_size = 16
+text = "先比设施数，再比六色总资产，多者优先。两项都相同，按公开座位顺序。"
+horizontal_alignment = 1
+autowrap_mode = 3
 
 [node name="SettlementClose" type="Button" parent="OverlayLayer/SettlementOverlay/Center/Panel/Rows" unique_id=191484514]
 unique_name_in_owner = true

@@ -106,6 +106,7 @@ const MARKET_ART_PATH := (
 @onready var _region_popup_body: RichTextLabel = %RegionPopupBody
 @onready var _settlement_overlay: Control = %SettlementOverlay
 @onready var _settlement_title: Label = %SettlementTitle
+@onready var _settlement_local_rank: Label = %SettlementLocalRankLabel
 @onready var _settlement_standings: VBoxContainer = %SettlementStandings
 @onready var _toast_label: Label = %ToastLabel
 @onready var _seed_input: LineEdit = %SeedInput
@@ -298,13 +299,30 @@ func present_final_settlement(settlement: Dictionary) -> void:
 	_settlement_overlay.visible = true
 	_last_settlement_id = str(settlement.get("settlement_id", "settlement"))
 	_settlement_title.text = _final_settlement_public_title(settlement)
+	_settlement_local_rank.hide()
+	_settlement_local_rank.text = ""
+	var local_id := str(_snapshot.get("local_player_id", "")).strip_edges()
 	_clear_children(_settlement_standings)
 	for row_variant in settlement.get("standings", []) as Array:
+		if not (row_variant is Dictionary):
+			continue
 		var row := row_variant as Dictionary
 		var label := Label.new()
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var rank := int(row.get("rank", 0))
+		var public_name := _final_settlement_public_name(row)
+		if public_name.is_empty():
+			var seat_index := int(row.get("public_order_index", -1))
+			public_name = "座位 %d" % (seat_index + 1) if seat_index >= 0 else "参赛者"
+		if not local_id.is_empty() and row.get("player_id") == local_id and rank > 0:
+			_settlement_local_rank.text = "本席 · 第 %d 名" % rank
+			_settlement_local_rank.show()
+			label.add_theme_color_override(
+				"font_color", _settlement_local_rank.get_theme_color("font_color")
+			)
 		label.text = "%d   %s   设施 %d   资产 %d" % [
-			int(row.get("rank", 0)),
-			str(row.get("display_name", "")),
+			rank,
+			public_name,
 			int(row.get("facility_count", 0)),
 			int(row.get("asset_total", 0)),
 		]
@@ -327,15 +345,24 @@ func _final_settlement_public_title(settlement: Dictionary) -> String:
 		var row := row_variant as Dictionary
 		if str(row.get("player_id", "")).strip_edges() != winner_player_id:
 			continue
-		var public_name := str(row.get("display_name", "")).strip_edges()
-		if (
-			public_name.is_empty()
-			or public_name == winner_player_id
-			or public_name.to_lower().begins_with("player.")
-		):
+		var public_name := _final_settlement_public_name(row)
+		if public_name.is_empty():
 			return "终局结算"
 		return "终局结算 · %s" % public_name
 	return "终局结算"
+
+
+func _final_settlement_public_name(row: Dictionary) -> String:
+	var alias_value: Variant = row.get("display_name")
+	if not (alias_value is String or alias_value is StringName):
+		return ""
+	var public_name := str(alias_value).strip_edges()
+	if (
+		public_name == str(row.get("player_id", "")).strip_edges()
+		or public_name.to_lower().begins_with("player.")
+	):
+		return ""
+	return public_name
 
 
 func present_runtime_fault(receipt: Dictionary) -> void:
