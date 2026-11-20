@@ -200,14 +200,26 @@ func _run() -> void:
 		"fullscreen map renders the same committed marker"
 	)
 	var embedded_debug: Dictionary = _map_debug_snapshot(embedded)
-	var fullscreen_debug: Dictionary = _map_debug_snapshot(fullscreen)
 	var embedded_facility_debug: Array = embedded_debug.get("facility_marker_debug", []) as Array
-	var fullscreen_facility_debug: Array = fullscreen_debug.get("facility_marker_debug", []) as Array
 	if embedded_facility_debug.is_empty() and embedded != null:
 		for node_variant in embedded.find_children("*", "Control", true, false):
 			var node := node_variant as Control
 			if node != null and node.has_method("debug_snapshot") and node.has_meta("facility_marker_id"):
 				embedded_facility_debug.append(node.call("debug_snapshot") as Dictionary)
+	var open_map := planet_board.find_child("FullscreenButton", true, false) as Button if planet_board != null else null
+	var close_map := planet_board.find_child("FullscreenCloseButton", true, false) as Button if planet_board != null else null
+	var shell_before: Dictionary = planet_board.call("map_presentation_target_debug_snapshot") if planet_board != null else {}
+	if open_map != null and open_map.is_visible_in_tree() and not open_map.disabled:
+		await _click(open_map)
+	var opened: Dictionary = planet_board.call("map_presentation_target_debug_snapshot") if planet_board != null else {}
+	_expect(
+		shell_before.get("fullscreen_open") == false and opened.get("fullscreen_open") == true
+		and int(opened.get("fullscreen_open_count", 0)) == int(shell_before.get("fullscreen_open_count", 0)) + 1
+		and fullscreen != null and fullscreen.is_visible_in_tree() and close_map != null and close_map.is_visible_in_tree(),
+		"clicking the map's Fullscreen button opens its visible fullscreen view"
+	)
+	var fullscreen_debug: Dictionary = _map_debug_snapshot(fullscreen)
+	var fullscreen_facility_debug: Array = fullscreen_debug.get("facility_marker_debug", []) as Array
 	if fullscreen_facility_debug.is_empty() and fullscreen != null:
 		for node_variant in fullscreen.find_children("*", "Control", true, false):
 			var node := node_variant as Control
@@ -236,6 +248,28 @@ func _run() -> void:
 		int(embedded_facility_debug.size()) >= embedded_markers.size()
 		and int(fullscreen_facility_debug.size()) >= fullscreen_markers.size(),
 		"facility marker visibility snapshots cover embedded and fullscreen consumers"
+	)
+	var target_slot_id := str(binding.get("target_slot_id", ""))
+	var committed_slot: Dictionary = committed_slots[0] if committed_slots.size() == 1 else {}
+	var facility_id := str(committed_slot.get("facility_id", ""))
+	var fullscreen_target_nodes := 0
+	for node_state: Dictionary in fullscreen_facility_debug:
+		if node_state.get("slot_id") == target_slot_id and node_state.get("facility_id") == facility_id \
+				and node_state.get("region_id") == target_region and node_state.get("facility_type") == selected_type:
+			fullscreen_target_nodes += 1
+	_expect(
+		not target_slot_id.is_empty() and not facility_id.is_empty() and committed_slot.get("slot_id") == target_slot_id
+		and fullscreen_target_nodes == 1,
+		"fullscreen instantiates exactly one node for the committed facility and its bound slot"
+	)
+	if close_map != null and close_map.is_visible_in_tree() and not close_map.disabled:
+		await _click(close_map)
+	var closed: Dictionary = planet_board.call("map_presentation_target_debug_snapshot") if planet_board != null else {}
+	_expect(
+		closed.get("fullscreen_open") == false and int(closed.get("fullscreen_close_count", 0)) == int(opened.get("fullscreen_close_count", 0)) + 1
+		and fullscreen != null and not fullscreen.is_visible_in_tree() and embedded != null and embedded.is_visible_in_tree()
+		and planet_board.call("get_embedded_map_view") == embedded,
+		"clicking the fullscreen Close button returns to the original visible embedded map"
 	)
 	_expect(_marker_identity_duplicates(final_markers) == 0, "committed map markers have no duplicate identity")
 	var runtime_debug: Dictionary = _runtime.call("debug_snapshot") as Dictionary
