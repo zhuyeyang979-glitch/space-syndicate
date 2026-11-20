@@ -3,6 +3,10 @@ extends SceneTree
 const Catalog := preload(
 	"res://scripts/v075/combat/v075_combat_catalog.gd"
 )
+const ReceiptIdentity := preload("res://scripts/v075/presentation/v075_presentation_receipt_identity_v2.gd")
+const ProjectionAdapter := preload("res://scripts/v075/player/v075_combat_projection_adapter.gd")
+const Bench := preload("res://scripts/tools/v075/v075_combat_player_surface_bench.gd")
+const DockScene := preload("res://scenes/ui/v075/V075MonsterPrivateSkillDock.tscn")
 const MonsterSourceCore := preload(
 	"res://scripts/v075/monster/v075_monster_source_core.gd"
 )
@@ -88,6 +92,7 @@ func _run() -> void:
 			"ultimate flag matches rank four for %s" % skill_id
 		)
 	_expect(skill_ids.size() == 24, "all private skill identities are unique")
+	_assert_private_skill_names()
 
 	for definition_id in Catalog.military_definition_ids():
 		var definition := Catalog.military_definition(definition_id)
@@ -115,6 +120,105 @@ func _run() -> void:
 				"military rank profile is complete"
 			)
 	_finish()
+
+
+func _assert_private_skill_names() -> void:
+	var rules := Catalog.monster_skill_definitions()
+	var rule_bytes := var_to_bytes(rules)
+	var rule_by_id := {}
+	var fingerprints := {}
+	for rule: Dictionary in rules:
+		rule_by_id[rule["skill_definition_id"]] = rule
+		fingerprints[rule["skill_definition_id"]] = rule["definition_fingerprint"]
+	print("V075_PRIVATE_SKILL_DISPLAY_RULES|count=%d|sha256=%s" % [fingerprints.size(), ReceiptIdentity.canonical_sha256(fingerprints)])
+	var authority := Bench.make_authority_snapshot()
+	var source := authority["private_skill_zones_by_player"]["player.local"][0] as Dictionary
+	# The bench provides typed, viewer-valid bindings for each kind of target.
+	var bindings := {}
+	for skill: Dictionary in source["skills"]:
+		bindings[str(skill["target_contract"])] = skill["target_binding"]
+	var target_kinds := {
+		"self_source": "self", "enemy_public_monster": "enemy_monster", "enemy_public_facility": "enemy_facility",
+		"enemy_facilities_in_public_region": "region", "enemy_facilities_in_current_region": "region",
+	}
+	var dock := DockScene.instantiate() as V075MonsterPrivateSkillDock
+	root.add_child(dock)
+	var cards := dock.get_node("%SkillCards") as HBoxContainer
+	var submissions: Array[Dictionary] = []
+	dock.private_target_selection_requested.connect(func(request: Dictionary) -> void: submissions.append(request.duplicate(true)))
+	var adapter := ProjectionAdapter.new()
+	var checked: Array[String] = []
+	var request_contracts_unchanged := true
+	var last_source: Dictionary = {}
+	for family: Dictionary in Catalog.catalog()["monster_families"]:
+		source["skills"] = []
+		var expected := {}
+		for authored: Dictionary in family["skill_definitions"]:
+			var id := str(authored["skill_definition_id"])
+			var rule := rule_by_id[id] as Dictionary
+			var contract := rule["target_contract"] as Dictionary
+			var binding := (bindings[target_kinds[contract["target_kind"]]] as Dictionary).duplicate()
+			if contract["target_kind"] == "enemy_facilities_in_current_region":
+				binding = {"target_kind": "region", "target_id": "region.07", "target_region_id": "region.07"}
+			(source["skills"] as Array).append({
+				"skill_definition_id": id, "display_name": id, "state": "READY", "asset_cost_by_color": rule["asset_cost_by_color"],
+				"target_contract": contract, "target_binding": binding, "cooldown_remaining_batches": 0,
+				"ultimate": rule["ultimate"], "required_rank": rule["required_rank"], "public_effect_id": rule["public_effect_id"],
+			})
+			expected[id] = str(authored["legacy_action_name_zh"])
+		var projected := adapter.project_for_viewer(authority, "player.local")
+		var sources := projected.get("own_monster_skill_sources", []) as Array
+		if sources.is_empty():
+			continue
+		var own := sources[0] as Dictionary
+		var original := var_to_bytes(own)
+		dock.configure(own, true, true)
+		for child in cards.get_children():
+			var button := child as Button
+			var id := str(button.get_meta("skill_definition_id"))
+			var name_zh := str(expected.get(id, ""))
+			var labels := button.find_children("*", "Label", true, false)
+			var title := labels[0] as Label
+			_expect(not name_zh.is_empty() and title.is_visible_in_tree() and title.text == name_zh
+				and button.tooltip_text.begins_with(name_zh + "；") and button.get_meta("accessibility_label") == button.tooltip_text
+				and not button.tooltip_text.contains(id), "owner card title and tooltip use the authored name: " + id)
+			checked.append(id)
+			var count := submissions.size()
+			button.pressed.emit()
+			var request: Dictionary = submissions.back() if submissions.size() == count + 1 else {}
+			request_contracts_unchanged = request_contracts_unchanged and request.get("skill_definition_id") == id \
+				and request.get("source_instance_id") == own["source_instance_id"] and request.get("source_generation") == own["source_generation"] \
+				and request.get("target_binding") == button.get_meta("target_binding") and request.get("target_contract") == (rule_by_id[id] as Dictionary)["target_contract"] \
+				and button.get_meta("asset_cost_by_color") == (rule_by_id[id] as Dictionary)["asset_cost_by_color"]
+		request_contracts_unchanged = request_contracts_unchanged and var_to_bytes(own) == original
+		last_source = own
+	var unique := {}
+	for id in checked:
+		unique[id] = true
+	_expect(checked.size() == 24 and unique.size() == 24, "all 24 registered skills reached the actual owner dock")
+	_expect(request_contracts_unchanged and var_to_bytes(Catalog.monster_skill_definitions()) == rule_bytes,
+		"display names leave signed rule definitions, costs, source lifetimes, skill IDs and target bindings unchanged")
+	if not last_source.is_empty():
+		var unknown := (last_source["skills"][0] as Dictionary).duplicate(true)
+		unknown["skill_definition_id"] = "skill.fixture.unregistered"
+		last_source["skills"] = [unknown]
+		for fallback: String in ["自定义招式", "skill.fixture.unregistered", "未命名技能"]:
+			if fallback == "未命名技能":
+				unknown.erase("display_name")
+			else:
+				unknown["display_name"] = fallback
+			dock.configure(last_source, true, true)
+			var button := cards.get_child(0) as Button
+			var title := button.find_children("*", "Label", true, false)[0] as Label
+			_expect(title.text == fallback and button.tooltip_text.begins_with(fallback + "；"), "unknown skill preserves existing display fallback: " + fallback)
+	var rival := adapter.project_for_viewer(authority, "player.ai.1")
+	var leaks := false
+	for rival_source: Dictionary in rival.get("own_monster_skill_sources", []):
+		leaks = leaks or rival_source.get("source_instance_id") == source["source_instance_id"]
+	dock.configure(last_source, false, true)
+	_expect(not leaks and not dock.is_visible_in_tree() and cards.get_child_count() == 0
+		and not adapter.public_projection(authority).has("own_monster_skill_sources"), "rivals and public projections cannot reveal the local player's skill titles")
+	dock.free()
 
 
 func _expect(condition: bool, message: String) -> void:

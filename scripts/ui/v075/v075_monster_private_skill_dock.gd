@@ -3,6 +3,7 @@ class_name V075MonsterPrivateSkillDock
 
 signal private_target_selection_requested(request: Dictionary)
 
+const CombatCatalog := preload("res://scripts/v075/combat/v075_combat_catalog.gd")
 const CATALOG := preload(
 	"res://resources/presentation/alpha01_card_illustration_catalog.tres"
 )
@@ -50,6 +51,8 @@ const TARGET_LABELS := {
 @onready var _default_empty_text: String = _empty_label.text
 @onready var _skill_scroll: ScrollContainer = %SkillScroll
 @onready var _skill_cards: HBoxContainer = %SkillCards
+
+static var _authored_skill_names: Dictionary = {}
 
 var _source: Dictionary = {}
 var _owner_visible := false
@@ -206,7 +209,8 @@ func _build_skill_card(skill: Dictionary) -> Button:
 		(skill.get("asset_cost_by_color", {}) as Dictionary).duplicate(true)
 	)
 	button.set_meta("ultimate", bool(skill.get("ultimate", false)))
-	button.tooltip_text = _tooltip_text(skill)
+	var display_name := _skill_display_name(skill)
+	button.tooltip_text = _tooltip_text(skill, display_name)
 	button.set_meta("accessibility_label", button.tooltip_text)
 	_apply_skill_style(button, state, bool(skill.get("ultimate", false)))
 	button.pressed.connect(
@@ -235,7 +239,7 @@ func _build_skill_card(skill: Dictionary) -> Button:
 	var name_label := Label.new()
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_label.text = str(skill.get("display_name", "未命名技能"))
+	name_label.text = display_name
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.add_theme_font_size_override("font_size", 14)
 	name_row.add_child(name_label)
@@ -345,7 +349,17 @@ func _state_text(skill: Dictionary) -> String:
 	return str(STATE_LABELS.get(state, state))
 
 
-func _tooltip_text(skill: Dictionary) -> String:
+func _skill_display_name(skill: Dictionary) -> String:
+	if _authored_skill_names.is_empty():
+		for family: Dictionary in CombatCatalog.catalog().get("monster_families", []):
+			for definition: Dictionary in family.get("skill_definitions", []):
+				var name_zh := str(definition.get("legacy_action_name_zh", "")).strip_edges()
+				if not name_zh.is_empty():
+					_authored_skill_names[definition["skill_definition_id"]] = name_zh
+	return str(_authored_skill_names.get(skill.get("skill_definition_id", ""), skill.get("display_name", "未命名技能")))
+
+
+func _tooltip_text(skill: Dictionary, display_name: String) -> String:
 	var cost_parts: Array[String] = []
 	var costs := skill.get("asset_cost_by_color", {}) as Dictionary
 	for color_id in COLOR_IDS:
@@ -354,7 +368,7 @@ func _tooltip_text(skill: Dictionary) -> String:
 			var industry: Dictionary = CardPlayerFacePublicTokenManifestV1.INDUSTRY_PRESENTATION[color_id]
 			cost_parts.append("%s%d" % [industry["label"], amount])
 	return "%s；状态%s；目标%s；消耗%s；冷却剩余%d批%s" % [
-		str(skill.get("display_name", "未命名技能")),
+		display_name,
 		_state_text(skill),
 		str(
 			TARGET_LABELS.get(
