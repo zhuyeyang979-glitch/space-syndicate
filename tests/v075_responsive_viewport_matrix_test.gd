@@ -638,13 +638,13 @@ func _target_list_button(screen: Control) -> Button:
 	)
 	if target_rail == null:
 		return null
-	for child_variant in target_rail.get_children():
-		if (
-			child_variant is Button
-			and (child_variant as Button).text.begins_with("目标列表")
-		):
-			return child_variant as Button
-	return null
+	var button := target_rail.get_node_or_null("OpenTargetListButton") as Button
+	var rail := screen.get_node_or_null("%V074VirtualizedTargetRail")
+	if button == null or rail == null:
+		return null
+	var count := int(rail.call("filtered_entry_count"))
+	var expected := ("Target list · %d" if TranslationServer.get_locale().get_slice("_", 0) == "en" else "目标列表 · %d") % count
+	return button if button.text == expected else null
 
 
 func _probe_populated_surface(

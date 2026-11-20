@@ -45,6 +45,10 @@ const TRACK_PRESENTATION_MARKERS := ["静止", "交接中", "已交接"]
 @onready var _player_count_option: OptionButton = %PlayerCountOption
 @onready var _preview_label: Label = %MapPreviewLabel
 @onready var _virtual_target_rail: Control = %V074VirtualizedTargetRail
+var _open_target_list_button: Button
+var _region_display_id := ""
+var _region_display_body := ""
+var _rail_inspection_region_id := ""
 @onready var _virtual_target_rail_float: Control = (
 	$PlaytestUtilityLayer/PlaytestSafeArea/V074TargetRailFloat
 )
@@ -146,7 +150,17 @@ func _ready() -> void:
 		_start_overlay.visibility_changed.connect(initial_preview_visibility)
 	%Subtitle.text = "V0.7.4 · ROGUELIKE PLANET"
 	%PersistenceNotice.text = "V0.7.4样品暂不支持中途保存"
+	_prepare_region_rail_background()
 	_virtual_target_rail.visible = false
+	_virtual_target_rail.connect("filtered_count_changed", _refresh_target_opener_copy)
+	_region_popup.visibility_changed.connect(func() -> void:
+		if not _region_popup.is_visible_in_tree():
+			_region_display_id = ""
+			_region_display_body = ""
+			if not _rail_inspection_region_id.is_empty():
+				_restore_region_list_focus.call_deferred(_rail_inspection_region_id)
+				_rail_inspection_region_id = ""
+	)
 	_refresh_targets()
 	_update_acceptance_state()
 
@@ -2114,7 +2128,6 @@ func _queue_target_binding(
 
 
 func _refresh_targets() -> void:
-	_clear_children(_target_rail)
 	var projection := _snapshot.get(
 		"map_player_projection",
 		{}
@@ -2130,18 +2143,15 @@ func _refresh_targets() -> void:
 		# Unknown caller, stale identity and gate bypass keep full DTO validation.
 		_virtual_target_rail.call("bind_projection", projection)
 	_virtual_target_rail.call("set_selected_card", _selected_card_id)
-	var open_button := Button.new()
-	open_button.focus_mode = Control.FOCUS_ALL
-	open_button.text = "目标列表 · %d" % int(
-		_virtual_target_rail.call("filtered_entry_count")
-	)
-	open_button.tooltip_text = "搜索地区与合法设施槽"
-	open_button.pressed.connect(func() -> void:
-		_virtual_target_rail.visible = true
-		_virtual_target_rail.call("focus_search")
-	)
-	_target_rail.add_child(open_button)
-	_apply_compact_button_vertical_padding(open_button, 28.0, 3.0)
+	if not is_instance_valid(_open_target_list_button) or _open_target_list_button.get_parent() != _target_rail:
+		_clear_children(_target_rail)
+		_open_target_list_button = Button.new()
+		_open_target_list_button.name = "OpenTargetListButton"
+		_open_target_list_button.focus_mode = Control.FOCUS_ALL
+		_open_target_list_button.pressed.connect(_open_target_list)
+		_target_rail.add_child(_open_target_list_button)
+		_apply_compact_button_vertical_padding(_open_target_list_button, 28.0, 3.0)
+	_refresh_target_opener_copy()
 
 
 func _on_virtual_target_rail_collapsed(collapsed: bool) -> void:
@@ -2185,50 +2195,83 @@ static func _public_facility_owner_label(facility: Dictionary) -> String:
 	return owner_label
 
 
-func _render_region_popup(dto: Dictionary) -> void:
-	_region_popup.visible = true
-	_region_popup_title.text = str(dto.get(
-		"display_name",
-		dto.get("region_id", "")
-	))
+func _region_owner_text(facility: Dictionary) -> String:
+	var name_text := str(facility.get("owner_public_label", "")).strip_edges()
+	for prefix: String in ["Player ", "玩家 ", "AI Player ", "AI玩家 "]:
+		if name_text.begins_with(prefix):
+			var suffix := name_text.trim_prefix(prefix)
+			if suffix.is_valid_int() and suffix.to_int() > 0:
+				var template := "AI玩家 %d" if prefix.begins_with("AI") else "玩家 %d"
+				return tr(template, &"target_rail") % suffix.to_int()
+	if V074VirtualizedTargetRail.safe_public_name(name_text):
+		return name_text
+	var index := int(facility.get("owner_public_index", -1))
+	return tr("玩家 %d", &"target_rail") % (index + 1) if index >= 0 else tr("公开所有者", &"target_rail")
+
+
+func _set_public_region_copy(dto: Dictionary) -> void:
+	_region_popup_title.text = V074VirtualizedTargetRail.region_name(str(dto.get("display_name", "")))
 	var lines: Array[String] = [
-		"[b]地形[/b]  %s" % (
-			"陆地" if str(dto.get("terrain_class", "")) == "land" else "海洋"
-		),
-		"[b]日照[/b]  %s ×%.1f" % [
-			"日照" if bool(dto.get("sunlit", false)) else "暗面",
-			float(dto.get("solar_efficiency_multiplier_bps", 10000)) / 10000.0,
-		],
-		"[b]邻区[/b]  %d" % (
-			dto.get("neighbor_region_ids", []) as Array
-		).size(),
-		"[b]设施[/b]  %d / %d" % [
-			int(dto.get("occupied_facility_count", 0)),
-			int(dto.get("potential_facility_slot_count", 0)),
-		],
+		"[b]%s[/b]  %s" % [tr("地形", &"target_rail"), V074VirtualizedTargetRail.terrain_name(str(dto.get("terrain_class", "")))],
+		"[b]%s[/b]  %s ×%.1f" % [tr("日照", &"target_rail"), V074VirtualizedTargetRail.light_name(bool(dto.get("sunlit", false))), float(dto.get("solar_efficiency_multiplier_bps", 10000)) / 10000.0],
+		"[b]%s[/b]  %d" % [tr("邻区", &"target_rail"), (dto.get("neighbor_region_ids", []) as Array).size()],
+		"[b]%s[/b]  %d / %d" % [tr("设施", &"target_rail_summary"), int(dto.get("occupied_facility_count", 0)), int(dto.get("potential_facility_slot_count", 0))],
 	]
-	for facility_variant in dto.get("public_facilities", []) as Array:
-		var facility := facility_variant as Dictionary
+	for value in dto.get("public_facilities", []) as Array:
+		var facility := value as Dictionary
+		var kind := str(facility.get("facility_type", ""))
 		var line := "%s · %s · L%d · %s" % [
-			_card_type_label(str(facility.get("facility_type", ""))),
-			str(COLOR_LABELS.get(
-				str(facility.get("industry_id", "")),
-				facility.get("industry_id", "")
-			)),
-			int(facility.get("rank", 0)),
-			_public_facility_owner_label(facility),
+			V074VirtualizedTargetRail.facility_name(kind), V074VirtualizedTargetRail.industry_name(str(facility.get("industry_id", ""))),
+			int(facility.get("rank", 0)), _region_owner_text(facility),
 		]
-		if str(facility.get("facility_type", "")) == "warehouse":
-			line += " · 容量 %d · 入 %d · 出 %d · %s" % [
-				int(facility.get("capacity_units", 0)),
-				int(facility.get("ingress_throughput_units", 0)),
-				int(facility.get("egress_throughput_units", 0)),
-				"损坏"
-					if str(facility.get("damage_state", "")) == "damaged"
-					else "正常",
+		if kind == "warehouse":
+			line += " · " + tr("容量 %d · 入 %d · 出 %d · %s", &"target_rail") % [
+				int(facility.get("capacity_units", 0)), int(facility.get("ingress_throughput_units", 0)), int(facility.get("egress_throughput_units", 0)),
+				tr("损坏", &"target_rail") if facility.get("damage_state") == "damaged" else tr("正常", &"target_rail"),
 			]
 		lines.append(line)
 	_region_popup_body.text = "\n".join(lines)
+	_region_display_id = str(dto.get("region_id", ""))
+	_region_display_body = _region_popup_body.text
+
+
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_TRANSLATION_CHANGED or not is_node_ready():
+		return
+	_refresh_target_opener_copy()
+	if _region_popup.is_visible_in_tree() and not _region_display_id.is_empty() and _region_popup_body.text == _region_display_body and is_instance_valid(_flow):
+		var current := _flow.call("region_popup", _region_display_id) as Dictionary
+		if not current.is_empty():
+			_set_public_region_copy(current)
+
+
+func _prepare_region_rail_background() -> void:
+	var original := _virtual_target_rail.get_theme_stylebox("panel")
+	var background: StyleBoxFlat = original.duplicate() as StyleBoxFlat if original is StyleBoxFlat else StyleBoxFlat.new()
+	# Keep the embedded panel's effective padding even for a texture or empty theme.
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		background.set_content_margin(side, original.get_margin(side))
+	background.bg_color = Color("#101824")
+	background.draw_center = true
+	_virtual_target_rail.add_theme_stylebox_override("panel", background)
+
+
+func _refresh_target_opener_copy(_count: int = 0) -> void:
+	var heading := get_node("RootMargin/Shell/TargetPanel/TargetMargin/TargetRow/TargetTitle") as Label
+	heading.text = tr("键盘目标", &"target_rail")
+	if is_instance_valid(_open_target_list_button):
+		_open_target_list_button.text = tr("目标列表 · %d", &"target_rail") % int(_virtual_target_rail.call("filtered_entry_count"))
+		_open_target_list_button.tooltip_text = tr("搜索地区与合法设施槽", &"target_rail")
+
+
+func _open_target_list() -> void:
+	_virtual_target_rail.visible = true
+	_virtual_target_rail.call("focus_search")
+
+
+func _render_region_popup(dto: Dictionary) -> void:
+	_region_popup.visible = true
+	_set_public_region_copy(dto)
 	_clear_children(_region_popup_choices)
 	_interaction_counts["region_popup"] += 1
 	_last_public_ui_surface = "region_popup"
@@ -2263,6 +2306,17 @@ func _render_target_choices(
 
 func _on_virtual_region_popup_requested(dto: Dictionary) -> void:
 	_render_region_popup(dto)
+	if _region_popup.is_visible_in_tree():
+		_rail_inspection_region_id = str(dto.get("region_id", ""))
+		%RegionPopupClose.grab_focus()
+
+
+func _restore_region_list_focus(region_id: String) -> void:
+	if not is_visible_in_tree() or _region_popup.is_visible_in_tree():
+		return
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused == null or _region_popup.is_ancestor_of(focused):
+		_virtual_target_rail.call("restore_public_region_focus", region_id)
 
 
 func _on_virtual_target_binding_requested(binding: Dictionary) -> void:

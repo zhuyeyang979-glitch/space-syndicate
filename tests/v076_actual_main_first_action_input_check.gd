@@ -231,6 +231,7 @@ func _check_first_target(screen: Control, payload: Dictionary) -> bool:
 	var entries: Array = rail.get("_filtered_entries") as Array
 	var pool: Array = rail.get("_row_pool") as Array
 	var target: Button
+	var public_region_name := ""
 	for node: Variant in pool:
 		var button: Button = node as Button
 		if button == null or not button.is_visible_in_tree() or button.disabled:
@@ -242,6 +243,7 @@ func _check_first_target(screen: Control, payload: Dictionary) -> bool:
 		var binding: Dictionary = entry.get("binding", {}) as Dictionary
 		if entry.get("entry_kind") == "target_binding" and binding.get("card_instance_id") == payload.get("instance_id"):
 			target = button
+			public_region_name = str(entry.get("display_name", ""))
 			break
 	if target == null:
 		_entry_fail("no rendered legal target for selected real Starter")
@@ -259,9 +261,19 @@ func _check_first_target(screen: Control, payload: Dictionary) -> bool:
 	if not bool(_entry_result["normal_target_binding_reached"]) or not bool(_entry_result["confirm_visible_and_enabled"]):
 		_entry_fail("ordinary legal target did not enable normal confirmation")
 		return false
-	if OS.get_cmdline_user_args().has("--expect-target-player-language") and (title.text != "区域与合法目标" or not str(_entry_result["legal_target_label"]).contains("工厂 / 工业") or not str(_entry_result["legal_target_label"]).ends_with("建造")):
-		_entry_fail("initial facility target labels are not in player Chinese")
-		return false
+	if OS.get_cmdline_user_args().has("--expect-target-player-language"):
+		var locale := TranslationServer.get_locale().get_slice("_", 0)
+		var english := locale == "en"
+		var index_text := public_region_name.trim_prefix("Region ").trim_prefix("区域 ")
+		var real_factory: bool = binding.get("facility_type") == "factory" and binding.get("industry_id") == "industry"
+		var real_market: bool = binding.get("facility_type") == "market" and binding.get("industry_id") == "shipping"
+		var role := ("Factory / Industry" if english else "工厂 / 工业") if real_factory else ("Market / Shipping" if english else "市场 / 航运")
+		var expected_title := "Regions and legal targets" if english else "区域与合法目标"
+		var expected_row := "%s  |  %s  |  %s" % [("Region " if english else "区域 ") + index_text, role, "Build" if english else "建造"]
+		_entry_result["target_language"] = locale
+		if locale not in ["en", "zh"] or not (real_factory or real_market) or binding.get("facility_action_mode") != "BUILD_NEW" or not index_text.is_valid_int() or index_text.to_int() < 1 or title.text != expected_title or target.text != expected_row:
+			_entry_fail("real starter region, facility, industry, action and title must match its localized binding")
+			return false
 	if OS.get_cmdline_user_args().has("--capture-entry-still"):
 		await RenderingServer.frame_post_draw
 		var image: Image = root.get_texture().get_image()

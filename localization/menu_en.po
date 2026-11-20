@@ -2881,3 +2881,175 @@ msgstr "Combat & Skills"
 msgctxt "planet_view"
 msgid "打开或收起战斗与技能面板。"
 msgstr "Show or hide the combat and skills panel."
+
+msgctxt "target_rail"
+msgid "键盘目标"
+msgstr "Keyboard targets"
+
+msgctxt "target_rail"
+msgid "目标列表 · %d"
+msgstr "Target list · %d"
+
+msgctxt "target_rail"
+msgid "目标列表"
+msgstr "Target list"
+
+msgctxt "target_rail"
+msgid "搜索地区与合法设施槽"
+msgstr "Search regions and legal facility slots"
+
+msgctxt "target_rail"
+msgid "区域与合法目标"
+msgstr "Regions and legal targets"
+
+msgctxt "target_rail"
+msgid "展开区域与合法目标"
+msgstr "Show regions and legal targets"
+
+msgctxt "target_rail"
+msgid "收起目标列表"
+msgstr "Hide target list"
+
+msgctxt "target_rail"
+msgid "没有匹配目标"
+msgstr "No matching targets"
+
+msgctxt "target_rail"
+msgid "搜索地区、地形、设施或产业"
+msgstr "Search regions or facilities"
+
+msgctxt "target_rail"
+msgid "查看区域公开信息；也可直接在星球上选择区域。"
+msgstr "View public region details or select the region on the planet."
+
+msgctxt "target_rail"
+msgid "选择此目标，再确认出牌。"
+msgstr "Select this target, then confirm the card."
+
+msgctxt "target_rail"
+msgid "区域 %s"
+msgstr "Region %s"
+
+msgctxt "target_rail"
+msgid "公开区域"
+msgstr "Public region"
+
+msgctxt "target_rail"
+msgid "陆地"
+msgstr "Land"
+
+msgctxt "target_rail"
+msgid "海洋"
+msgstr "Ocean"
+
+msgctxt "target_rail"
+msgid "未知"
+msgstr "Unknown"
+
+msgctxt "target_rail"
+msgid "向阳"
+msgstr "Sunlit"
+
+msgctxt "target_rail"
+msgid "背阴"
+msgstr "Shaded"
+
+msgctxt "target_rail"
+msgid "工业"
+msgstr "Industry"
+
+msgctxt "target_rail"
+msgid "生命"
+msgstr "Life"
+
+msgctxt "target_rail"
+msgid "商业"
+msgstr "Commerce"
+
+msgctxt "target_rail"
+msgid "航运"
+msgstr "Shipping"
+
+msgctxt "target_rail"
+msgid "科技"
+msgstr "Technology"
+
+msgctxt "target_rail"
+msgid "能源"
+msgstr "Energy"
+
+msgctxt "target_rail"
+msgid "产业"
+msgstr "Industry"
+
+msgctxt "target_rail"
+msgid "工厂"
+msgstr "Factory"
+
+msgctxt "target_rail"
+msgid "市场"
+msgstr "Market"
+
+msgctxt "target_rail"
+msgid "仓库"
+msgstr "Warehouse"
+
+msgctxt "target_rail"
+msgid "设施"
+msgstr "Facility"
+
+msgctxt "target_rail"
+msgid "建造"
+msgstr "Build"
+
+msgctxt "target_rail"
+msgid "升级"
+msgstr "Upgrade"
+
+msgctxt "target_rail"
+msgid "维修"
+msgstr "Repair"
+
+msgctxt "target_rail"
+msgid "设施行动"
+msgstr "Facility action"
+
+msgctxt "target_rail"
+msgid "地形"
+msgstr "Terrain"
+
+msgctxt "target_rail"
+msgid "日照"
+msgstr "Light"
+
+msgctxt "target_rail"
+msgid "邻区"
+msgstr "Neighbors"
+
+msgctxt "target_rail"
+msgid "容量 %d · 入 %d · 出 %d · %s"
+msgstr "Capacity %d · In %d · Out %d · %s"
+
+msgctxt "target_rail"
+msgid "损坏"
+msgstr "Damaged"
+
+msgctxt "target_rail"
+msgid "正常"
+msgstr "Operational"
+
+msgctxt "target_rail"
+msgid "玩家 %d"
+msgstr "Player %d"
+
+msgctxt "target_rail"
+msgid "AI玩家 %d"
+msgstr "AI Player %d"
+
+msgctxt "target_rail"
+msgid "公开所有者"
+msgstr "Public owner"
+
+msgctxt "target_rail_summary"
+msgid "设施"
+msgstr "Facilities"

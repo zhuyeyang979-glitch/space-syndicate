@@ -5,13 +5,14 @@ signal region_popup_requested(dto: Dictionary)
 signal target_binding_requested(binding: Dictionary)
 signal typed_feedback_requested(reason_code: String)
 signal collapsed_changed(collapsed: bool)
+signal filtered_count_changed(count: int)
 
 const Adapter := preload("res://scripts/v074/player/v074_player_map_projection_adapter.gd")
 const PopupDto := preload("res://scripts/v074/player/v074_region_popup_dto_v1.gd")
 const TargetBinding := preload("res://scripts/v074/player/v074_map_target_binding_v1.gd")
 
-const V074ReadFlow := preload("res://scripts/v074_runtime/v074_application_flow.gd")
-const V075ReadFlow := preload("res://scripts/v075_runtime/v075_application_flow.gd")
+const V074_READ_FLOW_PATH := "res://scripts/v074_runtime/v074_application_flow.gd"
+const V075_READ_FLOW_PATH := "res://scripts/v075_runtime/v075_application_flow.gd"
 const ROW_POOL_SIZE := 10
 const ROW_HEIGHT := 38.0
 const ROW_SEPARATION := 4.0
@@ -76,8 +77,21 @@ func _ready() -> void:
 	_apply_filter()
 
 
+static func _authorized_flow_script(script: Script) -> bool:
+	if script == null:
+		return false
+	# Resolve only the attached producer's known script. The path is a
+	# filter; authorization still requires the canonical Script object.
+	match script.resource_path:
+		V074_READ_FLOW_PATH:
+			return script == load(V074_READ_FLOW_PATH)
+		V075_READ_FLOW_PATH:
+			return script == load(V075_READ_FLOW_PATH)
+	return false
+
+
 func bind_application_read_source(flow: Node) -> bool:
-	if flow == null or not is_instance_valid(flow) or flow.get_script() not in [V074ReadFlow, V075ReadFlow]:
+	if not is_instance_valid(flow) or not _authorized_flow_script(flow.get_script() as Script):
 		return false
 	if _read_source != null and is_instance_valid(_read_source):
 		return _read_source == flow
@@ -86,7 +100,7 @@ func bind_application_read_source(flow: Node) -> bool:
 
 
 func bind_from_read_source(identity: Dictionary, selected_card_instance_id: String) -> bool:
-	if _read_source == null or not is_instance_valid(_read_source) or _read_source.get_script() not in [V074ReadFlow, V075ReadFlow]:
+	if not is_instance_valid(_read_source) or not _authorized_flow_script(_read_source.get_script() as Script):
 		return false
 	var model: Dictionary = _read_source.call("read_local_target_rail_model", identity, selected_card_instance_id) as Dictionary
 	if model.is_empty() or not (model.get("identity") is Dictionary) or (model.get("identity") as Dictionary) != identity or not (model.get("entries") is Array) or not (model.get("region_popups") is Dictionary):
@@ -146,8 +160,7 @@ func set_collapsed(value: bool) -> void:
 	_collapsed = value
 	_body.visible = not value
 	_toggle_button.text = ">" if value else "v"
-	_toggle_button.tooltip_text = "展开区域与合法目标" if value else "收起目标列表"
-	_title_label.text = "目标列表" if value else "区域与合法目标"
+	_refresh_rail_copy()
 	custom_minimum_size.y = 36.0 if value else _expanded_height
 	collapsed_changed.emit(value)
 	if not value:
@@ -168,6 +181,20 @@ func focus_search() -> void:
 	visible = true
 	if _collapsed:
 		set_collapsed(false)
+	_search_input.grab_focus()
+
+
+func restore_public_region_focus(region_id: String) -> void:
+	if not is_visible_in_tree() or _collapsed:
+		return
+	for button in _row_pool:
+		var index := int(button.get_meta("entry_index", -1))
+		if not button.visible or index < 0 or index >= _filtered_entries.size():
+			continue
+		var entry := _filtered_entries[index] as Dictionary
+		if entry.get("entry_kind") == "region_popup" and entry.get("region_id") == region_id:
+			button.grab_focus()
+			return
 	_search_input.grab_focus()
 
 
@@ -243,6 +270,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_move_focus(-1)
 			get_viewport().set_input_as_handled()
 		KEY_ENTER, KEY_KP_ENTER:
+			# The focused button activates on release; the search field submits
+			# its own text. Neither needs a second activation on key-down here.
+			if focus is BaseButton or focus is LineEdit:
+				return
 			if _focus_index >= 0:
 				_activate_filtered_index(_focus_index)
 				get_viewport().set_input_as_handled()
@@ -295,11 +326,12 @@ func _rebuild_source_entries() -> void:
 
 
 func _apply_filter() -> void:
+	var previous_count := _filtered_entries.size()
 	_filtered_entries = []
 	var query := _search_input.text.strip_edges().to_lower() if is_instance_valid(_search_input) else ""
 	for value in _all_entries:
 		var entry := value as Dictionary
-		if query.is_empty() or str(entry.get("search_text", "")).to_lower().contains(query):
+		if query.is_empty() or str(entry.get("search_text", "")).to_lower().contains(query) or _entry_label(entry).to_lower().contains(query):
 			_filtered_entries.append(entry.duplicate(true))
 	_focus_index = 0 if not _filtered_entries.is_empty() else -1
 	if is_instance_valid(_scroll):
@@ -308,6 +340,8 @@ func _apply_filter() -> void:
 	_empty_label.visible = _filtered_entries.is_empty()
 	_last_reason_code = "filter_applied"
 	_refresh_window()
+	if previous_count != _filtered_entries.size():
+		filtered_count_changed.emit(_filtered_entries.size())
 
 
 func _refresh_window() -> void:
@@ -342,48 +376,80 @@ func _refresh_window() -> void:
 	_refresh_count += 1
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_refresh_rail_copy()
+		if _search_input.text.strip_edges().is_empty():
+			_refresh_window()
+		else:
+			_apply_filter()
+
+
+func _refresh_rail_copy() -> void:
+	_toggle_button.tooltip_text = tr("展开区域与合法目标", &"target_rail") if _collapsed else tr("收起目标列表", &"target_rail")
+	_title_label.text = tr("目标列表", &"target_rail") if _collapsed else tr("区域与合法目标", &"target_rail")
+	_search_input.placeholder_text = tr("搜索地区、地形、设施或产业", &"target_rail")
+	_empty_label.text = tr("没有匹配目标", &"target_rail")
+
+
+static func region_name(public_name: String) -> String:
+	var value := public_name.strip_edges()
+	for prefix: String in ["Region ", "区域 "]:
+		if value.begins_with(prefix):
+			var suffix := value.trim_prefix(prefix)
+			if suffix.length() <= 4 and suffix.is_valid_int() and suffix.to_int() > 0 and suffix[0] not in ["+", "-"]:
+				return TranslationServer.translate("区域 %s", &"target_rail") % suffix
+	return value if safe_public_name(value) else str(TranslationServer.translate("公开区域", &"target_rail"))
+
+
+static func safe_public_name(value: String) -> bool:
+	if value.is_empty() or value.contains("::") or value.contains("://") or value.contains("[") or value.contains("]") or value.contains("\n") or value.contains("\r"):
+		return false
+	var lower := value.to_lower()
+	for prefix: String in ["region.", "slot.", "card.", "player.", "facility.", "owner.", "track.", "skill.", "monster.", "map.", "resource.", "debug.", "rail.", "action."]:
+		if lower.begins_with(prefix):
+			return false
+	return true
+
+
+static func terrain_name(terrain: String) -> String:
+	var source: String = {"land": "陆地", "ocean": "海洋"}.get(terrain, "未知")
+	return TranslationServer.translate(source, &"target_rail")
+
+
+static func light_name(sunlit: bool) -> String:
+	return TranslationServer.translate("向阳" if sunlit else "背阴", &"target_rail")
+
+
+static func facility_name(facility_type: String) -> String:
+	var source: String = {"factory": "工厂", "market": "市场", "warehouse": "仓库"}.get(facility_type, "设施")
+	return TranslationServer.translate(source, &"target_rail")
+
+
+static func industry_name(industry: String) -> String:
+	var source: String = {"life": "生命", "energy": "能源", "industry": "工业", "technology": "科技", "commerce": "商业", "shipping": "航运"}.get(industry, "产业")
+	return TranslationServer.translate(source, &"target_rail")
+
+
+static func mode_name(mode: String) -> String:
+	var source: String = {"BUILD_NEW": "建造", "UPGRADE_OWN": "升级", "REPAIR_OWN": "维修"}.get(mode, "设施行动")
+	return TranslationServer.translate(source, &"target_rail")
+
+
 func _entry_label(entry: Dictionary) -> String:
-	var terrain := "陆地" if str(entry.get("terrain_class", "")) == "land" else "海洋"
-	var solar := "向阳" if bool(entry.get("sunlit", false)) else "背阴"
-	if str(entry.get("entry_kind", "")) == "region_popup":
-		return "%s  |  %s  |  %s" % [
-			str(entry.get("display_name", entry.get("region_id", ""))),
-			terrain,
-			solar,
-		]
+	var region := region_name(str(entry.get("display_name", "")))
+	if entry.get("entry_kind") == "region_popup":
+		return "%s  |  %s  |  %s" % [region, terrain_name(str(entry.get("terrain_class", ""))), light_name(bool(entry.get("sunlit", false)))]
 	return "%s  |  %s / %s  |  %s" % [
-		str(entry.get("display_name", entry.get("region_id", ""))),
-		_facility_label(str(entry.get("facility_type", ""))),
-		_industry_label(str(entry.get("industry_id", ""))),
-		_mode_label(str(entry.get("facility_action_mode", ""))),
+		region, facility_name(str(entry.get("facility_type", ""))),
+		industry_name(str(entry.get("industry_id", ""))), mode_name(str(entry.get("facility_action_mode", ""))),
 	]
 
 
 func _entry_tooltip(entry: Dictionary) -> String:
-	if str(entry.get("entry_kind", "")) == "region_popup":
-		return "查看区域公开信息；也可直接在星球上选择区域。"
-	return "选择这个区域、设施类型、资源类型与建造／升级／维修方式，再确认出牌。"
-
-
-func _facility_label(facility_type: String) -> String:
-	return {"factory": "工厂", "market": "市场", "warehouse": "仓库"}.get(
-		facility_type, facility_type.to_upper()
-	)
-
-
-func _industry_label(industry_id: String) -> String:
-	return {
-		"life": "生命", "energy": "能源", "industry": "工业",
-		"technology": "科技", "commerce": "商业", "shipping": "航运",
-	}.get(industry_id, industry_id.to_upper())
-
-
-func _mode_label(mode: String) -> String:
-	return {
-		"BUILD_NEW": "建造",
-		"UPGRADE_OWN": "升级",
-		"REPAIR_OWN": "维修",
-	}.get(mode, mode)
+	if entry.get("entry_kind") == "region_popup":
+		return tr("查看区域公开信息；也可直接在星球上选择区域。", &"target_rail")
+	return tr("选择此目标，再确认出牌。", &"target_rail")
 
 
 func _on_pool_button_pressed(button: Button) -> void:
