@@ -785,8 +785,37 @@ func _open_static_rules() -> void:
 	if board == null or not board.has_method("set_board"):
 		return
 	host.add_child(board)
-	board.call("set_board", RULES_SNAPSHOT_SCRIPT.compose(_available_width(overlay)))
+	var width := _available_width(overlay)
+	if _v075_application_flow() != null:
+		board.call("set_board", _standard_rules_snapshot(width))
+	else:
+		board.call("set_board", RULES_SNAPSHOT_SCRIPT.compose(width))
 	_last_shell_kind = &"rules"
+
+
+static func _standard_rules_snapshot(content_width: float) -> Dictionary:
+	var columns := clampi(int(floor(content_width / 280.0)), 1, 2)
+	return {
+		"title": "标准局规则速览",
+		"title_tooltip": "标准局的提交、公共进度与终局排名。",
+		"tooltip": "设施行动推动全桌进度。结算时分别比较各席的设施与资产。",
+		"kpi_columns": columns,
+		"module_columns": columns,
+		"chips": [
+			{"text": "公共进度目标＝席位数 × 2", "tooltip": "标准局可选 3–8 席。三席目标为 6，四席为 8，八席为 16。"},
+			{"text": "首个大轮的批次数＝席位数", "tooltip": "四席至少完成四批，八席至少完成八批。"},
+		],
+		"kpis": [
+			{"title": "怎样进入终局？", "body": "全桌每成功结算一次设施行动，公共进度加 1。", "meta": "达到目标且完成首个大轮，维护结束并结清剩余行动后结算。", "accent": Color("#38bdf8")},
+			{"title": "怎样排名", "body": "先比设施数，再比六色总资产，两项都以多者优先。", "meta": "两项都相同，按公开席位顺序决定名次。", "accent": Color("#facc15")},
+		],
+		"module_title": "提交阶段可以做什么",
+		"modules": [
+			{"title": "出一张设施牌", "body": "选一张设施手牌，在地图上选定合法目标，再确认行动。", "meta": "准备好后点击「锁定提交」。", "accent": Color("#4ade80")},
+			{"title": "调整补牌颜色", "body": "在公开决策中选两种不同颜色，提议上调、下调下个周期的补牌比重。", "meta": "截止前可以改选，揭示时以最后一次有效选择为准。", "accent": Color("#c4b5fd")},
+		],
+		"footer": "行动结算后进入维护，准备好后点击「完成维护」。",
+	}
 
 
 func _open_static_compendium() -> void:
@@ -1039,6 +1068,11 @@ func _root_lobby_snapshot() -> Dictionary:
 	var can_continue := _has_active_table() and not _session_finished()
 	var can_start_new_game := true
 	var flow := _v075_application_flow()
+	var standard := flow != null
+	var setup_detail := "设置席位、地图和种子" if standard else "先设置席位、AI、角色与起始怪兽牌"
+	var commodity_tooltip := "真实商品产销、仓储与物流；全场设施行动达到本局目标后结算；胜者仍按设施、资产、座位比较，GDP不直接判胜。仅支持新局，暂不支持中途保存。"
+	if standard:
+		commodity_tooltip = "真实商品产销、仓储与物流。全场设施行动达到本局目标且完成首个大轮后结算。依次比较设施数、六色总资产和公开席位顺序，GDP不直接判胜。仅支持新局，暂不支持中途保存。"
 	if flow != null and flow.has_method("runtime_phase"):
 		can_start_new_game = str(flow.call("runtime_phase")) in ["idle", "settled", "failed"]
 	return {
@@ -1046,28 +1080,28 @@ func _root_lobby_snapshot() -> Dictionary:
 		"tooltip": "星球赌桌大厅：保存、开局、继续和资料库入口。",
 		"title": "SPACE SYNDICATE",
 		"title_tooltip": "主菜单保留开新一桌、继续牌桌、资料库和游戏规则。",
-		"status": "星球赌桌｜控区、GDP与公开审计",
-		"status_tooltip": "标准终局：全场设施行动达到本局目标后结算；胜者按设施、资产、座位顺序比较。",
+		"status": "标准局｜设施行动与终局排名" if standard else "星球赌桌｜控区、GDP与公开审计",
+		"status_tooltip": "设施行动达到全桌目标且完成首个大轮后结算。先比设施数，再比六色总资产，最后按公开席位顺序排名。" if standard else "标准终局：全场设施行动达到本局目标后结算；胜者按设施、资产、座位顺序比较。",
 		"planet_mark": "◎",
 		"planet_title": "星球赌桌大厅",
-		"planet_hint": "建城｜怪兽｜下注｜推理",
+		"planet_hint": "选牌｜选目标｜锁定提交" if standard else "建城｜怪兽｜下注｜推理",
 		"chip_rail_tooltip": "首屏只保留开桌前必须知道的桌面身份。",
 		"table_line": "选择你的下一步",
 		"table_tooltip": "主菜单只显示当前可用的正常游戏入口。",
 		"columns": 1,
 		"chips": [
 			{"text": "席位 3-8｜真人对 AI", "accent": Color("#bfdbfe"), "tooltip": "真人玩家对2-7个电脑对手。"},
-			{"text": "开局 怪兽｜先压上桌", "accent": Color("#fda4af"), "tooltip": "新局在开局准备里选择起始怪兽。"},
-			{"text": "牌轨 匿名｜亮牌不亮人", "accent": Color("#c084fc"), "tooltip": "出牌公开，牌主隐藏。"},
+			{"text": "目标｜席位数 × 2", "accent": Color("#fda4af"), "tooltip": "每成功结算一次设施行动，全桌公共进度加 1。"} if standard else {"text": "开局 怪兽｜先压上桌", "accent": Color("#fda4af"), "tooltip": "新局在开局准备里选择起始怪兽。"},
+			{"text": "排名｜设施优先", "accent": Color("#c084fc"), "tooltip": "设施数相同时比较六色总资产，再按公开席位顺序决定名次。"} if standard else {"text": "牌轨 匿名｜亮牌不亮人", "accent": Color("#c084fc"), "tooltip": "出牌公开，牌主隐藏。"},
 		],
 		"actions": [
 			{"id": "tutorial_chapters", "kicker": "00｜入门", "label": "教学章节", "detail": "从零建造：目标、重试和本机进度", "tooltip": "选择教学关卡" if can_start_new_game else "请先完成当前对局", "accent": Color("#38bdf8"), "disabled": not can_start_new_game},
-			{"id": "new_run", "kicker": "01｜开桌", "label": "开始新局", "detail": "先设置席位、AI、角色与起始怪兽牌" if can_start_new_game else "当前对局进行中，请先继续牌桌", "tooltip": "进入开局准备" if can_start_new_game else "完成当前对局后可开始新局", "accent": Color("#22c55e"), "featured": true, "disabled": not can_start_new_game},
+			{"id": "new_run", "kicker": "01｜开桌", "label": "开始新局", "detail": setup_detail if can_start_new_game else "当前对局进行中，请先继续牌桌", "tooltip": "进入开局准备" if can_start_new_game else "完成当前对局后可开始新局", "accent": Color("#22c55e"), "featured": true, "disabled": not can_start_new_game},
 			{"id": "compendium", "kicker": "02｜资料", "label": "资料库", "detail": "浏览标准牌与起始牌的公开定义", "accent": Color("#f472b6")},
 		],
 		"utilities": [
 			{"id": "continue", "label": "继续牌桌" if can_continue else "暂无牌桌", "tooltip": "回到当前星球" if can_continue else "先开新一桌。", "accent": Color("#22c55e"), "disabled": not can_continue},
-			{"id": "new_run_commodity_candidate", "label": "标准局·真实商品经济（候选）", "tooltip": "真实商品产销、仓储与物流；全场设施行动达到本局目标后结算；胜者仍按设施、资产、座位比较，GDP不直接判胜。仅支持新局，暂不支持中途保存。" if can_start_new_game else "请先完成当前对局", "accent": Color("#38bdf8"), "disabled": not can_start_new_game},
+			{"id": "new_run_commodity_candidate", "label": "标准局·真实商品经济（候选）", "tooltip": commodity_tooltip if can_start_new_game else "请先完成当前对局", "accent": Color("#38bdf8"), "disabled": not can_start_new_game},
 			{"id": "rules", "label": "游戏规则", "accent": Color("#93c5fd")},
 			{"id": "settings", "label": "设置", "accent": Color("#a78bfa")},
 			{"id": "load_run", "label": "读取局面", "accent": Color("#94a3b8")},

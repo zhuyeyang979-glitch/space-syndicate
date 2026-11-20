@@ -82,16 +82,38 @@ func _run() -> void:
 	root_lobby = overlay.find_child("MainMenuPlanetLobbyPanel", true, false) as Control
 	rules_button = root_lobby.call("get_action_button", "rules") as Button if root_lobby != null else null
 	if rules_button != null:
-		rules_button.pressed.emit()
+		await _click_visible_button(rules_button)
 	await process_frame
 	var rules_board := overlay.find_child("RulesQuickReferencePanel", true, false) as Control
-	_expect(rules_board != null and rules_board.visible, "Rules Quick Reference is production reachable")
+	_expect(rules_board != null and rules_board.is_visible_in_tree(), "Rules Quick Reference is production reachable")
+	if rules_board != null:
+		var title := rules_board.find_child("RulesQuickReferenceTitle", true, false) as Label
+		_expect(title != null and title.is_visible_in_tree() and title.text == "标准局规则速览",
+			"the commercial Rules board identifies the current standard game")
+		var label_texts := PackedStringArray()
+		for node in rules_board.find_children("*", "Label", true, false):
+			var label := node as Label
+			if label.is_visible_in_tree():
+				label_texts.append(label.text)
+		var copy := "\n".join(label_texts).replace(" ", "")
+		_expect(copy.contains("席位数×2") and copy.contains("首个大轮的批次数＝席位数")
+			and copy.contains("达到目标且完成首个大轮") and copy.contains("维护结束并结清剩余行动后结算"),
+			"standard settlement requires twice the seat count in progress, a complete major round, maintenance and drained pending actions")
+		_expect(copy.contains("先比设施数，再比六色总资产") and copy.contains("两项都相同，按公开席位顺序"),
+			"the standard ranking compares facilities, total assets and then public seat order")
+		_expect(copy.contains("公开决策") and copy.contains("提议上调、下调") and copy.contains("下个周期的补牌比重"),
+			"the public decision proposes opposite changes to future refill colors")
+		_expect(not copy.contains("GDP") and not copy.contains("10秒") and not copy.contains("120秒"),
+			"the standard help board excludes the historical GDP and timed-audit conditions")
 	back_button = overlay.find_child("MenuBackButton", true, false) as Button
 	if back_button != null:
-		back_button.pressed.emit()
+		await _click_visible_button(back_button)
 	await process_frame
 
 	root_lobby = overlay.find_child("MainMenuPlanetLobbyPanel", true, false) as Control
+	rules_button = root_lobby.call("get_action_button", "rules") as Button if root_lobby != null else null
+	_expect(rules_button != null and rules_button.is_visible_in_tree() and rules_button.has_focus(),
+		"Back from standard Rules restores focus to the rule opener in the root lobby")
 	new_game_button = root_lobby.call("get_action_button", "new_run") as Button if root_lobby != null else null
 	if new_game_button != null:
 		new_game_button.pressed.emit()
