@@ -2576,3 +2576,143 @@ msgstr "Game error"
 msgctxt "phase_clock"
 msgid "正在展示终局"
 msgstr "Showing results"
+
+msgctxt "deck_zones"
+msgid "抽牌堆 %d"
+msgstr "Draw %d"
+
+msgctxt "deck_zones"
+msgid "弃牌堆 %d"
+msgstr "Discard %d"
+
+msgctxt "deck_zones"
+msgid "手牌 %d/5"
+msgstr "Hand %d/5"
+
+msgctxt "deck_zones"
+msgid "商品 %d/5"
+msgstr "Goods %d/5"
+
+msgctxt "deck_zones"
+msgid "牌库就绪"
+msgstr "Deck ready"
+
+msgctxt "deck_zones"
+msgid "洗牌中"
+msgstr "Shuffling"
+
+msgctxt "deck_zones"
+msgid "等待取得卡牌"
+msgstr "No cards acquired yet"
+
+msgctxt "deck_zones"
+msgid "购入"
+msgstr "Bought"
+
+msgctxt "deck_zones"
+msgid "领取"
+msgstr "Claimed"
+
+msgctxt "deck_zones"
+msgid "取得"
+msgstr "Acquired"
+
+msgctxt "deck_zones"
+msgid "弃牌堆"
+msgstr "Discard"
+
+msgctxt "deck_zones"
+msgid "商品库存"
+msgstr "Inventory"
+
+msgctxt "deck_zones"
+msgid "手牌"
+msgstr "Hand"
+
+msgctxt "deck_zones"
+msgid "抽牌堆"
+msgstr "Draw pile"
+
+msgctxt "deck_zones"
+msgid "个人牌区"
+msgstr "Your cards"
+
+msgctxt "deck_zones"
+msgid "卡牌"
+msgstr "Card"
+
+msgctxt "deck_zones"
+msgid "卡牌身份待核对"
+msgstr "Card details pending"
+
+msgctxt "deck_zones"
+msgid "%s·%s %s"
+msgstr "%s %s %s"
+
+msgctxt "deck_zones"
+msgid "%s %s → %s"
+msgstr "%s %s → %s"
+
+msgctxt "deck_zones"
+msgid "%s → %s"
+msgstr "%s → %s"
+
+msgctxt "deck_zones"
+msgid "%s · %s"
+msgstr "%s · %s"
+
+msgctxt "deck_zones"
+msgid "切换商品库存；旁侧预览只显示你的商品牌"
+msgstr "Open your goods inventory. The preview shows your goods."
+
+msgctxt "deck_zones"
+msgid "打开商品库存；牌面详情只在库存页显示"
+msgstr "Open your goods inventory to see your goods cards."
+
+msgctxt "deck_zones"
+msgid "蓝潮藻"
+msgstr "Blue Tide Algae"
+
+msgctxt "deck_zones"
+msgid "深海菌毯"
+msgstr "Deep-Sea Fungal Mat"
+
+msgctxt "deck_zones"
+msgid "梦境香氛"
+msgstr "Dream Fragrance"
+
+msgctxt "deck_zones"
+msgid "重力陶瓷"
+msgstr "Gravity Ceramic"
+
+msgctxt "deck_zones"
+msgid "活体芯片"
+msgstr "Living Chip"
+
+msgctxt "deck_zones"
+msgid "光合凝胶"
+msgstr "Photosynthetic Gel"
+
+msgctxt "deck_zones"
+msgid "环晶电池"
+msgstr "Ring Crystal Battery"
+
+msgctxt "deck_zones"
+msgid "太阳鳞片"
+msgstr "Solar Scale"
+
+msgctxt "deck_zones"
+msgid "星鲸罐头"
+msgstr "Canned Star Whale"
+
+msgctxt "deck_zones"
+msgid "风暴珍珠"
+msgstr "Storm Pearl"
+
+msgctxt "deck_zones"
+msgid "钛壳贝"
+msgstr "Titanium Shell Clam"
+
+msgctxt "deck_zones"
+msgid "轨迹墨水"
+msgstr "Trajectory Ink"

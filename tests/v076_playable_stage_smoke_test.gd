@@ -212,27 +212,31 @@ func _run() -> void:
 		"DiscardPileCount", true, false
 	) as Label if deck_surface != null else null
 	var public_card := PublicCardProjection.project(definition_id)
-	var expected_name := "%s·%s %s" % [
-		str(public_card.get("industry_label", "")),
-		str(public_card.get("family_name", "")),
-		str(public_card.get("rank_label", "")),
-	]
-	var expected_feedback := "购入 %s → 弃牌堆" % expected_name
+	var chinese := TranslationServer.get_locale().get_slice("_", 0) == "zh"
+	var expected_name := str(TranslationServer.translate("%s·%s %s", &"deck_zones")) % [
+		str(TranslationServer.translate(str(public_card.get("industry_label", "")), &"public_action_feed")),
+		str(TranslationServer.translate(str(public_card.get("family_name", "")))), str(public_card.get("rank_label", ""))]
+	var expected_feedback := ("购入 %s → 弃牌堆" if chinese else "Bought %s → Discard") % expected_name
+	var expected_route := "购入 → 弃牌堆" if chinese else "Bought → Discard"
+	var count_text := ("弃牌堆 %d" if chinese else "Discard %d") % discard_after.size()
+	var shuffle := deck_surface.find_child("ShuffleStatus", true, false) as Label if deck_surface != null else null
 	deadline = Time.get_ticks_msec() + 3000
 	while recent != null and discard_label != null and Time.get_ticks_msec() < deadline:
-		if recent.text == expected_feedback \
-				and discard_label.text == "弃牌堆 %d" % discard_after.size():
+		if (recent.text == expected_feedback or (recent.text == expected_name and shuffle != null and shuffle.text.ends_with(expected_route))) and discard_label.text == count_text:
 			break
 		await process_frame
 	_expect(bool(public_card.get("valid", false))
 		and recent != null and recent.is_visible_in_tree()
-		and recent.text == expected_feedback
+		and recent.tooltip_text == expected_feedback
+		and (recent.text == expected_feedback or (recent.text == expected_name and shuffle != null and shuffle.text.ends_with(expected_route)))
 		and not recent.text.contains(definition_id),
 		"real Main shows the purchased definition's public name and discard destination")
 	_expect(discard_label != null
-		and discard_label.text == "弃牌堆 %d" % discard_after.size(),
+		and discard_label.text == count_text,
 		"real Main discard HUD matches the authoritative private count")
 	if recent != null and deck_surface != null:
+		print("V076_DECK_ZONES_FIXTURE|area=smoke|locale=%s|visible=%s|detail=%s" % [
+			TranslationServer.get_locale(), recent.text, discard_label.text if discard_label != null else ""])
 		var text_width := recent.get_theme_font("font").get_string_size(
 			recent.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
 			recent.get_theme_font_size("font_size")

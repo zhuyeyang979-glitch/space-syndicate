@@ -82,12 +82,19 @@ func _run() -> void:
 	_expect(int(after_acquire.get("acquire_animation_count", 0)) == 1, "purchase receipt animates exactly once")
 	_expect(int(after_acquire.get("target_zone_parity_count", 0)) == 1, "purchase target Rect matches authority zone")
 	var feedback := surface.find_child("RecentDeckEvent", true, false) as Label
-	_expect(feedback != null and feedback.text == "购入 工业·工厂 I → 弃牌堆",
+	var chinese := TranslationServer.get_locale().get_slice("_", 0) == "zh"
+	var expected_factory := "购入 工业·工厂 I → 弃牌堆" if chinese else "Bought Industry Factory I → Discard"
+	_expect(feedback != null and feedback.text == expected_factory,
 		"purchased definition identity renders its current public name and destination")
 	var definition_ids := Definitions.all_definition_ids()
 	var max_feedback_width := 0.0
 	var projected_count := 0
+	var widest := -1.0
+	var widest_id := ""
+	var widest_name := ""
 	if feedback != null:
+		print("V076_DECK_ZONES_FIXTURE|area=deck-test|locale=%s|visible=%s|detail=%s" % [
+			TranslationServer.get_locale(), feedback.text, expected_factory])
 		var font := feedback.get_theme_font("font")
 		var font_size := feedback.get_theme_font_size("font_size")
 		for definition_id in definition_ids:
@@ -95,17 +102,17 @@ func _run() -> void:
 			if not bool(public_card.get("valid", false)):
 				continue
 			projected_count += 1
-			var card_name := "%s·%s %s" % [
-				str(public_card.get("industry_label", "")),
-				str(public_card.get("family_name", "")),
-				str(public_card.get("rank_label", "")),
-			]
-			max_feedback_width = maxf(max_feedback_width, font.get_string_size(
-				"购入 %s → 弃牌堆" % card_name,
-				HORIZONTAL_ALIGNMENT_LEFT,
-				-1,
-				font_size
-			).x)
+			var card_name := feedback.tr("%s·%s %s", &"deck_zones") % [
+				feedback.tr(str(public_card.get("industry_label", "")), &"public_action_feed"),
+				feedback.tr(str(public_card.get("family_name", ""))), str(public_card.get("rank_label", ""))]
+			var message := ("购入 %s → 弃牌堆" if chinese else "Bought %s → Discard") % card_name
+			var full_width := font.get_string_size(message, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+			var shown := message if full_width <= feedback.size.x else card_name
+			max_feedback_width = maxf(max_feedback_width, font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
+			if full_width > widest:
+				widest = full_width
+				widest_id = definition_id
+				widest_name = card_name
 		_expect(max_feedback_width <= feedback.size.x,
 			"every current standard and starter card name fits the visible feedback row")
 	_expect(projected_count == definition_ids.size() and not definition_ids.is_empty(),
@@ -173,10 +180,11 @@ func _run() -> void:
 		Rect2()
 	) as Dictionary).get("accepted", false)),
 		"missing optional name still accepts a known stable definition")
-	_expect(feedback != null and feedback.text == "购入 工业·工厂 I → 弃牌堆"
+	_expect(feedback != null and feedback.text == expected_factory
 		and not feedback.text.contains("facility.factory.industry.rank_1"),
 		"stable definition recovers readable feedback without exposing the machine ID")
 
+	await _assert_localized_destinations(surface, widest_id, widest_name, chinese)
 	await _assert_reset_lifecycle(surface)
 	await _assert_normal_purchase_centers(surface)
 	await _assert_shuffle_backs(surface)
@@ -598,6 +606,51 @@ func _queue_reset_receipt(surface: Control, receipt: Dictionary) -> Dictionary:
 		acquisition["destination_zone"] = "discard"
 		return surface.call("consume_acquisition_receipt", acquisition, _card("reset.card"), Rect2(120.0, 100.0, 74.0, 96.0), Rect2()) as Dictionary
 	return surface.call("consume_deck_lifecycle_receipt", receipt) as Dictionary
+
+
+func _assert_localized_destinations(surface: Control, stable_id: String, widest_name: String, chinese: bool) -> void:
+	var recent := surface.get_node("%RecentDeckEvent") as Label
+	var status := surface.get_node("%ShuffleStatus") as Label
+	var route := "购入 → 弃牌堆" if chinese else "Bought → Discard"
+	var scenarios := [
+		{"id": stable_id, "name": widest_name, "zone": "discard", "receipt": "normal_card"},
+		{"id": "commodity.titanium_shell_clam.rank_1", "name": "钛壳贝" if chinese else "Titanium Shell Clam", "zone": "commodity_inventory", "receipt": "commodity_card"}]
+	for scenario: Dictionary in scenarios:
+		var commodity: bool = scenario.zone == "commodity_inventory"
+		if commodity:
+			route = "领取 → 商品库存" if chinese else "Claimed → Inventory"
+		var full: String = (("领取 %s → 商品库存" if chinese else "Claimed %s → Inventory") if commodity else ("购入 %s → 弃牌堆" if chinese else "Bought %s → Discard")) % scenario.name
+		var card := {"instance_id": "test.intake." + str(scenario.id), "definition_id": scenario.id,
+			"name": "SECRET_UNUSED_NAME", "card_definition_id": scenario.id}
+		var receipt := {"accepted": true, "intent_id": "intent.intake." + str(scenario.id), "intent_kind": "track.acquire",
+			"card_kind": scenario.receipt, "destination_zone": scenario.zone}
+		var from := Rect2(40, 40, 90, 70)
+		var to := Rect2(90, 140, 50, 60)
+		var result: Dictionary = surface.call("consume_acquisition_receipt", receipt, card, from, to)
+		await process_frame
+		var fits_full := recent.get_theme_font("font").get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, recent.get_theme_font_size("font_size")).x <= recent.size.x
+		var expected_status := "牌库就绪" if chinese else "Deck ready"
+		_expect(result.get("accepted") == true and result.get("target_zone") == scenario.zone and recent.tooltip_text == full
+			and recent.text == (full if fits_full else str(scenario.name)) and status.text == (expected_status if fits_full else expected_status + " · " + route),
+			"accepted personal intake exposes the full authorized name, operation and authoritative destination on visible labels")
+		for label: Label in [recent, status]:
+			var width := label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
+			_expect(label.is_visible_in_tree() and width <= label.size.x and label.get_line_count() == label.get_visible_line_count() and not label.text.contains("SECRET_") and not label.text.contains(str(scenario.id)),
+				"both original HUD rows fit and contain only public display terms")
+		var stable_text := recent.text
+		var private_copy := {"schema": "V076OwnerPrivateCardLifecyclePresentationReceiptV1", "accepted": true,
+			"event_kind": "CARD_ACQUIRE", "receipt_scope": "owner_private", "current_player_authorized": false, "receipt_id": "private." + str(scenario.id)}
+		var denied: Dictionary = surface.call("consume_acquisition_receipt", private_copy, card, from, to)
+		_expect(denied.get("accepted") != true and recent.text == stable_text, "unauthorized lifecycle receipts cannot change the latest local intake")
+	var item := _card("dbg.local.other.intake")
+	var unrelated := {"accepted": true, "schema": "V076OwnerPrivateCardLifecyclePresentationReceiptV1",
+		"event_kind": "CARD_ACQUIRE", "receipt_scope": "owner_private", "current_player_authorized": true,
+		"receipt_id": "test.other.intake", "source_zone": "other", "target_zone": "discard", "card_projection": item}
+	var other: Dictionary = surface.call("consume_acquisition_receipt", unrelated, item, Rect2(10,10,50,50), Rect2(70,70,50,50))
+	_expect(other.get("accepted") == true and recent.text == ("取得 工业·工厂 I → 弃牌堆" if chinese else "Acquired Industry Factory I → Discard"),
+		"a valid intake from outside the track does not claim a purchase")
+	surface.call("reset_for_new_game")
+	await process_frame
 
 
 func _assert_reset_lifecycle(surface: Control) -> void:

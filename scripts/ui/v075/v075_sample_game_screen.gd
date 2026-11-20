@@ -7798,11 +7798,11 @@ func _refresh_hand() -> void:
 	_commodity_hand_tab_button.button_pressed = (
 		_active_hand_category == "commodity"
 	)
-	_general_hand_tab_button.text = "手牌 %d/5" % int(facts.get(
+	_general_hand_tab_button.text = tr("手牌 %d/5", &"deck_zones") % int(facts.get(
 		"hand_count",
 		(facts.get("hand", []) as Array).size()
 	))
-	_commodity_hand_tab_button.text = "商品 %d/5" % int(facts.get(
+	_commodity_hand_tab_button.text = tr("商品 %d/5", &"deck_zones") % int(facts.get(
 		"commodity_inventory_count",
 		(facts.get("commodity_inventory", []) as Array).size()
 	))
@@ -8807,9 +8807,9 @@ func _apply_v076_short_viewport_dock_density(viewport_size: Vector2) -> void:
 		var desired_margin := 2 if short_view else 5
 		var desired_separation := 1 if short_view else 4
 		var desired_tab_tooltip := (
-			"切换商品库存；旁侧预览只显示你的商品牌"
+			tr("切换商品库存；旁侧预览只显示你的商品牌", &"deck_zones")
 			if show_duplicate_preview
-			else "打开商品库存；牌面详情只在库存页显示"
+			else tr("打开商品库存；牌面详情只在库存页显示", &"deck_zones")
 		)
 		var density_changed := (
 			dock_margin.get_theme_constant("margin_top") != desired_margin

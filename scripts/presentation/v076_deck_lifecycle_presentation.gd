@@ -31,6 +31,9 @@ const EVIDENCE_LIMIT := 96
 @onready var _discard_count: Label = %DiscardPileCount
 @onready var _shuffle_status: Label = %ShuffleStatus
 @onready var _recent_event: Label = %RecentDeckEvent
+@onready var _status_rows: Control = _recent_event.get_parent_control()
+@onready var _wide_deck_width := custom_minimum_size.x
+@onready var _wide_status_width := _status_rows.custom_minimum_size.x
 @onready var _animation_layer: Control = %DeckAnimationLayer
 
 var _presentation_generation := 0
@@ -50,6 +53,8 @@ var _evidence: Array[Dictionary] = []
 var _last_projection: Dictionary = {}
 var _last_projection_revision := -1
 var _last_added_label := "等待取得卡牌"
+var _last_added_name := ""
+var _last_added_route := ""
 var _acquire_animation_count := 0
 var _shuffle_animation_count := 0
 var _draw_animation_count := 0
@@ -72,7 +77,16 @@ var _draw_batch_finish_count := 0
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_animation_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	get_viewport().size_changed.connect(_fit_dock_width)
+	_fit_dock_width()
+	_recent_event.resized.connect(_refresh_labels)
 	_refresh_labels()
+
+
+func _fit_dock_width() -> void:
+	var compact := get_viewport_rect().size.x <= 1280.0
+	custom_minimum_size.x = minf(_wide_deck_width, 428.0) if compact else _wide_deck_width
+	_status_rows.custom_minimum_size.x = minf(_wide_status_width, 215.0) if compact else _wide_status_width
 
 
 func set_motion_policy(reduced_motion: bool, instant_test_mode := false) -> void:
@@ -110,6 +124,8 @@ func reset_for_new_game() -> void:
 	_last_projection = {}
 	_last_projection_revision = -1
 	_last_added_label = "等待取得卡牌"
+	_last_added_name = ""
+	_last_added_route = ""
 	_acquire_animation_count = 0
 	_shuffle_animation_count = 0
 	_draw_animation_count = 0
@@ -192,10 +208,17 @@ func consume_acquisition_receipt(
 		return {"accepted": false, "reason_code": "acquisition_target_rect_missing"}
 	_target_zone_parity_count += 1
 	_acquire_animation_count += 1
-	_last_added_label = "购入 %s → %s" % [
-		_card_label(card_projection),
-		_zone_label(destination),
-	]
+	var verb := tr("取得", &"deck_zones")
+	var track_lineage: bool = valid_private_receipt and receipt.get("source_zone") == "track" and not str(receipt.get("source_track_instance_id", "")).is_empty()
+	var kind := str(receipt.get("card_kind", ""))
+	if destination == "discard" and ((valid_application_receipt and kind == "normal_card") or (track_lineage and kind in ["", "normal_card"])):
+		verb = tr("购入", &"deck_zones")
+	elif destination == "commodity_inventory" and ((valid_application_receipt and kind == "commodity_card") or (track_lineage and kind in ["", "commodity_card"])):
+		verb = tr("领取", &"deck_zones")
+	var zone := tr(_zone_label(destination), &"deck_zones")
+	_last_added_name = _card_label(card_projection, true)
+	_last_added_route = tr("%s → %s", &"deck_zones") % [verb, zone]
+	_last_added_label = tr("%s %s → %s", &"deck_zones") % [verb, _last_added_name, zone]
 	_refresh_labels()
 	call_deferred(
 		"_run_card_motion",
@@ -597,8 +620,8 @@ func _run_shuffle_motion(
 				return
 			_resume_draw_after_shuffle(receipt_id)
 		return
-	_shuffle_status.text = "洗牌中"
 	_active_animations[receipt_id] = "DECK_SHUFFLE"
+	_refresh_labels()
 	var left := _build_card_back_proxy()
 	var right := _build_card_back_proxy()
 	_animation_layer.add_child(left)
@@ -661,7 +684,7 @@ func _finish_shuffle(
 	right.queue_free()
 	_active_animations.erase(receipt_id)
 	_append_evidence(row)
-	_shuffle_status.text = "牌库就绪"
+	_refresh_labels()
 	animation_finished.emit(receipt_id, "DECK_SHUFFLE")
 	if generation != _presentation_generation:
 		return
@@ -792,14 +815,19 @@ func _build_card_back_proxy() -> PanelContainer:
 
 func _refresh_labels() -> void:
 	if is_instance_valid(_draw_count):
-		_draw_count.text = "抽牌堆 %d" % int(_last_projection.get("draw_pile_count", 0))
+		_draw_count.text = tr("抽牌堆 %d", &"deck_zones") % int(_last_projection.get("draw_pile_count", 0))
 	if is_instance_valid(_discard_count):
-		_discard_count.text = "弃牌堆 %d" % int(_last_projection.get("discard_count", 0))
-	if is_instance_valid(_shuffle_status) and _active_animations.is_empty():
-		_shuffle_status.text = "牌库就绪"
-	if is_instance_valid(_recent_event):
-		_recent_event.text = _last_added_label
-		_recent_event.tooltip_text = _last_added_label
+		_discard_count.text = tr("弃牌堆 %d", &"deck_zones") % int(_last_projection.get("discard_count", 0))
+	if not is_instance_valid(_recent_event) or not is_instance_valid(_shuffle_status):
+		return
+	var shuffle := tr("洗牌中", &"deck_zones") if "DECK_SHUFFLE" in _active_animations.values() else tr("牌库就绪", &"deck_zones")
+	var message := tr("等待取得卡牌", &"deck_zones") if _last_added_name.is_empty() else _last_added_label
+	var font := _recent_event.get_theme_font("font")
+	var width := font.get_string_size(message, HORIZONTAL_ALIGNMENT_LEFT, -1, _recent_event.get_theme_font_size("font_size")).x
+	var split := not _last_added_name.is_empty() and _recent_event.size.x > 0.0 and width > _recent_event.size.x
+	_shuffle_status.text = tr("%s · %s", &"deck_zones") % [shuffle, _last_added_route] if split else shuffle
+	_recent_event.text = _last_added_name if split else message
+	_recent_event.tooltip_text = message
 
 
 func _private_facts(snapshot: Dictionary) -> Dictionary:
@@ -825,24 +853,36 @@ func _zone_label(zone: String) -> String:
 		"discard": "弃牌堆",
 		"hand": "手牌",
 		"commodity_inventory": "商品库存",
-	}.get(_normalized_zone(zone), zone) as String
+	}.get(_normalized_zone(zone), "个人牌区") as String
 
 
-func _card_label(card: Dictionary) -> String:
+func _card_label(card: Dictionary, received_name := false) -> String:
 	var card_definition_id := str(card.get("card_definition_id", "")).strip_edges()
 	var definition_id := str(card.get("definition_id", "")).strip_edges()
 	if not card_definition_id.is_empty() and not definition_id.is_empty() \
 			and card_definition_id != definition_id:
-		return "卡牌身份待核对"
+		return tr("卡牌身份待核对", &"deck_zones") if received_name else "卡牌身份待核对"
 	var stable_id := card_definition_id if not card_definition_id.is_empty() else definition_id
 	if not stable_id.is_empty():
 		var public_card := PublicCardProjection.project(stable_id)
 		if bool(public_card.get("valid", false)):
+			if received_name:
+				return tr("%s·%s %s", &"deck_zones") % [
+					tr(str(public_card.get("industry_label", "")), &"public_action_feed"),
+					tr(str(public_card.get("family_name", ""))), str(public_card.get("rank_label", "")),
+				]
 			return "%s·%s %s" % [
 				str(public_card.get("industry_label", "")),
 				str(public_card.get("family_name", "")),
 				str(public_card.get("rank_label", "")),
 			]
+	if received_name:
+		if stable_id in PRESENTATION_ASSET_CATALOG.ranked_active_commodity_card_ids():
+			var family := stable_id.get_slice(".rank_", 0)
+			var index := PRESENTATION_ASSET_CATALOG.active_commodity_family_ids.find(family)
+			if index >= 0 and index < PRESENTATION_ASSET_CATALOG.active_commodity_ids.size():
+				return tr(PRESENTATION_ASSET_CATALOG.active_commodity_ids[index], &"deck_zones")
+		return tr("卡牌", &"deck_zones")
 	for field_name in ["name", "title", "card_name"]:
 		var value := str(card.get(field_name, "")).strip_edges()
 		if not value.is_empty():
