@@ -407,10 +407,57 @@ func _test_targeted_hand_interrupted_by_track_input(
 	print("V076_TRACK_TARGET_INTERRUPTION|checks=%d|failures=%d|real_track_button=true|authority_mutation=false" % [_checks - initial_checks, _failures.size() - initial_failures])
 
 
+func _test_public_stance_controls(screen: Control) -> void:
+	var increase := screen.get_node("%IncreaseOption") as OptionButton
+	var decrease := screen.get_node("%DecreaseOption") as OptionButton
+	var apply := screen.get_node("%ApplyStanceButton") as Button
+	var status := screen.get_node("%ActionStatus") as Label
+	screen.call("apply_snapshot", _purchase_snapshot({}))
+	var colors := ["life", "energy", "industry", "technology", "commerce", "shipping"]
+	var names := ["生命", "能源", "工业", "科技", "商业", "航运"]
+	_expect(increase.item_count == colors.size() and decrease.item_count == colors.size(),
+		"both public stance pickers offer the six track colors")
+	if increase.item_count != colors.size() or decrease.item_count != colors.size():
+		return
+	_expect(increase.selected == 0 and decrease.selected == 1 and not apply.disabled,
+		"submission begins with the original distinct stance choices and confirmation enabled")
+	_expect(increase.text == "上调 生命" and decrease.text == "下调 能源",
+		"closed public stance controls identify both their direction and their current color")
+	var ids_match := true
+	var increase_text_matches := true
+	var decrease_text_matches := true
+	for i in range(colors.size()):
+		ids_match = ids_match and increase.get_item_metadata(i) == colors[i] and decrease.get_item_metadata(i) == colors[i]
+		increase_text_matches = increase_text_matches and increase.get_item_text(i) == "上调 %s" % names[i]
+		decrease_text_matches = decrease_text_matches and decrease.get_item_text(i) == "下调 %s" % names[i]
+	_expect(ids_match, "both stance menus retain the same six ordered canonical color identities")
+	_expect(increase_text_matches, "every increase menu entry exposes its direction and its localized color")
+	_expect(decrease_text_matches, "every decrease menu entry exposes its direction and its localized color")
+	var before := _intents.size()
+	increase.select(4)
+	decrease.select(5)
+	_expect(increase.text == "上调 商业" and decrease.text == "下调 航运",
+		"each changed selection keeps its direction visible with the popup closed")
+	apply.pressed.emit()
+	var last: Dictionary = {} if _intents.size() == before else _intents.back()
+	_expect(_intents.size() == before + 1 and last.get("schema") == "V075ApplicationIntentV1"
+		and last.get("intent_kind") == "track.set_stance" and not str(last.get("intent_id", "")).is_empty()
+		and last.get("parameters") == {"increase_color":"commerce", "decrease_color":"shipping"},
+		"applying separate colors preserves the directed typed track stance request")
+	var before_equal := _intents.size()
+	decrease.select(4)
+	apply.pressed.emit()
+	_expect(_intents.size() == before_equal and status.text == "轨道升降颜色必须不同",
+		"equal colors display the existing rejection without dispatching a stance request")
+	increase.select(0)
+	decrease.select(1)
+
+
 func _test_purchase_click_flow(screen: Control) -> void:
 	# Use the original typed intent builder; it has no configured rules owner here.
 	var builder := IntentBuilder.new()
 	screen.set("_flow", builder)
+	_test_public_stance_controls(screen)
 	var initial_checks := _checks
 	var initial_failures := _failures.size()
 	_intents.clear()

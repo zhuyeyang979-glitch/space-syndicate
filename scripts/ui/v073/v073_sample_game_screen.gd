@@ -418,13 +418,16 @@ func _connect_static_controls() -> void:
 
 
 func _populate_stance_options() -> void:
+	_increase_option.tooltip_text = "提议在下个颜色周期提高这种颜色的补牌比重。"
+	_decrease_option.tooltip_text = "提议在下个颜色周期降低这种颜色的补牌比重。"
 	for color_id in COLORS:
-		_increase_option.add_item(str(COLOR_LABELS.get(color_id, color_id)))
+		var color_label := str(COLOR_LABELS.get(color_id, color_id))
+		_increase_option.add_item("上调 %s" % color_label)
 		_increase_option.set_item_metadata(
 			_increase_option.item_count - 1,
 			color_id
 		)
-		_decrease_option.add_item(str(COLOR_LABELS.get(color_id, color_id)))
+		_decrease_option.add_item("下调 %s" % color_label)
 		_decrease_option.set_item_metadata(
 			_decrease_option.item_count - 1,
 			color_id
