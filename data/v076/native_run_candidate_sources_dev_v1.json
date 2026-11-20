@@ -24,6 +24,10 @@
     "sha256": "ba9c576444a90a083700b3e0022e8b6b83d7e943b3cc16e70b7662d72e578b07"
   },
   {
+    "path": "scenes/ui/v073/V073PlaytestQuestionnaire.tscn",
+    "sha256": "891e53ced24734d6393a9614aa12a301302537efe599cb84996b472748742bef"
+  },
+  {
     "path": "scenes/ui/V073SampleGameScreen.tscn",
     "sha256": "2896f6cb8a0fb2f902fd6eb3e10581f7c603d28ca1aed064a3e456193c3359f2"
   },
@@ -129,7 +133,7 @@
   },
   {
     "path": "scripts/ui/v073/v073_playtest_questionnaire.gd",
-    "sha256": "2d68538e840ec759fc9671e2dce3e16ce372c7f98277371451fc387ef4463b75"
+    "sha256": "8119b9f201ec27648fbbd710f960c37c3eeb635a3360c875beb61a082d74a15e"
   },
   {
     "path": "scripts/ui/v073/v073_sample_game_screen.gd",

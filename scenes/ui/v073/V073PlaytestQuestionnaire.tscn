@@ -57,7 +57,7 @@ text = "本局体验"
 
 [node name="Subtitle" type="Label" parent="QuestionnaireRoot/Margin/Panel/PanelMargin/Rows" unique_id=1858464663]
 layout_mode = 2
-text = "1 = 非常不同意，7 = 非常同意。问卷可跳过，仅保存在本地。"
+text = "1 = 非常不同意，7 = 非常同意。点击滑块或用左右键评分，按回车可确认当前分值。未作答的题目留空。问卷可跳过，仅保存在本地。"
 autowrap_mode = 2
 
 [node name="QuestionScroll" type="ScrollContainer" parent="QuestionnaireRoot/Margin/Panel/PanelMargin/Rows" unique_id=600724907]

@@ -1019,7 +1019,7 @@ func _assert_ranking_player_information() -> void:
 			"ranking_basis": basis_text, "fixture_class": "PRESENTATION_FIXTURE"}))
 		# This explicit fixture closes only its own presentation receipt.
 		screen.finish_final_settlement_fixture(fixture_id)
-	_assert_optional_postgame_feedback(screen, natural_rows)
+	await _assert_optional_postgame_feedback(screen, natural_rows)
 	screen.queue_free()
 	flow.queue_free()
 	await process_frame
@@ -1075,6 +1075,104 @@ func _assert_optional_postgame_feedback(screen: V075SampleGameScreen, rows: Arra
 			and feedback.back().get("resolution_wait_acceptable") == score,
 			"submitting %d keeps that endpoint under the existing wait acceptability key" % score)
 
+		_expect(_optional_rating_values(feedback.back()) == {"resolution_wait_acceptable": score},
+			"one edited scale exports only its authoritative key for score %d" % score)
+	await _assert_optional_ratings_and_drafts(form, wait_slider, feedback)
+
+
+func _optional_rating_values(feedback: Dictionary) -> Dictionary:
+	var ratings := {}
+	for question in V073PlaytestQuestionnaire.SCALE_QUESTIONS:
+		var key := str(question[0])
+		if feedback.has(key):
+			ratings[key] = feedback[key]
+	return ratings
+
+
+func _unanswered_labels(form: V073PlaytestQuestionnaire) -> int:
+	var count := 0
+	for row: Node in form.get_node("%ScaleQuestions").get_children():
+		for label: Label in row.find_children("*", "Label", true, false):
+			if label.is_visible_in_tree() and label.text == "未作答":
+				count += 1
+				break
+	return count
+
+
+func _feedback_key(code: Key) -> void:
+	for pressed: bool in [true, false]:
+		var key := InputEventKey.new()
+		key.keycode = code
+		key.pressed = pressed
+		root.push_input(key, true)
+		await process_frame
+
+
+func _assert_optional_ratings_and_drafts(form: V073PlaytestQuestionnaire, wait_slider: HSlider, feedback: Array[Dictionary]) -> void:
+	var questions := V073PlaytestQuestionnaire.SCALE_QUESTIONS.size()
+	var submit := form.get_node("%QuestionnaireSubmit") as Button
+	var skip := form.get_node("%QuestionnaireSkip") as Button
+	var scroll := form.get_node("%QuestionScroll") as ScrollContainer
+	var text_boxes: Array[TextEdit] = [
+		form.get_node("%MostFun"), form.get_node("%MostConfusing"),
+		form.get_node("%MostFrustrating"), form.get_node("%RuleChange"),
+	]
+	var length_field := form.get_node("%ExpectedLength") as LineEdit
+
+	_expect(form.present_after_final_settlement("feedback.wrapper.browse"),
+		"a different settlement opens a fresh response on the same screen")
+	_expect(int(wait_slider.value) == 4 and _unanswered_labels(form) == questions,
+		"all visible scale rows explicitly show unanswered when a new response opens")
+	text_boxes[0].text = "text without a rating"
+	scroll.ensure_control_visible(wait_slider)
+	wait_slider.grab_focus()
+	await process_frame
+	_expect(root.gui_get_focus_owner() == wait_slider, "the focused slider is the one used to browse")
+	await _feedback_key(KEY_TAB)
+	_expect(root.gui_get_focus_owner() != wait_slider and _unanswered_labels(form) == questions,
+		"tabbing away and browsing the form leaves all scale questions unanswered")
+	submit.pressed.emit()
+	_expect(feedback.back().get("most_fun_moment") == "text without a rating"
+		and _optional_rating_values(feedback.back()).is_empty(),
+		"text-only submission preserves feedback without creating neutral scores")
+
+	var draft_id := "feedback.wrapper.active-draft"
+	_expect(form.present_after_final_settlement(draft_id), "another settlement opens its own draft")
+	for box: TextEdit in text_boxes:
+		box.text = "draft " + str(box.name)
+	length_field.text = "45 minutes"
+	scroll.ensure_control_visible(wait_slider)
+	wait_slider.grab_focus()
+	await process_frame
+	await _feedback_key(KEY_RIGHT)
+	_expect(int(wait_slider.value) == 5, "real keyboard input changes only the focused scale")
+	_expect(not form.present_after_final_settlement(draft_id) and form.is_presented()
+		and int(wait_slider.value) == 5 and _unanswered_labels(form) == questions - 1
+		and text_boxes[0].text == "draft MostFun" and length_field.text == "45 minutes",
+		"duplicate delivery keeps the active draft and answered scale")
+	await _feedback_key(KEY_LEFT)
+	var wait_row := wait_slider.get_parent().get_parent()
+	var visible_four := false
+	for label: Label in wait_row.find_children("*", "Label", true, false):
+		visible_four = visible_four or (label.is_visible_in_tree() and label.text == "4")
+	_expect(int(wait_slider.value) == 4 and visible_four and _unanswered_labels(form) == questions - 1,
+		"choosing the middle score after an adjustment visibly records a neutral answer")
+	submit.pressed.emit()
+	_expect(_optional_rating_values(feedback.back()) == {"resolution_wait_acceptable": 4},
+		"only the explicitly chosen neutral rating is saved")
+
+	_expect(form.present_after_final_settlement("feedback.wrapper.fresh-after-draft"),
+		"the same screen opens a different settlement after submitting")
+	var drafts_empty := length_field.text.is_empty()
+	for box: TextEdit in text_boxes:
+		drafts_empty = drafts_empty and box.text.is_empty()
+	_expect(drafts_empty and _unanswered_labels(form) == questions and int(wait_slider.value) == 4,
+		"new settlement clears all five free-text fields and all rating answers")
+	wait_slider.value = 7
+	var before := feedback.size()
+	skip.pressed.emit()
+	_expect(not form.is_presented() and feedback.size() == before + 1 and feedback.back().is_empty(),
+		"whole-form skip remains separate from a submission even after an edit")
 
 
 func _ranking_public_text(node: Node) -> String:
