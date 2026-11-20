@@ -150,6 +150,17 @@ grow_vertical = 2
 mouse_filter = 2
 z_index = 35
 
+[node name="PublicEndProgressLabel" type="Label" parent="RootMargin/Shell/Header/HeaderMargin/HeaderRows/HeaderPrimaryRow" index="1"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 1
+tooltip_text = "全场每成功结算一次设施行动，进度增加 1。维护结束时确认终局资格，本轮结束时结算。"
+theme_override_font_sizes/font_size = 14
+text_overrun_behavior = 3
+vertical_alignment = 1
+
 [node name="CommercialMenuButton" type="Button" parent="RootMargin/Shell/Header/HeaderMargin/HeaderRows/HeaderPrimaryRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(86, 0)

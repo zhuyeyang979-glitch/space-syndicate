@@ -637,6 +637,7 @@ func _refresh_phase() -> void:
 		"submission": "提交窗口",
 		"resolving": "匿名轮转结算",
 		"maintenance": "手牌维护",
+		"terminal_draining": "正在结算剩余行动",
 		"settled": "终局结算",
 		"failed": "运行故障",
 	}

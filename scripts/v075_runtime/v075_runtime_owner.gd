@@ -7018,6 +7018,11 @@ func _combat_timed_player_snapshot_body(viewer_id: String, capture_map: bool = f
 	snapshot_section_started_usec = Time.get_ticks_usec()
 	snapshot["ruleset_id"] = V075_RULESET_ID
 	snapshot["sample_mode_id"] = V075_SAMPLE_MODE_ID
+	if (
+		_v076_chapter_start_contract.is_empty()
+		and snapshot.get("phase") in ["submission", "resolving", "maintenance"]
+	):
+		snapshot["standard_end_progress_state"] = "qualified" if _victory_qualification_latched else "tracking"
 	snapshot["save_notice"] = "V0.7.5 sample save/resume disabled"
 	snapshot["special_actions"] = []
 	snapshot["v076_own_track_purchase_quotes"] = (

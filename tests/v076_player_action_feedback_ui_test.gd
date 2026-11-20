@@ -118,6 +118,7 @@ func _run() -> void:
 	screen.queue_free()
 	await process_frame
 	await _test_crowded_purchase_feed()
+	await _test_standard_end_progress()
 	print("V076_PLAYER_ACTION_FEEDBACK_UI|fixture_class=UI_FEEDBACK_FIXTURE|passed=%d|total=%d|natural_gameplay=false|human_green=false|production_green=false|details=%s" % [_checks - _failures.size(), _checks, JSON.stringify(_failures)])
 	quit(0 if _failures.is_empty() else 1)
 
@@ -459,3 +460,84 @@ func _test_purchase_click_flow(screen: Control) -> void:
 	screen.set("_flow", null)
 	builder.free()
 	print("V076_PURCHASE_CLICK_FLOW|checks=%d|failures=%d|natural_gameplay=false|authority_mutation=false" % [_checks - initial_checks, _failures.size() - initial_failures])
+
+
+func _test_standard_end_progress() -> void:
+	root.size = Vector2i(1280, 800)
+	var screen := SurfaceScene.instantiate() as Control
+	root.add_child(screen)
+	await process_frame
+	await process_frame
+	var label := screen.find_child("PublicEndProgressLabel", true, false) as Label
+	if label == null:
+		_expect(false, "the authored player surface owns its dedicated public end-progress label")
+		screen.queue_free()
+		await process_frame
+		return
+	var status := screen.get("_action_status") as Label
+	var banner := screen.get_node("%CurrentActionBanner") as Label
+	var phase := screen.get_node("%PhaseLabel") as Label
+	var title := screen.find_child("FeedTitle", true, false) as Label
+	var original_title := title.text
+	var emitted: Array[Dictionary] = []
+	screen.application_intent_requested.connect(func(intent: Dictionary) -> void: emitted.append(intent.duplicate(true)))
+	# These are the real player-projection fields consumed through apply_snapshot.
+	# The state marker is supplied only by the standard-match authority path.
+	var base := {"ruleset_id": "v0.7.5", "match_id": "match.ui.end-progress.standard", "match_started": true,
+		"viewer_id": "player.local", "local_player_id": "player.local", "phase": "submission",
+		"batch_number": 1, "batch_id": "batch.match.ui.end-progress.standard.0001",
+		"public_progress_points": 0, "public_progress_target": 8, "standard_end_progress_state": "tracking",
+		"queued_actions": [], "public_history": [], "final_settlement": {}, "submission_locked": false, "maintenance_done": false}
+	var cases: Array[Dictionary] = [
+		{"name": "new standard match", "patch": {}, "text": "全场设施行动 0/8"},
+		{"name": "threshold alone grants no qualification", "patch": {"public_progress_points": 13}, "text": "全场设施行动 13/8"},
+		{"name": "authority-confirmed qualification", "patch": {"public_progress_points": 13, "standard_end_progress_state": "qualified"}, "text": "全场设施行动 13/8 · 待本轮结束结算"},
+		{"name": "same-match next batch", "patch": {"public_progress_points": 14, "standard_end_progress_state": "qualified", "batch_number": 2,
+			"batch_id": "batch.match.ui.end-progress.standard.0002"}, "text": "全场设施行动 14/8 · 待本轮结束结算"},
+		{"name": "qualified maintenance stays pending", "patch": {"public_progress_points": 14, "standard_end_progress_state": "qualified", "phase": "maintenance",
+			"batch_number": 2, "batch_id": "batch.match.ui.end-progress.standard.0002"}, "text": "全场设施行动 14/8 · 待本轮结束结算"},
+		{"name": "fresh-match progress resets", "patch": {"match_id": "match.ui.end-progress.fresh", "batch_id": "batch.match.ui.end-progress.fresh.0001"}, "text": "全场设施行动 0/8"},
+		{"name": "missing standard marker", "patch": {}, "erase": "standard_end_progress_state", "text": ""},
+		{"name": "missing points", "patch": {}, "erase": "public_progress_points", "text": ""},
+		{"name": "missing target", "patch": {}, "erase": "public_progress_target", "text": ""},
+		{"name": "zero target", "patch": {"public_progress_target": 0}, "text": ""},
+		{"name": "tutorial counts grant no standard marker", "patch": {"match_id": "match.ui.end-progress.chapter", "batch_id": "batch.match.ui.end-progress.chapter.0001", "public_progress_points": 13},
+			"erase": "standard_end_progress_state", "text": ""},
+		{"name": "idle surface", "patch": {"phase": "idle", "match_started": false, "match_id": ""}, "text": ""},
+		{"name": "terminal drain hides a stale qualified marker", "patch": {
+			"phase": "terminal_draining", "public_progress_points": 14, "standard_end_progress_state": "qualified",
+			"batch_number": 4, "batch_id": "batch.match.ui.end-progress.standard.0004"}, "text": ""},
+		{"name": "terminal drain without a standard marker", "patch": {
+			"phase": "terminal_draining", "public_progress_points": 14,
+			"batch_number": 4, "batch_id": "batch.match.ui.end-progress.standard.0004"},
+			"erase": "standard_end_progress_state", "text": ""},
+		{"name": "failed state hides a retained qualified marker", "patch": {
+			"phase": "failed", "public_progress_points": 14, "standard_end_progress_state": "qualified"}, "text": ""},
+		{"name": "failed state without a standard marker", "patch": {"phase": "failed"},
+			"erase": "standard_end_progress_state", "text": ""},
+		{"name": "final settlement uses its existing surface", "patch": {"phase": "settled", "public_progress_points": 14, "standard_end_progress_state": "qualified",
+			"final_settlement": {"accepted": true}}, "text": ""},
+	]
+	var phase_text := {
+		"submission": "提交窗口", "maintenance": "手牌维护", "idle": "待命", "settled": "终局结算",
+		"terminal_draining": "正在结算剩余行动", "failed": "运行故障",
+	}
+	for case: Dictionary in cases:
+		var snapshot := base.merged(case["patch"] as Dictionary, true)
+		if case.has("erase"):
+			snapshot.erase(case["erase"])
+		var checksum := JSON.stringify(snapshot).sha256_text()
+		screen.set("_viewer_player_id", "player.local")
+		status.text = "保留原有行动反馈"
+		screen.call("apply_snapshot", snapshot)
+		await process_frame
+		await process_frame
+		var expected := str(case["text"])
+		_expect(label.visible == (not expected.is_empty()) and (expected.is_empty() or label.text == expected),
+			"dedicated end-progress text follows the real public state: " + str(case["name"]))
+		_expect(JSON.stringify(snapshot).sha256_text() == checksum and screen.get("_v075_snapshot") == snapshot and emitted.is_empty(),
+			"end-progress presentation preserves the caller checksum, exact match/batch snapshot and intent count: " + str(case["name"]))
+		_expect(phase.text == phase_text[snapshot["phase"]] and banner.text == "当前：等待公开行动" and title.text == original_title
+			and status.text == "保留原有行动反馈", "end-progress leaves existing phase, action, feed heading and receipt feedback text intact: " + str(case["name"]))
+	screen.queue_free()
+	await process_frame

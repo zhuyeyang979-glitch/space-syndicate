@@ -87,6 +87,22 @@ func _run() -> void:
 	await _check_resting_track_balance("opening", int(_price_before.credits))
 	_price_expect(int(_price_before.get("credits", -1)) == 24, "normal first-chapter own cash begins at the actual 24 credits")
 	_price_expect(_loop_phase() == "submission" and int((_screen.get("_pacing_state") as Dictionary).get("effective_multiplier", -1)) == 0, "real Pause preserves the normal chapter genesis action window")
+	var chapter_view := _screen.get("_v075_snapshot") as Dictionary
+	var end_progress := _screen.find_child("PublicEndProgressLabel", true, false) as Label
+	var chapter_goal := _chapter_coordinator.get("_goal_text") as Label
+	var goal_layout := _chapter_coordinator.get("_goal_readable_layout") as Control
+	var goal_toggle: Button
+	if is_instance_valid(goal_layout):
+		goal_toggle = goal_layout.find_child("ChapterGoalToggleButton", true, false) as Button
+	var chapter_title := str(ChapterCatalog.definition(FIRST_ID).get("title", ""))
+	_price_expect(not chapter_view.has("standard_end_progress_state"),
+		"the real first-chapter player projection exposes no standard end-progress state")
+	_price_expect(end_progress != null and not end_progress.is_visible_in_tree(),
+		"the standard end-progress label stays hidden on the actual chapter table")
+	_price_expect(_loop_control_live(goal_toggle) and chapter_goal != null and not chapter_title.is_empty()
+		and goal_toggle.text.begins_with(chapter_title) and chapter_goal.text.begins_with(chapter_title + "\n")
+		and not bool(_screen.call("_planet_first_candidate_enabled")),
+		"the original default-layout chapter goal remains fully visible and reachable without a standard progress overlay")
 	_validate_actual_track_seals("before_any_purchase")
 	var ordinary := _find_actual_track_source("normal_card")
 	if not _price_expect(not ordinary.is_empty(), "current own visible segment has a real live claimable ordinary offer"):

@@ -318,6 +318,7 @@ const COMBAT_MAP_DEFAULT_COLOR := Color("#74d9c6")
 	%CollapseButton
 )
 @onready var _right_sidebar: VBoxContainer = %V075RightSidebar
+@onready var _public_end_progress_label := get_node_or_null("%PublicEndProgressLabel") as Label
 @onready var _public_action_feed_panel: PanelContainer = %PublicActionFeedPanel
 @onready var _current_action_banner: Label = %CurrentActionBanner
 @onready var _public_action_feed: RichTextLabel = %PublicActionFeed
@@ -2256,6 +2257,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	var v075_section_started_usec := v075_apply_started_usec
 	var incoming := snapshot
 	var incoming_ruleset := str(incoming.get("ruleset_id", ""))
+	_refresh_public_end_progress(incoming)
 	_refresh_track_cash_heading(incoming if incoming_ruleset in ["", V075_RULESET_ID] else {})
 	if (
 		not incoming_ruleset.is_empty()
@@ -13200,6 +13202,27 @@ func _track_item_public_name(item: Dictionary) -> String:
 
 func _purchase_rejection_text(reason_code: String) -> String:
 	return PlayerActionFeedback.text_for_reason(reason_code, false, "track.acquire")
+
+func _refresh_public_end_progress(snapshot: Dictionary) -> void:
+	if not is_instance_valid(_public_end_progress_label):
+		return
+	var state: Variant = snapshot.get("standard_end_progress_state")
+	var points: Variant = snapshot.get("public_progress_points")
+	var target: Variant = snapshot.get("public_progress_target")
+	var caption := ""
+	if (
+		state in ["tracking", "qualified"] and snapshot.get("match_started", false)
+		and snapshot.get("phase") in ["submission", "resolving", "maintenance"]
+		and points is int and points >= 0 and target is int and target > 0
+		and snapshot.get("final_settlement", {}) == {}
+	):
+		caption = "全场设施行动 %d/%d" % [points, target]
+		if state == "qualified":
+			caption += " · 待本轮结束结算"
+	if _public_end_progress_label.text != caption:
+		_public_end_progress_label.text = caption
+	_public_end_progress_label.visible = not caption.is_empty()
+
 
 func _refresh_track_cash_heading(snapshot: Dictionary) -> void:
 	if not is_instance_valid(_track_heading):

@@ -5,6 +5,31 @@ const Command := preload("res://scripts/v076/simulation/v076_authority_command_v
 const KernelTest := preload("res://tests/v076_deterministic_kernel_test.gd")
 const Composition := preload("res://scenes/runtime/V075RuntimeComposition.tscn")
 
+# Preserve the production drain observation except for one deliberately held
+# boundary poll. The real owner drives the phase change and builds both views.
+class OnePollDrain extends Node:
+	var flow: Node
+	var runtime: Node
+	var first_poll := true
+	var waiting_view: Dictionary = {}
+
+	func terminal_drain_snapshot() -> Dictionary:
+		var observed: Dictionary = flow.call("terminal_drain_snapshot")
+		if observed.get("valid") != true:
+			return observed
+		if first_poll:
+			first_poll = false
+			if observed.get("drained") == true:
+				var held := observed.duplicate(true)
+				held["drained"] = false
+				held["pending_command_count"] = 1
+				held["direct_pending_command_count"] = 1
+				return held
+		elif waiting_view.is_empty() and runtime.call("phase") == "terminal_draining":
+			waiting_view = (runtime.call("player_snapshot", runtime.call("local_player_id")) as Dictionary).duplicate(true)
+		return observed
+
+
 var _checks := 0
 var _failures: Array[String] = []
 
@@ -87,7 +112,28 @@ func _test_production_terminal() -> void:
 	kernel.call("advance_elapsed_us", 12345)
 	var faults: Array = []
 	flow.runtime_fault_presented.connect(func(receipt: Dictionary): faults.append(receipt.duplicate(true)))
+	var gate := OnePollDrain.new()
+	flow.add_child(gate)
+	gate.flow = flow
+	gate.runtime = runtime
+	var bound: Dictionary = runtime.call("bind_terminal_drain_port", gate)
+	_check(bound.get("accepted") == true, "test keeps the final boundary pending for one poll")
 	var settled := runtime.call("run_accelerated_until_settled", 8000) as Dictionary
+	runtime.call("bind_terminal_drain_port", flow)
+	var waiting := gate.waiting_view
+	var qualification_count := 0
+	for row: Dictionary in waiting.get("public_history", []):
+		if row.get("accepted") == true and row.get("outcome_id") == "victory_qualification_latched":
+			qualification_count += 1
+	_check(waiting.get("phase") == "terminal_draining" and qualification_count == 1
+			and waiting.get("final_settlement") == {} and not waiting.has("standard_end_progress_state"),
+		"the qualified live player view retires round progress before settlement while actions drain")
+	var final_view: Dictionary = runtime.call("player_snapshot", runtime.call("local_player_id"))
+	var final_receipt: Dictionary = final_view.get("final_settlement", {})
+	_check(final_view.get("phase") == "settled" and not final_view.has("standard_end_progress_state")
+			and waiting.get("match_id", "") != "" and final_view.get("match_id") == waiting.get("match_id")
+			and final_receipt.get("settlement_count") == 1 and final_receipt.get("public_log_count") == 1,
+		"the same match publishes its single final result when the production observer reports drained")
 	var debug := runtime.call("debug_snapshot") as Dictionary
 	print("V076_TERMINAL_DRAIN_FOCUSED_FAULTS|%s" % JSON.stringify(faults))
 	_check(bool(settled.get("accepted", false)) and str(debug.get("phase", "")) == "settled", "production composition completes major round at nonboundary")
