@@ -707,10 +707,37 @@ func _refresh_goal_text() -> void:
 
 func _chapter_completion_message(persisted: bool) -> String:
 	var chapter := Catalog.definition(_active_id, _active_variant_id)
-	var outcome := "军队费用已实际消耗，对手设施已产生损伤，军队已撤退。" if _active_id == Catalog.FOURTH_CHAPTER_ID else "目标行动已成功提交，整批正常结算。"
-	if _active_id == Catalog.FIFTH_CHAPTER_ID:
+	var outcome := "目标行动已成功提交，整批正常结算。"
+	if _active_id == Catalog.FOURTH_CHAPTER_ID:
+		outcome = _military_result_outcome()
+	elif _active_id == Catalog.FIFTH_CHAPTER_ID:
 		outcome = "两处本人设施仍在，一只同色怪兽已支付费用并保持活跃；完整批次已结算。"
 	return "章节完成：%s\n目标：%s\n%s\n可返回章节选择、重玩本章或继续当前对局。\n%s" % [str(chapter.get("title", "")), str(chapter.get("description", "")), outcome, "进度已保存，可在下次启动时继续。" if persisted else "进度未能保存：" + _save_message]
+
+
+func _military_result_outcome() -> String:
+	const UNKNOWN := "本次攻击的设施战果未能核实。"
+	if not (_objective is MilitaryObjective) or not is_instance_valid(_owner) or not _objective_context_is_current():
+		return UNKNOWN
+	# Replays keep the first win in profile progress. This objective belongs to the current match.
+	var current := (_objective as MilitaryObjective).snapshot()
+	var completion := current.get("completion", {}) as Dictionary
+	if completion.get("match_id") != _objective_match_id or completion.get("local_player_id") != _objective_local_player_id \
+		or not bool(MilitaryObjective.validate_completion(completion).get("valid", false)):
+		return UNKNOWN
+	var witness := completion["military_native_witness"] as Dictionary
+	var settlement := witness["damage_settlement"] as Dictionary
+	var hit_facilities := {}
+	var destroyed_facilities := {}
+	for row in settlement["facility_receipts"] as Array:
+		var receipt := row as Dictionary
+		if receipt["accepted"] != true or int(receipt["applied_damage"]) <= 0:
+			continue
+		var facility_id := str(receipt["target_facility_id"])
+		hit_facilities[facility_id] = true
+		if receipt["facility_destroyed"] == true:
+			destroyed_facilities[facility_id] = true
+	return "本次攻击命中 %d 座敌方设施，击毁 %d 座。\n军队费用已实际消耗，军队已撤退。" % [hit_facilities.size(), destroyed_facilities.size()]
 
 
 func _chapter_setup_lines(chapter: Dictionary) -> Array[String]:

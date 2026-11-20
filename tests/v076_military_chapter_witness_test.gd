@@ -2,6 +2,7 @@ extends SceneTree
 
 # Contract and privacy fixture only: no Main, UI inputs, grants, purchases,
 # progress writes or natural-gameplay/visual/fluency acceptance claims.
+const Coordinator := preload("res://scripts/v076/chapter/v076_chapter_coordinator.gd")
 const MilitaryWithdrawalIdentity := preload("res://scripts/v076/direct_action/v076_military_withdrawal_identity.gd")
 const Witness := preload("res://scripts/v076/chapter/v076_military_chapter_witness.gd")
 const Objective := preload("res://scripts/v076/chapter/v076_military_chapter_objective.gd")
@@ -22,7 +23,10 @@ const NATIVE_DEFINITION := "unit.military.air_superiority_fighter.rank_1"
 
 class LocalContext:
 	extends Node
+	var _match_id := MATCH
 	var context: Dictionary = {}
+	func local_player_id() -> String:
+		return str(context.get("local_player_id", ""))
 	var withdrawal: Dictionary = {}
 	func v076_chapter_military_witness_context() -> Dictionary:
 		return context.duplicate(true)
@@ -133,13 +137,97 @@ func _run() -> void:
 	_expect(bool(objective.initialize(contract, MATCH, LOCAL).get("accepted", false)), "validated fourth objective initializes")
 	_expect(not bool(objective.observe_completed_private_action(witness).get("accepted", true)), "native combat without prior purchase and DBG draw cannot award chapter")
 	_expect(not bool(Objective.validate_completion({"chapter_id": Witness.FOURTH_CHAPTER_ID}).get("valid", true)), "partial/client-authored chapter payload rejected")
+	_test_result_outcome(fixture, overkill, input_owner.get_instance_id(), kernel.get_instance_id(), local_context)
 	input_owner.queue_free()
 	kernel.queue_free()
 	local_context.queue_free()
 	await process_frame
 	_finish()
 
-func _native_core_fixture(owner_id: int, kernel_id: int, initial_damage: int, damage_budget: int) -> Dictionary:
+func _test_result_outcome(first: Dictionary, overkill: Dictionary, owner_id: int, kernel_id: int, local_context: LocalContext) -> void:
+	var coordinator := Coordinator.new()
+	coordinator._owner = local_context
+	coordinator._active_id = Catalog.FOURTH_CHAPTER_ID
+	coordinator._contract = Catalog.start_contract(Catalog.FOURTH_CHAPTER_ID)
+	coordinator._objective_match_id = MATCH
+	coordinator._objective_local_player_id = LOCAL
+	var first_goal := _display_objective(first)
+	var second_goal := _display_objective(_native_core_fixture(owner_id, kernel_id, 0, 5, true))
+	var destroyed_goal := _display_objective(overkill)
+	var first_completion := first_goal.snapshot()["completion"] as Dictionary
+	var valid_fixtures := not first_completion.is_empty() and not (second_goal.snapshot()["completion"] as Dictionary).is_empty() and not (destroyed_goal.snapshot()["completion"] as Dictionary).is_empty()
+	_expect(valid_fixtures, "controlled current objectives validate positive native sinks for single, multi and destroyed outcomes")
+	coordinator._objective = first_goal
+	var first_text := coordinator._chapter_completion_message(true)
+	_expect(first_text.contains("本次攻击命中 1 座敌方设施，击毁 0 座。"), "one surviving facility is one hit and zero destroyed")
+	coordinator._progress = {"completed_by_chapter": {Catalog.FOURTH_CHAPTER_ID: first_completion.duplicate(true)}}
+	var original_progress := var_to_bytes(coordinator._progress)
+	coordinator._objective = second_goal
+	var replay_text := coordinator._chapter_completion_message(true)
+	_expect(replay_text.contains("本次攻击命中 3 座敌方设施，击毁 0 座。") and not replay_text.contains("命中 1 座"), "replay shows three current targets instead of the first win or five damage points")
+	_expect(var_to_bytes(coordinator._progress) == original_progress and replay_text.contains("进度已保存"), "showing a replay leaves the first win bytes and saved status intact")
+	_expect(not replay_text.contains("facility.enemy.") and not replay_text.contains("submission.chapter."), "result copy excludes private native identifiers")
+	coordinator._objective = destroyed_goal
+	coordinator._save_message = "测试存储不可用"
+	var overkill_text := coordinator._chapter_completion_message(false)
+	_expect(overkill_text.contains("本次攻击命中 1 座敌方设施，击毁 1 座。") and overkill_text.contains("进度未能保存：测试存储不可用"), "capped lethal damage counts one destruction and retains the real save failure")
+	coordinator._objective = Objective.new()
+	_expect(_unknown_outcome(coordinator._chapter_completion_message(true)), "missing current mission cannot borrow the first win or claim zero hits")
+	coordinator._objective = first_goal
+	local_context._match_id = "match.after.replay"
+	_expect(_unknown_outcome(coordinator._chapter_completion_message(true)), "a changed live match cannot reuse a valid earlier mission")
+	local_context._match_id = MATCH
+	local_context.context["local_player_id"] = ENEMY
+	_expect(_unknown_outcome(coordinator._chapter_completion_message(true)), "a changed local seat cannot display another player's valid result")
+	local_context.context["local_player_id"] = LOCAL
+	var changed := first_completion.duplicate(true)
+	if not changed.is_empty():
+		var actual_witness := changed["military_native_witness"] as Dictionary
+		var damage := actual_witness["damage_settlement"] as Dictionary
+		(damage["facility_receipts"][0] as Dictionary)["facility_destroyed"] = true
+	first_goal.set("_completion", changed)
+	_expect(_unknown_outcome(coordinator._chapter_completion_message(true)), "a modified native damage receipt cannot become a reported destruction")
+	coordinator.free()
+
+
+func _unknown_outcome(message: String) -> bool:
+	return message.contains("本次攻击的设施战果未能核实。") and not message.contains("本次攻击命中")
+
+
+func _display_objective(fixture: Dictionary) -> Objective:
+	# This component test supplies a sealed acquisition proof and local draw projection.
+	# The region attack, its damage sinks, and the withdrawn card use the native cores above.
+	var objective := Objective.new()
+	objective.initialize(Catalog.start_contract(Catalog.FOURTH_CHAPTER_ID), MATCH, LOCAL)
+	var witness := fixture.get("witness", {}) as Dictionary
+	if witness.is_empty():
+		return objective
+	var card_id := str(witness["card_instance_id"])
+	var acquisition := {
+		"schema": "V076ChapterTrackAcquisitionProofV1", "card_instance_id": card_id, "card_definition_id": DEFINITION,
+		"source_track_instance_id": "track.fixture", "owner_player_id": LOCAL, "acquired_batch_id": "batch.%s.0001" % MATCH,
+		"source_receipt_id": "receipt.fixture", "source_authority_request_id": "request.fixture",
+		"source_receipt_fingerprint": "a".repeat(64), "composite_receipt_fingerprint": "b".repeat(64),
+		"presentation_receipt_id": "presentation.fixture", "presentation_receipt_fingerprint": "c".repeat(64),
+	}
+	_seal(acquisition, "proof_fingerprint")
+	(objective.get("_acquired_by_card_id") as Dictionary)[card_id] = acquisition
+	var native := fixture["draw_receipt"] as Dictionary
+	var presentation := {
+		"schema": "V076OwnerPrivateCardLifecyclePresentationReceiptV1", "accepted": true, "event_kind": "CARD_DRAW",
+		"receipt_scope": "owner_private", "privacy_class": "CURRENT_PLAYER", "current_player_authorized": true,
+		"owner_player_id": LOCAL, "source_zone": "draw_pile", "target_zone": "hand", "batch_id": "batch.%s.0002" % MATCH,
+		"source_authority_receipt_id": native["request_id"], "source_receipt_fingerprint": native["receipt_fingerprint"],
+		"source_authority_receipt_fingerprint": native["receipt_fingerprint"], "refill_count": native["refill_count"],
+		"projection_card_count": 1, "drawn_card_projections": [{"instance_id": card_id, "definition_id": DEFINITION}],
+	}
+	_seal(presentation, "receipt_fingerprint")
+	objective.observe_card_draw(presentation, native)
+	objective.observe_completed_private_action(witness)
+	return objective
+
+
+func _native_core_fixture(owner_id: int, kernel_id: int, initial_damage: int, damage_budget: int, multi_target: bool = false) -> Dictionary:
 	# These native cores run on isolated synthetic state. The DBG card identity
 	# is generic and the acquisition route is deliberately absent; it cannot
 	# complete the production chapter. This tests witness contracts, not play.
@@ -170,8 +258,14 @@ func _native_core_fixture(owner_id: int, kernel_id: int, initial_damage: int, da
 		"reservation_receipt": reserved.get("reservation_receipt", {}), "outcome": "consumed", "settlement_receipt": settled.get("receipt", {})}
 	var facility_id := "facility.enemy.factory.industry"
 	var slot := FacilityCore.build_occupied_slot("region.001", 1, "factory", "industry", 1, facility_id, 1, ENEMY, 1, 1, initial_damage, "sunlit")
-	var facility_state := FacilityCore.lock_batch("batch.%s.0004" % MATCH, players, players, {LOCAL: [], ENEMY: []}, [slot])
+	var slots := [slot]
 	var public_facilities := [{"facility_id": facility_id, "facility_generation": 1, "owner_player_id": ENEMY, "region_id": "region.001", "facility_type": "factory", "industry_id": "industry", "status": "active"}]
+	if multi_target:
+		for color in ["energy", "life"]:
+			var id := "facility.enemy.factory.%s" % color
+			slots.append(FacilityCore.build_occupied_slot("region.001", 1, "factory", color, 1, id, 1, ENEMY, 1, 1, 0, "sunlit"))
+			public_facilities.append({"facility_id": id, "facility_generation": 1, "owner_player_id": ENEMY, "region_id": "region.001", "facility_type": "factory", "industry_id": color, "status": "active"})
+	var facility_state := FacilityCore.lock_batch("batch.%s.0004" % MATCH, players, players, {LOCAL: [], ENEMY: []}, slots)
 	var mission_request := MissionCore.build_region_request("request.mission." + submission_id, "mission." + submission_id, LOCAL, card_id, "slot.private." + submission_id, reservation_id, "region.001")
 	var authority := MissionCore.build_card_authority(NATIVE_DEFINITION, 1, damage_budget, 3, "effect." + submission_id, 2)
 	var lock := MissionCore.lock_region_assault(mission_request, authority, 1, public_facilities)
@@ -191,7 +285,8 @@ func _native_core_fixture(owner_id: int, kernel_id: int, initial_damage: int, da
 		"root_authority_sequence": 1, "intake_tick": 1, "arrival_tick": 2, "execution_tick": 3, "withdrawal_ready_tick": 4, "execution_count": 1, "withdrawal_intent_count": 1,
 		"transition_order": ["INTAKE_ACCEPTED", "ARRIVED", "EXECUTED_ONCE", "WITHDRAWAL_READY"], "last_transition_fingerprint": transition, "mission_receipt": mission}
 	var witness := Witness.build_completed(context, entry, asset, damage, withdrawal, native_settlement, owner_id, kernel_id)
-	return {"context": context, "entry": entry, "asset": asset, "damage": damage, "withdrawal": withdrawal, "settlement_fingerprint": native_settlement, "witness": witness}
+	var draw := dbg.apply_intent(dbg.create_authority_intent("request.fixture.refill", DbgCore.ACTION_COMPLETE_BATCH))
+	return {"draw_receipt": draw, "context": context, "entry": entry, "asset": asset, "damage": damage, "withdrawal": withdrawal, "settlement_fingerprint": native_settlement, "witness": witness}
 
 func _colors(industry_amount: int) -> Dictionary:
 	return {"life": 0, "energy": 0, "industry": industry_amount, "technology": 0, "commerce": 0, "shipping": 0}
