@@ -4235,7 +4235,9 @@ func _request_pacing_multiplier(multiplier: int) -> void:
 			# restores it through the existing pacing owner.
 			_coach_pacing_restore_multiplier = multiplier
 			_update_pacing_button_state()
-		_show_toast("教学进行中；结束后恢复 %d×" % multiplier, true)
+			_show_toast(tr("教学结束后恢复 %d×") % _coach_pacing_restore_multiplier, true)
+		else:
+			_show_toast("速度切换被拒绝", false)
 		return
 	if not _coach_pacing_gate_active and _coach_pacing_saved:
 		# A player choice after Coach closes supersedes its automatic restore.
@@ -4705,7 +4707,10 @@ func _apply_human_flow_receipt(
 					call_deferred("_reconcile_coach_pacing_gate")
 				return
 			_apply_pacing_state(receipt.get("pacing", {}) as Dictionary)
-			_show_toast("已切换至 %d×" % _pacing_multiplier, true)
+			if pacing_target == 0:
+				_show_toast("已暂停", true)
+			elif pacing_target in [1, 2, 4]:
+				_show_toast(tr("已切换至 %d×") % _pacing_multiplier, true)
 			if (
 				_coach_pacing_gate_active and pacing_target != 0
 			) or (

@@ -10,6 +10,9 @@ var _application: Node
 var _screen: Control
 var _flow: Node
 var _runtime: Node
+var _pace_terminals: Dictionary = {}
+var _pace_changes := 0
+var _pace_requests := 0
 
 
 func _init() -> void:
@@ -40,6 +43,12 @@ func _run() -> void:
 		await _finish()
 		return
 
+	_flow.connect("receipt_ready", _observe_pace_terminal)
+	_flow.connect("pacing_state_changed", func(_state: Dictionary) -> void: _pace_changes += 1)
+	_screen.connect("application_intent_requested", func(intent: Dictionary) -> void:
+		if intent.get("intent_kind") == "ui.pacing.set":
+			_pace_requests += 1
+	)
 	_configure_new_game()
 	var start := _screen.find_child("StartConfiguredButton", true, false) as Button
 	_expect(start != null, "production new-game action is present")
@@ -72,6 +81,7 @@ func _run() -> void:
 		"coach pause does not advance the authoritative submission clock"
 	)
 
+	_check_coach_pace_status()
 	if skip != null and bool((coach.call("debug_snapshot") as Dictionary).get("active", false)):
 		skip.pressed.emit()
 	for _frame in range(120):
@@ -114,6 +124,7 @@ func _run() -> void:
 	# use the existing user-facing 4x pacing control for the expiry leg after
 	# proving the default Candidate 2 pace is live. This remains an ordinary
 	# pacing intent and never injects a clock value or locks the submission.
+	await _check_terminal_pace_statuses()
 	var fast_pace_result := _flow.submit_intent(
 		_flow.issue_intent("ui.pacing.set", {"multiplier": 4})
 	) as Dictionary
@@ -138,6 +149,79 @@ func _run() -> void:
 	# resolving edge so a slow headless presentation tree cannot turn a proven
 	# clock expiry into a timeout.
 	await _finish()
+
+
+func _observe_pace_terminal(receipt: Dictionary) -> void:
+	if receipt.get("intent_kind") == "ui.pacing.set" and receipt.get("schema") == "V075ApplicationReceiptV1":
+		_pace_terminals[str(receipt.get("intent_id", ""))] = receipt.duplicate(true)
+
+
+func _check_pace_label(tag: String, raw: String, visible: String, positive: bool) -> void:
+	var label := _screen.get_node("%ActionStatus") as Label
+	var rendered := label.tr(label.text) if label.can_auto_translate() else label.text
+	_expect(label.is_visible_in_tree() and label.text == raw and rendered == visible and label.modulate == Color("#7ce5ae" if positive else "#ff8f8f"), "production pace status text and polarity: " + tag)
+	print("V076_PACING_ACTION_STATUS|case=%s|locale=%s|raw=%s|visible=%s" % [tag, TranslationServer.get_locale(), label.text, rendered])
+
+
+func _check_coach_pace_status() -> void:
+	var english := TranslationServer.get_locale().get_slice("_", 0) == "en"
+	var saved := int(_screen.get("_coach_pacing_restore_multiplier"))
+	var receipts_before := _pace_terminals.size()
+	var changes_before := _pace_changes
+	var intents_before := _pace_requests
+	_screen.call("_request_pacing_multiplier", 2)
+	var expected := "Resumes at 2× after the tutorial." if english else "教学结束后恢复 2×"
+	_check_pace_label("coach_deferred_2", expected, expected, true)
+	_expect(_screen.get("_coach_pacing_gate_active") == true and _screen.get("_coach_pacing_restore_multiplier") == 2
+		and _pace_requests == intents_before and _pace_terminals.size() == receipts_before and _pace_changes == changes_before
+		and int((_flow.call("pacing_snapshot") as Dictionary).get("effective_multiplier", -1)) == 0 and int(_runtime.call("playtest_pace_multiplier")) == 0,
+		"tutorial defers only the restore selection, without a new request, receipt or clock change")
+	# Restore the original preference through the same presentation callback before the liveness leg.
+	_screen.call("_request_pacing_multiplier", saved)
+
+
+func _check_terminal_pace_statuses() -> void:
+	var english := TranslationServer.get_locale().get_slice("_", 0) == "en"
+	var older_two: Dictionary = {}
+	for multiplier: int in [0, 1, 2, 4, 3]:
+		var before := _flow.call("pacing_snapshot") as Dictionary
+		var changes_before := _pace_changes
+		var command := _flow.call("issue_intent", "ui.pacing.set", {"multiplier":multiplier}) as Dictionary
+		var id := str(command.get("intent_id", ""))
+		_flow.call("submit_intent", command)
+		for frame in range(120):
+			if _pace_terminals.has(id):
+				break
+			await process_frame
+		var receipt := _pace_terminals.get(id, {}) as Dictionary
+		var valid := multiplier != 3
+		var after := _flow.call("pacing_snapshot") as Dictionary
+		var expected_pace := multiplier if valid else int(before.get("effective_multiplier", -1))
+		var state := receipt.get("pacing", {}) as Dictionary
+		_expect(not id.is_empty() and receipt.get("intent_id") == id and receipt.get("accepted") == valid and receipt.get("reason_code") == ("playtest_pace_applied" if valid else "playtest_pace_multiplier_invalid"),
+			"same terminal application receipt for multiplier " + str(multiplier))
+		_expect(after.get("effective_multiplier") == expected_pace and after.get("multiplier") == expected_pace and int(_runtime.call("playtest_pace_multiplier")) == expected_pace
+			and _pace_changes == changes_before + (1 if valid else 0)
+			and (state.get("multiplier") == multiplier and state.get("effective_multiplier") == multiplier if valid else state.is_empty()),
+			"actual Flow state, RuntimeOwner and change signal for multiplier " + str(multiplier))
+		var source := "速度切换被拒绝"
+		var expected := "Speed change declined." if english else source
+		if valid and multiplier == 0:
+			source = "已暂停"
+			expected = "Paused" if english else source
+		elif valid:
+			source = ("Speed set to %d×" if english else "已切换至 %d×") % multiplier
+			expected = source
+		_check_pace_label("terminal_" + str(multiplier), source, expected, valid)
+		if multiplier == 2:
+			older_two = receipt.duplicate(true)
+		elif multiplier == 4:
+			# Replay the earlier real terminal at the screen boundary. This exercises
+			# the late FIFO guard independently of native input and time progression.
+			var count_before := _pace_terminals.size()
+			_screen.call("apply_receipt", older_two)
+			_check_pace_label("older_2_after_4", source, expected, true)
+			_expect(_pace_terminals.size() == count_before and _pace_changes == changes_before + 1 and int(_screen.get("_pacing_multiplier")) == 4 and int(_runtime.call("playtest_pace_multiplier")) == 4, "an old acknowledgement cannot revert a newer pace or publish another terminal")
 
 
 func _configure_new_game() -> void:

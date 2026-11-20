@@ -2813,3 +2813,15 @@ msgstr "Added to your goods inventory."
 
 msgid "已取得卡牌。"
 msgstr "Card acquired."
+
+msgid "已暂停"
+msgstr "Paused"
+
+msgid "已切换至 %d×"
+msgstr "Speed set to %d×"
+
+msgid "教学结束后恢复 %d×"
+msgstr "Resumes at %d× after the tutorial."
+
+msgid "速度切换被拒绝"
+msgstr "Speed change declined."
