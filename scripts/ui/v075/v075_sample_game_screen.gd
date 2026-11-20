@@ -2257,15 +2257,21 @@ func _sync_bottom_countdown() -> void:
 	)
 	var coach_paused := _coach_pacing_gate_active
 	var paused := coach_paused or effective_multiplier == 0
-	var prefix := "教学暂停" if coach_paused else "你的行动"
+	var prefix := "规划行动"
+	if coach_paused:
+		prefix = "教学暂停"
+	elif paused:
+		prefix = "计时暂停"
+	elif _snapshot.get("submission_locked") == true:
+		prefix = "已锁定"
 	_bottom_countdown_bar.call("set_state", {
 		"visible": true,
 		"remaining": remaining,
 		"total": total,
 		"ratio": remaining / total,
-		"label": "%s · %02ds" % [prefix, int(ceil(remaining))],
-		"label_tooltip": "权威提交窗口；倒计时只读展示，不推进规则。",
-		"bar_tooltip": "短条表示本轮公共提交窗口即将结束。",
+		"label": "%s · %02ds" % [tr(prefix, &"phase_clock"), int(ceil(remaining))],
+		"label_tooltip": tr("倒计时显示本轮共同提交行动的剩余时间。", &"phase_clock"),
+		"bar_tooltip": tr("进度条越短，剩余提交时间越少。", &"phase_clock"),
 		"accent": Color("#f6d365") if paused else Color("#7ee7c6"),
 	})
 
@@ -9725,13 +9731,14 @@ func _on_merge_opener_gui_input(event: InputEvent) -> void:
 
 func _update_final_settlement_phase_label() -> void:
 	if not _pending_final_settlement.is_empty():
-		_phase_label.text = FINAL_SETTLEMENT_DRAIN_LABEL
-	elif _phase_label.text == FINAL_SETTLEMENT_DRAIN_LABEL:
-		_phase_label.text = "终局结算"
+		_phase_label.text = tr(FINAL_SETTLEMENT_DRAIN_LABEL, &"phase_clock")
+	elif _phase_label.text == tr(FINAL_SETTLEMENT_DRAIN_LABEL, &"phase_clock"):
+		_phase_label.text = tr("终局结算", &"phase_clock")
 
 
 func _refresh_phase() -> void:
 	super._refresh_phase()
+	_phase_label.text = tr(_phase_label.text, &"phase_clock")
 	_update_final_settlement_phase_label()
 	_finish_button.disabled = _finish_button.disabled or bool(_snapshot.get("maintenance_done", false))
 	var publication_pending := _v076_facility_publication_busy()

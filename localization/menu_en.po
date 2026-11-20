@@ -2520,3 +2520,59 @@ msgstr "To lock"
 
 msgid "选择"
 msgstr "Select"
+
+msgctxt "phase_clock"
+msgid "规划行动"
+msgstr "Plan actions"
+
+msgctxt "phase_clock"
+msgid "已锁定"
+msgstr "Locked in"
+
+msgctxt "phase_clock"
+msgid "教学暂停"
+msgstr "Tutorial pause"
+
+msgctxt "phase_clock"
+msgid "计时暂停"
+msgstr "Clock paused"
+
+msgctxt "phase_clock"
+msgid "倒计时显示本轮共同提交行动的剩余时间。"
+msgstr "Time left for everyone to lock in this round."
+
+msgctxt "phase_clock"
+msgid "进度条越短，剩余提交时间越少。"
+msgstr "A shorter bar means less time to lock in."
+
+msgctxt "phase_clock"
+msgid "待命"
+msgstr "Standby"
+
+msgctxt "phase_clock"
+msgid "提交窗口"
+msgstr "Lock-in phase"
+
+msgctxt "phase_clock"
+msgid "匿名轮转结算"
+msgstr "Resolving actions"
+
+msgctxt "phase_clock"
+msgid "手牌维护"
+msgstr "Hand upkeep"
+
+msgctxt "phase_clock"
+msgid "正在结算剩余行动"
+msgstr "Finishing actions"
+
+msgctxt "phase_clock"
+msgid "终局结算"
+msgstr "Final scoring"
+
+msgctxt "phase_clock"
+msgid "运行故障"
+msgstr "Game error"
+
+msgctxt "phase_clock"
+msgid "正在展示终局"
+msgstr "Showing results"

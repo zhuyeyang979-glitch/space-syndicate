@@ -156,13 +156,16 @@ func _test_hand_budget_feedback() -> void:
 	var status := screen.get("_action_status") as Label
 	var data := screen.call("_general_card_face_data", card) as Dictionary
 	face.call("configure", card, data, true)
+	var english := TranslationServer.get_locale().get_slice("_", 0) == "en"
+	var expected_budget_chip := "Over budget" if english else "预算不足"
+	var expected_budget_recovery := "Not enough assets for the queue. Withdraw an action that uses the same color to free assets for this card." if english else budget_text
 	var has_budget_chip := false
 	for child in face.find_children("*", "Label", true, false):
-		if (child as Label).text == "预算不足" and (child as Label).is_visible_in_tree():
+		if (child as Label).tr((child as Label).text) == expected_budget_chip and (child as Label).is_visible_in_tree():
 			has_budget_chip = true
 	_expect(has_budget_chip and data.get("disabled") == true and data.get("legality_state") == "预算不足",
 		"same-color queue competition labels the actual disabled hand card")
-	_expect(data.get("disabled_reason") == budget_text and face.tooltip_text.contains(budget_text),
+	_expect(data.get("disabled_reason") == budget_text and face.tooltip_text.contains(expected_budget_recovery),
 		"the hand tooltip includes the queue-specific recovery visible in full card details")
 	screen.set("_selected_card_id", card.instance_id)
 	screen.set("_selected_card_definition_id", card.definition_id)
@@ -236,7 +239,10 @@ func _test_crowded_purchase_feed() -> void:
 		ai_rows.append({"receipt_id": "ai.%d" % index, "actor_label": "AI%d" % index, "public_card": true})
 	snapshot["public_history"] = public_rows
 	snapshot["v076_public_action_arrangement"] = {"ai_public_action_receipts": ai_rows}
-	var purchase := "你 · 购买 · %s → 弃牌堆 · " % str(screen.call("_track_item_public_name", item))
+	var chinese := TranslationServer.get_locale().get_slice("_", 0) == "zh"
+	var purchase := "你 · 购买 · 工厂 · 能源 → 弃牌堆 · " if chinese else "You · Buy · Factory · Energy → Discard pile · "
+	var resolved_purchase := purchase + ("已结算" if chinese else "Resolved")
+	var queue_prefix := "你 · 入队 · " if chinese else "You · Queue · "
 	var receipt := {"intent_kind": "track.acquire", "accepted": true, "card_kind": "normal_card",
 		"destination_zone": "personal_discard", "reason_code": "unified_track_acquisition_committed"}
 	# Re-establish a current receipt for each transition so one expiry cannot mask another.
@@ -247,12 +253,14 @@ func _test_crowded_purchase_feed() -> void:
 		screen.call("apply_receipt", receipt)
 		var text := feed.get_parsed_text()
 		var rows := text.split("\n", false)
-		_expect(rows.size() == 10 and rows[0].begins_with(purchase) and text.count(purchase) == 1,
+		print("V076_FEEDBACK_FEED|edge=%s|locale=%s|rows=%d|first=%s|purchase_count=%d" % [changed.keys()[0], TranslationServer.get_locale(), rows.size(), rows[0] if not rows.is_empty() else "", text.count(purchase)])
+		_expect(rows.size() == 10 and rows[0] == resolved_purchase and text.count(purchase) == 1,
 			"the current purchase appears once at the top of a full public feed before changing " + str(changed.keys()[0]))
 		var next := snapshot.merged(changed, true)
 		screen.set("_viewer_player_id", next.viewer_id)
 		screen.call("apply_snapshot", next)
 		var expired := feed.get_parsed_text()
+		print("V076_FEEDBACK_EXPIRY|edge=%s|rows=%d|purchase_count=%d" % [changed.keys()[0], expired.split("\n", false).size(), expired.count(purchase)])
 		_expect(expired.split("\n", false).size() == 10 and not expired.contains(purchase),
 			"the older purchase yields its reserved place to public history after changing " + str(changed.keys()[0]))
 
@@ -267,8 +275,9 @@ func _test_crowded_purchase_feed() -> void:
 	screen.call("apply_receipt", receipt)
 	var both := feed.get_parsed_text()
 	var queued_rows := both.split("\n", false)
-	_expect(queued_rows.size() == 10 and queued_rows[0].begins_with("你 · 入队 · ") and queued_rows[1].begins_with(purchase)
-			and both.count("你 · 入队 · ") == 1 and both.count(purchase) == 1,
+	print("V076_FEEDBACK_ORDER|locale=%s|first_two=%s|queue_count=%d|purchase_count=%d" % [TranslationServer.get_locale(), JSON.stringify(queued_rows.slice(0, 2)), both.count(queue_prefix), both.count(purchase)])
+	_expect(queued_rows.size() == 10 and queued_rows[0].begins_with(queue_prefix) and queued_rows[1] == resolved_purchase
+			and both.count(queue_prefix) == 1 and both.count(purchase) == 1,
 		"a still-live owned queue leads the purchase, each appearing once within the ten-row feed")
 	screen.queue_free()
 	await process_frame
@@ -606,6 +615,7 @@ func _test_standard_end_progress() -> void:
 	var phase := screen.get_node("%PhaseLabel") as Label
 	var title := screen.find_child("FeedTitle", true, false) as Label
 	var original_title := title.text
+	var waiting := "当前：等待公开行动" if TranslationServer.get_locale().get_slice("_", 0) == "zh" else "Waiting for a public action"
 	var emitted: Array[Dictionary] = []
 	screen.application_intent_requested.connect(func(intent: Dictionary) -> void: emitted.append(intent.duplicate(true)))
 	# These are the real player-projection fields consumed through apply_snapshot.
@@ -664,7 +674,9 @@ func _test_standard_end_progress() -> void:
 			"dedicated end-progress text follows the real public state: " + str(case["name"]))
 		_expect(JSON.stringify(snapshot).sha256_text() == checksum and screen.get("_v075_snapshot") == snapshot and emitted.is_empty(),
 			"end-progress presentation preserves the caller checksum, exact match/batch snapshot and intent count: " + str(case["name"]))
-		_expect(phase.text == phase_text[snapshot["phase"]] and banner.text == "当前：等待公开行动" and title.text == original_title
+		var wanted_phase := phase.tr(str(phase_text[snapshot["phase"]]), &"phase_clock")
+		print("V076_FEEDBACK_END_PHASE|case=%s|locale=%s|phase=%s|banner=%s|feed=%s|action_status=%s" % [case["name"], TranslationServer.get_locale(), phase.text, banner.text, title.text, status.text])
+		_expect(phase.text == wanted_phase and banner.text == waiting and title.text == original_title
 			and status.text == "保留原有行动反馈", "end-progress leaves existing phase, action, feed heading and receipt feedback text intact: " + str(case["name"]))
 	screen.queue_free()
 	await process_frame
