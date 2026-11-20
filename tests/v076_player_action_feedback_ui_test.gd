@@ -72,6 +72,12 @@ func _run() -> void:
 	_expect(status.text == "行动已锁定，等待结算。", "the actual inherited receipt path cannot restore raw status after localized toast")
 	_expect(JSON.stringify(locked_receipt) == original_receipt, "display does not rewrite caller receipt or reason")
 	_expect(JSON.stringify(screen.get("_v075_snapshot")) == authority_view_before and _intents.is_empty(), "feedback does not change authority view or submit another intent")
+	var withdrawal := {"intent_kind": "queue.remove", "accepted": true, "reason_code": "queued_action_removed"}
+	screen.call("apply_receipt", withdrawal)
+	_expect(status.text == "已撤回提交，卡牌返回手牌", "ordinary withdrawal reports the returned hand card")
+	var goods_withdrawal := withdrawal.merged({"player_message": "配置已撤回，商品仍在库存"})
+	screen.call("apply_receipt", goods_withdrawal)
+	_expect(status.text == "配置已撤回，商品仍在库存", "commodity withdrawal reports inventory on the production status label")
 	var full_slot_receipt := {"intent_kind": "track.acquire", "accepted": false, "reason_code": full_slot_reason, "intent_id": "feedback.fixture.commodity-full"}
 	var original_full_slot_receipt := JSON.stringify(full_slot_receipt)
 	screen.call("apply_receipt", full_slot_receipt)

@@ -169,7 +169,7 @@
   },
   {
     "path": "scripts/ui/v075/v075_sample_game_screen.gd",
-    "sha256": "00609fb296981ffeba3a6c96aac31dce66cfbee96798416c728492d32426baa4"
+    "sha256": "ba9bfdc7de3b10dfde44a453258805207a488bf436732a9c7f8d85da33c3ba03"
   },
   {
     "path": "scripts/ui/v076/v076_chapter_goal_readable_layout.gd",
@@ -265,7 +265,7 @@
   },
   {
     "path": "scripts/v075_runtime/v075_runtime_owner.gd",
-    "sha256": "f140881ee3438274dd00c6144a15586dafb2402fbf137903a7ee70bdc87d464f"
+    "sha256": "8891d8db95c7901a17bb1c921c82d45981172bd6d7f102741d3ff59083a7724a"
   },
   {
     "path": "scripts/v075/ai/v075_combat_ai_adapter.gd",

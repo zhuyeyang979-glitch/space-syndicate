@@ -4598,7 +4598,7 @@ func _apply_human_flow_receipt(
 			_current_action_source_surface = ""
 			if not _selected_card_id.is_empty():
 				_clear_selected_card()
-			_show_toast("已撤回提交，卡牌返回手牌", true)
+			_show_toast(str(receipt.get("player_message", "已撤回提交，卡牌返回手牌")), true)
 		else:
 			_show_toast("撤回失败，队列状态已变化", false)
 		_update_current_action_panel()

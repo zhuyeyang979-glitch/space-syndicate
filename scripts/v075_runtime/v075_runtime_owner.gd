@@ -14990,7 +14990,7 @@ func _v076_remove_queued_commodity_action(actor_id: String, action_id: String) -
 		_queued_by_player[actor_id] = queue
 		_clear_v075_submission_caches()
 		_emit_local_state()
-		return {"accepted": true, "reason_code": "queued_action_removed"}
+		return {"accepted": true, "reason_code": "queued_action_removed", "player_message": "配置已撤回，商品仍在库存"}
 	return {}
 
 
