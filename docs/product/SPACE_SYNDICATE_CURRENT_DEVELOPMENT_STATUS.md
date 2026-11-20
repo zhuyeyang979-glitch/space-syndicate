@@ -19,7 +19,7 @@ Run python -B tools/product_continuity/version_continuity_gate.py --resume befor
 | Selected task | NONE - HOLD |
 | Action | Reconcile the evidence or source conflict before dispatch |
 | Verified completed steps |  |
-| Required checks | CONTINUATION_UNREVIEWED_WORKTREE_DELTA |
+| Required checks | CONTINUATION_WORKSPACE_IDENTITY_CONFLICT |
 
 
 ## Historical work snapshots - NOT dispatch entries
