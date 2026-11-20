@@ -2716,3 +2716,79 @@ msgstr "Titanium Shell Clam"
 msgctxt "deck_zones"
 msgid "轨迹墨水"
 msgstr "Trajectory Ink"
+
+msgctxt "owned_goods"
+msgid "库存"
+msgstr "Inventory"
+
+msgctxt "owned_goods"
+msgid "可查看"
+msgstr "Inspect"
+
+msgctxt "owned_goods"
+msgid "商品牌"
+msgstr "Goods"
+
+msgctxt "owned_goods"
+msgid "货"
+msgstr "G"
+
+msgctxt "owned_goods"
+msgid "查看库存"
+msgstr "View inventory"
+
+msgctxt "owned_goods"
+msgid "在你的商品库存中查看这张牌。"
+msgstr "Inspect this card in your goods inventory."
+
+msgctxt "owned_goods"
+msgid "基础 %s/%s 每分"
+msgstr "Base %s/%s per min"
+
+msgctxt "owned_goods"
+msgid "配置到你的一座同色设施。零资产费，占一个普通行动。"
+msgstr "Install in one of your matching-color facilities. Costs one action and no assets."
+
+msgctxt "owned_goods"
+msgid "工厂基础生产 %s 单位/分；市场基础需求 %s 单位/分。"
+msgstr "Factory base output: %s/min. Market base demand: %s/min."
+
+msgctxt "owned_goods"
+msgid "实际产销取决于吞吐、容量和匹配需求。只有售出才计入 GDP。"
+msgstr "Throughput, capacity and matching demand affect sales. Only sales count toward GDP."
+
+msgctxt "owned_goods"
+msgid "等级已满"
+msgstr "Max level"
+
+msgctxt "owned_goods"
+msgid "已到最高等级（3）。保存在你的五格商品库存中。"
+msgstr "At the maximum level (3). Stored in your five-slot goods inventory."
+
+msgctxt "owned_goods"
+msgid "1级＋1级 → 2级"
+msgstr "L1 + L1 → L2"
+
+msgctxt "owned_goods"
+msgid "1级＋2级 → 3级"
+msgstr "L1 + L2 → L3"
+
+msgctxt "owned_goods"
+msgid "从你的五格商品库存中选择两件相同商品，可免费合成。"
+msgstr "Merge two of the same good in your five-slot inventory for free."
+
+msgctxt "owned_goods"
+msgid "两件都须已解锁且本轮可用。1级＋1级升至2级，1级＋2级升至3级。"
+msgstr "Both must be unlocked and available this round. L1 + L1 makes L2. L1 + L2 makes L3."
+
+msgctxt "owned_goods"
+msgid "%s · %s · %s级"
+msgstr "%s · %s · Level %s"
+
+msgctxt "owned_goods"
+msgid "商品与普通手牌分开存放。"
+msgstr "Goods are stored separately from your ordinary hand."
+
+msgctxt "owned_goods"
+msgid "查看商品详情和当前可用操作。"
+msgstr "Inspect this good and its available actions."

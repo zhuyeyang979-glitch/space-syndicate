@@ -174,7 +174,7 @@ func _assert_short_tall_layout_roundtrip(screen: Control) -> void:
 	)
 	_expect(
 		commodity_tab.tooltip_text
-			== "切换商品库存；旁侧预览只显示你的商品牌"
+			== ("Open your goods inventory. The preview shows your goods." if _english_ui() else "切换商品库存；旁侧预览只显示你的商品牌")
 		and (
 			preview_label.tooltip_text.is_empty()
 			or commodity_tab.tooltip_text != preview_label.tooltip_text
@@ -338,7 +338,10 @@ func _assert_action_details(screen: Control, phase: String, selected: bool) -> v
 			_expect(child.position.y >= previous_end and Rect2(Vector2.ZERO, (child.get_parent() as Control).size).encloses(Rect2(child.position, child.size)), phase + " action rows do not overlap or escape " + str(child.name))
 			previous_end = child.position.y + child.size.y
 	if selected:
-		_expect(details.text.contains("成本：") and details.text.contains("任务：") and details.text.contains("目标："), phase + " existing cost task and target retained")
+		var cost_prefix := "Cost: " if _english_ui() else "成本："
+		var action_prefix := " · Action: " if _english_ui() else "｜任务："
+		var target_prefix := "\nTarget: " if _english_ui() else "\n目标："
+		_expect(details.text.begins_with(cost_prefix) and details.text.contains(action_prefix) and details.text.contains(target_prefix), phase + " existing cost task and target retained")
 	print("V076_CURRENT_ACTION_GEOMETRY|sample=%s" % JSON.stringify({"viewport": str(root.size), "phase": phase, "text": details.text, "tooltip": details.tooltip_text, "rect": str(details.get_global_rect()), "font_height": font_height, "line_spacing": details.get_theme_constant("line_spacing"), "action_queue_path": str(panel.get_parent().get_parent().get_path()), "action_queue_minimum": str((panel.get_parent().get_parent() as Control).get_combined_minimum_size()), "action_queue_size": str((panel.get_parent().get_parent() as Control).size), "line_count": details.get_line_count(), "visible_lines": details.get_visible_line_count(), "minimum": str(details.get_combined_minimum_size()), "panel_rect": str(panel.get_global_rect())}))
 
 func _bind_visible_action_target(screen: Control, flow: Node) -> void:
@@ -386,7 +389,7 @@ func _bind_visible_action_target(screen: Control, flow: Node) -> void:
 	_expect(int(rail_after.get("activation_count", -1)) == int(rail_before.get("activation_count", -2)) + 1 and str(rail_after.get("last_binding_fingerprint", "")) == str(expected_binding.get("binding_fingerprint", "missing")), "one pointer activates the observed binding exactly once")
 	print("V076_CURRENT_ACTION_BINDING|sample=%s" % JSON.stringify({"viewport": str(root.size), "match_id": before.get("match_id", ""), "window_id": before.get("submission_window_id", ""), "expected_binding": expected_binding, "actual_binding": screen.get("_pending_confirm_binding"), "rail_before": rail_before, "rail_after": rail_after}))
 	var details := screen.find_child("CurrentActionDetails", true, false) as Label
-	_expect(confirm.is_visible_in_tree() and not confirm.disabled and not details.text.contains("请选择"), "real target pointer binds explicit target and enables fixed confirmation")
+	_expect(confirm.is_visible_in_tree() and not confirm.disabled and not details.text.contains("请选择") and not details.text.contains("Choose a highlighted target"), "real target pointer binds explicit target and enables fixed confirmation")
 	var after := flow.call("local_snapshot") as Dictionary
 	_expect(str(before.get("phase", "")) == "submission" and str(after.get("phase", "")) == "submission" and before.get("match_id", "") == after.get("match_id", "missing") and before.get("batch_id", "") == after.get("batch_id", "missing") and before.get("submission_window_id", "") == after.get("submission_window_id", "missing"), "target evidence remains in the same live submission window")
 	_expect(before.get("queued_actions", []) == after.get("queued_actions", []) and _inventory_ids((before.get("personal_dbg", {}) as Dictionary).get("facts", {}) as Dictionary, "hand") == _inventory_ids(_facts(flow), "hand"), "target selection does not submit or consume the card")
@@ -437,7 +440,7 @@ func _assert_inventory_projection(screen: Control, flow: Node) -> void:
 		)
 		_expect(
 			commodity_tab.tooltip_text
-				== "打开商品库存；牌面详情只在库存页显示",
+				== ("Open your goods inventory to see your goods cards." if _english_ui() else "打开商品库存；牌面详情只在库存页显示"),
 			"hidden duplicate uses only the allowlisted summary tooltip"
 		)
 
@@ -490,7 +493,7 @@ func _assert_table(screen: Control, dimensions: Vector2i, phase: String, record_
 			and general_tab.get_combined_minimum_size().y >= 39.0
 			and commodity_tab.get_combined_minimum_size().y >= 39.0
 			and commodity_tab.tooltip_text
-				== "打开商品库存；牌面详情只在库存页显示",
+				== ("Open your goods inventory to see your goods cards." if _english_ui() else "打开商品库存；牌面详情只在库存页显示"),
 			str(dimensions) + phase + " both hand category tabs remain available"
 		)
 		_expect(
@@ -534,7 +537,7 @@ func _assert_table(screen: Control, dimensions: Vector2i, phase: String, record_
 			and preview.is_visible_in_tree()
 			and preview.mouse_filter == Control.MOUSE_FILTER_PASS
 			and commodity_tab.tooltip_text
-				== "切换商品库存；旁侧预览只显示你的商品牌",
+				== ("Open your goods inventory. The preview shows your goods." if _english_ui() else "切换商品库存；旁侧预览只显示你的商品牌"),
 			str(dimensions) + phase + " desktop viewport keeps the duplicate commodity preview"
 		)
 		_expect(
@@ -742,7 +745,7 @@ func _assert_card_density_roundtrip() -> void:
 		if dock:
 			var chips := _mini_chip_texts(card)
 			var detail_hint := card.find_child("CardDetailHint", true, false) as Label
-			_expect(chips == ["区域", "不可用"], "use-case containing target never displaces exact target or disabled state")
+			_expect(chips == (["Region", "Unavailable"] if _english_ui() else ["区域", "不可用"]), "use-case containing target never displaces exact target or disabled state")
 			_expect(detail_hint != null and not detail_hint.is_visible_in_tree(), "116px dock mini removes only the repeated detail hint")
 			_expect(card.tooltip_text.contains(str(data["effect"])), "116px dock mini retains complete hover detail")
 			_assert_face_geometry(card, "component_" + mode)
@@ -817,16 +820,20 @@ func _assert_miniatures(screen: Control, flow: Node, phase: String) -> void:
 				ordinary_ids.append(id)
 				_assert_ordinary_semantics(snapshot, id, presentation)
 			var full_tooltip := str(presentation.get("tooltip", ""))
-			var drag_hint := "\n拖到中央公开排列出牌"
-			_expect(not full_tooltip.is_empty() and face.tooltip_text == full_tooltip and wrapper.tooltip_text in [full_tooltip, full_tooltip + drag_hint], phase + " full tooltip preserved with only the existing optional drag hint")
+			var drag_hint := "\nRelease the card over “Drag a card here”." if _english_ui() else "\n拖牌时，在「拖到这里出牌」处松手。"
+			var expected_tooltip := full_tooltip
+			if payload.get("authority_zone") == "general_hand" and payload.get("projection_role") == "private_hand_card" and bool(wrapper.call("can_start_card_drag")):
+				expected_tooltip += drag_hint
+			_expect(not full_tooltip.is_empty() and face.tooltip_text == expected_tooltip and wrapper.tooltip_text == expected_tooltip, phase + " full tooltip is exact on both surfaces with drag help only for a draggable ordinary card")
 			var context: String = str(root.size) + phase + rail_name + str(wrapper.get_index())
 			var sample := _assert_face_geometry(face, context)
 			_expect(str(presentation.get("presentation", "")) == "dock_mini", context + " uses existing production miniature")
 			var chips := _mini_chip_texts(face)
-			var expected: Array[String] = [str(presentation.get("target_type", "")), str(presentation.get("legality_state", ""))]
+			var expected: Array[String] = [face.tr(str(presentation.get("target_type", ""))), face.tr(str(presentation.get("legality_state", "")))]
 			_expect(chips == expected, context + " visible chips match authoritative presentation target and state")
 			if str((wrapper.call("payload") as Dictionary).get("authority_zone", "")) == "commodity_hand":
-				_expect(chips == ["商品库存", "可查看"], context + " commodity is inventory inspection, not new install authority")
+				var goods_chips: Array = ["Inventory", "Inspect"] if _english_ui() else ["库存", "可查看"]
+				_expect(chips == goods_chips, context + " commodity is inventory inspection, not new install authority")
 			if previous != null:
 				_expect(previous.get_global_rect().end.x <= wrapper.get_global_rect().position.x, context + " desktop cards do not cover neighboring names/ranks")
 			previous = wrapper
@@ -963,6 +970,10 @@ func _assert_ordinary_semantics(snapshot: Dictionary, id: String, presentation: 
 			target = "怪兽"
 		if not target.is_empty():
 			_expect(str(presentation.get("target_type", "")) == target, "ordinary target agrees with independent live action fields")
+
+func _english_ui() -> bool:
+	return TranslationServer.get_locale().get_slice("_", 0) == "en"
+
 
 func _expect(condition: bool, message: String) -> void:
 	_checks += 1

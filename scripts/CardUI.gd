@@ -138,6 +138,7 @@ func get_card_data() -> Dictionary:
 
 
 func set_interaction_state(state: Dictionary) -> void:
+	var previous_border := _interaction_border_width()
 	_interaction_state = {
 		"hovered": bool(state.get("hovered", false)),
 		"selected": bool(state.get("selected", false)),
@@ -153,6 +154,8 @@ func set_interaction_state(state: Dictionary) -> void:
 	set_meta("card_interaction_state", _interaction_state.duplicate(true))
 	set_meta("card_visual_state", _card_visual_state_label())
 	_apply_frame_style()
+	if previous_border != _interaction_border_width() and _card_data.get("owned_inventory_face") == true and _is_dock_mini_card() and size.y <= 156.0:
+		_apply_density_for_size()
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -175,7 +178,8 @@ func _apply_data() -> void:
 	var hand_mini := _is_mini_hand_card()
 	var dock_mini := _is_dock_mini_card()
 	var inspector_full := _is_inspector_full_card()
-	var type_glyph := _card_type_glyph(display_type)
+	var owned_goods: bool = dock_mini and _card_data.get("owned_inventory_face") == true
+	var type_glyph := tr("货", &"owned_goods") if owned_goods else _card_type_glyph(display_type)
 	# A production hand card has a narrow header. Runtime cost descriptions can
 	# be explanatory sentences (for example, "现金 4；打出免费"); putting that
 	# whole sentence in the cost badge makes the HBox consume the name column and
@@ -185,6 +189,8 @@ func _apply_data() -> void:
 	name_label.text = _short_card_text(card_name, 12) if hand_mini else card_name
 	effect_label.text = _dock_effect_line() if dock_mini else (_mini_effect_line() if hand_mini else (_inspector_full_effect_text() if inspector_full else effect_text))
 	type_label.text = display_type if dock_mini else (_mini_route_text(display_type) if hand_mini else (_inspector_full_route_text(display_type) if inspector_full else display_type))
+	if owned_goods:
+		type_label.text = card_type
 	if dock_mini and card_type == "起始设施牌":
 		type_label.text = tr(card_type)
 	type_label.tooltip_text = _mini_route_text(display_type) if hand_mini else display_type
@@ -358,7 +364,15 @@ func _apply_density_for_size() -> void:
 	type_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if dock_mini else TextServer.OVERRUN_NO_TRIMMING
 	stat_label.add_theme_font_size_override("font_size", font_size)
 	effect_label.visible = true
-	_apply_dock_text_layout(dock_mini)
+	var wrapped_goods_title := false
+	if dock_mini and not readable_profile_enabled() and _card_data.get("owned_inventory_face") == true and size.y <= 156.0 and margin != null:
+		var title_width := size.x - 2.0 * _interaction_border_width() - margin.get_theme_constant("margin_left") - margin.get_theme_constant("margin_right")
+		var font := name_label.get_theme_font(&"font")
+		wrapped_goods_title = title_width > 0.0 and font.get_string_size(card_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x > title_width
+		if wrapped_goods_title and size.y <= 132.0:
+			margin.add_theme_constant_override("margin_top", 1)
+			margin.add_theme_constant_override("margin_bottom", 1)
+	_apply_dock_text_layout(dock_mini, wrapped_goods_title)
 	if readable_profile_enabled():
 		_apply_readable_dock_layout()
 
@@ -405,7 +419,7 @@ func _refresh_readable_keyword_widths() -> void:
 		chip.custom_minimum_size.x = clampf(text_width + 8.0, 28.0, maxf(28.0, minf(size.x - 12.0, 110.0)))
 
 
-func _apply_dock_text_layout(dock_mini: bool) -> void:
+func _apply_dock_text_layout(dock_mini: bool, wrapped_goods_title: bool) -> void:
 	var rows := get_node_or_null("CardFrame/CardMargin/CardRows") as VBoxContainer
 	var header := get_node_or_null("CardFrame/CardMargin/CardRows/Header") as HBoxContainer
 	var cost_badge := get_node_or_null("CardFrame/CardMargin/CardRows/Header/CostBadge") as Control
@@ -423,16 +437,14 @@ func _apply_dock_text_layout(dock_mini: bool) -> void:
 			var footer := rows.get_node_or_null("Footer")
 			if footer != null:
 				rows.move_child(_dock_detail_hint, footer.get_index())
-		# At the exact 116px compact hand height, every authoritative semantic
-		# row fits but this repeated interaction hint would push the frame four
-		# pixels past its owner. The unchanged tooltip and right-click route retain
-		# the full-detail affordance; taller cards keep the visible hint.
-		_dock_detail_hint.visible = size.y > 116.0
+		# Keep the full title at 12px. A wrapped goods name uses the space
+		# otherwise occupied by the repeated detail hint and compact row gaps.
+		_dock_detail_hint.visible = size.y > 116.0 and not wrapped_goods_title
 		if not _dock_name_in_rows:
 			_dock_name_in_rows = true
 			name_label.reparent(rows, false)
 			rows.move_child(name_label, 0)
-		rows.add_theme_constant_override("separation", 2)
+		rows.add_theme_constant_override("separation", 0 if wrapped_goods_title and size.y <= 132.0 else 2)
 		# A dedicated full-width title and a separate cost row avoid the old
 		# glyph/cost/name competition. Preserve complete DTO strings.
 		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -933,7 +945,7 @@ func _add_keyword_chip(entry: Dictionary, hand_mini: bool) -> void:
 	label.add_theme_font_size_override("font_size", 12 if readable_profile_enabled() else (9 if dock_mini else (7 if hand_mini else 8)))
 	label.add_theme_color_override("font_color", accent.lightened(0.18))
 	margin.add_child(label)
-	if public_mini:
+	if dock_mini and not readable_profile_enabled():
 		# The label clips overflowing glyphs, so its built-in minimum omits their
 		# width. Size this badge from the actual translated text and font.
 		var font := label.get_theme_font(&"font")

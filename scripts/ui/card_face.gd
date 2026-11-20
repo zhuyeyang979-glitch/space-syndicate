@@ -26,10 +26,21 @@ func _make_custom_tooltip(for_text: String) -> Object:
 	if not is_instance_valid(host) or not host.has_method("payload"):
 		return null
 	var payload: Dictionary = host.call("payload")
-	if payload.get("projection_role") != "private_hand_card" or payload.get("authority_zone") != "general_hand":
-		return null
 	var definition := str(payload.get("definition_id", ""))
-	if not (definition.begins_with("starter.facility.factory.") or definition.begins_with("starter.facility.market.")):
+	var starter: bool = (
+		payload.get("projection_role") == "private_hand_card" and payload.get("authority_zone") == "general_hand"
+		and (definition.begins_with("starter.facility.factory.") or definition.begins_with("starter.facility.market."))
+	)
+	# The generic inventory fallback has no rank. Only an authorized catalog
+	# face supplies its own ranked text for the native inventory tooltip.
+	var owned_goods: bool = (
+		_card_data.get("owned_inventory_face") == true and _card_data.get("rank") in ["I", "II", "III"]
+		and payload.get("projection_role") == "private_commodity_card" and payload.get("authority_zone") == "commodity_hand"
+		and not str(payload.get("instance_id", "")).is_empty() and payload.get("card_face_mode", "face") == "face"
+		and not bool(payload.get("anonymous", false)) and str(payload.get("anonymous_action_id", "")).is_empty()
+		and not for_text.is_empty() and for_text == _card_data.get("tooltip")
+	)
+	if not starter and not owned_goods:
 		return null
 	var available := maxf(1.0, get_viewport().get_visible_rect().size.x - 48.0)
 	var font := get_theme_font(&"font", &"TooltipLabel")
@@ -37,7 +48,8 @@ func _make_custom_tooltip(for_text: String) -> Object:
 	var longest := 0.0
 	for line: String in for_text.split("\n"):
 		longest = maxf(longest, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x)
-	if longest <= minf(760.0, available):
+	var maximum_width := minf(760.0, available)
+	if starter and longest <= maximum_width:
 		return null
 	var label := Label.new()
 	label.theme_type_variation = &"TooltipLabel"
@@ -47,7 +59,7 @@ func _make_custom_tooltip(for_text: String) -> Object:
 	label.add_theme_stylebox_override(&"normal", background)
 	label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.custom_minimum_size.x = minf(760.0, available)
+	label.custom_minimum_size.x = minf(longest, maximum_width)
 	label.text = for_text
 	return label
 

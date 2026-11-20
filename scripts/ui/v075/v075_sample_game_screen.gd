@@ -7426,6 +7426,16 @@ func _refresh_existing_card_language() -> void:
 				var payload := card.payload()
 				if payload.get("projection_role") == "private_hand_card" and payload.get("authority_zone") == "general_hand":
 					card.refresh_language_copy(_general_card_face_data(payload))
+		for rail in [_hand_rail, _commodity_hand_preview_rail]:
+			if not is_instance_valid(rail):
+				continue
+			for child in rail.get_children():
+				var goods := child as V075InteractiveCardFace
+				if not is_instance_valid(goods) or goods.is_queued_for_deletion():
+					continue
+				var payload := goods.payload()
+				if payload.get("authority_zone") == "commodity_hand" and payload.get("projection_role") == "private_commodity_card":
+					goods.refresh_language_copy(_owned_commodity_face_data(payload, "dock_mini"))
 		_apply_hand_drag_affordance()
 		_update_current_action_panel()
 	if _combat_projection.is_empty() or not is_instance_valid(_owned_monster_selector):
@@ -8005,59 +8015,88 @@ func _standard_commodity_owner_feedback(economy: Dictionary, viewer: String) -> 
 	}
 
 
+func _owned_commodity_face_data(commodity: Dictionary, presentation_mode: String) -> Dictionary:
+	var inventory := tr("库存", &"owned_goods")
+	var inspect := tr("可查看", &"owned_goods")
+	var generic := tr("商品牌", &"owned_goods")
+	var summary := tr("查看库存", &"owned_goods")
+	var details := tr("在你的商品库存中查看这张牌。", &"owned_goods")
+	var title := generic
+	var rank := ""
+	var cost := ""
+	var color_id := ""
+	var color := ""
+	var art := ""
+	var owned: Dictionary = {}
+	if commodity.get("authority_zone") == "commodity_hand" and commodity.get("projection_role") == "private_commodity_card" \
+			and not str(_v075_snapshot.get("viewer_id", "")).is_empty() and commodity.get("card_face_mode", "face") == "face" \
+			and not bool(commodity.get("anonymous", false)) and str(commodity.get("anonymous_action_id", "")).is_empty():
+		owned = _commodity_card_by_id(str(commodity.get("instance_id", "")))
+	var family := str(owned.get("family_id", ""))
+	var index := CARD_ILLUSTRATION_CATALOG.active_commodity_family_ids.find(family)
+	var raw_level: Variant = owned.get("level")
+	var level := int(raw_level) if typeof(raw_level) in [TYPE_INT, TYPE_FLOAT] else 0
+	var ranked := "%s.rank_%d" % [family, level]
+	var eligible: bool = owned.get("authority_zone") == "commodity_inventory" and owned.get("projection_role") == "commodity_hand" \
+		and owned.get("card_face_mode", "face") == "face" and not bool(owned.get("anonymous", false)) \
+		and str(owned.get("anonymous_action_id", "")).is_empty() \
+		and index >= 0 and index < CARD_ILLUSTRATION_CATALOG.active_commodity_ids.size() \
+		and level in [1, 2, 3] and float(raw_level) == float(level) \
+		and owned.get("commodity_id") == family + ".rank_1" and owned.get("card_definition_id") == ranked
+	if eligible:
+		var definition: Dictionary = CARD_RUNTIME_CATALOG_V06.card_snapshot(ranked)
+		var machine := definition.get("machine", {}) as Dictionary
+		var player := definition.get("player", {}) as Dictionary
+		var catalog_name: String = CARD_ILLUSTRATION_CATALOG.active_commodity_ids[index]
+		if machine.get("category_id") == "commodity" and machine.get("card_id") == ranked and machine.get("rank") == level \
+				and machine.get("industry_id") == owned.get("primary_color") and machine.get("purchase_cash") == 0 \
+				and player.get("name") == catalog_name and player.get("cost") == "免费":
+			title = tr(catalog_name, &"deck_zones")
+			rank = str(player.get("rank", ""))
+			cost = tr("免费")
+			color_id = str(machine.industry_id)
+			color = tr(_combat_color_label(color_id), &"public_action_feed")
+			art = str(CARD_ILLUSTRATION_CATALOG.presentation_key_for_card(ranked))
+			if _commodity_candidate_enabled():
+				var rates := CandidateCommodityPlayerText.for_authorized_card(owned, true)
+				if rates.get("rates_confirmed") == true:
+					var made := String.num(float(rates.production_units_per_minute))
+					var used := String.num(float(rates.demand_units_per_minute))
+					summary = tr("基础 %s/%s 每分", &"owned_goods") % [made, used]
+					details = tr("配置到你的一座同色设施。零资产费，占一个普通行动。", &"owned_goods")
+					details += "\n" + tr("工厂基础生产 %s 单位/分；市场基础需求 %s 单位/分。", &"owned_goods") % [made, used]
+					details += "\n" + tr("实际产销取决于吞吐、容量和匹配需求。只有售出才计入 GDP。", &"owned_goods")
+			elif level == 3:
+				summary = tr("等级已满", &"owned_goods")
+				details = tr("已到最高等级（3）。保存在你的五格商品库存中。", &"owned_goods")
+			else:
+				summary = tr("1级＋1级 → 2级", &"owned_goods") if level == 1 else tr("1级＋2级 → 3级", &"owned_goods")
+				details = tr("从你的五格商品库存中选择两件相同商品，可免费合成。", &"owned_goods")
+				details += "\n" + tr("两件都须已解锁且本轮可用。1级＋1级升至2级，1级＋2级升至3级。", &"owned_goods")
+	var header := title if rank.is_empty() else tr("%s · %s · %s级", &"owned_goods") % [title, color, level]
+	var blocked := _v076_screen_steps_blocks_input()
+	return {
+		"name": title, "type": generic, "rank": rank, "cost": cost, "route": color,
+		"kind": "commodity_card", "owned_inventory_face": true, "presentation": presentation_mode,
+		"accent": COLOR_VALUES.get(color_id, Color.WHITE), "illustration_key": art, "card_frame_key": "card.frame.commodity",
+		"effect": summary, "summary": summary, "short_effect": summary, "full_effect": details,
+		"use_case": inspect, "purpose": inspect, "target_type": inventory,
+		"legality_state": inspect, "play_state": inspect, "disabled": blocked,
+		"disabled_reason": tr("界面正在同步，请稍候") if blocked else "",
+		"keywords": [
+			{"text": inventory, "tooltip": tr("商品与普通手牌分开存放。", &"owned_goods"), "accent": Color("#bfdbfe")},
+			{"text": inspect, "tooltip": tr("查看商品详情和当前可用操作。", &"owned_goods"), "accent": Color("#86efac")},
+		],
+		"keywords_authoritative": true, "tooltip": header + "\n" + details,
+	}
+
+
 func _commodity_card_face(
 	commodity: Dictionary,
 	presentation_mode := "dock_mini",
 	existing: V075InteractiveCardFace = null
 ) -> V075InteractiveCardFace:
-	var color_id := str(commodity.get("primary_color", "industry"))
-	var level := int(commodity.get("level", 1))
-	var commodity_player_text := CandidateCommodityPlayerText.for_authorized_card(commodity, _commodity_candidate_enabled())
-	var short_text := str(commodity_player_text.get("short_effect", commodity.get("short_effect", commodity.get("effect", "商品操作"))))
-	var full_text := str(commodity_player_text.get("full_effect", commodity.get("effect", "等待 Catalog 效果投影")))
-	var tooltip := "%s · %s · Lv.%d\n来源：共享寿司轨 · %s\n%s\n合法操作：%s" % [
-		str(commodity.get("name", "商品牌")),
-		_combat_color_label(color_id),
-		level,
-		str(commodity.get("source_receipt_id", "待回执")),
-		full_text,
-		str(commodity.get("legal_action_summary", "查看合法目标")),
-	]
-	var presentation := {
-		"name": str(commodity.get("name", "商品牌")),
-		"effect": short_text,
-		"type": str(commodity.get("card_type", "商品牌")),
-		"rank": str(commodity.get(
-			"rank",
-			CurrentCardPlayerText.rank_label(level)
-		)),
-		"cost": str(commodity.get("cost", "免费")),
-		"kind": "commodity_card",
-		"route": _combat_color_label(color_id),
-		"accent": COLOR_VALUES.get(color_id, Color.WHITE),
-		"presentation": presentation_mode,
-		"summary": short_text,
-		"short_effect": short_text,
-		"use_case": "操盘商品",
-		"purpose": "操盘商品",
-		# This face inspects inventory; the untouched payload retains effect targets.
-		"target_type": "商品库存",
-		"legality_state": "可查看",
-		"play_state": "可查看",
-		"disabled": _v076_screen_steps_blocks_input(),
-		"disabled_reason": "界面正在同步，请稍候" if _v076_screen_steps_blocks_input() else "",
-		"keywords": [
-			{"text": "操盘商品", "tooltip": "用途：操盘商品", "accent": Color("#fde68a")},
-			{"text": "商品库存", "tooltip": "独立商品手牌，不占普通手牌上限", "accent": Color("#bfdbfe")},
-			{"text": "可查看", "tooltip": "查看现有商品详情；此卡面不会直接安装或提交", "accent": Color("#86efac")},
-		],
-		"keywords_authoritative": true,
-		"illustration_key": str(commodity.get("illustration_key", "")),
-		"card_frame_key": "card.frame.commodity",
-		"tooltip": tooltip,
-	}
-	if not commodity_player_text.is_empty():
-		presentation["full_effect"] = full_text
+	var presentation := _owned_commodity_face_data(commodity, presentation_mode)
 	var card := existing
 	if card == null:
 		card = V075InteractiveCardFaceScene.instantiate() as V075InteractiveCardFace
@@ -13612,22 +13651,19 @@ func _register_selected_card_transition_source() -> void:
 func _apply_hand_drag_affordance() -> void:
 	var drag_help := tr(HAND_DRAG_HELP)
 	for child in _hand_rail.get_children():
-		if not child.has_method("payload"):
+		var card := child as V075InteractiveCardFace
+		if card == null or not card.can_start_card_drag():
 			continue
-		var card := child as Control
-		if card == null:
-			continue
-		var payload := card.call("payload") as Dictionary
-		if payload.is_empty() or not payload.has("instance_id"):
+		var payload := card.payload()
+		if payload.get("authority_zone") != "general_hand" or payload.get("projection_role") != "private_hand_card" or str(payload.get("instance_id", "")).is_empty():
 			continue
 		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		var base_tooltip := card.tooltip_text.strip_edges()
 		if not base_tooltip.ends_with(drag_help):
 			card.tooltip_text = drag_help if base_tooltip.is_empty() else "%s\n%s" % [base_tooltip, drag_help]
-		if card is V075InteractiveCardFace:
-			var face := (card as V075InteractiveCardFace).card_face()
-			if is_instance_valid(face):
-				face.tooltip_text = card.tooltip_text
+		var face := card.card_face()
+		if is_instance_valid(face):
+			face.tooltip_text = card.tooltip_text
 
 
 func _current_track_item(instance_id: String) -> Dictionary:

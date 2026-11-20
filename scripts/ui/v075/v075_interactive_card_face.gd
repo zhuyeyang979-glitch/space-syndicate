@@ -105,6 +105,9 @@ func refresh_language_copy(copy: Dictionary) -> void:
 	for field: String in ["name", "type", "rank", "cost", "route", "effect", "short_effect", "summary", "full_effect", "requirement", "use_case", "purpose", "target", "target_type", "actions", "keywords", "tooltip"]:
 		if copy.has(field):
 			_presentation_data[field] = copy[field]
+	if copy.get("owned_inventory_face") == true and _presentation_data.get("owned_inventory_face") == true:
+		for field: String in ["legality_state", "play_state", "disabled_reason"]:
+			_presentation_data[field] = copy[field]
 	_face.set_card_data(_presentation_data)
 	tooltip_text = str(_presentation_data.get("tooltip", _face.tooltip_text))
 	_face.tooltip_text = tooltip_text
