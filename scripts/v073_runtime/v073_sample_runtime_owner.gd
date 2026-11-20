@@ -1539,14 +1539,27 @@ func finish_maintenance(actor_id: String) -> Dictionary:
 	return receipt
 
 
-func set_track_stance(actor_id: String, increase_color: String, decrease_color: String) -> Dictionary:
-	if _phase != "submission" or increase_color not in COLORS \
-			or decrease_color not in COLORS or increase_color == decrease_color:
+func set_track_stance(
+	actor_id: String,
+	increase_color: String,
+	decrease_color: String,
+	application_intent_id: String = ""
+) -> Dictionary:
+	var request_id := "intent.stance.%s.%d" % [actor_id, _batch_number]
+	var replay := false
+	if not application_intent_id.is_empty():
+		request_id = TRACK_CORE.APPLICATION_STANCE_REQUEST_PREFIX + application_intent_id.sha256_text()
+		if _track_core != null:
+			var prior := _track_core.call("authoritative_receipt_v1", request_id) as Dictionary
+			replay = not prior.is_empty()
+	if increase_color not in COLORS or decrease_color not in COLORS or increase_color == decrease_color:
+		return _reject_action("track_stance_invalid")
+	if not replay and _phase != "submission":
 		return _reject_action("track_stance_invalid")
 	var authority_started_usec := _v076_boundary_profile_start()
 	var intent := _track_core.call(
 		"build_intent_v1",
-		"intent.stance.%s.%d" % [actor_id, _batch_number],
+		request_id,
 		actor_id,
 		TRACK_CORE.ACTION_SET_STANCE,
 		{"increase_color": increase_color, "decrease_color": decrease_color}
@@ -1555,6 +1568,8 @@ func set_track_stance(actor_id: String, increase_color: String, decrease_color: 
 	_record_v076_boundary_profile("track_stance_authority", authority_started_usec)
 	if not bool(receipt.get("accepted", false)):
 		return _reject_action(str(receipt.get("reason_code", "stance_rejected")))
+	if replay:
+		return receipt
 	var emit_started_usec := _v076_boundary_profile_start()
 	_emit_local_state()
 	_record_v076_boundary_profile("track_stance_publication", emit_started_usec)

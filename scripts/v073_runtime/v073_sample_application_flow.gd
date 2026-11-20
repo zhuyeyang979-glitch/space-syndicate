@@ -60,7 +60,8 @@ func submit_intent(intent: Dictionary) -> Dictionary:
 			result = _runtime_owner.set_track_stance(
 				_runtime_owner.local_player_id(),
 				str(parameters.get("increase_color", "")),
-				str(parameters.get("decrease_color", ""))
+				str(parameters.get("decrease_color", "")),
+				intent_id
 			)
 		"card.queue":
 			result = _runtime_owner.queue_card_action(

@@ -9052,12 +9052,14 @@ func _clear_v075_track_projection_cache() -> void:
 func set_track_stance(
 	actor_id: String,
 	increase_color: String,
-	decrease_color: String
+	decrease_color: String,
+	application_intent_id: String = ""
 ) -> Dictionary:
 	var result := super.set_track_stance(
 		actor_id,
 		increase_color,
-		decrease_color
+		decrease_color,
+		application_intent_id
 	)
 	if bool(result.get("accepted", false)):
 		_clear_v075_track_projection_cache()

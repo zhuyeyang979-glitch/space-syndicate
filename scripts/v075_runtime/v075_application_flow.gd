@@ -392,7 +392,8 @@ func submit_intent(intent: Dictionary) -> Dictionary:
 				"set_track_stance",
 				actor_id,
 				str(parameters.get("increase_color", "")),
-				str(parameters.get("decrease_color", ""))
+				str(parameters.get("decrease_color", "")),
+				intent_id
 			) as Dictionary
 		"card.queue":
 			result = _runtime_owner.call(

@@ -65,6 +65,7 @@ const BALANCE_PROFILE_FINGERPRINT := (
 )
 
 const ACTION_SET_STANCE := "color_cycle.set_stance"
+const APPLICATION_STANCE_REQUEST_PREFIX := "intent.stance.application."
 const ACTION_COMMIT_COLOR_CYCLE := "color_cycle.commit_boundary"
 const ACTION_COMMIT_BATCH_BOUNDARY := "batch_boundary.commit"
 const ACTION_ADVANCE_TRACK := "unified_track.advance"
@@ -1091,6 +1092,15 @@ func build_intent_v1(
 		return {}
 	var revision := _intent_source_revision(actor_id) \
 		if source_revision < 0 else source_revision
+	var stance_source := ""
+	if action_id == ACTION_SET_STANCE and request_id.begins_with(APPLICATION_STANCE_REQUEST_PREFIX):
+		var processed := _state.get("processed_requests", {}) as Dictionary
+		var prior := processed.get(request_id, {}) as Dictionary
+		if prior.has("application_stance_source_fingerprint"):
+			# Rebuild the original sealed input so normal replay and collision checks still apply.
+			stance_source = str(prior["application_stance_source_fingerprint"])
+			if source_revision < 0:
+				revision = int(prior["source_revision"])
 	var source_identity: Dictionary = {}
 	var viewer_segment_authorization: Dictionary = {}
 	var action_parameters := parameters.duplicate(true)
@@ -1114,7 +1124,7 @@ func build_intent_v1(
 		"action_id": action_id,
 		"source_revision": revision,
 		"expected_core_revision": revision,
-		"source_core_fingerprint": _intent_source_fingerprint(actor_id),
+		"source_core_fingerprint": _intent_source_fingerprint(actor_id) if stance_source.is_empty() else stance_source,
 		"source_identity": source_identity,
 		"viewer_segment_authorization": viewer_segment_authorization,
 		"parameters": action_parameters,
@@ -2186,6 +2196,8 @@ func _apply_validated_intent(intent: Dictionary) -> Dictionary:
 		"consumed_authorization_id": consumed_authorization_id,
 		"public_facts": public_facts.duplicate(true),
 	}
+	if action_id == ACTION_SET_STANCE and request_id.begins_with(APPLICATION_STANCE_REQUEST_PREFIX):
+		record["application_stance_source_fingerprint"] = intent["source_core_fingerprint"]
 	processed = _state.get("processed_requests", {}) as Dictionary
 	processed[request_id] = record
 	_state["processed_requests"] = processed
@@ -3536,9 +3548,14 @@ static func _processed_request_record_error(
 	current_core_revision: int,
 	current_track_revision: int
 ) -> String:
-	if not _exact_fields(record, PROCESSED_REQUEST_FIELDS):
-		return "fields_invalid"
 	var action_id := str(record.get("action_id", ""))
+	var stance_binding := "application_stance_source_fingerprint"
+	if record.has(stance_binding):
+		if action_id != ACTION_SET_STANCE or not request_id.begins_with(APPLICATION_STANCE_REQUEST_PREFIX) \
+				or not _is_fingerprint(record[stance_binding]):
+			return "application_stance_source_invalid"
+	if not _exact_fields(record, PROCESSED_REQUEST_FIELDS, [stance_binding]):
+		return "fields_invalid"
 	if not _is_fingerprint(record.get("intent_fingerprint")) \
 		or action_id not in ACTION_IDS \
 		or record.get("accepted") != true \
