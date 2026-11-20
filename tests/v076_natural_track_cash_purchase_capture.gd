@@ -12,6 +12,7 @@ const PURCHASE_REPORT_LIMIT := 65536
 var _price_checks := 0
 var _price_status := "INCOMPLETE"
 var _price_views: Array[Dictionary] = []
+var _resting_balances: Array[Dictionary] = []
 var _price_transactions: Array[Dictionary] = []
 var _price_hover_trace: Array[Dictionary] = []
 var _price_actual_intents: Array[Dictionary] = []
@@ -83,6 +84,7 @@ func _run() -> void:
 	_screen.connect("application_intent_requested", _price_observe_actual_intent)
 	_flow.connect("deck_lifecycle_presentation_receipt_ready", _price_observe_actual_lifecycle)
 	_price_before = _price_read_state()
+	await _check_resting_track_balance("opening", int(_price_before.credits))
 	_price_expect(int(_price_before.get("credits", -1)) == 24, "normal first-chapter own cash begins at the actual 24 credits")
 	_price_expect(_loop_phase() == "submission" and int((_screen.get("_pacing_state") as Dictionary).get("effective_multiplier", -1)) == 0, "real Pause preserves the normal chapter genesis action window")
 	_validate_actual_track_seals("before_any_purchase")
@@ -248,9 +250,22 @@ func _buy_actual_source(candidate: Dictionary, commodity: bool) -> bool:
 	await _frames(8)
 	_price_expect(_price_cash.call("capture_checkpoint_v1") == steady_cash and _price_authority_state() == steady_core and _price_port.call("capture_receipt_journal_v1") == steady_journal and _new_acquisition_receipts(receipt_start).size() == 1 and _actual_matching_intakes(lifecycle_start, source_id).size() == 1, "normal visual/event drain causes no duplicate acquisition or debit")
 	_price_transactions.append({"kind": "commodity_card" if commodity else "normal_card", "source_instance_id": source_id, "actual_definition_id": item.get("card_definition_id"), "pointer_click_verified": clicked, "application_receipts": acquisition_rows, "actual_screen_intents": actual_intents, "actual_card_acquire_receipts": actual_intake, "new_owned_core_records": records, "actual_port_composite": composite, "actual_source_transition": transition, "actual_vacancy": vacancy, "before": before_state, "after": after_state, "credits_before": before_cash.get("credits"), "credits_after": after_cash.get("credits"), "actual_cash_commit_count_before": (before_cash.get("commits", {}) as Dictionary).size(), "actual_cash_commit_count_after": (after_cash.get("commits", {}) as Dictionary).size(), "direct_transaction_calls": 0})
+	await _check_resting_track_balance("after_free" if commodity else "after_paid", int(after_state.credits))
 	if not commodity:
 		await _price_small_still("ordinary_purchase_vacancy_and_discard")
 	return _failures.is_empty()
+
+
+func _check_resting_track_balance(stage: String, credits: int) -> void:
+	_push_mouse_motion(Vector2(8, 10), Vector2.ZERO)
+	await _frames(2)
+	var heading := _screen.find_child("TrackTitle", true, false) as Label
+	var track := _screen.get("_track_rail") as Control
+	var outside := not track.get_global_rect().has_point(root.get_mouse_position())
+	_price_expect(outside and heading != null and heading.is_visible_in_tree(), "resting table has a visible track heading: " + stage)
+	if heading != null:
+		_price_expect(heading.text == "统一卡牌轨 · 现金 %d" % credits, "resting track balance matches the account: " + stage)
+		_resting_balances.append({"stage":stage, "text":heading.text, "credits":credits, "outside_rail":outside})
 
 
 func _price_observer_projection(observer_id: String) -> String:
@@ -453,7 +468,7 @@ func _finish() -> void:
 	_finished = true
 	if not _failures.is_empty() and _price_status != "BLOCKED_NO_ORDINARY_IN_ACTUAL_GENESIS":
 		_price_status = "FAIL"
-	var manifest := {"schema": "V076NaturalTrackCashPurchaseV1", "status": _price_status, "scope": "first_chapter_genesis_one_actual_normal_purchase_optional_existing_free_commodity", "main_scene": MAIN_SCENE, "window_size": _chapter_visual_size, "headed": DisplayServer.get_name() != "headless", "normal_main_entry": true, "normal_pointer_automation": true, "natural_complete_loop": false, "visual_acceptance": false, "performance_acceptance": false, "human_green": false, "production_green": false, "fixture_card_count": 0, "resource_injection_count": 0, "direct_gameplay_command_count": 0, "direct_authority_write_count": 0, "direct_transaction_replay_count": 0, "operating_system_input_count": 0, "checks": _price_checks + _chapter_checks, "passed_checks": _price_checks + _chapter_checks - _failures.size(), "elapsed_wall_msec": Time.get_ticks_msec() - _started_msec, "actual_own_offer_views": _price_views, "actual_purchase_transactions": _price_transactions, "actual_commodity_coverage": _price_commodity_coverage, "hover_input": _price_hover_trace, "selector_tab_input": _detail_input_trace, "main_pointer_input": _input_trace, "before": _price_before, "after": _price_after, "actual_viewport_stills": _price_stills, "failures": _failures}
+	var manifest := {"schema": "V076NaturalTrackCashPurchaseV1", "status": _price_status, "scope": "first_chapter_genesis_one_actual_normal_purchase_optional_existing_free_commodity", "main_scene": MAIN_SCENE, "window_size": _chapter_visual_size, "headed": DisplayServer.get_name() != "headless", "normal_main_entry": true, "normal_pointer_automation": true, "natural_complete_loop": false, "visual_acceptance": false, "performance_acceptance": false, "human_green": false, "production_green": false, "fixture_card_count": 0, "resource_injection_count": 0, "direct_gameplay_command_count": 0, "direct_authority_write_count": 0, "direct_transaction_replay_count": 0, "operating_system_input_count": 0, "checks": _price_checks + _chapter_checks, "passed_checks": _price_checks + _chapter_checks - _failures.size(), "elapsed_wall_msec": Time.get_ticks_msec() - _started_msec, "resting_balances": _resting_balances, "actual_own_offer_views": _price_views, "actual_purchase_transactions": _price_transactions, "actual_commodity_coverage": _price_commodity_coverage, "hover_input": _price_hover_trace, "selector_tab_input": _detail_input_trace, "main_pointer_input": _input_trace, "before": _price_before, "after": _price_after, "actual_viewport_stills": _price_stills, "failures": _failures}
 	var encoded := JSON.stringify(_json_safe(manifest), "\t") + "\n"
 	if encoded.to_utf8_buffer().size() > PURCHASE_REPORT_LIMIT:
 		_fail("purchase report exceeds small-file cap")

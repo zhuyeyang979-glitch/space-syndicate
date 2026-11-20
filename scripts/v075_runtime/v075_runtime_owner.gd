@@ -7926,9 +7926,11 @@ func _v076_own_track_purchase_quotes(viewer_id: String, snapshot: Dictionary) ->
 	var quote := _normal_card_cash_quote_for_viewer(viewer_id)
 	if quote.is_empty():
 		return {}
-	var private_facts := track.get("viewer_private_facts", {}) as Dictionary
+	var private_facts: Variant = track.get("viewer_private_facts")
+	if not private_facts is Dictionary or not private_facts.get("own_segment_items") is Array:
+		return {}
 	var quotes_by_source_id := {}
-	for item_variant in private_facts.get("own_segment_items", []) as Array:
+	for item_variant in private_facts["own_segment_items"] as Array:
 		var item := item_variant as Dictionary
 		var source_id := str(item.get("instance_id", ""))
 		if str(item.get("card_kind", "")) != "normal_card" or source_id.is_empty():
@@ -7937,6 +7939,7 @@ func _v076_own_track_purchase_quotes(viewer_id: String, snapshot: Dictionary) ->
 	return {
 		"schema_version": "v076.own_track_purchase_quotes.v1",
 		"viewer_id": viewer_id,
+		"credits_remaining": quote["credits_remaining"],
 		"quotes_by_source_id": quotes_by_source_id,
 	}
 

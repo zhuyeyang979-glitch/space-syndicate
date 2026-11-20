@@ -4,7 +4,7 @@ extends SceneTree
 # No natural input, full-loop, visual, performance, or player-fun acceptance.
 const CashOwner := preload("res://scripts/v073_runtime/v073_sample_runtime_owner.gd")
 const Owner := preload("res://scripts/v075_runtime/v075_runtime_owner.gd")
-const Screen := preload("res://scripts/ui/v075/v075_sample_game_screen.gd")
+const MAIN_SCENE := "res://scenes/main.tscn"
 const TrackButton := preload("res://scripts/ui/v074/v074_track_card_button.gd")
 const Feedback := preload("res://scripts/ui/v076/v076_player_action_feedback.gd")
 const Composition := preload("res://scenes/runtime/V075RuntimeComposition.tscn")
@@ -26,7 +26,7 @@ func _expect(value: bool, message: String) -> void:
 
 func _run() -> void:
 	_test_cash_authority()
-	_test_private_display_contract()
+	await _test_private_display_contract()
 	await _test_formal_purchase()
 	print(JSON.stringify({
 		"status": "PASS" if _failures.is_empty() else "FAIL",
@@ -100,8 +100,11 @@ func _test_private_display_contract() -> void:
 	_expect(quotes.size() == 1 and quotes.has("own.normal") and not quotes.has("own.commodity") and not quotes.has("hidden.face"), "quote_keys_are_only_normal_items_in_viewers_visible_own_segment")
 	_expect((owner.call("_v076_own_track_purchase_quotes", rival_id, snapshot) as Dictionary).is_empty() and (owner.call("_v076_own_track_purchase_quotes", "unknown.viewer", snapshot) as Dictionary).is_empty(), "mismatched_and_unknown_viewers_get_no_private_quote")
 	snapshot["v076_own_track_purchase_quotes"] = sidecar
-	var screen := Screen.new()
+	var main := (load(MAIN_SCENE) as PackedScene).instantiate()
+	root.add_child(main)
+	var screen := main.get_node("V075GameScreen") as Control
 	screen.set("_v075_snapshot", snapshot)
+	_test_track_cash_heading(owner, screen, snapshot, viewer_id, rival_id)
 	var local_quote := screen.call("_own_track_cash_quote", normal) as Dictionary
 	_expect(int(local_quote.get("cash_price", -1)) == 1 and int(normal.get("primary_asset_cost", -1)) == 5, "cash_purchase_price_is_not_the_five_asset_play_cost")
 	_expect(str(screen.call("_own_track_purchase_cost_text", local_quote)) == "现金 1（余款 24）", "affordable_quote_keeps_concise_authoritative_price_and_current_cash")
@@ -146,20 +149,9 @@ func _test_private_display_contract() -> void:
 	_expect(exact_shortfall_text == "需要¥1｜现有¥0｜还差¥1", "exhausted_quote_formats_exact_needed_current_and_shortfall")
 	button.configure(display_payload, "蓝锋骑士", "", null, Color.WHITE, "L4")
 	_expect(button.tooltip_text.contains("现金不足") and (button.get("_meta") as Label).text.contains("现金不足") and str(button.get_meta("human_claimability_label", "")) == "不可取得", "retained_card_refresh_shows_specific_cash_disabled_feedback")
-	var action_panel := PanelContainer.new()
-	var action_title := Label.new()
-	var action_details := Label.new()
-	var action_reason := Label.new()
-	var action_confirm := Button.new()
-	var action_cancel := Button.new()
-	for action_node in [action_panel, action_title, action_details, action_reason, action_confirm, action_cancel]:
-		screen.add_child(action_node)
-	screen.set("_current_action_panel", action_panel)
-	screen.set("_current_action_title", action_title)
-	screen.set("_current_action_details", action_details)
-	screen.set("_current_action_reason", action_reason)
-	screen.set("_current_action_confirm_button", action_confirm)
-	screen.set("_current_action_cancel_button", action_cancel)
+	var action_details := screen.get("_current_action_details") as Label
+	var action_reason := screen.get("_current_action_reason") as Label
+	var action_confirm := screen.get("_current_action_confirm_button") as Button
 	screen.set("_selected_track_item", normal)
 	screen.set("_current_action_mode", "purchase")
 	screen.call("_update_current_action_panel")
@@ -169,8 +161,50 @@ func _test_private_display_contract() -> void:
 	screen.set("_v075_snapshot", snapshot)
 	_expect(str(screen.call("_track_acquisition_rejection_reason", normal)) == "track_acquisition_outside_submission", "phase_rejection_keeps_precedence_over_cash_readout")
 	button.free()
-	screen.free()
+	main.queue_free()
 	owner.free()
+	await process_frame
+
+
+func _test_track_cash_heading(owner: Node, screen: Control, snapshot: Dictionary, viewer: String, rival: String) -> void:
+	var heading := screen.find_child("TrackTitle", true, false) as Label
+	var bound_viewer := str(screen.get("_viewer_player_id"))
+	screen.set("_viewer_player_id", viewer)
+	var view_key := "v076_own_track_purchase_quotes"
+	var sample := snapshot.duplicate(true)
+	var private_track: Dictionary = sample["unified_track"]["viewer_private_facts"]
+	for items in [[], [{"instance_id":"only.commodity", "card_kind":"commodity_card"}]]:
+		private_track["own_segment_items"] = items
+		sample[view_key] = owner.call("_v076_own_track_purchase_quotes", viewer, sample)
+		screen.call("_refresh_track_cash_heading", sample)
+		_expect(heading.text == "统一卡牌轨 · 现金 24" and sample[view_key]["quotes_by_source_id"].is_empty(), "balance is independent of ordinary offers")
+	var quote: Dictionary = sample[view_key]
+	quote["credits_remaining"] = 0
+	screen.call("_refresh_track_cash_heading", sample)
+	_expect(heading.text == "统一卡牌轨 · 现金 0", "zero is a real account balance")
+	for malformed in [null, -1, "0"]:
+		quote["credits_remaining"] = malformed
+		screen.call("_refresh_track_cash_heading", sample)
+		_expect(heading.text == "统一卡牌轨", "malformed balance is hidden")
+	quote.erase("credits_remaining")
+	screen.call("_refresh_track_cash_heading", sample)
+	_expect(heading.text == "统一卡牌轨", "legacy quote without a balance is hidden")
+	quote["credits_remaining"] = 24
+	screen.call("_refresh_track_cash_heading", sample)
+	screen.set("_viewer_player_id", rival)
+	screen.call("_refresh_track_cash_heading", sample)
+	_expect(heading.text == "统一卡牌轨", "one seat cannot retain another seat's cash")
+	screen.set("_viewer_player_id", viewer)
+	for field in ["schema_version", "viewer_id"]:
+		var original: Variant = quote[field]
+		quote[field] = "unrelated"
+		screen.call("_refresh_track_cash_heading", sample)
+		_expect(heading.text == "统一卡牌轨", "unrelated private quote is hidden")
+		quote[field] = original
+	sample["unified_track"].erase("viewer_private_facts")
+	screen.call("_refresh_track_cash_heading", sample)
+	_expect(heading.text == "统一卡牌轨" and (owner.call("_v076_own_track_purchase_quotes", viewer, sample) as Dictionary).is_empty(), "a public-only track cannot authorize the cash balance")
+	screen.set("_viewer_player_id", bound_viewer)
 
 
 func _test_formal_purchase() -> void:

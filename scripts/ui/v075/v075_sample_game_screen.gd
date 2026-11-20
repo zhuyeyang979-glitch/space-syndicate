@@ -324,6 +324,8 @@ const COMBAT_MAP_DEFAULT_COLOR := Color("#74d9c6")
 @onready var _central_public_action_arrangement: Control = get_node_or_null(
 	"RootMargin/Shell/TableArea/PlanetBoard/PlanetRows/PlanetStageViewport/CentralPublicActionArrangement"
 ) as Control
+@onready var _track_heading: Label = _track_meta.get_node("../TrackTitle")
+@onready var _track_heading_caption := _track_heading.text
 @onready var _commercial_menu_overlay := get_node_or_null("%MenuModalOverlay") as Control
 @onready var _current_action_panel: PanelContainer = %CurrentActionPanel
 @onready var _v076_current_action_panel_authored_minimum_y: float = (
@@ -2234,6 +2236,7 @@ func bind_application_flow(
 	_v075_identity = identity.duplicate(true)
 	_v075_capabilities = capabilities.duplicate(true)
 	_viewer_player_id = _resolve_viewer_player_id(identity, flow)
+	_refresh_track_cash_heading({})
 	_bind_presentation_source(flow)
 	_bind_pacing_source(flow)
 	_bind_track_presentation_source(flow)
@@ -2251,6 +2254,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	var v075_section_started_usec := v075_apply_started_usec
 	var incoming := snapshot
 	var incoming_ruleset := str(incoming.get("ruleset_id", ""))
+	_refresh_track_cash_heading(incoming if incoming_ruleset in ["", V075_RULESET_ID] else {})
 	if (
 		not incoming_ruleset.is_empty()
 		and incoming_ruleset not in [BASE_V074_RULESET_ID, V075_RULESET_ID]
@@ -13160,6 +13164,27 @@ func _track_item_public_name(item: Dictionary) -> String:
 
 func _purchase_rejection_text(reason_code: String) -> String:
 	return PlayerActionFeedback.text_for_reason(reason_code, false, "track.acquire")
+
+func _refresh_track_cash_heading(snapshot: Dictionary) -> void:
+	if not is_instance_valid(_track_heading):
+		return
+	var caption := _track_heading_caption
+	var track: Variant = snapshot.get("unified_track")
+	var view: Variant = snapshot.get("v076_own_track_purchase_quotes")
+	if (
+		is_instance_valid(_v075_flow) and not _viewer_player_id.is_empty()
+		and snapshot.get("viewer_id") == _viewer_player_id
+		and track is Dictionary and track.get("viewer_actor_id") == _viewer_player_id
+		and track.get("viewer_private_facts") is Dictionary
+		and track["viewer_private_facts"].get("own_segment_items") is Array
+		and view is Dictionary and view.get("viewer_id") == _viewer_player_id
+		and view.get("schema_version") == "v076.own_track_purchase_quotes.v1"
+		and view.get("credits_remaining") is int and view["credits_remaining"] >= 0
+	):
+		caption += " · 现金 %d" % view["credits_remaining"]
+	if _track_heading.text != caption:
+		_track_heading.text = caption
+
 
 func _own_track_cash_quote(item: Dictionary, snapshot: Dictionary = {}) -> Dictionary:
 	var source := _v075_snapshot if snapshot.is_empty() else snapshot
