@@ -174,6 +174,11 @@ func _buy_actual_source(candidate: Dictionary, commodity: bool) -> bool:
 	_price_expect(_price_read_state() == before_state and _price_cash.call("capture_checkpoint_v1") == before_cash, "hover/exit have not bought/reserved cards or changed game authority/progress")
 	if not await _hover_actual_offer(control, source_id, commodity):
 		return false
+	var feed := _screen.find_child("PublicActionFeed", true, false) as RichTextLabel
+	if not _price_expect(feed != null and feed.is_visible_in_tree() and feed.get_global_rect().has_area(), "the public action feed is on the chapter table"):
+		return false
+	var feedback_sequence := int(_screen.get("_local_feedback_sequence"))
+	var feed_before := feed.get_parsed_text()
 	var receipt_start := _loop_receipts.size()
 	var intent_start := _price_actual_intents.size()
 	var lifecycle_start := _price_actual_lifecycle.size()
@@ -218,11 +223,18 @@ func _buy_actual_source(candidate: Dictionary, commodity: bool) -> bool:
 				and not observer_before.contains(owned_id) and not observer_after.contains(source_id) and not observer_after.contains(owned_id),
 			"the same observer projection exposes neither the buyer's track instance nor the new personal card after purchase"):
 			return false
+	await _frames(3)
+	await RenderingServer.frame_post_draw
+	var public_feedback := _check_purchase_feedback(item, commodity, feedback_sequence, feed_before, feed)
 	var records := _new_own_acquisition_records(before_core, after_core, actual_intake)
 	var composite := _actual_matching_composite(after_journal, records)
 	_price_expect(clicked, "one real pointer purchase receives the existing normal GUI/retired-source transaction evidence")
 	_price_expect(acquisition_rows.size() == 1 and bool((acquisition_rows[0] as Dictionary).get("accepted", false)), "one real card click produces exactly one accepted application track.acquire receipt")
 	_price_expect(actual_intents.size() == 1 and str(actual_intents[0].get("intent_kind", "")) == "track.acquire", "real player Screen emits one actual typed intent bound to this owned source ID")
+	if acquisition_rows.size() == 1 and actual_intents.size() == 1:
+		_price_expect(acquisition_rows[0].get("intent_id") == actual_intents[0].get("intent_id")
+				and acquisition_rows[0].get("destination_zone") == ("commodity_inventory" if commodity else "personal_discard"),
+			"the clicked source's application receipt retains its authoritative destination code")
 	_price_expect(actual_intake.size() == 1 and _actual_intake_seal_valid(actual_intake[0]) and str(actual_intake[0].get("target_zone", "")) == ("commodity_inventory" if commodity else "discard"), "one real owner-private CARD_ACQUIRE receipt binds this source to the actual owned destination")
 	_price_expect(records.size() == 1 and str((records[0] as Dictionary).get("action_id", "")) == (ActualTrackCore.ACTION_CLAIM_VISIBLE_COMMODITY if commodity else ActualTrackCore.ACTION_PURCHASE_VISIBLE_NORMAL_CARD), "actual Core records exactly one matching own acquisition for the clicked source")
 	_price_expect((after_journal.get("composite_receipts", []) as Array).size() == (before_journal.get("composite_receipts", []) as Array).size() + 1 and not composite.is_empty(), "actual acquisition Port adds one matching composite receipt")
@@ -249,11 +261,85 @@ func _buy_actual_source(candidate: Dictionary, commodity: bool) -> bool:
 	var steady_journal := after_journal.duplicate(true)
 	await _frames(8)
 	_price_expect(_price_cash.call("capture_checkpoint_v1") == steady_cash and _price_authority_state() == steady_core and _price_port.call("capture_receipt_journal_v1") == steady_journal and _new_acquisition_receipts(receipt_start).size() == 1 and _actual_matching_intakes(lifecycle_start, source_id).size() == 1, "normal visual/event drain causes no duplicate acquisition or debit")
-	_price_transactions.append({"kind": "commodity_card" if commodity else "normal_card", "source_instance_id": source_id, "actual_definition_id": item.get("card_definition_id"), "pointer_click_verified": clicked, "application_receipts": acquisition_rows, "actual_screen_intents": actual_intents, "actual_card_acquire_receipts": actual_intake, "new_owned_core_records": records, "actual_port_composite": composite, "actual_source_transition": transition, "actual_vacancy": vacancy, "before": before_state, "after": after_state, "credits_before": before_cash.get("credits"), "credits_after": after_cash.get("credits"), "actual_cash_commit_count_before": (before_cash.get("commits", {}) as Dictionary).size(), "actual_cash_commit_count_after": (after_cash.get("commits", {}) as Dictionary).size(), "direct_transaction_calls": 0})
+	_price_transactions.append({"kind": "commodity_card" if commodity else "normal_card", "source_instance_id": source_id, "actual_definition_id": item.get("card_definition_id"), "pointer_click_verified": clicked, "application_receipts": acquisition_rows, "public_purchase_feedback": public_feedback, "actual_screen_intents": actual_intents, "actual_card_acquire_receipts": actual_intake, "new_owned_core_records": records, "actual_port_composite": composite, "actual_source_transition": transition, "actual_vacancy": vacancy, "before": before_state, "after": after_state, "credits_before": before_cash.get("credits"), "credits_after": after_cash.get("credits"), "actual_cash_commit_count_before": (before_cash.get("commits", {}) as Dictionary).size(), "actual_cash_commit_count_after": (after_cash.get("commits", {}) as Dictionary).size(), "direct_transaction_calls": 0})
 	await _check_resting_track_balance("after_free" if commodity else "after_paid", int(after_state.credits))
 	if not commodity:
 		await _price_small_still("ordinary_purchase_vacancy_and_discard")
 	return _failures.is_empty()
+
+
+func _check_purchase_feedback(item: Dictionary, commodity: bool, sequence_before: int, feed_before: String, feed: RichTextLabel) -> Dictionary:
+	var action := "取得" if commodity else "购买"
+	var destination := "商品库存" if commodity else "弃牌堆"
+	var subject := str(_screen.call("_track_item_public_name", item))
+	var new_rows: Array[Dictionary] = []
+	for entry: Dictionary in _screen.get("_local_public_feedback"):
+		var identity := str(entry.get("public_receipt_identity", ""))
+		if identity.begins_with("local:") and identity.trim_prefix("local:").to_int() > sequence_before:
+			if entry.get("actor_label") == "你" and entry.get("action_label") == action and entry.get("subject_label") == subject:
+				new_rows.append(entry)
+	if not _price_expect(new_rows.size() == 1, "one newly numbered local public action names the clicked offer"):
+		return {}
+	var row := new_rows[0]
+	_price_expect(row.get("target_label") == destination, "the local action names the player-facing purchase destination")
+	# RichTextLabel's parsed text keeps paragraph breaks, irrespective of visual wrapping.
+	# Count just this local row prefix so history or another actor cannot supply the evidence.
+	var prefix := "你 · %s · %s → %s · " % [action, subject, destination]
+	var before_count := ("\n" + feed_before).count("\n" + prefix)
+	var after_count := ("\n" + feed.get_parsed_text()).count("\n" + prefix)
+	_price_expect(feed.is_visible_in_tree() and after_count == before_count + 1, "the visible feed adds the localized destination to the clicked offer's paragraph")
+	var scroll := feed.get_parent() as ScrollContainer
+	if not _price_expect(scroll != null and scroll.is_visible_in_tree() and feed.is_finished(), "the actual public feed has completed native text layout inside its ScrollContainer"):
+		return {}
+	var paragraphs := feed.get_parsed_text().split("\n")
+	var queued := _screen.call("_live_owned_card_queue_feedback") as Dictionary
+	var leading: Dictionary = row if queued.is_empty() else queued
+	var leading_prefix := "%s · %s · %s → %s · " % [
+		_screen.call("_bbcode_safe", str(leading.get("actor_label", ""))),
+		_screen.call("_bbcode_safe", str(leading.get("action_label", ""))),
+		_screen.call("_bbcode_safe", str(leading.get("subject_label", ""))),
+		_screen.call("_bbcode_safe", str(leading.get("target_label", ""))),
+	]
+	var purchase_index := 0 if queued.is_empty() else 1
+	_price_expect(paragraphs.size() > purchase_index and paragraphs[0].begins_with(leading_prefix)
+		and paragraphs[purchase_index].begins_with(prefix), "the actual leading paragraph preserves pending queue priority and the current purchase order")
+	var paragraph_count := feed.get_paragraph_count()
+	var paragraph_top := feed.get_paragraph_offset(0)
+	var paragraph_end := 0.0
+	if paragraph_count > 1:
+		paragraph_end = feed.get_paragraph_offset(1)
+	else:
+		var last_line := feed.get_line_count() - 1
+		if not _price_expect(last_line >= 0, "a single actual paragraph has native wrapped lines to measure"):
+			return {}
+		paragraph_end = feed.get_line_offset(last_line) + feed.get_line_height(last_line)
+	var style := feed.get_theme_stylebox("normal")
+	var origin := feed.get_global_rect().position
+	var inner_scroll := feed.get_v_scroll_bar().value
+	var paragraph_y := origin.y + style.get_margin(SIDE_TOP) + paragraph_top - inner_scroll
+	var paragraph_bottom := paragraph_y + paragraph_end - paragraph_top
+	var vbar := scroll.get_v_scroll_bar()
+	# This regression measures vertical clipping. The native standalone layout
+	# probe separately checks full rectangles, adjacent panels and target controls.
+	var visible := root.get_visible_rect().intersection(scroll.get_global_rect()).intersection(feed.get_global_rect())
+	var ancestor: Node = scroll.get_parent()
+	while ancestor != null:
+		if ancestor is Control and ((ancestor as Control).clip_contents or ancestor is ScrollContainer):
+			visible = visible.intersection((ancestor as Control).get_global_rect())
+		ancestor = ancestor.get_parent()
+	var page_top := origin.y + vbar.value
+	var visible_top := maxf(visible.position.y, page_top)
+	var visible_bottom := minf(visible.end.y, page_top + vbar.page)
+	_price_expect(paragraph_count > 0 and paragraph_end > paragraph_top and visible.has_area()
+		and is_zero_approx(vbar.value) and is_zero_approx(inner_scroll)
+		and paragraph_y >= visible_top - 0.01 and paragraph_bottom <= visible_bottom + 0.01,
+		"the entire first native wrapped paragraph fits vertically inside the real unscrolled feed page")
+	return {"public_receipt_identity": row.get("public_receipt_identity"), "sequence_before": sequence_before,
+		"target_label": row.get("target_label"), "parsed_prefix": prefix, "matches_before": before_count, "matches_after": after_count,
+		"first_paragraph": paragraphs[0], "purchase_paragraph_index": purchase_index, "paragraph_count": paragraph_count,
+		"paragraph_offsets": [paragraph_top, paragraph_end], "first_paragraph_vertical_bounds": [paragraph_y, paragraph_bottom],
+		"visible_scroll_vertical_bounds": [visible_top, visible_bottom], "ancestor_clipped_scroll_rect": str(visible),
+		"remaining_below_first_paragraph": visible_bottom - paragraph_bottom, "geometry_scope": "vertical_native_first_paragraph"}
 
 
 func _check_resting_track_balance(stage: String, credits: int) -> void:

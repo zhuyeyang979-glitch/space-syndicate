@@ -117,6 +117,7 @@ func _run() -> void:
 	await _test_purchase_click_flow(screen)
 	screen.queue_free()
 	await process_frame
+	await _test_crowded_purchase_feed()
 	print("V076_PLAYER_ACTION_FEEDBACK_UI|fixture_class=UI_FEEDBACK_FIXTURE|passed=%d|total=%d|natural_gameplay=false|human_green=false|production_green=false|details=%s" % [_checks - _failures.size(), _checks, JSON.stringify(_failures)])
 	quit(0 if _failures.is_empty() else 1)
 
@@ -137,6 +138,60 @@ func _purchase_snapshot(item: Dictionary, affordable: bool = true, scroll_sequen
 			"quotes_by_source_id": {source_id: {"schema_version": "v076.normal_card_cash_quote.v1", "cash_price": 1,
 				"credits_remaining": 1 if affordable else 0, "credits_affordable": affordable, "disabled_reason": "" if affordable else "fixed_purchase_credit_unavailable"}}},
 	}
+
+func _test_crowded_purchase_feed() -> void:
+	var screen := SurfaceScene.instantiate() as Control
+	root.add_child(screen)
+	await process_frame
+	var feed := screen.get_node("%PublicActionFeed") as RichTextLabel
+	var item := {"instance_id": "track.fixture.feed", "card_definition_id": "facility.factory.energy.rank_1",
+		"card_kind": "normal_card", "primary_color": "energy", "claimable": true}
+	var snapshot := {"phase": "submission", "viewer_id": "player.local", "batch_number": 1, "match_id": "match.fixture.feed"}
+	var public_rows: Array[Dictionary] = []
+	var ai_rows: Array[Dictionary] = []
+	for index in range(6):
+		public_rows.append({"receipt_id": "public.%d" % index, "outcome_id": "facility_action_resolved",
+			"public_card_name": "公开设施%d" % index})
+		ai_rows.append({"receipt_id": "ai.%d" % index, "actor_label": "AI%d" % index, "public_card": true})
+	snapshot["public_history"] = public_rows
+	snapshot["v076_public_action_arrangement"] = {"ai_public_action_receipts": ai_rows}
+	var purchase := "你 · 购买 · %s → 弃牌堆 · " % str(screen.call("_track_item_public_name", item))
+	var receipt := {"intent_kind": "track.acquire", "accepted": true, "card_kind": "normal_card",
+		"destination_zone": "personal_discard", "reason_code": "unified_track_acquisition_committed"}
+	# Re-establish a current receipt for each transition so one expiry cannot mask another.
+	for changed: Dictionary in [{"batch_number": 2}, {"phase": "maintenance"}, {"viewer_id": "player.other"}, {"match_id": "match.other"}]:
+		screen.set("_viewer_player_id", snapshot.viewer_id)
+		screen.call("apply_snapshot", snapshot)
+		screen.set("_selected_track_item", item)
+		screen.call("apply_receipt", receipt)
+		var text := feed.get_parsed_text()
+		var rows := text.split("\n", false)
+		_expect(rows.size() == 10 and rows[0].begins_with(purchase) and text.count(purchase) == 1,
+			"the current purchase appears once at the top of a full public feed before changing " + str(changed.keys()[0]))
+		var next := snapshot.merged(changed, true)
+		screen.set("_viewer_player_id", next.viewer_id)
+		screen.call("apply_snapshot", next)
+		var expired := feed.get_parsed_text()
+		_expect(expired.split("\n", false).size() == 10 and not expired.contains(purchase),
+			"the older purchase yields its reserved place to public history after changing " + str(changed.keys()[0]))
+
+	var queued := {"action_id": "queue.fixture.feed", "actor_id": snapshot.viewer_id}
+	snapshot["queued_actions"] = [queued]
+	screen.set("_viewer_player_id", snapshot.viewer_id)
+	screen.call("apply_snapshot", snapshot)
+	screen.set("_selected_card_id", "hand.fixture.feed")
+	screen.set("_selected_card_definition_id", "facility.market.technology.rank_1")
+	screen.call("apply_receipt", {"intent_kind": "card.queue", "accepted": true, "binding": queued})
+	screen.set("_selected_track_item", item)
+	screen.call("apply_receipt", receipt)
+	var both := feed.get_parsed_text()
+	var queued_rows := both.split("\n", false)
+	_expect(queued_rows.size() == 10 and queued_rows[0].begins_with("你 · 入队 · ") and queued_rows[1].begins_with(purchase)
+			and both.count("你 · 入队 · ") == 1 and both.count(purchase) == 1,
+		"a still-live owned queue leads the purchase, each appearing once within the ten-row feed")
+	screen.queue_free()
+	await process_frame
+
 
 func _track_interruption_state(screen: Control) -> Dictionary:
 	var arrangement := screen.get("_central_public_action_arrangement") as Control

@@ -515,6 +515,7 @@ var _track_purchase_hover_source_id := ""
 var _current_action_started_msec := 0
 var _local_public_feedback: Array[Dictionary] = []
 var _latest_owned_card_queue_feedback: Dictionary = {}
+var _latest_track_purchase_feedback: Dictionary = {}
 var _action_feedback_samples_msec: Array[int] = []
 var _public_action_feed_visible_count := 0
 var _blank_public_action_count := 0
@@ -1836,6 +1837,7 @@ func _reset_card_table_presentation_bridge() -> void:
 
 func _prepare_card_table_surfaces_for_new_game() -> void:
 	_latest_owned_card_queue_feedback.clear()
+	_latest_track_purchase_feedback.clear()
 	_reset_private_pending()
 	_reset_military_pending()
 	_clear_v076_facility_target_context()
@@ -4408,33 +4410,30 @@ func _apply_human_flow_receipt(
 		var kind := str(item.get("card_kind", receipt.get("card_kind", "")))
 		var destination := str(receipt.get("destination_zone", ""))
 		if accepted:
-			var destination_text := (
-				"HAND"
-				if destination.to_lower() == "hand"
-				else "DISCARD · 已进入弃牌堆，后续洗牌后可抽到"
-				if destination.to_lower() in ["discard", "personal_discard"]
-				else "商品库存"
-				if kind == "commodity_card"
-				else destination.to_upper()
-			)
+			var destination_label := "商品库存" if kind == "commodity_card" else "个人牌区"
+			match destination.to_lower():
+				"discard", "personal_discard":
+					destination_label = "弃牌堆"
+				"hand", "personal_hand":
+					destination_label = "手牌"
+				"commodity_inventory":
+					destination_label = "商品库存"
 			# A play-asset cost is not an acquisition cash receipt.
 			var payment := "免费取得" if kind == "commodity_card" else "已购入"
 			_append_local_public_feedback({
 				"actor_label": "你",
 				"action_label": "取得" if kind == "commodity_card" else "购买",
 				"subject_label": _track_item_public_name(item),
-				"target_label": destination_text,
+				"target_label": destination_label,
 				"cost_label": payment,
 				"status_label": "RESOLVED",
 				"result_label": "成功",
-			})
-			var message := "购买成功 · %s · 去向 %s" % [payment, destination_text]
-			if (
-				kind == "normal_card"
-				and receipt.get("combat_card_domain") == "monster"
-				and destination.to_lower() in ["discard", "personal_discard"]
-			):
-				message = "怪兽牌已入个人弃牌堆。维护补手时若抽牌堆为空，洗回后才有机会抽到。"
+			}, "", true)
+			var message := "购买成功 · %s · 去向 %s" % [payment, destination_label]
+			if destination_label == "弃牌堆":
+				message = "购买成功 · %s · 已进入弃牌堆，后续洗牌后可抽到" % payment
+				if kind == "normal_card" and receipt.get("combat_card_domain") == "monster":
+					message = "怪兽牌已入个人弃牌堆。维护补手时若抽牌堆为空，洗回后才有机会抽到。"
 			_show_toast(message, true)
 			var acquired_source_id := str(item.get("instance_id", ""))
 			var acquisition_context := (
@@ -9557,8 +9556,16 @@ func _refresh_history() -> void:
 			_latest_owned_card_queue_feedback.clear()
 		else:
 			history_limit -= 1
+	# Public history can already fill every row when a new batch opens.
+	# Keep the local purchase readable behind any still-pending queued action.
+	var purchase := _current_track_purchase_feedback()
+	if not purchase.is_empty():
+		entries.erase(purchase)
+		history_limit -= 1
 	if entries.size() > history_limit:
 		entries.assign(entries.slice(entries.size() - history_limit))
+	if not purchase.is_empty():
+		entries.push_front(purchase)
 	if not current_queue_feedback.is_empty():
 		entries.push_front(current_queue_feedback)
 	var lines: Array[String] = []
@@ -10115,7 +10122,21 @@ func _live_owned_card_queue_feedback() -> Dictionary:
 	return {}
 
 
-func _append_local_public_feedback(entry: Dictionary, queued_action_id := "") -> void:
+func _current_track_purchase_feedback() -> Dictionary:
+	if (
+		_latest_track_purchase_feedback.is_empty()
+		or _v075_snapshot.get("phase") != "submission"
+		or _v075_snapshot.get("viewer_id") != _viewer_player_id
+		or _latest_track_purchase_feedback.viewer != _viewer_player_id
+		or _latest_track_purchase_feedback.match_id != _v075_snapshot.get("match_id")
+		or _latest_track_purchase_feedback.batch != _v075_snapshot.get("batch_number")
+	):
+		return {}
+	var entry: Dictionary = _latest_track_purchase_feedback.entry
+	return entry if _local_public_feedback.has(entry) else {}
+
+
+func _append_local_public_feedback(entry: Dictionary, queued_action_id := "", track_purchase := false) -> void:
 	_local_feedback_sequence += 1
 	var sanitized := {
 		"public_receipt_identity": str(entry.get(
@@ -10131,6 +10152,13 @@ func _append_local_public_feedback(entry: Dictionary, queued_action_id := "") ->
 		"result_label": str(entry.get("result_label", "成功")),
 	}
 	_local_public_feedback.append(sanitized)
+	if track_purchase and not _viewer_player_id.is_empty() and _v075_snapshot.get("viewer_id") == _viewer_player_id:
+		_latest_track_purchase_feedback = {
+			"match_id": _v075_snapshot.get("match_id"), "viewer": _viewer_player_id,
+			"batch": _v075_snapshot.get("batch_number"), "entry": sanitized,
+		}
+	elif sanitized["actor_label"] == "你":
+		_latest_track_purchase_feedback.clear()
 	if not queued_action_id.is_empty():
 		if not _latest_owned_card_queue_feedback.is_empty():
 			_local_public_feedback.erase(_latest_owned_card_queue_feedback["entry"] as Dictionary)
@@ -10836,6 +10864,14 @@ func _refit_root_viewport_height() -> void:
 		_record_v076_projection_section("frame_viewport_height_refit", Time.get_ticks_usec() - started_usec)
 
 
+# Both table widths can wrap the latest purchase onto a second line.
+# A short table keeps its existing feed floor and room for combat controls.
+func _public_feed_height(viewport_size: Vector2, table_height: float) -> float:
+	var compact := viewport_size.x < 1500.0 or viewport_size.y < 880.0
+	var minimum_height := 88.0 if compact else 112.0
+	return clampf(table_height - COMBAT_LAYOUT_MIN_HEIGHT - 5.0, minimum_height, 124.0)
+
+
 func _combat_layout_plan(
 	viewport_size: Vector2,
 	safe_size: Vector2,
@@ -10862,7 +10898,7 @@ func _combat_layout_plan(
 		)
 	)
 	var panel_width := minf(COMBAT_LAYOUT_MAX_WIDTH, available_width)
-	var feed_reserve := 88.0 if layout_mode in ["NARROW", "COMPACT"] else 112.0
+	var feed_reserve := _public_feed_height(resolved_viewport, safe_size.y)
 	var panel_height := clampf(
 		minf(
 			resolved_viewport.y * 0.55,
@@ -11406,7 +11442,7 @@ func _apply_single_viewport_layout() -> void:
 	_right_sidebar.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_right_sidebar.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_right_sidebar.clip_contents = true
-	_public_action_feed_panel.custom_minimum_size.y = 88.0 if compact else 112.0
+	_public_action_feed_panel.custom_minimum_size.y = _public_feed_height(viewport_size, table_height)
 	%DeckLabel.visible = false
 	%DiscardLabel.visible = false
 	%SpecialLabel.visible = false
