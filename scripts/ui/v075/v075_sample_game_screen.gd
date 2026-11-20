@@ -4550,9 +4550,9 @@ func _apply_human_flow_receipt(
 			}, accepted_action_id)
 			_restore_public_arrangement_after_target_selection()
 		else:
-			_show_toast(_submission_asset_rejection_text(str(
-				receipt.get("reason_code", "")
-			)), false)
+			_show_toast(_submission_asset_rejection_text(
+				str(receipt.get("reason_code", "")), str(action_before.get("card_instance_id", ""))
+			), false)
 		_record_action_feedback_latency(action_before)
 		_update_current_action_panel()
 	elif intent_kind in ["commodity.queue", "merge.commodity"]:
@@ -8247,9 +8247,9 @@ func _general_card_face_data(card: Dictionary) -> Dictionary:
 	elif submission_locked:
 		disabled_reason = "本轮已锁定"
 	elif not assets_affordable:
-		disabled_reason = _submission_asset_rejection_text(str(
-			asset_affordability.get("reason_code", "")
-		))
+		var feedback := _submission_asset_feedback(str(asset_affordability.get("reason_code", "")), instance_id)
+		legality_state = str(feedback.legality_state)
+		disabled_reason = str(feedback.disabled_reason)
 	elif matching_actions.is_empty():
 		disabled_reason = "暂无合法目标或资源"
 	var name := str(player.get(
@@ -12428,9 +12428,9 @@ func _confirm_current_action() -> void:
 			var asset_affordability := _card_submission_asset_affordability(_selected_card_id)
 			if not bool(asset_affordability.get("accepted", true)):
 				MonsterConfirmEdge.observe(self, "affordability_rejected", asset_affordability)
-				_current_action_reason.text = _submission_asset_rejection_text(str(
-					asset_affordability.get("reason_code", "")
-				))
+				_current_action_reason.text = _submission_asset_rejection_text(
+					str(asset_affordability.get("reason_code", "")), _selected_card_id
+				)
 				_current_action_reason.visible = true
 				_update_current_action_panel()
 				return
@@ -12678,7 +12678,7 @@ func _update_current_action_panel() -> void:
 			_current_action_reason.text = (
 				"已记录目标，正在同步已结算行动"
 				if facility_sync_pending
-				else _submission_asset_rejection_text(str(asset_affordability.get("reason_code", "")))
+				else _submission_asset_rejection_text(str(asset_affordability.get("reason_code", "")), _selected_card_id)
 				if not assets_affordable
 				else "目标合法，请确认；或取消重新选择"
 				if not _pending_confirm_binding.is_empty()
@@ -13188,8 +13188,52 @@ func _show_toast(message: String, positive: bool) -> void:
 	super._show_toast(PlayerActionFeedback.display_message(display_message, positive), positive)
 
 
-func _submission_asset_rejection_text(reason_code: String) -> String:
-	return PlayerActionFeedback.text_for_reason(reason_code, false, "card.queue")
+func _submission_asset_rejection_text(reason_code: String, card_id: String = "") -> String:
+	return str(_submission_asset_feedback(reason_code, card_id).disabled_reason)
+
+
+func _submission_asset_feedback(reason_code: String, card_id: String) -> Dictionary:
+	var feedback := {
+		"legality_state": "不可用",
+		"disabled_reason": PlayerActionFeedback.text_for_reason(reason_code, false, "card.queue"),
+	}
+	if reason_code != "full_queue_unaffordable" or card_id.is_empty():
+		return feedback
+	if _v075_snapshot.get("phase") != "submission" or _v075_snapshot.get("submission_locked", false):
+		return feedback
+	var projected := _card_submission_asset_affordability(card_id)
+	if projected.get("accepted") != false or projected.get("reason_code") != reason_code:
+		return feedback
+	var card := _hand_card_by_id(card_id)
+	var available := (_v075_snapshot.get("six_color_assets", {}) as Dictionary).get("own_available_assets", {}) as Dictionary
+	var amount: Variant = available.get(card.get("primary_color", ""))
+	var cost: Variant = card.get("primary_asset_cost")
+	if not (amount is int and cost is int) or int(amount) < 0 or int(cost) < 0:
+		return feedback
+	if int(cost) > int(amount):
+		feedback.legality_state = "资产不足"
+	elif int(cost) + _queued_hand_card_cost(str(card.primary_color)) > int(amount):
+		feedback.legality_state = "预算不足"
+		feedback.disabled_reason = "队列预算不足。可先撤回占用同色资产的行动，再打出这张手牌。"
+	return feedback
+
+
+func _queued_hand_card_cost(color: String) -> int:
+	# Only the viewer's editable, escrowed normal cards can free this color's queue budget.
+	var queued_ids := {}
+	var viewer := str(_v075_snapshot.get("viewer_id", ""))
+	for binding: Dictionary in _v075_snapshot.get("queued_actions", []):
+		if binding.get("actor_id") == viewer and binding.get("authority_zone") == "committed_escrow" \
+				and not str(binding.get("action_id", "")).is_empty():
+			queued_ids[binding.get("card_instance_id")] = true
+	var facts := (_v075_snapshot.get("personal_dbg", {}) as Dictionary).get("facts", {}) as Dictionary
+	var total := 0
+	for escrowed: Dictionary in facts.get("committed_escrow", []):
+		if queued_ids.has(escrowed.get("instance_id")) and escrowed.get("primary_color") == color:
+			var cost: Variant = escrowed.get("primary_asset_cost")
+			if cost is int and int(cost) > 0:
+				total += int(cost)
+	return total
 
 func _selected_card_legal_option_count() -> int:
 	if _selected_card_id.is_empty():

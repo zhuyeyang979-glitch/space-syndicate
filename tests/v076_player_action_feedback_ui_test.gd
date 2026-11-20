@@ -125,8 +125,82 @@ func _run() -> void:
 	await process_frame
 	await _test_crowded_purchase_feed()
 	await _test_standard_end_progress()
+	await _test_hand_budget_feedback()
 	print("V076_PLAYER_ACTION_FEEDBACK_UI|fixture_class=UI_FEEDBACK_FIXTURE|passed=%d|total=%d|natural_gameplay=false|human_green=false|production_green=false|details=%s" % [_checks - _failures.size(), _checks, JSON.stringify(_failures)])
 	quit(0 if _failures.is_empty() else 1)
+
+
+func _test_hand_budget_feedback() -> void:
+	var screen := SurfaceScene.instantiate() as Control
+	var face := InteractiveCardScene.instantiate() as Control
+	root.add_child(screen)
+	root.add_child(face)
+	await process_frame
+	var card := {"instance_id": "hand.budget.b", "definition_id": "facility.warehouse.industry.rank_1",
+		"card_type": "facility", "primary_color": "industry", "primary_asset_cost": 1}
+	var queued := {"actor_id": "player.local", "action_id": "action.budget.a", "card_instance_id": "escrow.budget.a",
+		"authority_zone": "committed_escrow"}
+	var earlier := {"instance_id": "escrow.budget.a", "primary_color": "industry", "primary_asset_cost": 1}
+	var option := {"card_instance_id": card.instance_id, "target_slot_id": "slot.budget", "target_region_id": "region.001"}
+	var reason := "full_queue_unaffordable"
+	var wallet_text := "资产不足，卡牌保留在手牌中。"
+	var budget_text := "队列预算不足。可先撤回占用同色资产的行动，再打出这张手牌。"
+	var snapshot := {
+		"viewer_id": "player.local", "phase": "submission", "submission_locked": false, "queued_actions": [queued],
+		"personal_dbg": {"facts": {"hand": [card], "committed_escrow": [earlier]}},
+		"six_color_assets": {"own_available_assets": {"industry": 1}},
+		"submission_asset_affordability_by_card": {card.instance_id: {"accepted": false, "reason_code": reason}},
+		"legal_actions": [option],
+	}
+	screen.set("_v075_snapshot", snapshot)
+	var status := screen.get("_action_status") as Label
+	var data := screen.call("_general_card_face_data", card) as Dictionary
+	face.call("configure", card, data, true)
+	var has_budget_chip := false
+	for child in face.find_children("*", "Label", true, false):
+		if (child as Label).text == "预算不足" and (child as Label).is_visible_in_tree():
+			has_budget_chip = true
+	_expect(has_budget_chip and data.get("disabled") == true and data.get("legality_state") == "预算不足",
+		"same-color queue competition labels the actual disabled hand card")
+	_expect(data.get("disabled_reason") == budget_text and face.tooltip_text.contains(budget_text),
+		"the hand tooltip includes the queue-specific recovery visible in full card details")
+	screen.set("_selected_card_id", card.instance_id)
+	screen.set("_selected_card_definition_id", card.definition_id)
+	screen.set("_current_action_mode", "card_play")
+	screen.set("_pending_confirm_binding", option)
+	screen.call("_update_current_action_panel")
+	_expect((screen.get("_current_action_confirm_button") as Button).disabled and (screen.get("_current_action_reason") as Label).text == budget_text,
+		"selected card confirmation remains disabled with the queue-specific recovery")
+	var receipt := {"intent_kind": "card.queue", "accepted": false, "reason_code": reason}
+	screen.call("apply_receipt", receipt)
+	_expect(status.text == budget_text, "a current card queue rejection preserves the matching budget guidance")
+	snapshot.six_color_assets.own_available_assets.industry = 0
+	data = screen.call("_general_card_face_data", card)
+	_expect(data.get("legality_state") == "资产不足" and data.get("disabled_reason") == wallet_text,
+		"an individually unaffordable card reports an asset shortage even with a paid queue row")
+	snapshot.six_color_assets.own_available_assets.industry = 1
+	for alternative in [earlier.merged({"primary_color": "life"}, true), earlier.merged({"primary_asset_cost": 0}, true),
+			earlier.merged({"instance_id": "different.escrow"}, true)]:
+		snapshot.personal_dbg.facts.committed_escrow = [alternative]
+		data = screen.call("_general_card_face_data", card)
+		_expect(data.get("disabled_reason") == wallet_text and data.get("legality_state") == "不可用",
+			"unrelated, free or unmatched escrow cannot imply that withdrawing releases the required budget")
+	snapshot.personal_dbg.facts.committed_escrow = [earlier]
+	snapshot.submission_locked = true
+	data = screen.call("_general_card_face_data", card)
+	_expect(data.get("disabled_reason") == "本轮已锁定", "locked queues keep their existing feedback")
+	snapshot.submission_locked = false
+	snapshot.queued_actions = []
+	snapshot.personal_dbg.facts.committed_escrow = []
+	data = screen.call("_general_card_face_data", card)
+	_expect(data.get("disabled_reason") == wallet_text, "unexplained refusal with an empty queue cannot advise withdrawal")
+	snapshot.submission_asset_affordability_by_card[card.instance_id] = {"accepted": true, "reason_code": "none"}
+	data = screen.call("_general_card_face_data", card)
+	_expect(data.get("legality_state") == "可出牌" and data.get("disabled") == false and data.get("disabled_reason") == "",
+		"the same hand card clears budget guidance when the owner allows it again")
+	face.queue_free()
+	screen.queue_free()
+	await process_frame
 
 
 func _expect(condition: bool, message: String) -> void:
