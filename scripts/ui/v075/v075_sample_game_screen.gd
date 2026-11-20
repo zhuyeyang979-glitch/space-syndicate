@@ -800,6 +800,8 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout_bottom_countdown)
 	_header_utility_spacer.item_rect_changed.connect(_layout_bottom_countdown)
 	super._ready()
+	for overlay: Control in [_start_overlay, _region_popup, _settlement_overlay, _questionnaire.get_node("%QuestionnaireRoot")]:
+		overlay.visibility_changed.connect(_sync_hand_keyboard_access)
 	# Keyboard queue navigation stays visible inside its own scroll viewport.
 	var queue_scroll := _queue_rail.get_parent() as ScrollContainer
 	queue_scroll.follow_focus = true
@@ -1889,7 +1891,9 @@ func record_presentation_input_response(
 
 
 func set_presentation_loading_active(active: bool) -> void:
-	_table_loading_visible = active
+	if _table_loading_visible != active:
+		_table_loading_visible = active
+		_sync_hand_keyboard_access()
 	if (
 		is_instance_valid(_presentation_animation_director)
 		and _presentation_animation_director.has_method("set_loading_active")
@@ -8012,6 +8016,8 @@ func _sync_commodity_card_rail(rail: Control, inventory: Array, preview := false
 
 
 func _render_general_hand(facts: Dictionary) -> void:
+	var staging := _v076_screen_steps_blocks_input()
+	var keyboard_blocked := staging or not _table_keyboard_shortcuts_allowed()
 	var existing_cards: Dictionary = {}
 	for child_variant in _hand_rail.get_children():
 		var child := child_variant as Control
@@ -8043,7 +8049,6 @@ func _render_general_hand(facts: Dictionary) -> void:
 			)
 			if card == null:
 				continue
-			card.set_hand_keyboard_blocked(_commercial_menu_is_visible())
 			card.activated.connect(_on_hand_face_activated.bind(card))
 			card.drag_started.connect(_on_hand_card_dragged)
 			card.hover_summary.connect(
@@ -8053,11 +8058,12 @@ func _render_general_hand(facts: Dictionary) -> void:
 				_on_hand_card_selection_presentation_finished
 			)
 			_hand_rail.add_child(card)
+		card.set_hand_keyboard_blocked(keyboard_blocked)
 		var face_data: Dictionary = _general_card_face_data(payload)
-		if _v076_screen_steps_blocks_input():
+		if staging:
 			face_data["disabled"] = true
 			face_data["disabled_reason"] = "界面正在同步，请稍候"
-		card.configure(payload, face_data, not _v076_screen_steps_blocks_input())
+		card.configure(payload, face_data, not staging)
 		card.set_selected(
 			instance_id == _selected_card_id
 		)
@@ -9893,9 +9899,7 @@ func _commercial_menu_is_visible() -> bool:
 func _on_commercial_menu_visibility_changed() -> void:
 	var menu_open := _commercial_menu_is_visible()
 	_virtual_target_rail.set_process_unhandled_key_input(not menu_open)
-	for child in _hand_rail.get_children():
-		if child is V075InteractiveCardFace:
-			(child as V075InteractiveCardFace).set_hand_keyboard_blocked(menu_open)
+	_sync_hand_keyboard_access()
 	if not menu_open:
 		return
 	var drag_was_active := _manual_drag_active
@@ -9911,6 +9915,15 @@ func _on_commercial_menu_visibility_changed() -> void:
 	if drag_was_active and is_instance_valid(_central_public_action_arrangement) \
 			and _central_public_action_arrangement.has_method("end_drag_drop_mode"):
 		_central_public_action_arrangement.call("end_drag_drop_mode")
+
+
+func _sync_hand_keyboard_access() -> void:
+	if not is_node_ready() or not is_visible_in_tree():
+		return
+	var blocked := _v076_screen_steps_blocks_input() or not _table_keyboard_shortcuts_allowed()
+	for child in _hand_rail.get_children():
+		if child is V075InteractiveCardFace:
+			(child as V075InteractiveCardFace).set_hand_keyboard_blocked(blocked)
 
 
 func _table_keyboard_shortcuts_allowed() -> bool:
@@ -9930,13 +9943,20 @@ func _shortcut_input(event: InputEvent) -> void:
 		return
 	if not _table_keyboard_shortcuts_allowed() or _v076_screen_steps_blocks_input() or _v076_facility_publication_busy():
 		return
+	var destination: V075InteractiveCardFace
 	for child in _hand_rail.get_children():
 		var card := child as V075InteractiveCardFace
-		if card != null and card.focus_mode == Control.FOCUS_ALL and card.is_visible_in_tree():
-			card.grab_focus()
-			if card.has_focus():
-				get_viewport().set_input_as_handled()
-			return
+		if card == null or card.focus_mode != Control.FOCUS_ALL or not card.is_visible_in_tree():
+			continue
+		if not card.is_play_disabled():
+			destination = card
+			break
+		if destination == null:
+			destination = card
+	if destination != null:
+		destination.grab_focus()
+		if destination.has_focus():
+			get_viewport().set_input_as_handled()
 
 
 func _input(event: InputEvent) -> void:
@@ -10010,6 +10030,8 @@ func _hand_payload_at_position(position: Vector2) -> Dictionary:
 		var card := child as Control
 		if not card.is_visible_in_tree() or not card.get_global_rect().has_point(position):
 			continue
+		if card is V075InteractiveCardFace and not (card as V075InteractiveCardFace).can_start_card_drag():
+			return {}
 		var payload := card.call("payload") as Dictionary
 		if not payload.is_empty() and payload.has("instance_id"):
 			return payload.duplicate(true)
@@ -14402,6 +14424,8 @@ func _v076_screen_steps_gate_cards() -> void:
 				continue
 			var payload: Dictionary = child.call("payload") as Dictionary
 			var display: Dictionary = child.call("presentation_data") as Dictionary
+			if rail == _hand_rail:
+				(child as V075InteractiveCardFace).set_hand_keyboard_blocked(true)
 			display["disabled"] = true
 			display["disabled_reason"] = "界面正在同步，请稍候"
 			child.call("configure", payload, display, false)

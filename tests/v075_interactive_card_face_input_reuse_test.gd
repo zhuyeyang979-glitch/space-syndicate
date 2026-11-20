@@ -1,6 +1,8 @@
 extends SceneTree
 
 const CardScene := preload("res://scenes/ui/v075/V075InteractiveCardFace.tscn")
+const SurfaceScene := preload("res://scenes/ui/v075/V075SampleGameScreen.tscn")
+const Detail := preload("res://scripts/ui/v076/v076_readable_card_detail.gd")
 const CountingCardFace := preload("res://tests/support/v075_counting_card_face.gd")
 
 var _failures: Array[String] = []
@@ -83,8 +85,94 @@ func _run() -> void:
 	card.queue_free()
 	empty_card.queue_free()
 	await process_frame
+	await _check_blocked_hand_inspection()
 	print(JSON.stringify({"schema": "V075InteractiveCardFaceInputReuseTestV1", "status": "PASS" if _failures.is_empty() else "FAIL", "natural_gameplay": false, "assertions": _assertions, "failures": _failures}))
 	quit(0 if _failures.is_empty() else 1)
+
+
+func _check_blocked_hand_inspection() -> void:
+	root.size = Vector2i(1600, 960)
+	var screen := SurfaceScene.instantiate() as Control
+	root.add_child(screen)
+	await process_frame
+	(screen.get("_start_overlay") as Control).hide()
+	var rail := screen.get("_hand_rail") as Control
+	var track := V074TrackCardButton.new()
+	(screen.get("_track_rail") as Control).add_child(track)
+	var card := CardScene.instantiate() as V075InteractiveCardFace
+	var playable := CardScene.instantiate() as V075InteractiveCardFace
+	rail.add_child(card)
+	rail.add_child(playable)
+	var payload := {"instance_id": "hand.blocked", "authority_zone": "general_hand", "projection_role": "private_hand_card"}
+	var reason := "队列预算不足。可先撤回占用同色资产的行动，再打出这张手牌。"
+	var data := {"name": "仓储设施", "type": "设施", "disabled": true, "disabled_reason": reason}
+	var available := data.merged({"disabled": false, "disabled_reason": ""}, true)
+	card.configure(payload, data, true)
+	playable.configure(payload.merged({"instance_id": "hand.playable"}, true), available, true)
+	var activations: Array[String] = []
+	card.activated.connect(func(item: Dictionary) -> void: activations.append(str(item.instance_id)))
+	await process_frame
+	await process_frame
+
+	_check(card.focus_mode == Control.FOCUS_ALL, "the owned blocked hand card is available to keyboard inspection")
+	track.grab_focus()
+	await _tap_key(KEY_H)
+	_check(playable.has_focus(), "H keeps the first playable card as its destination in a mixed hand")
+	await _tap_key(KEY_TAB, true)
+	_check(card.has_focus(), "reverse Tab reaches the adjacent blocked card")
+	playable.hide()
+	track.grab_focus()
+	await _tap_key(KEY_H)
+	_check(card.has_focus(), "H reaches the first inspectable card when none can be played")
+
+	if card.has_focus():
+		await _tap_key(KEY_ENTER)
+		await _tap_key(KEY_SPACE)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	card.call("_gui_input", click)
+	card.call("_on_face_gui_input", click)
+	_check(activations.is_empty() and not card.debug_snapshot().drag_candidate, "blocked activation and left press do not play a card or arm dragging")
+	var center := card.get_global_rect().get_center()
+	var manual: Dictionary = screen.call("_hand_payload_at_position", center)
+	_check(card.call("_get_drag_data", Vector2.ZERO) == null and manual.is_empty(), "both native and manual drag sources reject the blocked card")
+	if card.has_focus():
+		await _tap_key(KEY_F10, true)
+	var panel := Detail.active_for(card)
+	var body := panel.find_child("ReadableCardDetailBody", true, false) as Label if panel != null else null
+	var scroll := panel.find_child("ReadableCardDetailScroll", true, false) as Control if panel != null else null
+	_check(panel != null and panel.is_visible_in_tree() and panel.get("_source_instance_id") == card.get_instance_id() and body != null and body.text.contains(reason) and scroll != null and scroll.has_focus(),
+		"Shift+F10 opens the real detail for the blocked card with its current restriction")
+	if panel != null:
+		await _tap_key(KEY_ESCAPE)
+	_check(card.has_focus() and Detail.active_for(card) == null and activations.is_empty(), "Escape closes read-only detail and returns focus to the same blocked card")
+
+	var popup := screen.get("_region_popup") as Control
+	popup.show()
+	_check(card.focus_mode == Control.FOCUS_NONE and not card.has_focus(), "table overlays exclude the blocked hand card from keyboard focus")
+	popup.hide()
+	card.configure(payload, available, true)
+	card.grab_focus()
+	await _tap_key(KEY_ENTER)
+	manual = screen.call("_hand_payload_at_position", center)
+	_check(activations == ["hand.blocked"] and manual == payload, "restoring playability restores one keyboard activation and the original drag payload")
+	card.configure(payload.merged({"projection_role": "public_card"}, true), data, true)
+	_check(card.focus_mode == Control.FOCUS_NONE and not card.has_focus(), "a non-private projection cannot acquire the hand inspection shortcut")
+	screen.queue_free()
+	await process_frame
+
+
+func _tap_key(code: Key, shift := false) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.window_id = root.get_window_id()
+		event.keycode = code
+		event.physical_keycode = code
+		event.pressed = pressed
+		event.shift_pressed = shift
+		root.push_input(event, true)
+		await process_frame
 
 
 func _make_card() -> Control:

@@ -177,10 +177,7 @@ func card_face() -> SpaceSyndicateCardFace:
 
 
 func debug_snapshot() -> Dictionary:
-	var disabled := bool(_presentation_data.get(
-		"disabled",
-		_payload.get("disabled", false)
-	))
+	var disabled := is_play_disabled()
 	return {
 		"instance_id": str(_payload.get("instance_id", "")),
 		"card_definition_id": str(_payload.get(
@@ -218,7 +215,7 @@ func _on_face_clicked(_data: Dictionary) -> void:
 	ReadableCardDetail.close_for(self)
 	if _is_inspection_only_card():
 		open_readable_detail()
-	if bool(_presentation_data.get("disabled", _payload.get("disabled", false))):
+	if is_play_disabled():
 		return
 	activated.emit(_payload.duplicate(true))
 
@@ -230,15 +227,22 @@ func set_hand_keyboard_blocked(blocked: bool) -> void:
 	_update_hand_keyboard_focus_mode()
 
 
-func _hand_keyboard_enabled() -> bool:
+func is_play_disabled() -> bool:
+	return bool(_presentation_data.get("disabled", _payload.get("disabled", false)))
+
+
+func can_start_card_drag() -> bool:
+	return _draggable and not _payload.is_empty() and not is_play_disabled()
+
+
+func _hand_keyboard_inspectable() -> bool:
 	return not _hand_keyboard_blocked \
 		and _payload.get("authority_zone") == "general_hand" \
-		and _payload.get("projection_role") == "private_hand_card" \
-		and not bool(_presentation_data.get("disabled", _payload.get("disabled", false)))
+		and _payload.get("projection_role") == "private_hand_card"
 
 
 func _update_hand_keyboard_focus_mode() -> void:
-	var enabled := _hand_keyboard_enabled()
+	var enabled := _hand_keyboard_inspectable()
 	var next_mode := Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
 	if focus_mode == next_mode:
 		return
@@ -272,15 +276,16 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventKey and has_focus() and focus_mode == Control.FOCUS_ALL:
 		var key := event as InputEventKey
 		if key.pressed and key.keycode == KEY_F10 and key.shift_pressed \
-				and not key.ctrl_pressed and not key.alt_pressed and not key.meta_pressed and _hand_keyboard_enabled():
+				and not key.ctrl_pressed and not key.alt_pressed and not key.meta_pressed and _hand_keyboard_inspectable():
 			if not key.echo:
 				ReadableCardDetail.open_for(self, _presentation_data, false, true)
 			accept_event()
 			return
 		if key.is_action_pressed(&"ui_accept") and not key.is_echo():
-			activating_from_keyboard = true
-			_on_face_clicked(_payload)
-			activating_from_keyboard = false
+			if not is_play_disabled():
+				activating_from_keyboard = true
+				_on_face_clicked(_payload)
+				activating_from_keyboard = false
 			accept_event()
 			return
 	if event is InputEventMouseButton:
@@ -317,14 +322,14 @@ func _on_face_gui_input(event: InputEvent) -> void:
 			return
 		if detail_button.pressed and detail_button.button_index == MOUSE_BUTTON_LEFT and not _is_inspection_only_card():
 			ReadableCardDetail.close_for(self)
-	if bool(_presentation_data.get("disabled", _payload.get("disabled", false))):
+	if is_play_disabled():
 		return
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
 		if button.button_index != MOUSE_BUTTON_LEFT:
 			return
 		if button.pressed:
-			_drag_candidate = _draggable and not _payload.is_empty()
+			_drag_candidate = can_start_card_drag()
 			_drag_gesture_started = false
 			_drag_start_position = button.position
 		else:
@@ -380,9 +385,7 @@ func _drag_preview() -> Control:
 
 
 func _get_drag_data(_at_position: Vector2) -> Variant:
-	if not _draggable or _payload.is_empty() or bool(
-		_presentation_data.get("disabled", _payload.get("disabled", false))
-	):
+	if not can_start_card_drag():
 		return null
 	ReadableCardDetail.close_for(self)
 	set_drag_preview(_drag_preview())
@@ -406,10 +409,7 @@ func _apply_visual_state(animated: bool) -> void:
 		-HOVER_LIFT_PX if _hovered else -SELECT_LIFT_PX if _selected else 0.0
 	)
 	_face.pivot_offset = _face.size * 0.5
-	var disabled := bool(_presentation_data.get(
-		"disabled",
-		_payload.get("disabled", false)
-	))
+	var disabled := is_play_disabled()
 	var drop_valid := bool(_presentation_data.get(
 		"drop_valid",
 		not disabled
