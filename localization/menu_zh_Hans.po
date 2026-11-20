@@ -1,0 +1,18 @@
+msgid ""
+msgstr ""
+"Language: zh_Hans\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Credits"
+msgstr "制作人员"
+
+msgid "Reduced Motion"
+msgstr "减少动态效果"
+
+msgid "Screen Shake"
+msgstr "屏幕震动"
+
+msgid "设置 SETTINGS"
+msgstr "设置"

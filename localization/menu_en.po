@@ -1,0 +1,251 @@
+msgid ""
+msgstr ""
+"Language: en\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "太空辛迪加｜星球赌桌"
+msgstr "Space Syndicate"
+
+msgid "秘密建城 · 匿名出牌 · 怪兽赌局\n控制区域，推进GDP，接受公开审计。"
+msgstr "Build in secret, play anonymously and wager on monsters.\nControl regions, grow GDP and face a public audit."
+
+msgid "星球赌桌大厅：保存、开局、继续和资料库入口。"
+msgstr "Start or resume a game, load a save, or browse the card library."
+
+msgid "主菜单保留开新一桌、继续牌桌、资料库和游戏规则。"
+msgstr "Start a game, return to the table, browse cards, or read the rules."
+
+msgid "标准局｜设施行动与终局排名"
+msgstr "Standard Game · Facilities and Final Standings"
+
+msgid "星球赌桌｜控区、GDP与公开审计"
+msgstr "Territory, GDP and Public Audits"
+
+msgid "设施行动达到全桌目标且完成首个大轮后结算。先比设施数，再比六色总资产，最后按公开席位顺序排名。"
+msgstr "The game ends after the table reaches its facility-action target and completes its first full round. Facilities rank first, then total assets across all six colors, then seat order."
+
+msgid "标准终局：全场设施行动达到本局目标后结算；胜者按设施、资产、座位顺序比较。"
+msgstr "The game ends when the table reaches its facility-action target. Compare facilities, then assets, then seat order."
+
+msgid "星球赌桌大厅"
+msgstr "Table Lobby"
+
+msgid "牌桌大厅"
+msgstr "Lobby"
+
+msgid "选牌｜选目标｜锁定提交"
+msgstr "Choose a card, select a target, then lock in."
+
+msgid "建城｜怪兽｜下注｜推理"
+msgstr "Cities, monsters, wagers and deduction"
+
+msgid "首屏只保留开桌前必须知道的桌面身份。"
+msgstr "Game format and victory conditions."
+
+msgid "选择你的下一步"
+msgstr "Choose Your Next Move"
+
+msgid "主菜单只显示当前可用的正常游戏入口。"
+msgstr "Choose an action from the lobby."
+
+msgid "席位 3-8｜真人对 AI"
+msgstr "3–8 seats · Solo vs. AI"
+
+msgid "真人玩家对2-7个电脑对手。"
+msgstr "Play against 2–7 computer opponents."
+
+msgid "目标｜席位数 × 2"
+msgstr "Target · 2 per seat"
+
+msgid "每成功结算一次设施行动，全桌公共进度加 1。"
+msgstr "Each successful facility action adds one to the table’s shared progress."
+
+msgid "开局 怪兽｜先压上桌"
+msgstr "Opening · Commit a monster"
+
+msgid "新局在开局准备里选择起始怪兽。"
+msgstr "Choose your starting monster during setup."
+
+msgid "排名｜设施优先"
+msgstr "Ranking · Facilities first"
+
+msgid "设施数相同时比较六色总资产，再按公开席位顺序决定名次。"
+msgstr "Tied on facilities? Compare total assets across all six colors, then seat order."
+
+msgid "牌轨 匿名｜亮牌不亮人"
+msgstr "Card track · Anonymous play"
+
+msgid "出牌公开，牌主隐藏。"
+msgstr "Played cards are public. Their owners stay hidden."
+
+msgid "教学章节"
+msgstr "Tutorial Chapters"
+
+msgid "入门"
+msgstr "Learn"
+
+msgid "开桌"
+msgstr "Play"
+
+msgid "资料"
+msgstr "Reference"
+
+msgid "主命令"
+msgstr "Action"
+
+msgid "从零建造：目标、重试和本机进度"
+msgstr "Learn one objective at a time. Progress is saved on this device."
+
+msgid "选择教学关卡"
+msgstr "Choose a tutorial chapter."
+
+msgid "请先完成当前对局"
+msgstr "Finish the current game first."
+
+msgid "开始新局"
+msgstr "New Game"
+
+msgid "设置席位、地图和种子"
+msgstr "Choose seats, map and seed."
+
+msgid "先设置席位、AI、角色与起始怪兽牌"
+msgstr "Choose seats, opponents, characters and starting monsters."
+
+msgid "当前对局进行中，请先继续牌桌"
+msgstr "A game is in progress. Return to the table to continue."
+
+msgid "进入开局准备"
+msgstr "Open game setup."
+
+msgid "完成当前对局后可开始新局"
+msgstr "Finish the current game to start a new one."
+
+msgid "资料库"
+msgstr "Card Library"
+
+msgid "浏览标准牌与起始牌的公开定义"
+msgstr "Browse standard cards and starting cards."
+
+msgid "继续牌桌"
+msgstr "Resume Game"
+
+msgid "暂无牌桌"
+msgstr "No Active Game"
+
+msgid "回到当前星球"
+msgstr "Return to your game."
+
+msgid "先开新一桌。"
+msgstr "Start a new game first."
+
+msgid "标准局·真实商品经济（候选）"
+msgstr "Commodity Economy (Preview)"
+
+msgid "真实商品产销、仓储与物流。全场设施行动达到本局目标且完成首个大轮后结算。依次比较设施数、六色总资产和公开席位顺序，GDP不直接判胜。仅支持新局，暂不支持中途保存。"
+msgstr "Produce, trade, store and transport goods. The game ends after the facility target and first full round are complete. Rank by facilities, total assets and seat order. GDP does not decide the winner. Start a new game to play. Midgame saves are unavailable."
+
+msgid "真实商品产销、仓储与物流；全场设施行动达到本局目标后结算；胜者仍按设施、资产、座位比较，GDP不直接判胜。仅支持新局，暂不支持中途保存。"
+msgstr "Produce, trade, store and transport goods. Meet the facility-action target to end the game. Rank by facilities, assets and seat order. Start a new game to play. Midgame saves are unavailable."
+
+msgid "游戏规则"
+msgstr "Rules"
+
+msgid "设置"
+msgstr "Settings"
+
+msgid "读取局面"
+msgstr "Load Game"
+
+msgid "退出游戏"
+msgstr "Quit Game"
+
+msgid "存档：本局暂不支持中途保存。"
+msgstr "Midgame saves are unavailable in this game."
+
+msgid "返回"
+msgstr "Back"
+
+msgid "返回大厅"
+msgstr "Back to Lobby"
+
+msgid "返回主菜单"
+msgstr "Main Menu"
+
+msgid "调整声音、窗口、语言和可访问性。"
+msgstr "Adjust sound, display, language and accessibility."
+
+msgid "设置 SETTINGS"
+msgstr "Settings"
+
+msgid "调整声音、窗口、可访问性和提示反馈。设置只改变呈现层。"
+msgstr "Adjust sound, display, accessibility and tooltips."
+
+msgid "主音量"
+msgstr "Master Volume"
+
+msgid "音乐音量"
+msgstr "Music Volume"
+
+msgid "音效音量"
+msgstr "Sound Effects"
+
+msgid "窗口模式"
+msgstr "Window Mode"
+
+msgid "分辨率"
+msgstr "Resolution"
+
+msgid "语言"
+msgstr "Language"
+
+msgid "缩短移动与震屏"
+msgstr "Reduce motion and camera movement"
+
+msgid "允许轻微震屏"
+msgstr "Allow light screen shake"
+
+msgid "提示延迟（毫秒）"
+msgstr "Tooltip Delay (ms)"
+
+msgid "设置尚未应用。"
+msgstr "Apply to save your changes."
+
+msgid "设置已应用（仅影响呈现与输入反馈）"
+msgstr "Settings applied."
+
+msgid "本次语言已切换，但无法保存供下次启动使用。"
+msgstr "Language changed for this session. The preference could not be saved."
+
+msgid "应用设置"
+msgstr "Apply Settings"
+
+msgid "窗口化"
+msgstr "Windowed"
+
+msgid "全屏"
+msgstr "Fullscreen"
+
+msgid "简体中文"
+msgstr "Simplified Chinese"
+
+msgid "存档：运行时恢复服务不可用。"
+msgstr "Save restoration is unavailable."
+
+msgid "暂停菜单"
+msgstr "Pause Menu"
+
+msgid "游戏已暂停。"
+msgstr "Game paused."
+
+msgid "继续游戏"
+msgstr "Resume Game"
+
+msgid "只显示本页操作。"
+msgstr "Actions for this page."
+
+msgid "设置｜返回上级"
+msgstr "Settings · Back"
+
+msgid "牌桌状态速览。"
+msgstr "Game overview."

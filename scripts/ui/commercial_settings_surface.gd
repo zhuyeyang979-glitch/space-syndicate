@@ -16,7 +16,7 @@ const DEFAULT_SETTINGS := {
 	"sfx_volume": 0.85,
 	"window_mode": "windowed",
 	"resolution": "1600x960",
-	"language": "zh-Hans",
+	"language": "en",
 	"reduced_motion": false,
 	"screen_shake": true,
 	"tooltip_delay_ms": 420,
@@ -119,7 +119,7 @@ func _apply_snapshot_to_controls() -> void:
 	tooltip_delay.value = float(_snapshot.get("tooltip_delay_ms", 420))
 	_select_metadata(window_mode, str(_snapshot.get("window_mode", "windowed")))
 	_select_metadata(resolution, str(_snapshot.get("resolution", "1600x960")))
-	_select_metadata(language, str(_snapshot.get("language", "zh-Hans")))
+	_select_metadata(language, str(_snapshot.get("language", "en")))
 
 
 func _select_metadata(option: OptionButton, value: String) -> void:
@@ -146,6 +146,10 @@ func _on_apply_pressed() -> void:
 	_apply_count += 1
 	status_label.text = "设置已应用（仅影响呈现与输入反馈）"
 	settings_changed.emit(_snapshot.duplicate(true))
+
+
+func show_language_save_error() -> void:
+	status_label.text = "本次语言已切换，但无法保存供下次启动使用。"
 
 
 func _normalized_settings_snapshot(
@@ -187,7 +191,7 @@ func _normalized_settings_snapshot(
 	normalized["language"] = _normalized_string_setting(
 		source,
 		"language",
-		str(normalized.get("language", "zh-Hans")),
+		str(normalized.get("language", "en")),
 		LANGUAGES
 	)
 	normalized["reduced_motion"] = _normalized_bool_setting(

@@ -554,7 +554,7 @@ func _audit_settings_to_screen_chain() -> void:
 		"presentation_settings_consumers",
 		{}
 	) as Dictionary
-	_expect(int(menu_debug.get("presentation_settings_owner_count", 0)) == 1 and bool(menu_debug.get("presentation_settings_session_only", false)), "MenuLifecycle remains the single session settings owner")
+	_expect(int(menu_debug.get("presentation_settings_owner_count", 0)) == 1 and menu_debug.get("persistent_presentation_settings_fields", []) == ["language"], "MenuLifecycle owns the settings snapshot and only language persists")
 	_expect(int(screen_debug.get("presentation_settings_owner_count", -1)) == 0, "production Screen consumes settings without becoming an owner")
 	_expect(int(screen_debug.get("presentation_settings_consumer_count", 0)) == 7, "production Screen propagates settings to all seven presentation consumers")
 	for consumer_id in ["director", "deck", "combat", "facility_map", "track", "public_resolution", "audio"]:

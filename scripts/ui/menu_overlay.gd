@@ -34,6 +34,8 @@ signal application_intent_requested(intent: IntelApplicationIntent)
 @onready var codex_surface: Control = %CodexCompendiumSurface
 @onready var run_save_label: Label = %MenuRunSaveLabel
 
+@onready var _default_backdrop_color := color
+
 var _root_table_menu := false
 var _compact_page := false
 var _body_detail_available := false
@@ -50,6 +52,7 @@ func present_menu_shell(data: Dictionary) -> void:
 	var body_text := str(data.get("body", ""))
 	var root_table_menu := bool(data.get("root_table_menu", false))
 	var compact_page := bool(data.get("compact_page", false))
+	color = Color(_default_backdrop_color, 1.0) if data.get("opaque_backdrop", false) else _default_backdrop_color
 	_root_table_menu = root_table_menu
 	_compact_page = compact_page
 	title_label.text = title_text

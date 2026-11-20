@@ -91,7 +91,7 @@ const DEFAULT_PRESENTATION_SETTINGS := {
 	"sfx_volume": 0.85,
 	"window_mode": "windowed",
 	"resolution": "1600x960",
-	"language": "zh-Hans",
+	"language": "en",
 	"reduced_motion": false,
 	"screen_shake": true,
 	"tooltip_delay_ms": 420,

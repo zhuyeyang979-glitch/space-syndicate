@@ -36,4 +36,5 @@ enabled=PackedStringArray("res://addons/space_syndicate_design_qa/plugin.cfg", "
 
 [internationalization]
 
-locale/translations=PackedStringArray("res://localization/v05/player_text_zh_Hans.po")
+locale/translations=PackedStringArray("res://localization/v05/player_text_zh_Hans.po", "res://localization/menu_en.po", "res://localization/menu_zh_Hans.po")
+locale/fallback=""

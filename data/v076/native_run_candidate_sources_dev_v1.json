@@ -101,7 +101,7 @@
   },
   {
     "path": "scripts/runtime/menu_lifecycle_application_flow_controller.gd",
-    "sha256": "c0e8ee6c0f4015cb9d9cace2ace0e4072862ba39817a29fb232bd178f242fdad"
+    "sha256": "70daa728a0b75bb1de381eae132000bb7c744cc8e381f3ca1aff5de234a1ec17"
   },
   {
     "path": "scripts/ui/bottom_countdown_bar.gd",
@@ -117,7 +117,7 @@
   },
   {
     "path": "scripts/ui/menu_overlay.gd",
-    "sha256": "55ae2b70c5dd4590df46b4b7a9b9d1c31e1d6da1becbf73c4e80df9c6a3266a6"
+    "sha256": "90bd2ec41ccb5a9caaf1e675068a36bf6c39344e9a70e215ce6eddb157c7623d"
   },
   {
     "path": "scripts/ui/menu_root_lobby.gd",
@@ -169,7 +169,7 @@
   },
   {
     "path": "scripts/ui/v075/v075_sample_game_screen.gd",
-    "sha256": "12ec77507007fb196f0f132951d5c70d8a1932c4fdc90a12a3d5778c9ae3afe6"
+    "sha256": "344e840c42de005982e64eed2a8dd5764a6e87d7aa72bea19b5ecfd8c2b0d0de"
   },
   {
     "path": "scripts/ui/v076/v076_chapter_goal_readable_layout.gd",

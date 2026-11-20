@@ -20,13 +20,14 @@ const STANDARD_ECONOMIC_SETUP_META := &"space_syndicate_pending_standard_economi
 const PRESENTATION_WINDOW_MODES := ["windowed", "fullscreen"]
 const PRESENTATION_RESOLUTIONS := ["1366x768", "1600x960", "1920x1080"]
 const PRESENTATION_LANGUAGES := ["zh-Hans", "en"]
+const LANGUAGE_PREFERENCE_PATH := "user://presentation_language.cfg"
 const DEFAULT_PRESENTATION_SETTINGS := {
 	"master_volume": 1.0,
 	"music_volume": 0.75,
 	"sfx_volume": 0.85,
 	"window_mode": "windowed",
 	"resolution": "1600x960",
-	"language": "zh-Hans",
+	"language": "en",
 	"reduced_motion": false,
 	"screen_shake": true,
 	"tooltip_delay_ms": 420,
@@ -71,6 +72,7 @@ var _settings_surface: Control
 var _presentation_settings_snapshot: Dictionary = (
 	DEFAULT_PRESENTATION_SETTINGS.duplicate(true)
 )
+var _saved_language := ""
 var _presentation_settings_revision := 1
 var _presentation_settings_change_count := 0
 var _presentation_settings_rejection_count := 0
@@ -85,10 +87,42 @@ func _ready() -> void:
 	set_process_input(false)
 	if Engine.is_editor_hint():
 		return
+	_restore_language_preference()
 	_bind_export_safe_menu_signals()
 	call_deferred("_propagate_presentation_settings_to_game_screen")
 	if open_root_on_ready:
 		call_deferred("_open_initial_root_if_current", _initial_root_open_generation)
+
+
+func _restore_language_preference() -> void:
+	var language := str(DEFAULT_PRESENTATION_SETTINGS.language)
+	if FileAccess.file_exists(LANGUAGE_PREFERENCE_PATH):
+		var config := ConfigFile.new()
+		if config.load(LANGUAGE_PREFERENCE_PATH) == OK:
+			var stored: Variant = config.get_value("presentation", "language", "")
+			if stored in PRESENTATION_LANGUAGES:
+				language = str(stored)
+				_saved_language = language
+	_presentation_settings_snapshot["language"] = language
+	_apply_language(language)
+
+
+func _apply_language(language: String) -> void:
+	TranslationServer.set_locale("zh_Hans" if language == "zh-Hans" else "en")
+	get_window().title = "太空辛迪加" if language == "zh-Hans" else "Space Syndicate"
+
+
+func _save_language_preference(language: String) -> Error:
+	var config := ConfigFile.new()
+	config.set_value("presentation", "language", language)
+	var target := ProjectSettings.globalize_path(LANGUAGE_PREFERENCE_PATH)
+	var temporary := target + ".%d.tmp" % OS.get_process_id()
+	var error := config.save(temporary)
+	if error == OK:
+		error = DirAccess.rename_absolute(temporary, target)
+	if error != OK and FileAccess.file_exists(temporary):
+		DirAccess.remove_absolute(temporary)
+	return error
 
 
 func _invalidate_initial_root_open() -> void:
@@ -280,7 +314,7 @@ func is_quit_confirmation_visible() -> bool:
 
 
 func get_presentation_settings_snapshot() -> Dictionary:
-	"""Return the session-only presentation settings owned by this controller."""
+	"""Return the current presentation settings. Only language persists across launches."""
 	return _presentation_settings_snapshot.duplicate(true)
 
 
@@ -408,7 +442,8 @@ func debug_snapshot() -> Dictionary:
 		"menu_input_response_last_ms": _menu_input_response_last_ms,
 		"menu_input_response_max_ms": _menu_input_response_max_ms,
 		"presentation_settings_owner_count": 1,
-		"presentation_settings_session_only": true,
+		"presentation_settings_session_only": false,
+		"persistent_presentation_settings_fields": ["language"],
 		"instant_test_mode_production_ui_reachable": false,
 		"single_menu_owner": true,
 		"owns_gameplay_state": false,
@@ -451,6 +486,7 @@ func _present_shell(
 		"nav_visible": not root_table_menu,
 		"run_save_visible": show_main_actions,
 		"root_table_menu": root_table_menu,
+		"opaque_backdrop": root_table_menu or title == "设置",
 		"compact_page": compact_page,
 		"quick_nav": _quick_nav_entries(),
 		"quick_nav_active_id": _quick_nav_active_key(title),
@@ -883,6 +919,7 @@ func _on_commercial_settings_changed(snapshot: Dictionary) -> void:
 			"instant_test_mode_production_unreachable"
 		)
 		return
+	var prior_language := str(_presentation_settings_snapshot.language)
 	_presentation_settings_snapshot = _normalized_presentation_settings(
 		snapshot,
 		_presentation_settings_snapshot
@@ -890,6 +927,14 @@ func _on_commercial_settings_changed(snapshot: Dictionary) -> void:
 	_presentation_settings_revision += 1
 	_presentation_settings_change_count += 1
 	_last_presentation_settings_reason = "presentation_settings_applied"
+	var language := str(_presentation_settings_snapshot.language)
+	if language != prior_language:
+		_apply_language(language)
+	if language != _saved_language:
+		if _save_language_preference(language) == OK:
+			_saved_language = language
+		elif is_instance_valid(_settings_surface):
+			_settings_surface.call("show_language_save_error")
 	_propagate_presentation_settings_to_game_screen()
 	presentation_settings_changed.emit(
 		get_presentation_settings_snapshot()
@@ -946,7 +991,7 @@ func _normalized_presentation_settings(
 	normalized["language"] = _normalized_presentation_string(
 		source,
 		"language",
-		str(normalized.get("language", "zh-Hans")),
+		str(normalized.get("language", "en")),
 		PRESENTATION_LANGUAGES
 	)
 	normalized["reduced_motion"] = _normalized_presentation_bool(

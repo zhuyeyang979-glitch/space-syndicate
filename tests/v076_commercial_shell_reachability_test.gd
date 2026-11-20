@@ -59,10 +59,18 @@ func _run() -> void:
 	await process_frame
 	var settings := overlay.find_child("CommercialSettingsSurface", true, false) as Control
 	_expect(settings != null and settings.visible, "settings surface is production reachable")
+	_expect(is_equal_approx((overlay as ColorRect).color.a, 1.0), "the settings backdrop fully covers the table")
 	_expect(context_label != null and not context_label.is_visible_in_tree(),
 		"compact Settings keeps the shared return caption hidden")
 	if settings != null and settings.has_method("debug_snapshot"):
 		var settings_debug := settings.call("debug_snapshot") as Dictionary
+		var lang := settings.get_node("%Language") as OptionButton
+		var stored: String = controller.call("get_presentation_settings_snapshot").language
+		_expect(str(lang.get_selected_metadata()) == stored, "settings opens on the applied language")
+		var wants_english := stored == "en"
+		_expect(TranslationServer.get_locale().get_slice("_", 0) == ("en" if wants_english else "zh"), "menu applies the chosen engine locale")
+		var apply_button := settings.get_node("%ApplySettingsButton") as Button
+		_expect(apply_button.tr(apply_button.text) == ("Apply Settings" if wants_english else "应用设置"), "the visible Apply action follows the language")
 		_expect(bool(settings_debug.get("presentation_only", false)) and not bool(settings_debug.get("owns_gameplay_state", true)), "settings stays outside gameplay authority")
 	var back_button := overlay.find_child("MenuBackButton", true, false) as Button
 	if back_button != null:
