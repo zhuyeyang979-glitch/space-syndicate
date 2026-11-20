@@ -1242,6 +1242,7 @@ func _create_combat_observatory_window(
 	}
 	_combat_observatory_windows[receipt_id] = record
 	_combat_observatory_order.append(receipt_id)
+	select_button.resized.connect(_refresh_observatory_select_copy.bind(record))
 	_combat_observatory_window_create_count += 1
 	_apply_combat_observatory_window_style(receipt_id)
 	return panel
@@ -1691,6 +1692,34 @@ func _notification(what: int) -> void:
 			var popup := record.get("popup_window") as Window
 			if is_instance_valid(popup):
 				popup.title = _observatory_popup_caption(record, bool(record.get("automatic_summary_collapsed", false)))
+			_refresh_observatory_select_copy(record)
+
+
+func _refresh_observatory_select_copy(record: Dictionary) -> void:
+	var button := record.get("select_button") as Button
+	if not is_instance_valid(button):
+		return
+	var full_name := _combat_observatory_event_title(str(record.get("event_kind", "")))
+	var hint := tr("切换到此公开战斗观测窗")
+	var caption := full_name
+	var accessible := ""
+	if bool(record.get("popped_out", false)) and not bool(record.get("expanded", true)):
+		var insets := 0.0
+		for style: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed", &"disabled"]:
+			insets = maxf(insets, button.get_theme_stylebox(style).get_minimum_size().x)
+		var font := button.get_theme_font(&"font")
+		var full_width := font.get_string_size(tr(full_name), HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size(&"font_size")).x
+		if ceilf(full_width) > floorf(button.size.x - insets):
+			caption = "选择"
+		var title := _observatory_popup_caption(record, bool(record.get("automatic_summary_collapsed", false)))
+		hint += "\n" + title
+		accessible = "%s · %s" % [tr("选择"), title]
+	if button.text != caption:
+		button.text = caption
+	if button.tooltip_text != hint:
+		button.tooltip_text = hint
+	if button.accessibility_name != accessible:
+		button.accessibility_name = accessible
 
 
 func _set_observatory_tooltip(control: Control, source: String) -> void:
@@ -1949,6 +1978,7 @@ func _refresh_combat_observatory_header() -> void:
 	var pending_count := 0
 	for record_variant in _combat_observatory_windows.values():
 		var record := record_variant as Dictionary
+		_refresh_observatory_select_copy(record)
 		pinned_count += int(bool(record.get("pinned", false)))
 		expanded_count += int(bool(record.get("expanded", true)))
 		pending_count += int(bool(record.get("animation_pending", false)))

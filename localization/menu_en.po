@@ -2511,3 +2511,6 @@ msgstr "To resolve"
 msgctxt "public_action_mini"
 msgid "待锁定"
 msgstr "To lock"
+
+msgid "选择"
+msgstr "Select"
