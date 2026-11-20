@@ -418,6 +418,8 @@ func _run() -> void:
 		process_frame.disconnect(_mini_observer)
 	_assert_mini_frame_roundoff()
 	await _assert_deferred_resolution_reset(arrangement)
+	await _assert_anchor_retirement_boundaries(arrangement)
+	await _assert_anchor_late_source_boundaries(arrangement)
 	await _assert_resolution_header_projection_continuity(arrangement)
 	arrangement.queue_free()
 	_finish()
@@ -495,6 +497,277 @@ func _assert_deferred_resolution_reset(arrangement: Control) -> void:
 	_expect(terminals == [1, 1], "fresh post-reset receipts each terminate once")
 	arrangement.resolution_presentation_started.disconnect(start_observer)
 	arrangement.resolution_presentation_finished.disconnect(finish_observer)
+
+
+func _assert_anchor_retirement_boundaries(arrangement: Control) -> void:
+	# Real presenter projections replace a queued AI surface before its deferred
+	# first frame. Observe signals and the actual ghost, never advance its tween.
+	arrangement.call("reset_for_new_game", "anchor_retirement_setup")
+	var starts: Array[String] = []
+	var finishes: Array[String] = []
+	var events: Array[Dictionary] = []
+	var on_start: Callable = func(id: String, evidence: Dictionary) -> void:
+		starts.append(id)
+		events.append({"kind": "start", "id": id, "evidence": evidence.duplicate(true), "surface": _anchor_flight_start_surface(arrangement, id)})
+	var on_finish: Callable = func(id: String, evidence: Dictionary) -> void:
+		finishes.append(id)
+		events.append({"kind": "finish", "id": id, "evidence": evidence.duplicate(true)})
+	arrangement.card_transition_started.connect(on_start)
+	arrangement.card_transition_finished.connect(on_finish)
+	var source_rect := Rect2(20, 20, 96, 128)
+	arrangement.call("set_source_anchor_rects", {"ai_seat_01": source_rect})
+	var old_entry := _anchor_fixture_entry("removed")
+	var next_entry := _anchor_fixture_entry("survivor")
+	var old_id := str(old_entry["presentation_correlation_id"])
+	var next_id := str(next_entry["presentation_correlation_id"])
+	var old_checksum := JSON.stringify(old_entry).sha256_text()
+	var next_checksum := JSON.stringify(next_entry).sha256_text()
+	var retired_before := int((arrangement.call("arrangement_debug_snapshot") as Dictionary).get("anchor_transition_retired_count", -1))
+	arrangement.call("apply_public_arrangement", [old_entry], "结算中", "上一批公开牌", "匿名身份保持隐藏。")
+	var queued := arrangement.call("presentation_drain_snapshot") as Dictionary
+	var old_face := _mini_face(arrangement, old_id)
+	_expect(is_instance_valid(old_face) and old_face.is_inside_tree()
+		and int(queued.get("pending_anchor_transition_count", -1)) == 1
+		and int(queued.get("inflight_anchor_transition_count", -1)) == 1,
+		"removed AI card owns a real surface and deferred flight before replacement")
+	# Deliberately no await between these two public projections.
+	arrangement.call("apply_public_arrangement", [next_entry], "结算中", "下一批公开牌", "匿名身份保持隐藏。")
+	_expect(_mini_face(arrangement, old_id) == null and is_instance_valid(_mini_face(arrangement, next_id))
+		and starts.is_empty() and finishes.is_empty(),
+		"next projection removes the old surface before any flight starts")
+	var replacement := await _await_anchor_fixture_drain(arrangement, next_id)
+	var debug := arrangement.call("arrangement_debug_snapshot") as Dictionary
+	var retirement := debug.get("last_anchor_transition_retirement", {}) as Dictionary
+	_expect(_anchor_fixture_drained(replacement["drain"] as Dictionary),
+		"removed unstarted anchor cannot strand pending, inflight or active work")
+	_expect(starts.count(old_id) == 0 and finishes.count(old_id) == 0,
+		"removed prestart card emits neither a fabricated start nor a finish without start")
+	_expect(retired_before >= 0 and int(debug.get("anchor_transition_retired_count", -1)) == retired_before + 1
+		and str(retirement.get("schema", "")) == "V076PublicAnchorTransitionRetirementV1"
+		and str(retirement.get("presentation_id", "")) == old_id
+		and str(retirement.get("reason_code", "")) == "projection_removed_before_start"
+		and retirement.get("start_emitted") == false and retirement.get("finish_emitted") == false,
+		"one exact removed identity retires with an explicit prestart lifecycle witness")
+	_assert_anchor_real_flight(next_entry, source_rect, events, replacement["mid"] as Dictionary, "surviving AI card")
+	_expect(JSON.stringify(old_entry).sha256_text() == old_checksum
+		and JSON.stringify(next_entry).sha256_text() == next_checksum,
+		"replacement preserves both original public entry payloads")
+	var event_count := events.size()
+	arrangement.call("apply_public_arrangement", [next_entry], "结算中", "下一批公开牌", "匿名身份保持隐藏。")
+	for _frame in range(4):
+		await process_frame
+	_expect(events.size() == event_count
+		and _anchor_fixture_drained(arrangement.call("presentation_drain_snapshot") as Dictionary)
+		and int((arrangement.call("arrangement_debug_snapshot") as Dictionary).get("anchor_transition_retired_count", -1)) == retired_before + 1,
+		"repeated surviving projection neither replays its flight nor retires it")
+	print("V076_ANCHOR_RETIREMENT_BOUNDARY|" + JSON.stringify({
+		"case": "replacement", "old_id": old_id, "next_id": next_id,
+		"retirement": retirement, "drain": replacement["drain"], "events": events,
+		"mid": replacement["mid"], "fixture_class": "UI_PRESENTER_FIXTURE",
+	}))
+
+	arrangement.call("reset_for_new_game", "anchor_reset_setup")
+	starts.clear()
+	finishes.clear()
+	events.clear()
+	var reused_entry := _anchor_fixture_entry("reset_reused")
+	var reused_id := str(reused_entry["presentation_correlation_id"])
+	arrangement.call("set_source_anchor_rects", {"ai_seat_01": source_rect})
+	var reset_debug := arrangement.call("arrangement_debug_snapshot") as Dictionary
+	var reset_retired_before := int(reset_debug.get("anchor_transition_retired_count", -1))
+	_expect(reset_retired_before == 0 and (reset_debug.get("last_anchor_transition_retirement", {}) as Dictionary).is_empty(),
+		"a fresh session clears the previous public card retirement record and count")
+	arrangement.call("apply_public_arrangement", [reused_entry], "结算中", "旧局公开牌", "匿名身份保持隐藏。")
+	queued = arrangement.call("presentation_drain_snapshot") as Dictionary
+	_expect(int(queued.get("pending_anchor_transition_count", -1)) == 1
+		and int(queued.get("inflight_anchor_transition_count", -1)) == 1 and starts.is_empty(),
+		"reset boundary begins with a real unstarted AI anchor flight")
+	arrangement.call("reset_for_new_game", "anchor_prestart_reset")
+	# Let queue_free and the old deferred callback finish just as the existing
+	# prestart reset test does; no projection or private ledger is manufactured.
+	for _frame in range(4):
+		await process_frame
+	_expect(starts.is_empty() and finishes.is_empty()
+		and _anchor_fixture_drained(arrangement.call("presentation_drain_snapshot") as Dictionary),
+		"new-game reset discards prestart work without stale start or orphan finish")
+	_expect(int((arrangement.call("arrangement_debug_snapshot") as Dictionary).get("anchor_transition_retired_count", -1)) == reset_retired_before,
+		"an old session reset is not misreported as a current projection retirement")
+	var fresh_entry := reused_entry.duplicate(true)
+	fresh_entry["source_receipt"] = "queue.anchor.reset.new_session"
+	fresh_entry["state"] = "NEW_SESSION_QUEUED"
+	var fresh_checksum := JSON.stringify(fresh_entry).sha256_text()
+	arrangement.call("set_source_anchor_rects", {"ai_seat_01": source_rect})
+	arrangement.call("apply_public_arrangement", [fresh_entry], "结算中", "新局公开牌", "匿名身份保持隐藏。")
+	var fresh := await _await_anchor_fixture_drain(arrangement, reused_id)
+	_expect(_anchor_fixture_drained(fresh["drain"] as Dictionary),
+		"new-session AI flight drains after reuse of the exact public identity")
+	_assert_anchor_real_flight(fresh_entry, source_rect, events, fresh["mid"] as Dictionary, "new-session reused AI identity")
+	_expect(int((arrangement.call("arrangement_debug_snapshot") as Dictionary).get("anchor_transition_retired_count", -1)) == reset_retired_before
+		and JSON.stringify(fresh_entry).sha256_text() == fresh_checksum,
+		"old session cannot retire or overwrite the new session entry")
+	print("V076_ANCHOR_RETIREMENT_BOUNDARY|" + JSON.stringify({
+		"case": "new_game_reset", "reused_id": reused_id, "drain": fresh["drain"],
+		"events": events, "mid": fresh["mid"], "fixture_class": "UI_PRESENTER_FIXTURE",
+	}))
+	arrangement.card_transition_started.disconnect(on_start)
+	arrangement.card_transition_finished.disconnect(on_finish)
+
+
+func _assert_anchor_late_source_boundaries(arrangement: Control) -> void:
+	var source_rect := Rect2(20, 20, 96, 128)
+	for source_case: String in ["empty_layout", "missing_seat"]:
+		arrangement.call("reset_for_new_game", "late_source_" + source_case)
+		for _frame in range(4):
+			await process_frame
+		var events: Array[Dictionary] = []
+		var on_start: Callable = func(id: String, evidence: Dictionary) -> void:
+			events.append({"kind": "start", "id": id, "evidence": evidence.duplicate(true), "surface": _anchor_flight_start_surface(arrangement, id)})
+		var on_finish: Callable = func(id: String, evidence: Dictionary) -> void:
+			events.append({"kind": "finish", "id": id, "evidence": evidence.duplicate(true)})
+		arrangement.card_transition_started.connect(on_start)
+		arrangement.card_transition_finished.connect(on_finish)
+		var anchors := {} if source_case == "empty_layout" else {"ai_seat_02": source_rect}
+		arrangement.call("set_source_anchor_rects", anchors)
+		var old_entry := _anchor_fixture_entry(source_case + ".removed")
+		var next_entry := _anchor_fixture_entry(source_case + ".waiting")
+		var old_id := str(old_entry["presentation_correlation_id"])
+		var next_id := str(next_entry["presentation_correlation_id"])
+		var retired_before := int((arrangement.call("arrangement_debug_snapshot") as Dictionary).get("anchor_transition_retired_count", -1))
+		arrangement.call("apply_public_arrangement", [old_entry], "结算中", "来源尚未布局", "匿名身份保持隐藏。")
+		for _frame in range(2):
+			await process_frame
+		var queued := arrangement.call("presentation_drain_snapshot") as Dictionary
+		_expect(int(queued.get("pending_anchor_transition_count", -1)) == 1
+			and int(queued.get("inflight_anchor_transition_count", -1)) == 0 and events.is_empty(),
+			source_case + " holds a real current AI card while its source seat is unavailable")
+		arrangement.call("apply_public_arrangement", [next_entry], "结算中", "下一批等待来源", "匿名身份保持隐藏。")
+		for _frame in range(4):
+			await process_frame
+		var waiting := arrangement.call("presentation_drain_snapshot") as Dictionary
+		var debug := arrangement.call("arrangement_debug_snapshot") as Dictionary
+		var retirement := debug.get("last_anchor_transition_retirement", {}) as Dictionary
+		_expect(_mini_face(arrangement, old_id) == null and is_instance_valid(_mini_face(arrangement, next_id))
+			and events.is_empty(), source_case + " replaces only the old real surface without inventing a flight")
+		_expect(int(waiting.get("pending_anchor_transition_count", -1)) == 1
+			and int(waiting.get("inflight_anchor_transition_count", -1)) == 0
+			and int(waiting.get("active_transition_count", -1)) == 0,
+			source_case + " retires the removed anchor before any valid source layout arrives but retains the current card")
+		_expect(retired_before >= 0 and int(debug.get("anchor_transition_retired_count", -1)) == retired_before + 1
+			and str(retirement.get("presentation_id", "")) == old_id
+			and str(retirement.get("reason_code", "")) == "projection_removed_before_start"
+			and retirement.get("start_emitted") == false and retirement.get("finish_emitted") == false,
+			source_case + " gives the exact removed identity its source-independent prestart retirement")
+		arrangement.call("set_source_anchor_rects", {"ai_seat_01": source_rect})
+		var completed := await _await_anchor_fixture_drain(arrangement, next_id)
+		_expect(_anchor_fixture_drained(completed["drain"] as Dictionary),
+			source_case + " drains naturally after the current card receives its source layout")
+		var old_events := 0
+		for event: Dictionary in events:
+			if str(event["id"]) == old_id:
+				old_events += 1
+		_expect(old_events == 0, source_case + " source arrival cannot revive the removed prestart card")
+		_assert_anchor_real_flight(next_entry, source_rect, events, completed["mid"] as Dictionary, source_case + " late-source current AI card")
+		_expect(int((arrangement.call("arrangement_debug_snapshot") as Dictionary).get("anchor_transition_retired_count", -1)) == retired_before + 1,
+			source_case + " never retires the current card while it awaits or flies from its source")
+		print("V076_ANCHOR_SOURCE_LATE_BOUNDARY|" + JSON.stringify({
+			"case": source_case, "old_id": old_id, "next_id": next_id,
+			"before": queued, "waiting_before_source": waiting, "retirement_before_source": retirement,
+			"completed": completed, "events": events, "fixture_class": "UI_PRESENTER_FIXTURE",
+		}))
+		arrangement.card_transition_started.disconnect(on_start)
+		arrangement.card_transition_finished.disconnect(on_finish)
+
+
+func _anchor_fixture_entry(suffix: String) -> Dictionary:
+	return {
+		"id": "anchor.boundary." + suffix,
+		"presentation_correlation_id": "public.anchor.boundary." + suffix,
+		"source_receipt": "queue.anchor.boundary." + suffix,
+		"source_anchor": "ai_seat_01", "card_face_mode": "back",
+		"projection_role": "public_batch_card", "lane": "queue", "kind": "queue",
+		"label": "匿名牌", "owner_hint": "匿名", "state": "QUEUED",
+		"detail": "公开顺序结算", "target_type": "公开顺序",
+	}
+
+
+func _anchor_fixture_drained(snapshot: Dictionary) -> bool:
+	return int(snapshot.get("pending_anchor_transition_count", -1)) == 0 \
+		and int(snapshot.get("inflight_anchor_transition_count", -1)) == 0 \
+		and int(snapshot.get("active_transition_count", -1)) == 0 \
+		and int(snapshot.get("pending_render_count", -1)) == 0
+
+
+func _await_anchor_fixture_drain(arrangement: Control, identity: String) -> Dictionary:
+	var mid: Dictionary = {}
+	var deadline := Time.get_ticks_msec() + 2000
+	while Time.get_ticks_msec() < deadline:
+		# The existing presenter ledger only locates the genuine live Control.
+		# Payload, alpha and rectangle below are read from that Control itself.
+		var record := (arrangement.get("_active_transition_records") as Dictionary).get(identity, {}) as Dictionary
+		var ghost := record.get("ghost") as Control
+		if mid.is_empty() and is_instance_valid(ghost) and ghost.modulate.a > 0.05 and ghost.modulate.a < 0.95:
+			mid = {"rect": ghost.get_global_rect(), "alpha": ghost.modulate.a,
+				"payload": (ghost.call("payload") as Dictionary).duplicate(true),
+				"frame": Engine.get_process_frames()}
+		if _anchor_fixture_drained(arrangement.call("presentation_drain_snapshot") as Dictionary):
+			break
+		await process_frame
+	return {"drain": arrangement.call("presentation_drain_snapshot") as Dictionary, "mid": mid}
+
+
+func _anchor_flight_start_surface(arrangement: Control, identity: String) -> Dictionary:
+	# Capture the actual native Control synchronously at the real start signal,
+	# before the production Tween changes it. Its minimum may clamp seat size.
+	var record := (arrangement.get("_active_transition_records") as Dictionary).get(identity, {}) as Dictionary
+	var ghost := record.get("ghost") as Control
+	if not is_instance_valid(ghost) or not ghost.is_inside_tree():
+		return {}
+	return {"rect": ghost.get_global_rect(), "minimum": ghost.get_combined_minimum_size(),
+		"payload": (ghost.call("payload") as Dictionary).duplicate(true),
+		"data": (ghost.call("presentation_data") as Dictionary).duplicate(true)}
+
+
+func _assert_anchor_real_flight(entry: Dictionary, source_rect: Rect2, events: Array[Dictionary], mid: Dictionary, context: String) -> void:
+	var identity := str(entry["presentation_correlation_id"])
+	var order: Array[String] = []
+	var started: Dictionary = {}
+	var started_surface: Dictionary = {}
+	var finished: Dictionary = {}
+	for event: Dictionary in events:
+		if str(event["id"]) != identity:
+			continue
+		order.append(str(event["kind"]))
+		if event["kind"] == "start":
+			started = event["evidence"] as Dictionary
+			started_surface = event.get("surface", {}) as Dictionary
+		else:
+			finished = event["evidence"] as Dictionary
+	var start_rect := started.get("source_rect", Rect2()) as Rect2
+	var target_rect := started.get("target_rect", Rect2()) as Rect2
+	var end_rect := finished.get("end_rect", Rect2()) as Rect2
+	var mid_rect := mid.get("rect", Rect2()) as Rect2
+	_expect(order == ["start", "finish"], context + " emits exactly one ordered real start and finish")
+	var native_start_rect := started_surface.get("rect", Rect2()) as Rect2
+	var native_minimum := started_surface.get("minimum", Vector2.ZERO) as Vector2
+	var expected_start_rect := Rect2(source_rect.position, source_rect.size.max(native_minimum))
+	_expect(started.get("entry") == entry and started.get("from_ai_seat") == true
+		and native_minimum.x > 0.0 and native_minimum.y > 0.0
+		and start_rect.has_area() and start_rect.is_equal_approx(native_start_rect)
+		and native_start_rect.is_equal_approx(expected_start_rect) and target_rect.has_area(),
+		context + " starts at its configured AI seat with the actual native minimum-clamped surface geometry")
+	_expect(started_surface.get("payload") == entry
+		and str(entry.get("source_anchor", "")) == "ai_seat_01"
+		and str(entry.get("card_face_mode", "")) == "back"
+		and not (started_surface.get("payload", {}) as Dictionary).has("card_definition_id")
+		and str((started_surface.get("data", {}) as Dictionary).get("name", "")) == "匿名牌",
+		context + " actual starting surface preserves the original anonymous public source and identity")
+	_expect(mid.get("payload") == entry and float(mid.get("alpha", 0.0)) > 0.05
+		and float(mid.get("alpha", 1.0)) < 0.95 and mid_rect.has_area()
+		and not mid_rect.is_equal_approx(start_rect) and not mid_rect.is_equal_approx(target_rect),
+		context + " traverses an observed natural tween frame between actual source and destination")
+	_expect(end_rect.has_area() and end_rect.is_equal_approx(target_rect)
+		and str(finished.get("terminal_status", "")).is_empty(),
+		context + " naturally completes at its actual target without cancellation")
 
 
 func _mini_face(arrangement: Control, identity: String) -> Control:

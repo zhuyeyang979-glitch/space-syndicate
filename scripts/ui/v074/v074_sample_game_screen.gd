@@ -109,6 +109,7 @@ var _track_vacancy_end_rect_match_count := 0
 var _track_animation_end_offset_px := 0.0
 var _track_last_translation_px := 0.0
 var _track_transition_generation := 0
+var _track_pending_from_sequence := -1
 var _track_handoff_tween: Tween
 var _track_previous_screen_rects: Dictionary = {}
 var _track_screen_rect_trace: Array[Dictionary] = []
@@ -251,7 +252,8 @@ func _refresh_track() -> void:
 	var previous_sequence := _track_authoritative_scroll_sequence
 	var previous_slots := _track_last_slot_by_instance.duplicate(true)
 	var previous_vacancies := _track_last_vacancy_slots.duplicate()
-	_track_previous_screen_rects = _capture_track_screen_rects()
+	if _track_pending_from_sequence < 0:
+		_track_previous_screen_rects = _capture_track_screen_rects()
 	_normal_card_render_count = 0
 	_normal_card_art_count = 0
 	_commodity_card_render_count = 0
@@ -680,11 +682,15 @@ func _handle_authoritative_track_transition(
 			1,
 			sequence_delta
 		)
+	# Layout can receive several committed projections before the first Tween starts.
+	# Keep the first physical rail and its sequence until the newest layout starts moving.
+	if _track_pending_from_sequence < 0:
+		_track_pending_from_sequence = previous_sequence
 	_track_motion_marker_index = 1
 	_track_transition_generation += 1
 	call_deferred(
 		"_animate_authoritative_track_transition",
-		sequence_delta,
+		current_sequence - _track_pending_from_sequence,
 		_track_transition_generation
 	)
 
@@ -700,6 +706,7 @@ func _settle_active_track_handoff_before_projection_refresh() -> void:
 
 
 func _reset_track_presentation_baseline() -> void:
+	_track_pending_from_sequence = -1
 	_track_transition_generation += 1
 	if _track_handoff_tween != null and _track_handoff_tween.is_valid():
 		_track_handoff_tween.kill()
@@ -783,12 +790,13 @@ func _animate_authoritative_track_transition(
 		return
 	if _track_rail == null or not is_instance_valid(_track_rail):
 		return
+	var target_sequence := _track_authoritative_scroll_sequence
+	_track_pending_from_sequence = -1
 	if _track_handoff_tween != null and _track_handoff_tween.is_valid():
 		_track_handoff_tween.kill()
 	var step_width := _track_step_width()
-	# The new projection is already in its authoritative final order. Start one
-	# slot behind it, then settle at x=0; cards and vacancy panels share this
-	# exact transform and therefore finish in the new physical slots.
+	# Move every card and vacancy along the rail by the covered slot count.
+	# A zero final offset leaves them at the authoritative positions on either axis.
 	var full_translation_px := step_width * float(maxi(1, sequence_delta))
 	_track_last_translation_px = full_translation_px
 	if _track_reduced_motion:
@@ -872,10 +880,8 @@ func _animate_authoritative_track_transition(
 		track_handoff_animation_finished.emit({
 			"schema": "V074TrackHandoffAnimationFinishedV1",
 			"transition_generation": transition_generation,
-			"previous_scroll_sequence": (
-				_track_authoritative_scroll_sequence - sequence_delta
-			),
-			"scroll_sequence": _track_authoritative_scroll_sequence,
+			"previous_scroll_sequence": target_sequence - sequence_delta,
+			"scroll_sequence": target_sequence,
 			"sequence_delta": sequence_delta,
 			"source_player_id": _track_direction_source_player_id,
 			"target_player_id": _track_direction_target_player_id,

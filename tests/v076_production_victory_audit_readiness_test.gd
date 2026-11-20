@@ -142,6 +142,7 @@ func _run() -> void:
 		"production Victory probe releases the menu pause through the existing pacing boundary"
 	)
 
+	var track_burst := _observe_track_burst(flow, screen, director)
 	var accelerated := flow.call("submit_intent", {
 		"intent_id": "intent.v076.step13.production.accelerate",
 		"intent_kind": "sample.accelerate",
@@ -151,6 +152,9 @@ func _run() -> void:
 		bool(accelerated.get("accepted", false)),
 		"production rules run reaches its natural terminal boundary without state injection"
 	)
+	_expect(int(track_burst.first) >= 0 and track_burst.sources.size() == 3 and track_burst.queued.size() == 3
+		and int(screen.get("_track_advance_animation_count")) == track_burst.starts,
+		"all three authority handoffs reached the Director before the first deferred rail Tween")
 	var final_presentation_deadline := Time.get_ticks_msec() + 120000
 	while Time.get_ticks_msec() < final_presentation_deadline:
 		var bridge_probe := _card_table_debug(screen)
@@ -194,6 +198,7 @@ func _run() -> void:
 			break
 		await process_frame
 
+	_assert_track_burst(screen, track_burst)
 	var final_flow_debug := flow.call("debug_snapshot") as Dictionary
 	var final_runtime_debug := final_flow_debug.get("runtime", {}) as Dictionary
 	var final_snapshot := flow.call("local_snapshot") as Dictionary
@@ -442,6 +447,123 @@ func _assert_paused_unsettled_acceleration_rejected(packed: PackedScene) -> void
 	application.queue_free()
 	for _frame in range(3):
 		await process_frame
+
+
+func _observe_track_burst(flow: Node, screen: Control, director: Node) -> Dictionary:
+	var policy := screen.call("track_presentation_policy_snapshot") as Dictionary
+	var burst := {
+		"motion_mode": str(policy.get("motion_mode", "")), "measurements": [],
+		"first": int(screen.get("_track_authoritative_scroll_sequence")),
+		"starts": int(screen.get("_track_advance_animation_count")),
+		"sources": [], "queued": [], "finished": {}, "motions": {},
+	}
+	_expect(burst.motion_mode == "FULL_MOTION", "full-distance fixture requires the fresh default rail motion policy")
+	flow.connect("track_presentation_receipt_ready", func(receipt: Dictionary):
+		burst.sources.append(receipt.duplicate(true))
+	)
+	if director != null:
+		director.connect("cue_queued", func(cue: Dictionary):
+			if cue.get("cue_id") == "TRACK_HANDOFF":
+				burst.queued.append(str(cue.receipt_id))
+		)
+		director.connect("cue_finished", func(cue: Dictionary):
+			if cue.get("cue_id") == "TRACK_HANDOFF":
+				_expect(not burst.finished.has(cue.receipt_id), "track receipt finishes only once")
+				burst.finished[cue.receipt_id] = int(screen.get("_track_advance_animation_settle_count"))
+		)
+	screen.connect("track_handoff_animation_finished", _observe_track_motion.bind(screen, burst))
+	return burst
+
+
+func _observe_track_motion(row: Dictionary, screen: Control, burst: Dictionary) -> void:
+	var settle := int(screen.get("_track_advance_animation_settle_count"))
+	var first := int(row.get("previous_scroll_sequence", -1))
+	var last := int(row.get("scroll_sequence", -1))
+	_expect(not burst.motions.has(settle) and last > first and last - first == row.get("sequence_delta"),
+		"settled rail motion identifies a single, positive authority interval")
+	burst.motions[settle] = Vector2i(first, last)
+	var measure := {"settle": settle, "from": first, "to": last}
+	burst.measurements.append(measure)
+	var rail := screen.find_child("TrackRail", true, false) as BoxContainer
+	_expect(rail != null and rail.get_child_count() >= 2, "live rail has two measurable slots")
+	if rail == null or rail.get_child_count() < 2:
+		return
+	var axis := Vector2.DOWN if rail.vertical else Vector2.RIGHT
+	var slot0 := rail.get_child(0) as Control
+	var slot1 := rail.get_child(1) as Control
+	var pitch := (slot1.position - slot0.position).dot(axis)
+	var canvas := rail.get_global_transform()
+	var travel := (canvas * (axis * pitch * (last - first))) - canvas.origin
+	var mid := row.get("mid_rects", {}) as Dictionary
+	var end := row.get("end_rects", {}) as Dictionary
+	var cards := 0
+	var measured_cards := 0
+	var measured_empty := 0
+	var max_live_error := 0.0
+	var all_match := true
+	for child in rail.get_children():
+		var slot := child as Control
+		var id := str(child.get_meta("track_vacancy_identity", ""))
+		if child.has_method("payload"):
+			id = "card:%s" % str((child.call("payload") as Dictionary).get("instance_id", ""))
+			cards += 1
+		var a: Rect2 = mid.get(id, Rect2())
+		var b: Rect2 = end.get(id, Rect2())
+		if slot != null and a.has_area() and b.has_area():
+			var actual := slot.get_global_rect().get_center() - a.get_center()
+			max_live_error = maxf(max_live_error, actual.distance_to(travel))
+			if child.has_method("payload"):
+				measured_cards += 1
+			elif bool(child.get_meta("track_vacancy", false)):
+				measured_empty += 1
+		all_match = all_match and slot != null and a.has_area() and b.has_area() \
+			and _rect_close(b, slot.get_global_rect()) \
+			and (b.get_center() - a.get_center()).distance_to(travel) <= 1.5
+	measure.merge({
+		"axis": "y" if rail.vertical else "x", "rail_visible_in_tree": rail.is_visible_in_tree(),
+		"local_slot_pitch_px": pitch, "canvas_slot_pitch_px": ((canvas * (axis * pitch)) - canvas.origin).length(),
+		"expected_canvas_delta_px": [travel.x, travel.y], "measured_cards": measured_cards, "measured_empty": measured_empty,
+		"max_live_travel_error_px": max_live_error if measured_cards + measured_empty > 0 else null,
+	})
+	_expect(pitch > 1.0 and cards > 0 and all_match and absf(rail.position.dot(axis)) <= 0.5
+		and bool(row.get("track_visual_end_rect_authority_parity", false)),
+		"full-motion rail moves every live card and vacancy by the committed slot distance to its actual destination")
+
+
+func _assert_track_burst(screen: Control, burst: Dictionary) -> void:
+	var final_sequence: int = int(burst.first) + burst.sources.size()
+	var cursor := int(burst.first)
+	for interval: Vector2i in burst.motions.values():
+		_expect(interval.x == cursor, "consecutive rail motions join without gaps or overlapping settlements")
+		cursor = interval.y
+	_expect(cursor == final_sequence and int(screen.get("_track_authoritative_scroll_sequence")) == cursor,
+		"rail geometry reaches the final authority sequence")
+	var ids: Array[String] = []
+	var receipts: Array[Dictionary] = []
+	for i in range(burst.sources.size()):
+		var raw: Dictionary = burst.sources[i]
+		var source_id := str(raw.get("receipt_id", raw.get("request_id", "")))
+		var facts := raw.get("public_facts", {}) as Dictionary
+		var sequence := int(facts.get("authoritative_scroll_sequence", -1))
+		var id := "presentation.track_handoff.%s" % source_id.sha256_text().left(32).to_lower()
+		_expect(raw.get("accepted") == true and raw.get("action_id") == "unified_track.advance"
+			and not source_id.is_empty() and PresentationReceiptIdentity.valid_sha256(str(raw.get("receipt_fingerprint", "")))
+			and sequence == int(burst.first) + i + 1 and facts.get("advanced_steps") == 1 and not ids.has(id),
+			"distinct genuine authority receipt for advance %d" % sequence)
+		ids.append(id)
+		var settle := int(burst.finished.get(id, -1))
+		receipts.append({"source_id": source_id, "director_id": id, "sequence": sequence,
+			"queued_count": burst.queued.count(id), "finish_settle": settle})
+		var motion: Vector2i = burst.motions.get(settle, Vector2i(-1, -1))
+		_expect(motion.x < sequence and sequence <= motion.y, "Director finishes sequence %d at its measured rail settle" % sequence)
+	_expect(ids == burst.queued and burst.finished.size() == ids.size()
+		and (screen.get("_track_animation_active_receipts") as Dictionary).is_empty()
+		and (screen.get("_track_animation_receipt_by_scroll_sequence") as Dictionary).is_empty(),
+		"all and only the original handoffs were queued once and retired")
+	print("V076_VICTORY_TRACK_BURST|", JSON.stringify({
+		"motion_mode": burst.motion_mode, "initial_sequence": burst.first, "final_sequence": cursor,
+		"receipts": receipts, "motions": burst.measurements,
+	}))
 
 
 func _on_final_settlement_presented(settlement: Dictionary) -> void:

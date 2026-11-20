@@ -153,6 +153,8 @@ var _card_transition_count := 0
 var _ai_seat_transition_count := 0
 var _public_entry_insert_count := 0
 var _transition_failure_count := 0
+var _anchor_transition_retired_count := 0
+var _last_anchor_transition_retirement: Dictionary = {}
 var _last_hover_entry: Dictionary = {}
 var _catalog_snapshot_cache: Dictionary = {}
 var _drawer_panel_input_intercept_count := 0
@@ -747,6 +749,8 @@ func reset_for_new_game(reason := "new_game") -> void:
 	_card_transition_count = 0
 	_ai_seat_transition_count = 0
 	_transition_failure_count = 0
+	_anchor_transition_retired_count = 0
+	_last_anchor_transition_retirement = {}
 	modulate = Color.WHITE
 	if is_instance_valid(_popout_card_rail):
 		for child in _popout_card_rail.get_children():
@@ -1287,6 +1291,8 @@ func arrangement_debug_snapshot() -> Dictionary:
 		"inflight_anchor_transition_count": (
 			_inflight_anchor_transition_ids.size()
 		),
+		"anchor_transition_retired_count": _anchor_transition_retired_count,
+		"last_anchor_transition_retirement": _last_anchor_transition_retirement.duplicate(true),
 		"arrangement_update_count": _arrangement_update_count,
 		"arrangement_animation_count": _arrangement_animation_count,
 		"entry_formation_animation_count": _entry_formation_animation_count,
@@ -2002,6 +2008,7 @@ func _trigger_pending_transitions(entries: Array) -> void:
 
 
 func _trigger_pending_anchor_transitions() -> void:
+	_retire_unstarted_removed_anchor_transitions()
 	if _v076_bounded_pending() and not _v076_bounded_transition_allowed:
 		return
 	if (
@@ -2115,6 +2122,9 @@ func _animate_card_transition(
 			return
 	var target := _face_for_entry(entry)
 	if target == null:
+		if pending_kind == "ANCHOR" and _retire_removed_anchor_transition(pending_key, entry, session_generation):
+			ghost.queue_free()
+			return
 		_transition_failure_count += 1
 		_release_transition_attempt(pending_key, pending_kind)
 		ghost.queue_free()
@@ -2206,6 +2216,67 @@ func _release_transition_attempt(pending_key: String, pending_kind: String) -> v
 		_inflight_source_transition_card_ids.erase(pending_key)
 	elif pending_kind == "ANCHOR":
 		_inflight_anchor_transition_ids.erase(pending_key)
+
+
+func _retire_unstarted_removed_anchor_transitions() -> void:
+	# A staged projection can still own a valid older surface. Reconcile only
+	# once all staged rendering is done, and never take an existing flight lease.
+	if _pending_anchor_transitions.is_empty():
+		return
+	if not _presentation_tree_active() or _v076_bounded_pending():
+		return
+	var session_generation := _presentation_session_generation
+	# Current waiting cards need no rail search. Only identities absent from the
+	# latest sanitized projection proceed to the real surface-removal check.
+	var current_ids: Dictionary = {}
+	for current: Variant in _last_entries:
+		if current is Dictionary:
+			current_ids[_entry_presentation_identity(current)] = true
+	for key_variant in _pending_anchor_transitions.keys().duplicate():
+		var pending_key := str(key_variant)
+		if current_ids.has(pending_key):
+			continue
+		if _inflight_anchor_transition_ids.has(pending_key) or _active_transition_records.has(pending_key):
+			continue
+		var entry := _pending_anchor_transitions.get(pending_key, {}) as Dictionary
+		if _face_for_entry(entry) != null:
+			continue
+		_retire_removed_anchor_transition(pending_key, entry, session_generation)
+
+
+func _retire_removed_anchor_transition(
+	pending_key: String,
+	entry: Dictionary,
+	session_generation: int
+) -> bool:
+	# A current entry can temporarily lack its rebuilt Control. Keep that work
+	# pending. Only an exact unstarted entry removed from this same session's
+	# latest public projection can retire without a start/finish animation pair.
+	if not _presentation_tree_active() or session_generation != _presentation_session_generation:
+		return false
+	if pending_key.is_empty() or _entry_presentation_identity(entry) != pending_key:
+		return false
+	if not _pending_anchor_transitions.has(pending_key) or _active_transition_records.has(pending_key):
+		return false
+	var pending: Variant = _pending_anchor_transitions[pending_key]
+	if not pending is Dictionary or pending != entry:
+		return false
+	for current: Variant in _last_entries:
+		if current is Dictionary and _entry_presentation_identity(current) == pending_key:
+			return false
+	_release_transition_attempt(pending_key, "ANCHOR")
+	_pending_anchor_transitions.erase(pending_key)
+	_anchor_transition_retired_count += 1
+	_last_anchor_transition_retirement = {
+		"schema": "V076PublicAnchorTransitionRetirementV1",
+		"presentation_id": pending_key,
+		"session_generation": session_generation,
+		"reason_code": "projection_removed_before_start",
+		"start_emitted": false,
+		"finish_emitted": false,
+		"presentation_only": true,
+	}
+	return true
 
 
 func _commit_transition_attempt(
@@ -3173,6 +3244,7 @@ func bounded_render_step(issuer: Node) -> void:
 				_visible_rail_render_signature = ""
 			_v076_bounded_completed_count += 1
 			_v076_bounded_job = {}
+	_retire_unstarted_removed_anchor_transitions()
 	var elapsed: int = Time.get_ticks_usec() - started
 	_v076_bounded_step_count += 1
 	_v076_bounded_total_usec += elapsed

@@ -137,7 +137,7 @@
   },
   {
     "path": "scripts/ui/v074/v074_sample_game_screen.gd",
-    "sha256": "0772ecef1ea4b27a92258ac921f911804ec798d7fd6d6d98fb96d6e45f42bd2c"
+    "sha256": "5d089a82fb62901631643f4e74a59fd20a55e783e592cf7b06bbcd6b61216cae"
   },
   {
     "path": "scripts/ui/v074/v074_track_card_button.gd",
@@ -157,7 +157,7 @@
   },
   {
     "path": "scripts/ui/v075/v075_public_action_arrangement.gd",
-    "sha256": "2fb37716bc482771805201181044f3cd338ac22c0dd3a701de8c986363819fa3"
+    "sha256": "38f5069cf5acb9e2ebcd4c464c5df647f949efb2d920a2850ce238781d2efe8a"
   },
   {
     "path": "scripts/ui/v075/v075_sample_game_screen.gd",

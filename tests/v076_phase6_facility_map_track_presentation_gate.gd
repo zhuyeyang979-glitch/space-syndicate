@@ -164,6 +164,7 @@ func _run() -> void:
 	)
 	_expect(facility_committed, "facility commit reaches the live map bridge")
 	await _frames(12)
+	await _phase6_wait_for_real_facility_drain(3.0)
 
 	var after_build_map_debug := _map_debug_snapshot()
 	var after_build_facility_debug := _target_facility_debug(
@@ -734,6 +735,76 @@ func _click(control: Control) -> void:
 	up.global_position = point
 	Input.parse_input_event(up)
 	await process_frame
+
+
+func _phase6_wait_for_real_facility_drain(seconds: float) -> bool:
+	# Keep the old twelve-frame sample as an observable comparison. This wait
+	# advances no Tween/receipt: only genuine Map signals can complete work.
+	var signals: Array[Dictionary] = []
+	var started_msec := Time.get_ticks_msec()
+	var observed_finish: Callable = func(receipt_id: String, evidence: Dictionary) -> void:
+		if signals.size() < 32:
+			signals.append({"receipt_id": receipt_id, "observed_msec": Time.get_ticks_msec(),
+				"cue_id": str(evidence.get("cue_id", "")),
+				"marker_started_msec": int(evidence.get("started_msec", -1)),
+				"marker_completed_msec": int(evidence.get("completed_msec", -1)),
+				"map_completed_msec": int(evidence.get("map_completed_msec", -1)),
+				"rects_complete": bool(evidence.get("rects_complete", false)),
+				"end_rect": evidence.get("end_rect", Rect2())})
+	_map_view.connect("facility_presentation_finished", observed_finish)
+	var before := _phase6_facility_drain_snapshot()
+	var deadline := started_msec + int(seconds * 1000.0)
+	var after := before
+	var stable_frames := 0
+	while Time.get_ticks_msec() < deadline:
+		after = _phase6_facility_drain_snapshot()
+		var map := after["map"] as Dictionary
+		var screen := after["screen"] as Dictionary
+		var drained := int(map.get("facility_presentation_pending_count", -1)) == 0 \
+			and int(map.get("facility_presentation_active_count", -1)) == 0 \
+			and int(map.get("facility_presentation_finished_registry_count", 0)) > 0 \
+			and int(screen.get("director_queue_count", 0)) > 0 \
+			and int(screen.get("director_queue_count", -1)) == int(screen.get("director_finish_count", -2)) \
+			and int(screen.get("active_receipt_count", -1)) == 0
+		stable_frames = stable_frames + 1 if drained else 0
+		if stable_frames >= 2:
+			break
+		await process_frame
+	_map_view.disconnect("facility_presentation_finished", observed_finish)
+	print("V076_PHASE6_FACILITY_DRAIN_WITNESS|" + JSON.stringify({
+		"before_old_twelve_frame_sample": before, "after": after,
+		"elapsed_msec": Time.get_ticks_msec() - started_msec,
+		"deadline_seconds": seconds, "stable_drained_frames": stable_frames,
+		"real_map_finish_signals": signals, "presentation_only": true,
+	}))
+	return stable_frames >= 2
+
+
+func _phase6_facility_drain_snapshot() -> Dictionary:
+	var map_debug := _map_debug_snapshot()
+	var map: Dictionary = {}
+	for key in ["facility_presentation_pending_count", "facility_presentation_active_count",
+			"facility_presentation_started_count", "facility_presentation_finished_count",
+			"facility_presentation_finished_registry_count", "facility_presentation_rejection_count"]:
+		map[key] = map_debug.get(key, -1)
+	var animation := (_screen.call("combat_debug_snapshot") as Dictionary).get("facility_animation", {}) as Dictionary
+	var screen: Dictionary = {}
+	for key in ["active_receipt_count", "director_queue_count", "director_finish_count",
+			"director_finish_missing_count", "map_finish_signal_count", "expiry_fallback_finish_count"]:
+		screen[key] = animation.get(key, -1)
+	var completed: Array[Dictionary] = []
+	for value: Variant in map_debug.get("facility_presentation_evidence", []) as Array:
+		if value is Dictionary:
+			var evidence := value as Dictionary
+			completed.append({"receipt_id": str(evidence.get("receipt_id", "")),
+				"marker_started_msec": int(evidence.get("started_msec", -1)),
+				"marker_completed_msec": int(evidence.get("completed_msec", -1)),
+				"map_completed_msec": int(evidence.get("map_completed_msec", -1))})
+	return {"sampled_msec": Time.get_ticks_msec(), "frame": Engine.get_process_frames(),
+		"map": map, "screen": screen,
+		"map_active_receipt_ids": (_map_view.get("_facility_presentation_active") as Dictionary).keys(),
+		"screen_active_receipt_ids": (_screen.get("_facility_animation_active_receipts") as Dictionary).keys(),
+		"completed_receipts": completed}
 
 
 func _frames(count: int) -> void:

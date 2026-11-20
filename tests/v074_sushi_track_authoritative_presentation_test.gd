@@ -337,10 +337,10 @@ func _supply_consumption_probe(core: RefCounted) -> Dictionary:
 	}
 
 
-func _track_rail(screen: Control) -> HBoxContainer:
+func _track_rail(screen: Control) -> BoxContainer:
 	return screen.get_node(
 		"RootMargin/Shell/TrackPanel/TrackMargin/TrackRows/TrackScroll/TrackRail"
-	) as HBoxContainer
+	) as BoxContainer
 
 
 func _track_children_have_neutral_modulate(screen: Control) -> bool:
