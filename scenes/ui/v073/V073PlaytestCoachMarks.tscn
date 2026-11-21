@@ -2,6 +2,18 @@
 
 [ext_resource type="Script" uid="uid://de52sq73d5u78" path="res://scripts/ui/v073/v073_playtest_coach_marks.gd" id="1_coach"]
 
+[sub_resource type="StyleBoxFlat" id="StyleCoachCallout"]
+bg_color = Color(0.0627451, 0.09411765, 0.14117648, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.32, 0.40, 0.49, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_left = 5
+corner_radius_bottom_right = 5
+
 [node name="V073PlaytestCoachMarks" type="CanvasLayer" unique_id=2035900741]
 layer = 40
 script = ExtResource("1_coach")
@@ -25,6 +37,7 @@ offset_top = 96.0
 offset_right = 344.0
 offset_bottom = 206.0
 mouse_filter = 0
+theme_override_styles/panel = SubResource("StyleCoachCallout")
 
 [node name="Margin" type="MarginContainer" parent="CoachRoot/CoachCallout" unique_id=256533868]
 layout_mode = 2
@@ -53,7 +66,7 @@ text = "1 / 14"
 [node name="CoachBody" type="Label" parent="CoachRoot/CoachCallout/Margin/Rows" unique_id=1193320239]
 unique_name_in_owner = true
 layout_mode = 2
-text = "普通手牌上限为 5。"
+text = "选择免费的起始工厂或市场，再选可建造的区域。确认后加入队列，再锁定等待结算。普通手牌上限为 5。"
 autowrap_mode = 2
 
 [node name="Actions" type="HBoxContainer" parent="CoachRoot/CoachCallout/Margin/Rows" unique_id=980163534]
@@ -64,12 +77,13 @@ alignment = 2
 [node name="CoachSkipAll" type="Button" parent="CoachRoot/CoachCallout/Margin/Rows/Actions" unique_id=270785419]
 unique_name_in_owner = true
 layout_mode = 2
+tooltip_text = "跳过剩余提示。可从「引导」重新开始。"
 text = "跳过全部"
 
 [node name="CoachClose" type="Button" parent="CoachRoot/CoachCallout/Margin/Rows/Actions"]
 unique_name_in_owner = true
 layout_mode = 2
-tooltip_text = "关闭引导；可从引导按钮重新打开"
+tooltip_text = "关闭本次引导。可从「引导」重新开始。"
 text = "关闭"
 
 [node name="CoachNext" type="Button" parent="CoachRoot/CoachCallout/Margin/Rows/Actions" unique_id=1529692736]

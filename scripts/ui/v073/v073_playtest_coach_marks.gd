@@ -13,20 +13,20 @@ const SAFE_MARGIN := 12.0
 const HEADER_SAFE_TOP := 64.0
 const CALLOUT_GAP := 10.0
 const MARKS := [
-	{"id": "normal_hand_limit", "anchor": "dock", "text": "普通手牌上限为 5。"},
+	{"id": "normal_hand_limit", "anchor": "dock", "text": "选择免费的起始工厂或市场，再选可建造的区域。确认后加入队列，再锁定等待结算。普通手牌上限为 5。"},
 	{"id": "separate_inventories", "anchor": "dock", "text": "商品与特殊行动牌不占普通手牌上限。"},
-	{"id": "six_color_zero", "anchor": "assets", "text": "六色资产从 0 / 6 开始。"},
-	{"id": "starter_free", "anchor": "hand", "text": "Starter 免费，先用它建立设施。"},
-	{"id": "paid_l1", "anchor": "track", "text": "普通 L1 需要 1 点对应颜色资产。"},
-	{"id": "unified_track", "anchor": "track", "text": "统一轨同时提供普通牌与商品牌。"},
-	{"id": "prebound_target", "anchor": "planet", "text": "点击星球地区绑定目标；下方列表是键盘备用入口。"},
+	{"id": "six_color_zero", "anchor": "assets", "text": "六种颜色的资产都从 0 开始，每种最多 6 点。"},
+	{"id": "starter_free", "anchor": "hand", "text": "起始设施牌不消耗资产，可以用来建造工厂或市场。"},
+	{"id": "paid_l1", "anchor": "track", "text": "打出普通一级牌需要 1 点对应颜色的资产。"},
+	{"id": "unified_track", "anchor": "track", "text": "公共供给轨上可以同时出现普通牌与商品牌。"},
+	{"id": "prebound_target", "anchor": "planet", "text": "点击星球上的区域选择目标，也可用下方的区域列表通过键盘选择。"},
 	{"id": "lock_freezes", "anchor": "lock", "text": "锁定后，目标与预留资产不会再变化。"},
 	{"id": "local_order", "anchor": "queue", "text": "你可以调整自己行动的先后顺序。"},
 	{"id": "hidden_round_robin", "anchor": "phase", "text": "结算按固定的隐藏轮转顺序进行。"},
-	{"id": "facility_contention", "anchor": "history", "text": "较晚占用同一设施槽的行动可能 Fizzle。"},
-	{"id": "fizzle_cost", "anchor": "history", "text": "Fizzle 会释放资产，但卡牌进弃牌且不返还行动槽。"},
+	{"id": "facility_contention", "anchor": "history", "text": "若多项行动争用同一设施槽，较晚结算的行动可能失效。"},
+	{"id": "fizzle_cost", "anchor": "history", "text": "行动失效时会释放预留资产。卡牌进入弃牌堆，行动槽仍算已用。"},
 	{"id": "solar_only", "anchor": "planet", "text": "日照只改变设施效率，不改变统一轨供应。"},
-	{"id": "save_disabled", "anchor": "save", "text": "本样品暂不支持中途保存或继续。"},
+	{"id": "save_disabled", "anchor": "save", "text": "本局不支持中途保存后再继续。"},
 ]
 
 @onready var _root: Control = %CoachRoot
@@ -78,6 +78,11 @@ func _ready() -> void:
 	set_process_unhandled_key_input(true)
 	set_process_input(true)
 	set_process(true)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready() and _active:
+		call_deferred("_position_callout", "language")
 
 
 func bind_anchors(anchors: Dictionary) -> void:
@@ -159,10 +164,9 @@ func _process(_delta: float) -> void:
 	if not _root.visible:
 		return
 	var available := _current_anchor_available()
-	if _target_available and not available:
-		_position_callout("target_disappeared")
+	if _target_available != available:
+		_position_callout("target_visibility")
 		return
-	_target_available = available
 	var safe_rect := _safe_rect()
 	var current_rect := Rect2(
 		_callout.position,
@@ -279,14 +283,21 @@ func _show_current() -> void:
 		return
 	var mark := MARKS[_index] as Dictionary
 	_step_label.text = "%d / %d" % [_index + 1, MARKS.size()]
-	_body_label.text = str(mark.get("text", ""))
 	_target_available = _current_anchor_available()
+	_body_label.text = _mark_body(mark, _target_available)
 	_next_button.text = "完成" if _index == MARKS.size() - 1 else "下一条"
 	_refresh_visibility()
 	_invalidate_placement()
 	call_deferred("_position_callout", "step")
 	_next_button.grab_focus()
 	coach_mark_shown.emit(str(mark.get("id", "unknown")))
+
+
+func _mark_body(mark: Dictionary, available: bool) -> String:
+	var body := tr(str(mark.get("text", "")))
+	if not available:
+		body += "\n" + tr("目标暂不可用，可跳过或关闭。")
+	return body
 
 
 func _refresh_visibility() -> void:
@@ -305,22 +316,19 @@ func _position_callout(_reason := "geometry") -> void:
 	):
 		_target_available = false
 		_missing_target_count += 1
+		_body_label.text = _mark_body(mark, false)
 		var fallback_safe := _safe_rect()
-		var fallback_size := _callout.get_combined_minimum_size().max(
-			_callout.size
-		)
+		var fallback_size := _callout.get_combined_minimum_size().max(Vector2(320.0, 110.0))
+		_callout.size = fallback_size
 		_callout.position = Vector2(
 			maxf(fallback_safe.position.x, fallback_safe.end.x - fallback_size.x),
 			fallback_safe.position.y
 		)
 		_placement_direction = "safe_top_right_missing_target"
-		_body_label.text = "%s\n目标暂不可用，可跳过或关闭。" % str(
-			mark.get("text", "")
-		)
 		_placement_signature = _placement_geometry_signature()
 		return
 	_target_available = true
-	_body_label.text = str(mark.get("text", ""))
+	_body_label.text = _mark_body(mark, true)
 	var viewport_size := _root.get_viewport_rect().size
 	var callout_size := _callout.get_combined_minimum_size().max(
 		Vector2(320.0, 110.0)

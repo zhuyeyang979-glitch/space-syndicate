@@ -3098,3 +3098,72 @@ msgstr "Propose a smaller share of refills for this color next cycle."
 msgctxt "supply_preference"
 msgid "记录本次选择，参与下个颜色周期的补牌决策。"
 msgstr "Record this choice for the next color cycle."
+
+msgid "选择免费的起始工厂或市场，再选可建造的区域。确认后加入队列，再锁定等待结算。普通手牌上限为 5。"
+msgstr "Choose a free starter factory or market, then a region where you can build. Confirm to queue it, then lock in for resolution. Your hand holds up to 5 normal cards."
+
+msgid "商品与特殊行动牌不占普通手牌上限。"
+msgstr "Goods and special action cards do not count toward your normal hand limit."
+
+msgid "六种颜色的资产都从 0 开始，每种最多 6 点。"
+msgstr "Each of the six asset colors starts at 0 and holds up to 6."
+
+msgid "起始设施牌不消耗资产，可以用来建造工厂或市场。"
+msgstr "Starter facility cards cost no assets. Use one to build a factory or market."
+
+msgid "打出普通一级牌需要 1 点对应颜色的资产。"
+msgstr "Playing a normal level 1 card costs 1 asset of its color."
+
+msgid "公共供给轨上可以同时出现普通牌与商品牌。"
+msgstr "The shared supply can offer normal cards and goods side by side."
+
+msgid "点击星球上的区域选择目标，也可用下方的区域列表通过键盘选择。"
+msgstr "Click a region on the planet to target it, or use the region list below to choose with the keyboard."
+
+msgid "锁定后，目标与预留资产不会再变化。"
+msgstr "Once you lock in, your targets and reserved assets are fixed."
+
+msgid "你可以调整自己行动的先后顺序。"
+msgstr "You can change the order of your own queued actions before locking in."
+
+msgid "结算按固定的隐藏轮转顺序进行。"
+msgstr "Actions resolve in a fixed rotation. The order of players is hidden."
+
+msgid "若多项行动争用同一设施槽，较晚结算的行动可能失效。"
+msgstr "If actions compete for the same facility slot, a later action may fizzle."
+
+msgid "行动失效时会释放预留资产。卡牌进入弃牌堆，行动槽仍算已用。"
+msgstr "If an action fizzles, its reserved assets are released. The card goes to your discard pile and the action slot stays used."
+
+msgid "日照只改变设施效率，不改变统一轨供应。"
+msgstr "Sunlight affects facility efficiency. The shared supply stays the same."
+
+msgid "本局不支持中途保存后再继续。"
+msgstr "This match cannot be saved and resumed mid-game."
+
+msgid "首局引导"
+msgstr "First-game guide"
+
+msgid "引导"
+msgstr "Guide"
+
+msgid "下一条"
+msgstr "Next"
+
+msgid "完成"
+msgstr "Finish"
+
+msgid "跳过全部"
+msgstr "Skip all"
+
+msgid "从第一条重新查看引导。"
+msgstr "Restart the guide from the first tip."
+
+msgid "关闭本次引导。可从「引导」重新开始。"
+msgstr "Close this guide. Choose Guide to restart it."
+
+msgid "跳过剩余提示。可从「引导」重新开始。"
+msgstr "Skip the remaining tips. Choose Guide to restart."
+
+msgid "目标暂不可用，可跳过或关闭。"
+msgstr "The target is unavailable. You can skip the remaining tips or close the guide."

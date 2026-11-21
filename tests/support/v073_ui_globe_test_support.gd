@@ -371,6 +371,38 @@ static func _case_header_overflow(tree: SceneTree, state: Dictionary) -> void:
 
 
 static func _case_coach_safe_placement(tree: SceneTree, state: Dictionary) -> void:
+	const EN_PAGES := [
+		"Choose a free starter factory or market, then a region where you can build. Confirm to queue it, then lock in for resolution. Your hand holds up to 5 normal cards.",
+		"Goods and special action cards do not count toward your normal hand limit.",
+		"Each of the six asset colors starts at 0 and holds up to 6.",
+		"Starter facility cards cost no assets. Use one to build a factory or market.",
+		"Playing a normal level 1 card costs 1 asset of its color.",
+		"The shared supply can offer normal cards and goods side by side.",
+		"Click a region on the planet to target it, or use the region list below to choose with the keyboard.",
+		"Once you lock in, your targets and reserved assets are fixed.",
+		"You can change the order of your own queued actions before locking in.",
+		"Actions resolve in a fixed rotation. The order of players is hidden.",
+		"If actions compete for the same facility slot, a later action may fizzle.",
+		"If an action fizzles, its reserved assets are released. The card goes to your discard pile and the action slot stays used.",
+		"Sunlight affects facility efficiency. The shared supply stays the same.",
+		"This match cannot be saved and resumed mid-game.",
+	]
+	const ZH_PAGES := [
+		"选择免费的起始工厂或市场，再选可建造的区域。确认后加入队列，再锁定等待结算。普通手牌上限为 5。",
+		"商品与特殊行动牌不占普通手牌上限。",
+		"六种颜色的资产都从 0 开始，每种最多 6 点。",
+		"起始设施牌不消耗资产，可以用来建造工厂或市场。",
+		"打出普通一级牌需要 1 点对应颜色的资产。",
+		"公共供给轨上可以同时出现普通牌与商品牌。",
+		"点击星球上的区域选择目标，也可用下方的区域列表通过键盘选择。",
+		"锁定后，目标与预留资产不会再变化。",
+		"你可以调整自己行动的先后顺序。",
+		"结算按固定的隐藏轮转顺序进行。",
+		"若多项行动争用同一设施槽，较晚结算的行动可能失效。",
+		"行动失效时会释放预留资产。卡牌进入弃牌堆，行动槽仍算已用。",
+		"日照只改变设施效率，不改变统一轨供应。",
+		"本局不支持中途保存后再继续。",
+	]
 	for size in [Vector2i(1366, 768), Vector2i(1600, 960), Vector2i(1920, 1080)]:
 		var context := await _main_context(tree, size, 4)
 		if not _context_ready(
@@ -386,11 +418,36 @@ static func _case_coach_safe_placement(tree: SceneTree, state: Dictionary) -> vo
 		var callout := coach.find_child("CoachCallout", true, false) as Control
 		var target_panel := screen.find_child("TargetPanel", true, false) as Control
 		_expect(state, callout != null and target_panel != null, "%s Coach and TargetRail are present" % str(size))
+		var body := coach.get_node("%CoachBody") as Label
+		var step_label := coach.get_node("%CoachStep") as Label
+		var next := coach.get_node("%CoachNext") as Button
+		var skip := coach.get_node("%CoachSkipAll") as Button
+		var close := coach.get_node("%CoachClose") as Button
+		var title := coach.find_child("Title", true, false) as Label
+		var guide := screen.get_node("%GuideButton") as Button
+		var guide_panel := callout.get_theme_stylebox("panel") as StyleBoxFlat
+		var locale := TranslationServer.get_locale().get_slice("_", 0)
+		var en := locale == "en"
+		var pages: Array = EN_PAGES if en else ZH_PAGES
+		_expect(state, locale in ["zh", "en"], "stock guide runs in a supported display language")
+		_expect(state, guide_panel != null and guide_panel.bg_color.to_html(true) == "101824ff", "coach uses its own fully opaque surface")
+		_expect(state, title.tr(title.text) == ("First-game guide" if en else "首局引导") and guide.tr(guide.text) == ("Guide" if en else "引导"), "guide header and reopen control render in the current language")
+		_expect(state, skip.tr(skip.text) == ("Skip all" if en else "跳过全部") and close.tr(close.text) == ("Close" if en else "关闭"), "skip and close remain distinct")
+		_expect(state, guide.tr(guide.tooltip_text) == ("Restart the guide from the first tip." if en else "从第一条重新查看引导。") and close.tr(close.tooltip_text) == ("Close this guide. Choose Guide to restart it." if en else "关闭本次引导。可从「引导」重新开始。") and skip.tr(skip.tooltip_text) == ("Skip the remaining tips. Choose Guide to restart." if en else "跳过剩余提示。可从「引导」重新开始。"), "reopen and dismissal help describes the actual restart behavior")
 		for mark_index in range(14):
 			for _frame in range(2):
 				await tree.process_frame
 			var debug := coach.call("debug_snapshot") as Dictionary
 			_expect(state, int(debug.get("mark_count", 0)) == 14, "coach count stays fourteen")
+			var expected_page := str(pages[mark_index])
+			if not bool(debug.get("target_available", false)):
+				expected_page += "\n" + ("The target is unavailable. You can skip the remaining tips or close the guide." if en else "目标暂不可用，可跳过或关闭。")
+			var expected_next := ("Finish" if en else "完成") if mark_index == 13 else ("Next" if en else "下一条")
+			var painted := body.tr(body.text)
+			_expect(state, debug.get("current_index") == mark_index and step_label.text == "%d / 14" % (mark_index + 1), "mounted guide page and ordinal match")
+			_expect(state, painted == expected_page and next.tr(next.text) == expected_next, "guide body and action match this page in the active language")
+			_expect(state, body.is_visible_in_tree() and callout.get_global_rect().grow(0.5).encloses(body.get_global_rect()) and body.get_visible_line_count() == body.get_line_count() and body.get_line_count() > 0, "each line is visible inside the actual coach")
+			print("V073_COACH_GUIDE_PAGE|viewport=%s|locale=%s|index=%d|lines=%d|target=%s|next=%s|body=%s" % [size, locale, mark_index + 1, body.get_line_count(), debug.get("target_available", false), next.tr(next.text), JSON.stringify(painted)])
 			for field in ["offscreen_count", "target_occlusion_count", "primary_input_block_count", "map_center_occlusion_count"]:
 				_expect(state, int(debug.get(field, -1)) == 0, "%s coach %s is zero at mark %d" % [str(size), field, mark_index + 1])
 			_expect(
