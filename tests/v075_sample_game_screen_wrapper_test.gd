@@ -108,7 +108,7 @@ func _run() -> void:
 				"player_id": "player.secret",
 				"display_name": "公开胜者",
 			}],
-		})) == "终局结算 · 公开胜者",
+		})) == ("Final results · 公开胜者 wins" if TranslationServer.get_locale().get_slice("_", 0) == "en" else "终局结算 · 公开胜者 获胜"),
 		"settlement title resolves the immutable public winner name"
 	)
 	var private_title_probes: Array[Dictionary] = [
@@ -144,7 +144,7 @@ func _run() -> void:
 			str(screen.call(
 				"_final_settlement_public_title",
 				private_title_probe
-			)) == "终局结算",
+			)) == ("Final results" if TranslationServer.get_locale().get_slice("_", 0) == "en" else "终局结算"),
 			"settlement title falls back without exposing a private player id"
 		)
 
@@ -1048,6 +1048,13 @@ func _assert_ranking_player_information() -> void:
 		{"name": "alternate_local_champion", "rows": alternate_champion, "local_index": 0, "local_id": "player.guest"},
 		{"name": "missing_and_mixed_case_alias", "rows": missing_names, "local_index": 1},
 	]
+	var en := TranslationServer.get_locale().get_slice("_", 0) == "en"
+	var long_rows: Array[Dictionary] = []
+	var eight_names := ["晨星议会深空观测远征队第七航线联合补给指挥站极昼港特别联络员北辰号远航任务领航长", "关闭", "Red %s", "公开对手", "Sunway", "近星联合观测站", "North Star", "AI 7"]
+	for index in range(eight_names.size()):
+		long_rows.append({"rank": index + 1, "player_id": "player.local" if index == 6 else "player.fixture.%d" % index,
+			"display_name": eight_names[index], "facility_count": 12 - index, "asset_total": 20 - index, "public_order_index": index})
+	cases.append({"name": "eight_public_names", "rows": long_rows, "local_index": 6})
 	var bound_viewer := "player.local"
 	for probe: Dictionary in cases:
 		var context := str(probe["name"])
@@ -1079,17 +1086,10 @@ func _assert_ranking_player_information() -> void:
 		var title := screen.get_node("%SettlementTitle") as Label
 		var basis := panel.find_child("SettlementRankingBasisLabel", true, false) as Label
 		var summary := panel.find_child("SettlementLocalRankLabel", true, false) as Label
-		var basis_text := basis.text if basis != null else ""
-		var facility_at := basis_text.find("设施")
-		var asset_at := basis_text.find("资产")
-		var seat_at := basis_text.find("座位")
-		if seat_at < 0:
-			seat_at = basis_text.find("席位")
-		_expect(basis != null and basis.is_visible_in_tree()
-			and facility_at >= 0 and asset_at > facility_at and seat_at > asset_at
-			and (basis_text.contains("总量") or basis_text.contains("总资产") or basis_text.contains("六色"))
-			and (basis_text.contains("优先") or basis_text.contains("相同") or basis_text.contains("→")),
-			context + " explains facilities then total assets then public seat order without changing the authority ranking")
+		var basis_text := basis.tr(basis.text) if basis != null else ""
+		var expected_basis := "The player with the most facilities wins. Ties go to total assets across all six colors. If still tied, the earlier seat wins." if en else "先比设施数，再比六色总资产，多者优先。两项都相同，按公开座位顺序。"
+		_expect(basis != null and basis.is_visible_in_tree() and basis_text == expected_basis,
+			context + " states the facilities, total assets and public seat tie-break in order")
 		_expect(overlay.visible and standings.get_child_count() == rows.size(),
 			context + " keeps every authoritative standing in the real panel")
 		var marked_rows: Array[int] = []
@@ -1097,54 +1097,69 @@ func _assert_ranking_player_information() -> void:
 		for index in range(standings.get_child_count()):
 			var text := _ranking_public_text(standings.get_child(index))
 			visible_rows.append(text)
-			if text.contains("本席"):
+			if text.contains("Your rank" if en else "本席"):
 				marked_rows.append(index)
 			if index >= rows.size():
 				continue
 			var row := rows[index] as Dictionary
-			var compact := text.replace(" ", "").replace("\n", "").replace("\t", "")
-			var prefix := RegEx.create_from_string("^[#第\\s]*%d(?:\\s|名|[.、|·])" % int(row["rank"]))
-			_expect(prefix.search(text) != null and compact.contains("设施%d" % int(row["facility_count"]))
-				and (compact.contains("资产%d" % int(row["asset_total"]))
-					or compact.contains("资产总量%d" % int(row["asset_total"]))
-					or compact.contains("总资产%d" % int(row["asset_total"]))),
-				context + " preserves source rank, facilities and asset total in source row " + str(index))
-			var public_name := str(row.get("display_name", "")).strip_edges()
-			if not public_name.is_empty() and not public_name.to_lower().begins_with("player."):
-				_expect(text.contains(public_name), context + " retains the authoritative public alias in row " + str(index))
-			else:
+			var alias := str(row.get("display_name", "")).strip_edges()
+			if alias.is_empty() or alias.to_lower().begins_with("player.") or alias == row["player_id"]:
 				var seat_number := int(row["public_order_index"]) + 1
-				var seat_pattern := RegEx.create_from_string("(?:座位|席位)\\s*%d(?=$|\\D)" % seat_number)
-				_expect(seat_pattern.search(text) != null,
-					context + " identifies an unnamed seat by its public seat number in row " + str(index))
+				alias = ("Seat %d" if en else "座位 %d") % seat_number
+			var expected_row := ("%d   %s   Facilities %d   Assets %d" if en else "%d   %s   设施 %d   资产 %d") % [int(row["rank"]), alias, int(row["facility_count"]), int(row["asset_total"])]
+			_expect(text == expected_row, context + " preserves the exact public name, authoritative rank and both totals")
 		var local_index := int(probe["local_index"])
 		var summary_text := summary.text if summary != null and summary.is_visible_in_tree() else ""
 		if local_index >= 0:
 			var expected_rank := int((rows[local_index] as Dictionary)["rank"])
-			var rank_pattern := RegEx.create_from_string("(?:第\\s*%d\\s*名|名次\\s*[:：]?\\s*%d)" % [expected_rank, expected_rank])
-			var summary_matches := summary_text.contains("本席") and rank_pattern.search(summary_text) != null
-			_expect(summary_matches or marked_rows == [local_index],
-				context + " identifies the exact local identity through its rank summary or its real row marker")
-			if not summary_text.is_empty():
-				_expect(summary_matches, context + " visible local summary agrees with the authoritative rank")
+			var expected_summary := ("Your rank · %d" if en else "本席 · 第 %d 名") % expected_rank
+			_expect(summary_text == expected_summary, context + " identifies the exact local identity and rank")
 			_expect(marked_rows.is_empty() or marked_rows == [local_index],
 				context + " never marks a different seat as local even when aliases match")
+			var own_label := standings.get_child(local_index) as Label
+			_expect(own_label.get_theme_color("font_color") == summary.get_theme_color("font_color"), context + " highlights the actual local row")
 		else:
-			var any_rank := RegEx.create_from_string("(?:第\\s*[0-9]+\\s*名|名次\\s*[:：]?\\s*[0-9]+)")
-			_expect(marked_rows.is_empty() and not (summary_text.contains("本席") and any_rank.search(summary_text) != null),
-				context + " does not invent a local rank or mark a familiar alias when the local identity is absent")
+			_expect(marked_rows.is_empty() and summary_text.is_empty() and not summary.visible,
+				context + " cannot invent a local rank from a familiar alias")
 		var copy := _ranking_public_text(panel)
 		for forbidden in ["player.", "PRIVATE_HAND_CANARY", "730031", "730037", "730043",
 				"opponent_private_assets", "opponent_private_hand", "opponent_cash_ledger_cents"]:
 			_expect(not copy.to_lower().contains(str(forbidden).to_lower()), context + " keeps internal identity and opponent private detail out of visible copy and tooltips: " + forbidden)
 		var winner_name := str((rows[0] as Dictionary).get("display_name", "")).strip_edges()
-		var expected_title := "终局结算"
+		var expected_title := "Final results" if en else "终局结算"
 		if not winner_name.is_empty() and not winner_name.to_lower().begins_with("player."):
-			expected_title += " · " + winner_name
+			expected_title = ("Final results · %s wins" if en else "终局结算 · %s 获胜") % winner_name
 		_expect(title.text == expected_title, context + " renders the expected public winner or neutral title")
 		_expect(PresentationIdentity.canonical_sha256(settlement) == fingerprint and flow.issued.is_empty(),
 			context + " neither mutates the immutable settlement or source order nor dispatches authority intents")
-		print("V076_SETTLEMENT_RANKING_WRAPPER|" + JSON.stringify({"case": context,
+		var close := screen.get_node("%SettlementClose") as Button
+		_expect(close.tr(close.text) == ("Continue to optional feedback" if en else "继续到赛后反馈（可跳过）"), context + " exposes exactly the optional feedback destination")
+		if context == "eight_public_names":
+			var original_locale := TranslationServer.get_locale()
+			var original_rows := standings.get_children()
+			var original_count := int((screen.get("_interaction_counts") as Dictionary).get("settlement_presented"))
+			var active_receipt := str(screen.get("_final_settlement_active_receipt_id"))
+			close.grab_focus()
+			TranslationServer.set_locale("zh_Hans" if en else "en")
+			await process_frame
+			await process_frame
+			var switched_title := ("终局结算 · %s 获胜" if en else "Final results · %s wins") % winner_name
+			var switched_row := ("2   关闭   设施 11   资产 19" if en else "2   关闭   Facilities 11   Assets 19")
+			_expect(title.text == switched_title and summary.text == ("本席 · 第 7 名" if en else "Your rank · 7")
+				and (standings.get_child(1) as Label).text == switched_row and basis.tr(basis.text) != basis_text,
+				"mounted results refresh their own copy and keep an alias identical to a catalog key")
+			_expect(close.has_focus() and standings.get_children() == original_rows
+				and int((screen.get("_interaction_counts") as Dictionary).get("settlement_presented")) == original_count
+				and str(screen.get("_final_settlement_active_receipt_id")) == active_receipt and flow.issued.is_empty()
+				and PresentationIdentity.canonical_sha256(settlement) == fingerprint,
+				"locale changes preserve the modal, its one receipt, focus, all rows and the immutable ranking")
+			TranslationServer.set_locale(original_locale)
+			await process_frame
+			await process_frame
+			_expect(title.text == expected_title and close.has_focus() and standings.get_children() == original_rows,
+				"switching back restores the original visible text on the same controls")
+			print("V076_STANDARD_RESULT_SWITCH|locale=%s|rows=%d|title=%s|other_title=%s|focus=%s|presentations=%d" % [original_locale, original_rows.size(), title.text, switched_title, close.has_focus(), original_count])
+		print("V076_SETTLEMENT_RANKING_WRAPPER|" + JSON.stringify({"case": context, "locale": TranslationServer.get_locale(),
 			"source_fingerprint": fingerprint, "title": title.text, "rows": visible_rows,
 			"local_summary": summary_text, "marked_rows": marked_rows,
 			"ranking_basis": basis_text, "fixture_class": "PRESENTATION_FIXTURE"}))
@@ -1195,8 +1210,11 @@ func _assert_settled_desk_guidance() -> void:
 		})
 		await process_frame
 		if not ended:
-			_expect(title.text.contains("选择") and title.text.contains("卡牌")
-				and details.is_visible_in_tree() and details.text.contains("手牌") and confirm.disabled,
+			var en_desk := TranslationServer.get_locale().get_slice("_", 0) == "en"
+			var expected_title := "Choose a card" if en_desk else "当前行动 · 请选择卡牌"
+			var expected_details := "From the supply, press H for your hand. Shift+F10 opens card details.\nSelect a card in your hand. Release the card over “Drag a card here”." if en_desk else "在牌轨按 H 到手牌，Shift+F10 看全文。\n点击手牌选择行动。 拖牌时，在「拖到这里出牌」处松手。"
+			_expect(title.is_visible_in_tree() and title.tr(title.text) == expected_title
+				and details.is_visible_in_tree() and details.text == expected_details and confirm.disabled,
 				stage + " active submission still invites a card selection before confirmation")
 			continue
 		screen.present_final_settlement(settlement)
@@ -1249,7 +1267,9 @@ func _assert_optional_postgame_feedback(screen: V075SampleGameScreen, rows: Arra
 		"ruleset_id": "v0.7.5", "winner_player_id": rows[0]["player_id"], "standings": rows,
 	}, receipt_id)
 	_expect(bool(queued.get("accepted")) and close_button.is_visible_in_tree(), "settlement exposes its feedback action")
-	_expect(close_button.text.contains("反馈") and close_button.text.contains("可跳过"),
+	var en_feedback := TranslationServer.get_locale().get_slice("_", 0) == "en"
+	_expect(close_button.tr(close_button.text) == ("Continue to optional feedback" if en_feedback else "继续到赛后反馈（可跳过）")
+		and skip.tr(skip.text) == ("Skip feedback" if en_feedback else "跳过反馈"),
 		"settlement action describes the next optional feedback step")
 	close_button.pressed.emit()
 	_expect(form.is_presented() and skip.is_visible_in_tree() and not skip.disabled,

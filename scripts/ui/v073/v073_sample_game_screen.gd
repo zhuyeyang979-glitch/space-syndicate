@@ -146,6 +146,8 @@ var _commodity_card_render_count := 0
 var _commodity_card_art_count := 0
 var _last_public_ui_surface := "table"
 var _last_settlement_id := ""
+var _settlement_winner_name := ""
+var _settlement_viewer_rank := 0
 var _local_stance_intents: Dictionary = {}
 var _pending_track_event: Dictionary = {}
 var _pending_target_event: Dictionary = {}
@@ -303,9 +305,8 @@ func apply_receipt(receipt: Dictionary) -> void:
 func present_final_settlement(settlement: Dictionary) -> void:
 	_settlement_overlay.visible = true
 	_last_settlement_id = str(settlement.get("settlement_id", "settlement"))
-	_settlement_title.text = _final_settlement_public_title(settlement)
-	_settlement_local_rank.hide()
-	_settlement_local_rank.text = ""
+	_settlement_winner_name = _final_settlement_public_winner_name(settlement)
+	_settlement_viewer_rank = 0
 	var local_id := str(_snapshot.get("local_player_id", "")).strip_edges()
 	_clear_children(_settlement_standings)
 	for row_variant in settlement.get("standings", []) as Array:
@@ -315,46 +316,64 @@ func present_final_settlement(settlement: Dictionary) -> void:
 		var label := Label.new()
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var rank := int(row.get("rank", 0))
-		var public_name := _final_settlement_public_name(row)
-		if public_name.is_empty():
-			var seat_index := int(row.get("public_order_index", -1))
-			public_name = "座位 %d" % (seat_index + 1) if seat_index >= 0 else "参赛者"
 		if not local_id.is_empty() and row.get("player_id") == local_id and rank > 0:
-			_settlement_local_rank.text = "本席 · 第 %d 名" % rank
-			_settlement_local_rank.show()
+			_settlement_viewer_rank = rank
 			label.add_theme_color_override(
 				"font_color", _settlement_local_rank.get_theme_color("font_color")
 			)
-		label.text = "%d   %s   设施 %d   资产 %d" % [
-			rank,
-			public_name,
-			int(row.get("facility_count", 0)),
-			int(row.get("asset_total", 0)),
-		]
+		# A language refresh reuses this row and only its public display fields.
+		label.set_meta("standard_standing", {
+			"rank": rank,
+			"public_name": _final_settlement_public_name(row),
+			"seat_index": int(row.get("public_order_index", -1)),
+			"facilities": int(row.get("facility_count", 0)),
+			"assets": int(row.get("asset_total", 0)),
+		})
 		label.add_theme_font_size_override("font_size", 18)
 		_settlement_standings.add_child(label)
+	_refresh_standard_settlement_copy()
 	_interaction_counts["settlement_presented"] += 1
 	_update_acceptance_state()
 	_refresh_playtest_context()
 
 
-func _final_settlement_public_title(settlement: Dictionary) -> String:
-	var winner_player_id := str(
-		settlement.get("winner_player_id", "")
-	).strip_edges()
-	if winner_player_id.is_empty():
-		return "终局结算"
-	for row_variant in settlement.get("standings", []) as Array:
-		if not (row_variant is Dictionary):
+func _refresh_standard_settlement_copy() -> void:
+	if not is_instance_valid(_settlement_overlay) or not _settlement_overlay.visible:
+		return
+	_settlement_title.text = _standard_result_title(_settlement_winner_name)
+	_settlement_local_rank.visible = _settlement_viewer_rank > 0
+	_settlement_local_rank.text = tr("本席 · 第 %d 名", &"standard_result") % _settlement_viewer_rank if _settlement_viewer_rank > 0 else ""
+	for child in _settlement_standings.get_children():
+		var label := child as Label
+		if label == null or not label.has_meta("standard_standing"):
 			continue
-		var row := row_variant as Dictionary
-		if str(row.get("player_id", "")).strip_edges() != winner_player_id:
-			continue
-		var public_name := _final_settlement_public_name(row)
+		var row := label.get_meta("standard_standing") as Dictionary
+		var public_name := str(row["public_name"])
 		if public_name.is_empty():
-			return "终局结算"
-		return "终局结算 · %s" % public_name
-	return "终局结算"
+			var seat_index := int(row["seat_index"])
+			public_name = tr("座位 %d", &"standard_result") % (seat_index + 1) if seat_index >= 0 else tr("参赛者", &"standard_result")
+		label.text = tr("%d   %s   设施 %d   资产 %d", &"standard_result") % [
+			row["rank"], public_name, row["facilities"], row["assets"],
+		]
+
+
+func _standard_result_title(public_name: String) -> String:
+	if public_name.is_empty():
+		return tr("终局结算", &"standard_result")
+	return tr("终局结算 · %s 获胜", &"standard_result") % public_name
+
+
+func _final_settlement_public_title(settlement: Dictionary) -> String:
+	return _standard_result_title(_final_settlement_public_winner_name(settlement))
+
+
+func _final_settlement_public_winner_name(settlement: Dictionary) -> String:
+	var winner_id := str(settlement.get("winner_player_id", "")).strip_edges()
+	if not winner_id.is_empty():
+		for value: Variant in settlement.get("standings", []) as Array:
+			if value is Dictionary and str(value.get("player_id", "")).strip_edges() == winner_id:
+				return _final_settlement_public_name(value)
+	return ""
 
 
 func _final_settlement_public_name(row: Dictionary) -> String:

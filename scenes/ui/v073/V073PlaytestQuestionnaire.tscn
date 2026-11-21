@@ -138,7 +138,7 @@ alignment = 2
 [node name="QuestionnaireSkip" type="Button" parent="QuestionnaireRoot/Margin/Panel/PanelMargin/Rows/Footer" unique_id=1124952609]
 unique_name_in_owner = true
 layout_mode = 2
-text = "跳过"
+text = "跳过反馈"
 
 [node name="QuestionnaireSubmit" type="Button" parent="QuestionnaireRoot/Margin/Panel/PanelMargin/Rows/Footer" unique_id=1098953776]
 unique_name_in_owner = true

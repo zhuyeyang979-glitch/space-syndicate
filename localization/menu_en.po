@@ -3182,3 +3182,42 @@ msgstr "Settlement pending"
 
 msgid "全桌任何玩家成功结算一次设施建造、升级或修复，进度加 1。\n达到目标后，全体玩家结束手牌维护时检查终局资格。\n终局结算至少需要完成与座位数相同的批次，并结清剩余行动。\n拥有设施最多的玩家获胜。设施数相同，就比较六色资产总量。\n若仍相同，座位靠前者获胜。"
 msgstr "Each successful facility build, upgrade or repair by any player adds 1.\nAfter the target is reached, eligibility is checked when everyone finishes hand upkeep.\nSettlement requires at least as many completed batches as seats in the match.\nAll pending actions must also finish.\nThe player with the most facilities wins. Ties go to total assets across all six colors.\nIf still tied, the earlier seat wins."
+
+msgctxt "standard_result"
+msgid "终局结算"
+msgstr "Final results"
+
+msgctxt "standard_result"
+msgid "终局结算 · %s 获胜"
+msgstr "Final results · %s wins"
+
+msgctxt "standard_result"
+msgid "本席 · 第 %d 名"
+msgstr "Your rank · %d"
+
+msgctxt "standard_result"
+msgid "%d   %s   设施 %d   资产 %d"
+msgstr "%d   %s   Facilities %d   Assets %d"
+
+msgctxt "standard_result"
+msgid "座位 %d"
+msgstr "Seat %d"
+
+msgctxt "standard_result"
+msgid "参赛者"
+msgstr "Participant"
+
+msgid "先比设施数，再比六色总资产，多者优先。两项都相同，按公开座位顺序。"
+msgstr "The player with the most facilities wins. Ties go to total assets across all six colors. If still tied, the earlier seat wins."
+
+msgid "继续到赛后反馈（可跳过）"
+msgstr "Continue to optional feedback"
+
+msgid "跳过反馈"
+msgstr "Skip feedback"
+
+msgid "本局已结束"
+msgstr "Match complete"
+
+msgid "本局已结束。打开右上角菜单可开始下一局。"
+msgstr "Open the menu in the upper right to start a new match."

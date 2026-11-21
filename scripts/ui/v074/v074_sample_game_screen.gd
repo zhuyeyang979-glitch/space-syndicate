@@ -2238,6 +2238,7 @@ func _set_public_region_copy(dto: Dictionary) -> void:
 func _notification(what: int) -> void:
 	if what != NOTIFICATION_TRANSLATION_CHANGED or not is_node_ready():
 		return
+	_refresh_standard_settlement_copy()
 	_refresh_target_opener_copy()
 	if _region_popup.is_visible_in_tree() and not _region_display_id.is_empty() and _region_popup_body.text == _region_display_body and is_instance_valid(_flow):
 		var current := _flow.call("region_popup", _region_display_id) as Dictionary
