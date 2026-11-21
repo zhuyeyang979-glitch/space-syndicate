@@ -34,6 +34,7 @@ const DEFAULT_SETTINGS := {
 @onready var status_label: Label = %SettingsStatus
 @onready var apply_button: Button = %ApplySettingsButton
 
+var _display_choice_selected := false
 var _apply_count := 0
 var _loaded_snapshot_count := 0
 var _rejected_snapshot_count := 0
@@ -43,6 +44,9 @@ var _snapshot: Dictionary = DEFAULT_SETTINGS.duplicate(true)
 func _ready() -> void:
 	_populate_options()
 	_apply_snapshot_to_controls()
+	for option: OptionButton in [window_mode, resolution]:
+		option.allow_reselect = true
+		option.item_selected.connect(_on_display_choice_selected)
 	if not apply_button.pressed.is_connected(_on_apply_pressed):
 		apply_button.pressed.connect(_on_apply_pressed)
 	set_meta("presentation_only", true)
@@ -82,6 +86,7 @@ func load_settings_snapshot(snapshot: Dictionary) -> Dictionary:
 			"reason_code": "instant_test_mode_production_unreachable",
 			"snapshot": _snapshot.duplicate(true),
 		}
+	_display_choice_selected = false
 	_snapshot = _normalized_settings_snapshot(snapshot, _snapshot)
 	_loaded_snapshot_count += 1
 	if is_node_ready():
@@ -129,7 +134,12 @@ func _select_metadata(option: OptionButton, value: String) -> void:
 			return
 
 
+func _on_display_choice_selected(_index: int) -> void:
+	_display_choice_selected = true
+
+
 func _on_apply_pressed() -> void:
+	var previous := _snapshot
 	_snapshot = {
 		"master_volume": clampf(float(master_volume.value) / 100.0, 0.0, 1.0),
 		"music_volume": clampf(float(music_volume.value) / 100.0, 0.0, 1.0),
@@ -142,7 +152,10 @@ func _on_apply_pressed() -> void:
 		"tooltip_delay_ms": int(tooltip_delay.value),
 	}
 	_apply_audio_snapshot()
-	_apply_window_snapshot()
+	# Keep a manually resized window when applying language, volume or accessibility.
+	if _display_choice_selected or _snapshot.window_mode != previous.window_mode or _snapshot.resolution != previous.resolution:
+		_apply_window_snapshot()
+	_display_choice_selected = false
 	_apply_count += 1
 	status_label.text = "设置已应用（仅影响呈现与输入反馈）"
 	settings_changed.emit(_snapshot.duplicate(true))

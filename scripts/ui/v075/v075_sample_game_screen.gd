@@ -1055,6 +1055,7 @@ func apply_presentation_settings(snapshot: Dictionary) -> Dictionary:
 		_refresh_public_feed_accessibility()
 		_refresh_history()
 		_refresh_existing_card_language()
+		_refresh_stance_copy()
 		_refresh_commodity_warehouse_preview_text()
 		_refresh_planet_view_header(_planet_first_candidate_enabled())
 		if is_instance_valid(_planet_first_layout):
@@ -2586,6 +2587,8 @@ func apply_receipt(receipt: Dictionary) -> void:
 				else:
 					_keyboard_withdraw_return.clear()
 	if _consume_v076_pending_transport_receipt(receipt):
+		if receipt.get("schema") == "V076BufferedInputCancellationV1" and receipt.get("intent_kind") == "track.set_stance" and receipt.get("cancelled") == true and receipt.get("authority_committed") == false and not receipt.has("accepted"):
+			_local_stance_intents.erase(str(receipt.get("intent_id", "")))
 		return
 	var buffered_id := str(receipt.get("intent_id", ""))
 	var buffered_context := (_v076_buffered_action_context_by_intent.get(buffered_id, {}) as Dictionary).duplicate(true)
@@ -2615,12 +2618,13 @@ func apply_receipt(receipt: Dictionary) -> void:
 		_v076_acceptance_refresh_suppressed = true
 	var action_before := buffered_context if not buffered_context.is_empty() else _current_action_receipt_context()
 	super.apply_receipt(receipt)
-	# Preserve the exact original receipt; replace only inherited machine-code UI.
-	_action_status.text = PlayerActionFeedback.text_for_reason(
-		str(receipt.get("reason_code", "")),
-		bool(receipt.get("accepted", false)),
-		receipt_intent
-	)
+	# The inherited stance path already handled the local, correlated result.
+	if receipt_intent != "track.set_stance" or receipt.get("schema") != "V075ApplicationReceiptV1":
+		_action_status.text = PlayerActionFeedback.text_for_reason(
+			str(receipt.get("reason_code", "")),
+			bool(receipt.get("accepted", false)),
+			receipt_intent
+		)
 	var standard_reason := str(receipt.get("reason_code", ""))
 	if STANDARD_ECONOMIC_PLAYER_REASONS.has(standard_reason):
 		_action_status.text = str(STANDARD_ECONOMIC_PLAYER_REASONS[standard_reason])

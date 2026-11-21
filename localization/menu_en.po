@@ -3065,3 +3065,36 @@ msgstr "Goods inventory %d/5 (expanded)"
 
 msgid "从统一卡牌轨领取商品。商品使用独立库存格。"
 msgstr "Claim goods from the shared supply. They use separate inventory slots."
+
+msgid "供给意向"
+msgstr "Supply preference"
+
+msgid "轨道升降颜色必须不同"
+msgstr "Choose two different colors."
+
+msgid "供给意向已记录。周期结束时汇总投票，决定下轮补牌比重。"
+msgstr "Preference recorded. At cycle end, votes set the next refill mix."
+
+msgctxt "supply_preference"
+msgid "确认"
+msgstr "Confirm"
+
+msgctxt "supply_preference"
+msgid "上调 %s"
+msgstr "Raise %s"
+
+msgctxt "supply_preference"
+msgid "下调 %s"
+msgstr "Lower %s"
+
+msgctxt "supply_preference"
+msgid "提议在下个颜色周期提高这种颜色的补牌比重。"
+msgstr "Propose a larger share of refills for this color next cycle."
+
+msgctxt "supply_preference"
+msgid "提议在下个颜色周期降低这种颜色的补牌比重。"
+msgstr "Propose a smaller share of refills for this color next cycle."
+
+msgctxt "supply_preference"
+msgid "记录本次选择，参与下个颜色周期的补牌决策。"
+msgstr "Record this choice for the next color cycle."

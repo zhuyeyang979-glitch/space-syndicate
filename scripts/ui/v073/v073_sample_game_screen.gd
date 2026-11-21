@@ -146,6 +146,7 @@ var _commodity_card_render_count := 0
 var _commodity_card_art_count := 0
 var _last_public_ui_surface := "table"
 var _last_settlement_id := ""
+var _local_stance_intents: Dictionary = {}
 var _pending_track_event: Dictionary = {}
 var _pending_target_event: Dictionary = {}
 var _interaction_counts := {
@@ -242,6 +243,7 @@ func apply_receipt(receipt: Dictionary) -> void:
 	match intent_kind:
 		"new_game.start":
 			if accepted:
+				_local_stance_intents.clear()
 				_start_overlay.visible = false
 				_interaction_counts["new_game"] += 1
 				_coach_marks.call("restart_from_settings")
@@ -275,8 +277,11 @@ func apply_receipt(receipt: Dictionary) -> void:
 		"sample.accelerate":
 			if accepted:
 				_interaction_counts["accelerated"] += 1
-	_show_toast(reason_code, accepted)
-	_action_status.text = reason_code
+	if intent_kind == "track.set_stance" and receipt.get("schema") == "V075ApplicationReceiptV1":
+		_present_local_stance_receipt(receipt)
+	else:
+		_show_toast(reason_code, accepted)
+		_action_status.text = reason_code
 	_refresh_playtest_context()
 	# The maintenance boundary is already committed by the runtime before
 	# this receipt reaches the presentation lane.  The acceptance audit walks
@@ -418,21 +423,45 @@ func _connect_static_controls() -> void:
 
 
 func _populate_stance_options() -> void:
-	_increase_option.tooltip_text = "提议在下个颜色周期提高这种颜色的补牌比重。"
-	_decrease_option.tooltip_text = "提议在下个颜色周期降低这种颜色的补牌比重。"
 	for color_id in COLORS:
-		var color_label := str(COLOR_LABELS.get(color_id, color_id))
-		_increase_option.add_item("上调 %s" % color_label)
-		_increase_option.set_item_metadata(
-			_increase_option.item_count - 1,
-			color_id
-		)
-		_decrease_option.add_item("下调 %s" % color_label)
-		_decrease_option.set_item_metadata(
-			_decrease_option.item_count - 1,
-			color_id
-		)
+		for option: OptionButton in [_increase_option, _decrease_option]:
+			option.add_item("")
+			option.set_item_metadata(option.item_count - 1, color_id)
 	_decrease_option.select(1)
+	_refresh_stance_copy()
+
+
+func _refresh_stance_copy() -> void:
+	for option: OptionButton in [_increase_option, _decrease_option]:
+		var direction := tr("上调 %s", &"supply_preference") if option == _increase_option else tr("下调 %s", &"supply_preference")
+		for index in option.item_count:
+			var color_id := str(option.get_item_metadata(index))
+			option.set_item_text(index, direction % tr(str(COLOR_LABELS[color_id])))
+		if option.selected >= 0:
+			option.text = option.get_item_text(option.selected)
+	_increase_option.tooltip_text = tr("提议在下个颜色周期提高这种颜色的补牌比重。", &"supply_preference")
+	_decrease_option.tooltip_text = tr("提议在下个颜色周期降低这种颜色的补牌比重。", &"supply_preference")
+	_apply_stance_button.text = tr("确认", &"supply_preference")
+	_apply_stance_button.tooltip_text = tr("记录本次选择，参与下个颜色周期的补牌决策。", &"supply_preference")
+
+
+func _present_local_stance_receipt(receipt: Dictionary) -> void:
+	var id := str(receipt.get("intent_id", ""))
+	if not _local_stance_intents.has(id):
+		return
+	if receipt.get("accepted") == false:
+		_local_stance_intents.erase(id)
+		_show_toast(str(receipt.get("reason_code", "unknown")), false)
+		return
+	# The authoritative receipt is public and intentionally omits the two
+	# colors. Match the request issued by this screen before acknowledging it.
+	if receipt.get("accepted") != true or receipt.get("action_id") != "color_cycle.set_stance" \
+			or receipt.get("request_id") != "intent.stance.application." + id.sha256_text() \
+			or receipt.get("public_facts") != {"stance_recorded": true} \
+			or str(receipt.get("receipt_id", "")).is_empty():
+		return
+	_local_stance_intents.erase(id)
+	_show_toast("供给意向已记录。周期结束时汇总投票，决定下轮补牌比重。", true)
 
 
 func _configure_planet_shell() -> void:
@@ -655,9 +684,13 @@ func _emit_intent(
 	if not (intent_variant is Dictionary):
 		_show_toast("typed_intent_build_failed", false)
 		return
-	application_intent_requested.emit(
-		(intent_variant as Dictionary).duplicate(true)
-	)
+	var intent := intent_variant as Dictionary
+	if intent_kind == "track.set_stance" and intent.get("schema") == "V075ApplicationIntentV1":
+		var id := str(intent.get("intent_id", ""))
+		if not id.is_empty():
+			# The local flow can publish the final receipt synchronously from this signal.
+			_local_stance_intents[id] = true
+	application_intent_requested.emit(intent.duplicate(true))
 
 
 func _refresh_phase() -> void:

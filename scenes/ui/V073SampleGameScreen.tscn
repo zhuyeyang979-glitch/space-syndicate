@@ -275,7 +275,7 @@ vertical_alignment = 1
 [node name="StanceLabel" type="Label" parent="RootMargin/Shell/TrackPanel/TrackMargin/TrackRows/TrackHeader" unique_id=2078112192]
 layout_mode = 2
 theme_override_font_sizes/font_size = 10
-text = "公开决策"
+text = "供给意向"
 vertical_alignment = 1
 
 [node name="IncreaseOption" type="OptionButton" parent="RootMargin/Shell/TrackPanel/TrackMargin/TrackRows/TrackHeader" unique_id=1694133496]

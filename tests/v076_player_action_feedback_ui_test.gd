@@ -575,30 +575,47 @@ func _test_public_stance_controls(screen: Control) -> void:
 	var status := screen.get_node("%ActionStatus") as Label
 	screen.call("apply_snapshot", _purchase_snapshot({}))
 	var colors := ["life", "energy", "industry", "technology", "commerce", "shipping"]
-	var names := ["生命", "能源", "工业", "科技", "商业", "航运"]
+	var locale := TranslationServer.get_locale()
+	var en := locale.get_slice("_", 0) == "en"
+	var names := ["Life", "Energy", "Industry", "Tech", "Commerce", "Shipping"] if en else ["生命", "能源", "工业", "科技", "商业", "航运"]
+	var up := "Raise %s" if en else "上调 %s"
+	var down := "Lower %s" if en else "下调 %s"
+	var error_text := "Choose two different colors." if en else "轨道升降颜色必须不同"
+	var success := "Preference recorded. At cycle end, votes set the next refill mix." if en else "供给意向已记录。周期结束时汇总投票，决定下轮补牌比重。"
+	var heading := apply.get_parent().get_node("StanceLabel") as Label
+	_expect(heading.tr(heading.text) == ("Supply preference" if en else "供给意向") and apply.text == ("Confirm" if en else "确认"), "supply preference has its own translated heading and confirmation")
+	_expect(increase.tooltip_text == ("Propose a larger share of refills for this color next cycle." if en else "提议在下个颜色周期提高这种颜色的补牌比重。") and decrease.tooltip_text == ("Propose a smaller share of refills for this color next cycle." if en else "提议在下个颜色周期降低这种颜色的补牌比重。") and apply.tooltip_text == ("Record this choice for the next color cycle." if en else "记录本次选择，参与下个颜色周期的补牌决策。"), "direction and confirmation tooltips explain next-cycle timing")
 	_expect(increase.item_count == colors.size() and decrease.item_count == colors.size(),
 		"both public stance pickers offer the six track colors")
 	if increase.item_count != colors.size() or decrease.item_count != colors.size():
 		return
 	_expect(increase.selected == 0 and decrease.selected == 1 and not apply.disabled,
 		"submission begins with the original distinct stance choices and confirmation enabled")
-	_expect(increase.text == "上调 生命" and decrease.text == "下调 能源",
+	_expect(increase.text == up % names[0] and decrease.text == down % names[1],
 		"closed public stance controls identify both their direction and their current color")
 	var ids_match := true
 	var increase_text_matches := true
 	var decrease_text_matches := true
 	for i in range(colors.size()):
 		ids_match = ids_match and increase.get_item_metadata(i) == colors[i] and decrease.get_item_metadata(i) == colors[i]
-		increase_text_matches = increase_text_matches and increase.get_item_text(i) == "上调 %s" % names[i]
-		decrease_text_matches = decrease_text_matches and decrease.get_item_text(i) == "下调 %s" % names[i]
+		increase_text_matches = increase_text_matches and increase.get_item_text(i) == up % names[i]
+		decrease_text_matches = decrease_text_matches and decrease.get_item_text(i) == down % names[i]
 	_expect(ids_match, "both stance menus retain the same six ordered canonical color identities")
 	_expect(increase_text_matches, "every increase menu entry exposes its direction and its localized color")
 	_expect(decrease_text_matches, "every decrease menu entry exposes its direction and its localized color")
 	var before := _intents.size()
 	increase.select(4)
 	decrease.select(5)
-	_expect(increase.text == "上调 商业" and decrease.text == "下调 航运",
+	_expect(increase.text == up % names[4] and decrease.text == down % names[5],
 		"each changed selection keeps its direction visible with the popup closed")
+	increase.grab_focus()
+	var original_focus := screen.get_viewport().gui_get_focus_owner()
+	TranslationServer.set_locale("zh_Hans" if en else "en")
+	screen.call("_refresh_stance_copy")
+	_expect(increase.text == ("上调 商业" if en else "Raise Commerce") and decrease.text == ("下调 航运" if en else "Lower Shipping") and increase.item_count == 6 and decrease.item_count == 6, "language change updates both closed controls in place")
+	_expect(increase.get_item_metadata(increase.selected) == "commerce" and decrease.get_item_metadata(decrease.selected) == "shipping" and original_focus == increase and screen.get_viewport().gui_get_focus_owner() == original_focus and _intents.size() == before, "language refresh preserves selection, focus and zero submissions")
+	TranslationServer.set_locale(locale)
+	screen.call("_refresh_stance_copy")
 	apply.pressed.emit()
 	var last: Dictionary = {} if _intents.size() == before else _intents.back()
 	_expect(_intents.size() == before + 1 and last.get("schema") == "V075ApplicationIntentV1"
@@ -608,8 +625,29 @@ func _test_public_stance_controls(screen: Control) -> void:
 	var before_equal := _intents.size()
 	decrease.select(4)
 	apply.pressed.emit()
-	_expect(_intents.size() == before_equal and status.text == "轨道升降颜色必须不同",
+	_expect(_intents.size() == before_equal and status.tr(status.text) == error_text,
 		"equal colors display the existing rejection without dispatching a stance request")
+	var id := str(last.get("intent_id", ""))
+	var recorded := {"schema": "V075ApplicationReceiptV1", "intent_kind": "track.set_stance", "accepted": true, "action_id": "color_cycle.set_stance", "reason_code": "accepted", "public_facts": {"stance_recorded": true}, "intent_id": id, "request_id": "intent.stance.application." + id.sha256_text(), "receipt_id": "test.stance.terminal"}
+	for changed: Dictionary in [{"intent_id": "test.foreign"}, {"public_facts": {}}, {"action_id": "track.acquire"}, {"request_id": "test.stale"}]:
+		screen.call("apply_receipt", recorded.merged(changed, true))
+		_expect(status.tr(status.text) == error_text, "unmatched stance receipt cannot replace current player feedback")
+	screen.call("apply_receipt", recorded)
+	_expect(status.tr(status.text) == success and _intents.size() == before_equal, "only a matching recorded stance reports next-cycle timing without another intent")
+	apply.pressed.emit()
+	screen.call("apply_receipt", recorded)
+	_expect(status.tr(status.text) == error_text, "replayed terminal receipt cannot acknowledge another choice")
+	decrease.select(5)
+	apply.pressed.emit()
+	var second := _intents.back() as Dictionary
+	var second_id := str(second.get("intent_id", ""))
+	var transport := {"schema": "V076BufferedApplicationInputV1", "intent_id": second_id, "intent_kind": "track.set_stance", "authority_committed": false, "pending": true, "buffered": true}
+	screen.call("apply_receipt", transport)
+	_expect(second_id != id and status.tr(status.text) != success, "buffering a new local input cannot mark it recorded")
+	screen.call("apply_receipt", transport.merged({"schema": "V076BufferedInputCancellationV1", "cancelled": true}, true))
+	screen.call("apply_receipt", recorded.merged({"intent_id": second_id, "request_id": "intent.stance.application." + second_id.sha256_text()}, true))
+	_expect(status.tr(status.text) != success, "cancelled transport cannot complete a later matching receipt")
+	print("V076_SUPPLY_PREFERENCE|locale=%s|items=%d|up=%s|down=%s|same=%s|recorded=%s" % [locale, increase.item_count, up % names[4], down % names[5], error_text, success])
 	increase.select(0)
 	decrease.select(1)
 
