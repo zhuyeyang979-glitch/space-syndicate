@@ -500,6 +500,8 @@ var _track_animation_active_receipts: Dictionary = {}
 var _track_animation_receipt_by_scroll_sequence: Dictionary = {}
 var _track_animation_last_envelope: Dictionary = {}
 var _track_animation_last_finish_evidence: Dictionary = {}
+var _standard_supply_advance: Dictionary = {}
+var _standard_supply_meta_style: Dictionary = {}
 var _track_animation_authority_receipt_count := 0
 var _track_animation_envelope_count := 0
 var _track_animation_director_queue_count := 0
@@ -1057,6 +1059,7 @@ func apply_presentation_settings(snapshot: Dictionary) -> Dictionary:
 	_presentation_settings_snapshot = normalized.duplicate(true)
 	if feed_language_changed and is_node_ready():
 		_refresh_public_feed_accessibility()
+		_refresh_standard_supply_copy()
 		_refresh_history()
 		_refresh_existing_card_language()
 		_refresh_opening_feedback()
@@ -2299,6 +2302,8 @@ func bind_application_flow(
 	identity: Dictionary,
 	capabilities: Dictionary
 ) -> void:
+	if flow != _v075_flow:
+		_standard_supply_advance.clear()
 	_release_track_presentation_source()
 	_v075_flow = flow
 	_v075_identity = identity.duplicate(true)
@@ -2328,6 +2333,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	var incoming_ruleset := str(incoming.get("ruleset_id", ""))
 	if incoming.get("match_id") != _v075_snapshot.get("match_id") or incoming.get("viewer_id") != _v075_snapshot.get("viewer_id"):
 		_clear_opening_feedback()
+		_standard_supply_advance.clear()
 	_refresh_public_end_progress(incoming)
 	_refresh_track_cash_heading(incoming if incoming_ruleset in ["", V075_RULESET_ID] else {})
 	if (
@@ -2625,6 +2631,7 @@ func apply_receipt(receipt: Dictionary) -> void:
 			return
 	if receipt_intent == "new_game.start" and bool(receipt.get("accepted", false)):
 		_clear_opening_feedback()
+		_standard_supply_advance.clear()
 		_prepare_card_table_surfaces_for_new_game()
 	var defer_acceptance_refresh := receipt_intent in ["new_game.start", "submission.lock"]
 	if defer_acceptance_refresh:
@@ -4065,6 +4072,7 @@ func _on_track_presentation_receipt_ready(receipt: Dictionary) -> void:
 			"track_animation_scroll_sequence_collision"
 		)
 		return
+	_remember_standard_supply_advance(receipt, scroll_sequence)
 	var direction := _track_direction_players()
 	var source_player_id := str(direction.get("source", ""))
 	var target_player_id := str(direction.get("target", ""))
@@ -7739,6 +7747,121 @@ func _sync_track_acquisition_controls(pending: bool, rail_refreshed := false) ->
 		if is_instance_valid(card):
 			card.set_acquisition_phase_rejection(phase_rejection)
 			card.set_acquisition_publication_pending(pending)
+	_refresh_standard_supply_copy()
+
+
+func _remember_standard_supply_advance(receipt: Dictionary, sequence: int) -> void:
+	var current_batch := int(_v075_snapshot.get("batch_number", 0))
+	if current_batch <= 0 or not _opening_standard_batch(_v075_snapshot, current_batch):
+		return
+	var request := str(receipt.get("request_id", ""))
+	var completed := request.get_slice(".", 3).to_int()
+	var match_id := str(_v075_snapshot.match_id)
+	var source := "batch.%s.%04d" % [match_id, completed]
+	if completed <= 0 or completed not in [current_batch, current_batch - 1] or request != "intent.track.advance.%d" % completed:
+		return
+	if receipt.get("presentation_source_batch_id") != source or receipt.get("receipt_id") != "receipt." + request.sha256_text().left(32):
+		return
+	if receipt.get("interface_id") != V07UnifiedCardTrackCore.RECEIPT_INTERFACE_ID or receipt.get("accepted") != true or receipt.get("action_id") != "unified_track.advance":
+		return
+	# Sequence and batch identify this presentation. The original receipt keeps
+	# its exact Core fingerprint, independently of these two added fields.
+	var original := receipt.duplicate(true)
+	original.erase("presentation_source_batch_id")
+	var facts := original.get("public_facts", {}) as Dictionary
+	if facts.get("advanced_steps") != 1 or facts.get("authoritative_scroll_sequence") != sequence or sequence <= 0:
+		return
+	facts.erase("authoritative_scroll_sequence")
+	if original.get("receipt_fingerprint") != V07UnifiedCardTrackCore.fingerprint(original, "receipt_fingerprint"):
+		return
+	if sequence >= int(_standard_supply_advance.get("sequence", -1)):
+		_standard_supply_advance = {"source": source, "sequence": sequence}
+		if current_batch == completed + 1:
+			_refresh_standard_supply_copy()
+
+
+func _advance_track_presentation(delta: float) -> void:
+	if _standard_supply_meta_style.is_empty():
+		super._advance_track_presentation(delta)
+
+
+func _restore_standard_supply_meta() -> void:
+	if _standard_supply_meta_style.is_empty():
+		return
+	_track_meta.clip_text = _standard_supply_meta_style.clip
+	_track_meta.mouse_filter = _standard_supply_meta_style.mouse
+	_track_meta.tooltip_text = _standard_supply_meta_style.tip
+	if _standard_supply_meta_style.has("font_size"):
+		_track_meta.add_theme_font_size_override(&"font_size", _standard_supply_meta_style.font_size)
+	else:
+		_track_meta.remove_theme_font_size_override(&"font_size")
+	_standard_supply_meta_style.clear()
+	super._advance_track_presentation(0.0)
+
+
+func _standard_supply_has_offer(items: Array) -> bool:
+	for value in items:
+		if value is not Dictionary:
+			continue
+		var item := value as Dictionary
+		if str(item.get("instance_id", "")).is_empty() or not _track_acquisition_rejection_reason(item).is_empty():
+			continue
+		if item.get("card_kind") == "commodity_card":
+			return true
+		var quote := _own_track_cash_quote(item)
+		if quote.get("credits_affordable") == true and quote.get("cash_price") is int and int(quote.cash_price) >= 0:
+			return true
+	return false
+
+
+func _refresh_standard_supply_copy() -> void:
+	if not is_instance_valid(_track_meta):
+		return
+	var batch := int(_v075_snapshot.get("batch_number", 0))
+	var track := _v075_snapshot.get("unified_track", {}) as Dictionary
+	var facts := track.get("public_facts", {}) as Dictionary
+	var own := track.get("viewer_private_facts", {}) as Dictionary
+	if not _opening_standard_batch(_v075_snapshot, batch) or batch <= 0 or track.get("viewer_actor_id") != _viewer_player_id \
+			or not own.get("own_segment_items") is Array or not facts.get("scroll_sequence") is int or int(facts.scroll_sequence) < 0:
+		_restore_standard_supply_meta()
+		return
+	if _standard_supply_meta_style.is_empty():
+		_standard_supply_meta_style = {"clip": _track_meta.clip_text, "mouse": _track_meta.mouse_filter, "tip": _track_meta.tooltip_text}
+		if _track_meta.has_theme_font_size_override(&"font_size"):
+			_standard_supply_meta_style["font_size"] = _track_meta.get_theme_font_size(&"font_size")
+		_track_meta.clip_text = true
+		_track_meta.mouse_filter = Control.MOUSE_FILTER_PASS
+		_track_meta.add_theme_font_size_override(&"font_size", 13)
+	var count := _track_real_card_count
+	var capacity := V074_TRACK_VISIBLE_CAPACITY
+	var sequence := int(facts.scroll_sequence)
+	var caption := tr("供给暂停 · %d/%d", &"supply_rotation")
+	var guide := tr("当前阶段不能取牌。", &"supply_rotation")
+	if _v075_snapshot.get("phase") == "maintenance":
+		caption = tr("维护中 · 暂停取牌 · %d/%d", &"supply_rotation")
+		guide = tr("维护中不能取牌。若还有下一批，全桌结束维护后供给会轮换。", &"supply_rotation")
+	elif _v075_snapshot.get("phase") == "submission":
+		var available := _standard_supply_has_offer(own.own_segment_items)
+		if available:
+			caption = tr("本批可取 · %d/%d", &"supply_rotation")
+			guide = tr("可购买标价的普通牌，或免费领取可取商品。若进入下一批，供给会先轮换。", &"supply_rotation")
+		else:
+			caption = tr("目前无可取牌 · %d/%d", &"supply_rotation")
+			guide = tr("当前没有可取牌。", &"supply_rotation")
+		var previous := "batch.%s.%04d" % [_v075_snapshot.match_id, batch - 1]
+		if batch > 1 and _standard_supply_advance.get("source") == previous and _standard_supply_advance.get("sequence") == sequence:
+			caption = tr("供给已轮换 · %d/%d", &"supply_rotation")
+			if available:
+				guide = tr("请从当前可取牌中选择，价格以牌上显示为准。", &"supply_rotation")
+	var lines := PackedStringArray([guide, tr("当前可见 %d/%d · 空位 %d · 轮换序号 %d", &"supply_rotation") % [count, capacity, _track_vacancy_slot_count, sequence]])
+	var ratio := facts.get("card_kind_ratio_basis_points", {}) as Dictionary
+	var normal: Variant = ratio.get("normal_card")
+	var goods: Variant = ratio.get("commodity_card")
+	if normal is int and goods is int and normal >= 0 and goods >= 0 and normal + goods == 10000 and normal % 100 == 0 and goods % 100 == 0:
+		lines.append(tr("生成牌池含 %d%% 普通牌、%d%% 商品。", &"supply_rotation") % [roundi(float(normal) / 100.0), roundi(float(goods) / 100.0)])
+	lines.append(tr("每次轮换，供给沿轨道向右移一格。", &"supply_rotation"))
+	_track_meta.text = caption % [count, capacity]
+	_track_meta.tooltip_text = "\n".join(lines)
 
 
 func _apply_planet_first_card_readability(enabled: bool) -> void:

@@ -3241,3 +3241,55 @@ msgstr "Your factory was not built. The slot in %s was taken. Plan your next act
 msgctxt "opening_resolution"
 msgid "你的市场未建成。%s的槽位已被占用。请选择下一项行动。"
 msgstr "Your market was not built. The slot in %s was taken. Plan your next action."
+
+msgctxt "supply_rotation"
+msgid "供给暂停 · %d/%d"
+msgstr "Supply closed · %d/%d"
+
+msgctxt "supply_rotation"
+msgid "当前阶段不能取牌。"
+msgstr "You can’t take offers in this phase."
+
+msgctxt "supply_rotation"
+msgid "维护中 · 暂停取牌 · %d/%d"
+msgstr "Upkeep · Supply closed · %d/%d"
+
+msgctxt "supply_rotation"
+msgid "维护中不能取牌。若还有下一批，全桌结束维护后供给会轮换。"
+msgstr "You can’t take offers during upkeep. If another batch begins, the supply rotates after everyone finishes upkeep."
+
+msgctxt "supply_rotation"
+msgid "本批可取 · %d/%d"
+msgstr "Available this batch · %d/%d"
+
+msgctxt "supply_rotation"
+msgid "可购买标价的普通牌，或免费领取可取商品。若进入下一批，供给会先轮换。"
+msgstr "Buy a normal card at its shown price or claim available goods for free. The supply rotates if another batch begins."
+
+msgctxt "supply_rotation"
+msgid "目前无可取牌 · %d/%d"
+msgstr "No offers available · %d/%d"
+
+msgctxt "supply_rotation"
+msgid "当前没有可取牌。"
+msgstr "No offers are available now."
+
+msgctxt "supply_rotation"
+msgid "供给已轮换 · %d/%d"
+msgstr "Supply rotated · %d/%d"
+
+msgctxt "supply_rotation"
+msgid "请从当前可取牌中选择，价格以牌上显示为准。"
+msgstr "Choose from the offers now available. Check each card for its price."
+
+msgctxt "supply_rotation"
+msgid "当前可见 %d/%d · 空位 %d · 轮换序号 %d"
+msgstr "Offers shown %d/%d · Empty slots %d · Rotation %d"
+
+msgctxt "supply_rotation"
+msgid "生成牌池含 %d%% 普通牌、%d%% 商品。"
+msgstr "The generation pool contains %d%% normal cards and %d%% goods."
+
+msgctxt "supply_rotation"
+msgid "每次轮换，供给沿轨道向右移一格。"
+msgstr "Each rotation moves the supply one space to the right."

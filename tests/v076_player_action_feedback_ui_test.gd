@@ -124,6 +124,7 @@ func _run() -> void:
 	screen.queue_free()
 	await process_frame
 	await _test_acquisition_action_status()
+	await _test_standard_supply_rotation()
 	await _test_crowded_purchase_feed()
 	await _test_standard_end_progress()
 	await _test_opening_resolution_feedback()
@@ -908,5 +909,83 @@ func _test_opening_resolution_feedback() -> void:
 	screen.call("apply_receipt", finished)
 	_expect(status.text == generic and (screen.get("_opening_play") as Dictionary).is_empty(), "a new match clears receipt linkage")
 	_expect(intents.is_empty() and JSON.stringify([queue, private_discard, built, taken]) == input_digest, "opening status emits no game intent and preserves authority receipt inputs")
+	screen.queue_free()
+	await process_frame
+
+
+func _test_standard_supply_rotation() -> void:
+	var screen := SurfaceScene.instantiate() as Control
+	root.add_child(screen)
+	await process_frame
+	var en := TranslationServer.get_locale().get_slice("_", 0) == "en"
+	var meta := screen.get_node("%TrackMeta") as Label
+	var intents: Array = []
+	screen.application_intent_requested.connect(func(value: Dictionary) -> void: intents.append(value))
+	var view := _purchase_snapshot({"instance_id": "item.test.supply", "card_kind": "normal_card", "claimable": true, "primary_color": "energy"}, true, 0)
+	var match_id := "match.fixture.supply"
+	var first := "batch." + match_id + ".0001"
+	view.merge({"ruleset_id": "v0.7.5", "match_started": true, "match_id": match_id, "batch_id": first, "local_player_id": "player.local", "standard_end_progress_state": "tracking", "maintenance_done": false})
+	view.unified_track.public_facts["card_kind_ratio_basis_points"] = {"normal_card": 6000, "commodity_card": 4000}
+	view.unified_track.viewer_private_facts["own_pending_stance"] = {"private_name": "PRIVATE_STANCE_SENTINEL"}
+	var before := JSON.stringify(view)
+	screen.call("apply_snapshot", view)
+	var current := "Available this batch · 1/10" if en else "本批可取 · 1/10"
+	var upkeep := "Upkeep · Supply closed · 1/10" if en else "维护中 · 暂停取牌 · 1/10"
+	var rotated := "Supply rotated · 1/10" if en else "供给已轮换 · 1/10"
+	var stats := "Offers shown 1/10 · Empty slots 9 · Rotation 0" if en else "当前可见 1/10 · 空位 9 · 轮换序号 0"
+	var pool := "The generation pool contains 60% normal cards and 40% goods." if en else "生成牌池含 60% 普通牌、40% 商品。"
+	var direction := "Each rotation moves the supply one space to the right." if en else "每次轮换，供给沿轨道向右移一格。"
+	var initial_guide := "Buy a normal card at its shown price or claim available goods for free. The supply rotates if another batch begins." if en else "可购买标价的普通牌，或免费领取可取商品。若进入下一批，供给会先轮换。"
+	var upkeep_guide := "You can’t take offers during upkeep. If another batch begins, the supply rotates after everyone finishes upkeep." if en else "维护中不能取牌。若还有下一批，全桌结束维护后供给会轮换。"
+	var next_guide := "Choose from the offers now available. Check each card for its price." if en else "请从当前可取牌中选择，价格以牌上显示为准。"
+	var changed_stats := "Offers shown 1/10 · Empty slots 9 · Rotation 1" if en else "当前可见 1/10 · 空位 9 · 轮换序号 1"
+	_expect(meta.text == current and meta.tooltip_text == "\n".join([initial_guide, stats, pool, direction]) and meta.mouse_filter == Control.MOUSE_FILTER_PASS, "own currently available offer has accurate counts, generation rules and pointer help")
+	screen.call("_advance_track_presentation", 0.016)
+	_expect(meta.text == current and before == JSON.stringify(view), "ordinary rail updates preserve the localized text and projections")
+	print("V076_SUPPLY_ROTATION|case=initial|locale=%s|text=%s" % [TranslationServer.get_locale(), meta.text])
+	var empty := view.duplicate(true)
+	empty.unified_track.viewer_private_facts.own_segment_items = []
+	screen.call("apply_snapshot", empty)
+	_expect(meta.text == ("No offers available · 0/10" if en else "目前无可取牌 · 0/10") and meta.tooltip_text.contains("0/10") and not meta.tooltip_text.contains("PRIVATE_STANCE_SENTINEL"), "same-sequence removal leaves ten vacancies and publishes no rotation or private stance")
+	var maintenance := view.duplicate(true)
+	maintenance.phase = "maintenance"
+	screen.call("apply_snapshot", maintenance)
+	_expect(meta.text == upkeep and meta.tooltip_text == "\n".join([upkeep_guide, stats, pool, direction]), "maintenance states its actual restriction and conditional continuation")
+	print("V076_SUPPLY_ROTATION|case=maintenance|locale=%s|text=%s" % [TranslationServer.get_locale(), meta.text])
+	var next := view.duplicate(true)
+	next.batch_number = 2
+	next.batch_id = "batch." + match_id + ".0002"
+	next.unified_track.public_facts.scroll_sequence = 1
+	var request := "intent.track.advance.1"
+	var receipt := V07UnifiedCardTrackCore.sealed_copy({"interface_id": V07UnifiedCardTrackCore.RECEIPT_INTERFACE_ID, "accepted": true, "request_id": request, "receipt_id": "receipt." + request.sha256_text().left(32), "action_id": "unified_track.advance", "public_facts": {"advanced_steps": 1, "track_revision": 2}}, "receipt_fingerprint")
+	receipt.public_facts["authoritative_scroll_sequence"] = 1
+	receipt["presentation_source_batch_id"] = first
+	var receipt_before := JSON.stringify(receipt)
+	screen.call("apply_snapshot", next)
+	_expect(meta.text == current, "a changed sequence and new batch alone do not claim a confirmed handoff")
+	var bad := receipt.duplicate(true)
+	bad.presentation_source_batch_id = "batch.match.foreign.0001"
+	screen.call("_remember_standard_supply_advance", bad, 1)
+	_expect(meta.text == current, "foreign match replay with identical sequence and request cannot claim rotation")
+	bad = receipt.duplicate(true)
+	bad.public_facts.track_revision = 8
+	screen.call("_remember_standard_supply_advance", bad, 1)
+	_expect(meta.text == current, "a modified signed receipt cannot claim a handoff")
+	screen.call("_remember_standard_supply_advance", receipt, 1)
+	_expect(meta.text == rotated and meta.tooltip_text == "\n".join([next_guide, changed_stats, pool, direction]), "only matching batch, sealed advance and same visible sequence explain the new offers")
+	screen.call("_advance_track_presentation", 0.016)
+	screen.call("_remember_standard_supply_advance", receipt, 1)
+	_expect(meta.text == rotated and JSON.stringify(receipt) == receipt_before and intents.is_empty(), "duplicate presentation is idempotent and emits no action")
+	print("V076_SUPPLY_ROTATION|case=rotated|locale=%s|text=%s" % [TranslationServer.get_locale(), meta.text])
+	var fresh := next.duplicate(true)
+	fresh.match_id = "match.fresh"
+	fresh.batch_id = "batch.match.fresh.0002"
+	screen.call("apply_snapshot", fresh)
+	screen.call("_remember_standard_supply_advance", receipt, 1)
+	_expect(meta.text == current and (screen.get("_standard_supply_advance") as Dictionary).is_empty(), "new match clears the old source even when the new sequence is numerically identical")
+	var unaffordable := fresh.duplicate(true)
+	unaffordable.v076_own_track_purchase_quotes.quotes_by_source_id["item.test.supply"].credits_affordable = false
+	screen.call("apply_snapshot", unaffordable)
+	_expect(meta.text == ("No offers available · 1/10" if en else "目前无可取牌 · 1/10"), "visible unaffordable stock never receives the available headline")
 	screen.queue_free()
 	await process_frame

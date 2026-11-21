@@ -14011,6 +14011,7 @@ func _on_authoritative_track_advanced(receipt: Dictionary) -> void:
 	presentation_public_facts["authoritative_scroll_sequence"] = (
 		_v076_last_track_advance_sequence
 	)
+	presentation_receipt["presentation_source_batch_id"] = _batch_id()
 	presentation_receipt["public_facts"] = presentation_public_facts
 	track_presentation_receipt_ready.emit(presentation_receipt)
 
