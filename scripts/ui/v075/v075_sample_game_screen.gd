@@ -1056,6 +1056,7 @@ func apply_presentation_settings(snapshot: Dictionary) -> Dictionary:
 		_refresh_history()
 		_refresh_existing_card_language()
 		_refresh_stance_copy()
+		_refresh_public_end_progress(_v075_snapshot)
 		_refresh_commodity_warehouse_preview_text()
 		_refresh_planet_view_header(_planet_first_candidate_enabled())
 		if is_instance_valid(_planet_first_layout):
@@ -9819,6 +9820,8 @@ func _refresh_phase() -> void:
 	_phase_label.text = tr(_phase_label.text, &"phase_clock")
 	_update_final_settlement_phase_label()
 	_finish_button.disabled = _finish_button.disabled or bool(_snapshot.get("maintenance_done", false))
+	if _snapshot.get("phase") == "maintenance" and _snapshot.get("standard_end_progress_state") == "tracking":
+		_refresh_public_end_progress(_snapshot)
 	var publication_pending := _v076_facility_publication_busy()
 	var merge_blocked := _merge_input_blocked(publication_pending)
 	if _active_hand_category == "commodity":
@@ -14089,9 +14092,20 @@ func _refresh_public_end_progress(snapshot: Dictionary) -> void:
 		and points is int and points >= 0 and target is int and target > 0
 		and snapshot.get("final_settlement", {}) == {}
 	):
-		caption = "全场设施行动 %d/%d" % [points, target]
+		caption = tr("全场目标 · 设施行动 %d/%d") % [points, target]
+		var detail := ""
 		if state == "qualified":
-			caption += " · 待本轮结束结算"
+			detail = tr("等待终局结算")
+		elif points >= target:
+			if snapshot.get("phase") != "maintenance":
+				detail = tr("维护后检查")
+			elif snapshot.get("maintenance_done") == false and is_instance_valid(_finish_button) \
+					and _finish_button.is_visible_in_tree() and not _finish_button.disabled:
+				detail = tr("完成维护")
+			else:
+				detail = tr("等待维护结束")
+		if not detail.is_empty():
+			caption += " · " + detail
 	if _public_end_progress_label.text != caption:
 		_public_end_progress_label.text = caption
 	_public_end_progress_label.visible = not caption.is_empty()

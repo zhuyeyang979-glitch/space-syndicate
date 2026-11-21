@@ -725,6 +725,9 @@ func _test_standard_end_progress() -> void:
 	var phase := screen.get_node("%PhaseLabel") as Label
 	var title := screen.find_child("FeedTitle", true, false) as Label
 	var original_title := title.text
+	var finish := screen.get_node("%FinishMaintenanceButton") as Button
+	var en_goal := TranslationServer.get_locale().get_slice("_", 0) == "en"
+	var wanted_tip := "Each successful facility build, upgrade or repair by any player adds 1.\nAfter the target is reached, eligibility is checked when everyone finishes hand upkeep.\nSettlement requires at least as many completed batches as seats in the match.\nAll pending actions must also finish.\nThe player with the most facilities wins. Ties go to total assets across all six colors.\nIf still tied, the earlier seat wins." if en_goal else "全桌任何玩家成功结算一次设施建造、升级或修复，进度加 1。\n达到目标后，全体玩家结束手牌维护时检查终局资格。\n终局结算至少需要完成与座位数相同的批次，并结清剩余行动。\n拥有设施最多的玩家获胜。设施数相同，就比较六色资产总量。\n若仍相同，座位靠前者获胜。"
 	var waiting := "当前：等待公开行动" if TranslationServer.get_locale().get_slice("_", 0) == "zh" else "Waiting for a public action"
 	var emitted: Array[Dictionary] = []
 	screen.application_intent_requested.connect(func(intent: Dictionary) -> void: emitted.append(intent.duplicate(true)))
@@ -736,14 +739,14 @@ func _test_standard_end_progress() -> void:
 		"public_progress_points": 0, "public_progress_target": 8, "standard_end_progress_state": "tracking",
 		"queued_actions": [], "public_history": [], "final_settlement": {}, "submission_locked": false, "maintenance_done": false}
 	var cases: Array[Dictionary] = [
-		{"name": "new standard match", "patch": {}, "text": "全场设施行动 0/8"},
-		{"name": "threshold alone grants no qualification", "patch": {"public_progress_points": 13}, "text": "全场设施行动 13/8"},
-		{"name": "authority-confirmed qualification", "patch": {"public_progress_points": 13, "standard_end_progress_state": "qualified"}, "text": "全场设施行动 13/8 · 待本轮结束结算"},
+		{"name": "new standard match", "patch": {}, "text": "Table goal · Facility actions 0/8" if en_goal else "全场目标 · 设施行动 0/8"},
+		{"name": "threshold alone grants no qualification", "patch": {"public_progress_points": 13}, "text": "Table goal · Facility actions 13/8 · Check after upkeep" if en_goal else "全场目标 · 设施行动 13/8 · 维护后检查"},
+		{"name": "authority-confirmed qualification", "patch": {"public_progress_points": 13, "standard_end_progress_state": "qualified"}, "text": "Table goal · Facility actions 13/8 · Settlement pending" if en_goal else "全场目标 · 设施行动 13/8 · 等待终局结算"},
 		{"name": "same-match next batch", "patch": {"public_progress_points": 14, "standard_end_progress_state": "qualified", "batch_number": 2,
-			"batch_id": "batch.match.ui.end-progress.standard.0002"}, "text": "全场设施行动 14/8 · 待本轮结束结算"},
+			"batch_id": "batch.match.ui.end-progress.standard.0002"}, "text": "Table goal · Facility actions 14/8 · Settlement pending" if en_goal else "全场目标 · 设施行动 14/8 · 等待终局结算"},
 		{"name": "qualified maintenance stays pending", "patch": {"public_progress_points": 14, "standard_end_progress_state": "qualified", "phase": "maintenance",
-			"batch_number": 2, "batch_id": "batch.match.ui.end-progress.standard.0002"}, "text": "全场设施行动 14/8 · 待本轮结束结算"},
-		{"name": "fresh-match progress resets", "patch": {"match_id": "match.ui.end-progress.fresh", "batch_id": "batch.match.ui.end-progress.fresh.0001"}, "text": "全场设施行动 0/8"},
+			"batch_number": 2, "batch_id": "batch.match.ui.end-progress.standard.0002"}, "text": "Table goal · Facility actions 14/8 · Settlement pending" if en_goal else "全场目标 · 设施行动 14/8 · 等待终局结算"},
+		{"name": "fresh-match progress resets", "patch": {"match_id": "match.ui.end-progress.fresh", "batch_id": "batch.match.ui.end-progress.fresh.0001"}, "text": "Table goal · Facility actions 0/8" if en_goal else "全场目标 · 设施行动 0/8"},
 		{"name": "missing standard marker", "patch": {}, "erase": "standard_end_progress_state", "text": ""},
 		{"name": "missing points", "patch": {}, "erase": "public_progress_points", "text": ""},
 		{"name": "missing target", "patch": {}, "erase": "public_progress_target", "text": ""},
@@ -764,9 +767,18 @@ func _test_standard_end_progress() -> void:
 			"erase": "standard_end_progress_state", "text": ""},
 		{"name": "final settlement uses its existing surface", "patch": {"phase": "settled", "public_progress_points": 14, "standard_end_progress_state": "qualified",
 			"final_settlement": {"accepted": true}}, "text": ""},
+		{"name": "at the exact threshold during resolution", "goal_only": true, "patch": {"phase": "resolving", "public_progress_points": 8}, "text": "Table goal · Facility actions 8/8 · Check after upkeep" if en_goal else "全场目标 · 设施行动 8/8 · 维护后检查"},
+		{"name": "finish your own maintenance after reaching the goal", "goal_only": true, "patch": {"phase": "maintenance", "public_progress_points": 11}, "text": "Table goal · Facility actions 11/8 · Finish Maintenance" if en_goal else "全场目标 · 设施行动 11/8 · 完成维护", "finishing": true},
+		{"name": "your upkeep is complete; do not request a second finish", "goal_only": true, "patch": {"phase": "maintenance", "public_progress_points": 11, "maintenance_done": true}, "text": "Table goal · Facility actions 11/8 · Waiting for upkeep to end" if en_goal else "全场目标 · 设施行动 11/8 · 等待维护结束", "finishing": false},
+		{"name": "a missing local upkeep flag gives no finish instruction", "goal_only": true, "patch": {"phase": "maintenance", "public_progress_points": 11}, "text": "Table goal · Facility actions 11/8 · Waiting for upkeep to end" if en_goal else "全场目标 · 设施行动 11/8 · 等待维护结束", "erase": "maintenance_done"},
+		{"name": "eight seat goal", "goal_only": true, "patch": {"public_progress_target": 16, "public_progress_points": 9}, "text": "Table goal · Facility actions 9/16" if en_goal else "全场目标 · 设施行动 9/16"},
+		{"name": "eight seat qualified", "goal_only": true, "patch": {"public_progress_target": 16, "public_progress_points": 19, "standard_end_progress_state": "qualified"}, "text": "Table goal · Facility actions 19/16 · Settlement pending" if en_goal else "全场目标 · 设施行动 19/16 · 等待终局结算"},
+		{"name": "ignore a noninteger target", "goal_only": true, "patch": {"public_progress_target": "8"}, "text": ""},
+		{"name": "ignore a negative public count", "goal_only": true, "patch": {"public_progress_points": -1}, "text": ""},
+		{"name": "ignore an unknown standard marker", "goal_only": true, "patch": {"standard_end_progress_state": "unverified"}, "text": ""},
 	]
 	var phase_text := {
-		"submission": "提交窗口", "maintenance": "手牌维护", "idle": "待命", "settled": "终局结算",
+		"submission": "提交窗口", "resolving": "匿名轮转结算", "maintenance": "手牌维护", "idle": "待命", "settled": "终局结算",
 		"terminal_draining": "正在结算剩余行动", "failed": "运行故障",
 	}
 	for case: Dictionary in cases:
@@ -784,8 +796,16 @@ func _test_standard_end_progress() -> void:
 			"dedicated end-progress text follows the real public state: " + str(case["name"]))
 		_expect(JSON.stringify(snapshot).sha256_text() == checksum and screen.get("_v075_snapshot") == snapshot and emitted.is_empty(),
 			"end-progress presentation preserves the caller checksum, exact match/batch snapshot and intent count: " + str(case["name"]))
+		if not expected.is_empty():
+			var drawn_width := label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
+			_expect(label.is_visible_in_tree() and label.tr(label.tooltip_text) == wanted_tip and label.get_line_count() == 1 and drawn_width <= label.size.x + 0.5,
+				"the complete caption fits beside the actual controls and the complete rule help is localized")
+		if case.has("finishing"):
+			_expect(finish.is_visible_in_tree() and (not finish.disabled) == bool(case["finishing"]), "the local finish instruction matches the real action button")
+		print("V076_STANDARD_END_PROGRESS_CASE|case=%s|locale=%s|phase=%s|marker=%s|points=%s|target=%s|finish_enabled=%s|visible=%s|caption=%s|help=%s" % [case["name"], TranslationServer.get_locale(), snapshot.get("phase"), snapshot.get("standard_end_progress_state"), snapshot.get("public_progress_points"), snapshot.get("public_progress_target"), finish.is_visible_in_tree() and not finish.disabled, label.is_visible_in_tree(), JSON.stringify(label.text), JSON.stringify(label.tr(label.tooltip_text)) if not expected.is_empty() else ""])
 		var wanted_phase := phase.tr(str(phase_text[snapshot["phase"]]), &"phase_clock")
-		print("V076_FEEDBACK_END_PHASE|case=%s|locale=%s|phase=%s|banner=%s|feed=%s|action_status=%s" % [case["name"], TranslationServer.get_locale(), phase.text, banner.text, title.text, status.text])
+		if not case.get("goal_only", false):
+			print("V076_FEEDBACK_END_PHASE|case=%s|locale=%s|phase=%s|banner=%s|feed=%s|action_status=%s" % [case["name"], TranslationServer.get_locale(), phase.text, banner.text, title.text, status.text])
 		_expect(phase.text == wanted_phase and banner.text == waiting and title.text == original_title
 			and status.text == "保留原有行动反馈", "end-progress leaves existing phase, action, feed heading and receipt feedback text intact: " + str(case["name"]))
 	screen.queue_free()
