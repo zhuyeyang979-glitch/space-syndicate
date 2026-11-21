@@ -126,6 +126,7 @@ func _run() -> void:
 	await _test_acquisition_action_status()
 	await _test_crowded_purchase_feed()
 	await _test_standard_end_progress()
+	await _test_opening_resolution_feedback()
 	await _test_hand_budget_feedback()
 	print("V076_PLAYER_ACTION_FEEDBACK_UI|fixture_class=UI_FEEDBACK_FIXTURE|passed=%d|total=%d|natural_gameplay=false|human_green=false|production_green=false|details=%s" % [_checks - _failures.size(), _checks, JSON.stringify(_failures)])
 	quit(0 if _failures.is_empty() else 1)
@@ -808,5 +809,104 @@ func _test_standard_end_progress() -> void:
 			print("V076_FEEDBACK_END_PHASE|case=%s|locale=%s|phase=%s|banner=%s|feed=%s|action_status=%s" % [case["name"], TranslationServer.get_locale(), phase.text, banner.text, title.text, status.text])
 		_expect(phase.text == wanted_phase and banner.text == waiting and title.text == original_title
 			and status.text == "保留原有行动反馈", "end-progress leaves existing phase, action, feed heading and receipt feedback text intact: " + str(case["name"]))
+	screen.queue_free()
+	await process_frame
+
+
+func _test_opening_resolution_feedback() -> void:
+	var screen := SurfaceScene.instantiate() as Control
+	root.add_child(screen)
+	await process_frame
+	var local := "player.local"
+	var match_id := "match.ui.opening"
+	var batch := "batch." + match_id + ".0001"
+	var action := "action." + batch + "." + local + ".000016"
+	var card := "dbg.player.local.000005"
+	var definition := "starter.facility.factory.industry.rank_1"
+	var region := "region.000"
+	var slot := "slot.region.000.factory.industry"
+	var id := "receipt." + batch + ".anonymous.000000.5521a215a28aba55"
+	var play := "intent.play." + action
+	var queue := {"schema": "V075ApplicationReceiptV1", "ruleset_id": "v0.7.5", "intent_kind": "card.queue", "intent_id": "intent.fixture.1", "accepted": true, "reason_code": "card_action_prebound", "actor_id": local, "queue_size": 1,
+		"binding": {"action_id": action, "actor_id": local, "card_instance_id": card, "card_definition_id": definition, "target_bound": true, "target_region_id": region, "target_slot_id": slot, "authority_zone": "committed_escrow", "facility_action_mode": "BUILD_NEW", "card_reservation_request_id": "intent.reserve." + action}}
+	var private_discard := {"schema": "V076OwnerPrivateCardLifecyclePresentationReceiptV1", "receipt_scope": "owner_private", "owner_player_id": local, "current_player_authorized": true, "accepted": true, "event_kind": "CARD_DISCARD", "batch_id": batch, "card_instance_id": card, "card_definition_id": definition, "source_zone": "committed_escrow", "target_zone": "discard", "destination_zone": "discard", "source_authority_receipt_id": play, "source_receipt_id": play, "source_public_receipt_id": id, "public_resolution_receipt_id": id}
+	var built := {"combat_receipt_id": id, "anonymous_action_id": "anonymous.000000", "accepted": true, "action_domain": "facility", "facility_action_mode": "BUILD_NEW", "facility_created": true, "facility_type": "factory", "industry_id": "industry", "target_region_id": region, "target_slot_id": slot, "normal_card_destination": "discard", "action_slot_refunded": false, "asset_reservation_released": false, "outcome_id": "facility_action_resolved", "reason_code": "facility_action_resolved"}
+	var taken := built.duplicate(true)
+	taken.merge({"facility_created": false, "asset_reservation_released": true, "outcome_id": "facility_action_fizzled", "reason_code": "facility_target_invalid_slot_occupied"}, true)
+	var opening := {"ruleset_id": "v0.7.5", "match_id": match_id, "match_started": true, "viewer_id": local, "local_player_id": local,
+		"batch_id": batch, "batch_number": 1, "phase": "submission", "submission_locked": false, "maintenance_done": false, "standard_end_progress_state": "tracking", "public_history": [], "queued_actions": [],
+		"map_player_projection": {"region_popup_by_id": {region: {"display_name": "区域 01"}}}}
+	var next := opening.duplicate(true)
+	next.merge({"batch_number": 2, "batch_id": "batch." + match_id + ".0002", "public_history": [built]}, true)
+	var finished := {"schema": "V075ApplicationReceiptV1", "ruleset_id": "v0.7.5", "intent_kind": "maintenance.finish", "accepted": true, "actor_id": local, "intent_id": "intent.fixture.upkeep", "reason_code": "maintenance_already_finished"}
+	var subject := Feedback.opening_build_binding(queue, batch, local)
+	var waiting := "维护已完成，等待下一阶段。"
+	var en := TranslationServer.get_locale().get_slice("_", 0) == "en"
+	var generic := "Plan your next action." if en else "请选择下一项行动。"
+	var success := "Your factory was built in Region 01. Plan your next action." if en else "你的工厂已在区域 01建成。请选择下一项行动。"
+	var occupied := "Your factory was not built. The slot in Region 01 was taken. Plan your next action." if en else "你的工厂未建成。区域 01的槽位已被占用。请选择下一项行动。"
+	var status := screen.get_node("%ActionStatus") as Label
+	var intents: Array = []
+	screen.application_intent_requested.connect(func(intent: Dictionary) -> void: intents.append(intent.duplicate(true)))
+	var input_digest := JSON.stringify([queue, private_discard, built, taken])
+	for invalid: Dictionary in [{"owner_player_id": "player.other"}, {"current_player_authorized": false}, {"batch_id": "batch.foreign.0001"}, {"card_instance_id": "different"}, {"source_receipt_id": "unrelated"}, {"source_authority_receipt_id": "unrelated"}, {"receipt_scope": "public"}, {"target_zone": "hand"}, {"public_resolution_receipt_id": "other"}]:
+		var r := private_discard.duplicate(true)
+		r.merge(invalid, true)
+		_expect(Feedback.opening_discard_public_id(r, subject, batch, local).is_empty(), "opening discard refuses unrelated provenance " + str(invalid.keys()[0]))
+	_expect(Feedback.opening_discard_public_id(private_discard, subject, batch, local) == id, "authorized discard binds the committed card to its anonymous public receipt")
+	_expect(Feedback.opening_build_binding(queue, "batch.other.0001", local).is_empty() and Feedback.opening_build_binding(queue, batch, "player.other").is_empty(), "wrong match and viewer cannot register an opening play")
+	_expect(Feedback.opening_public_result([built, built], id, subject, batch) == "built" and Feedback.opening_public_result([taken], id, subject, batch) == "occupied", "identical public replay keeps its one outcome and occupied is distinct")
+	_expect(Feedback.opening_public_result([built, taken], id, subject, batch).is_empty(), "conflicting public receipt with identical ID never attributes an outcome")
+	for invalid: Dictionary in [{"target_slot_id": "other"}, {"target_region_id": "other"}, {"industry_id": "other"}, {"facility_type": "market"}, {"actor_id": "other"}, {"combat_receipt_id": id + "x"}, {"reason_code": "facility_target_invalid_generation_changed"}, {"action_slot_refunded": true}]:
+		var r := taken.duplicate(true)
+		r.merge(invalid, true)
+		_expect(Feedback.opening_public_result([r], id, subject, batch).is_empty(), "public opening result refuses incompatible aftermath " + str(invalid.keys()[0]))
+	screen.call("apply_snapshot", opening)
+	screen.call("apply_receipt", queue)
+	screen.call("apply_receipt", queue)
+	screen.call("apply_deck_lifecycle_receipt", private_discard)
+	var maintenance := opening.duplicate(true)
+	maintenance.phase = "maintenance"
+	maintenance.public_history = [built]
+	screen.call("apply_snapshot", maintenance)
+	screen.call("apply_receipt", finished)
+	_expect(status.text == waiting, "prior upkeep still waits before a new submission window")
+	var locked := next.duplicate(true)
+	locked.submission_locked = true
+	screen.call("apply_snapshot", locked)
+	_expect(status.text == waiting, "a locked second submission does not invite planning")
+	screen.call("apply_snapshot", next)
+	_expect(status.text == success, "a real second open submission shows one person's joined factory result")
+	print("V076_OPENING_RESOLUTION|case=built|locale=%s|display=%s" % [TranslationServer.get_locale(), status.text])
+	var alternative := next.duplicate(true)
+	alternative.public_history = [taken]
+	screen.call("apply_snapshot", alternative)
+	_expect(status.text == occupied, "a verified lost slot shows the affected local factory and next action")
+	print("V076_OPENING_RESOLUTION|case=occupied|locale=%s|display=%s" % [TranslationServer.get_locale(), status.text])
+	alternative.public_history = [built, taken]
+	screen.call("apply_snapshot", alternative)
+	_expect(status.text == generic, "two incompatible public results leave only the next-action cue")
+	screen.call("apply_receipt", {"intent_kind": "combat.monster_private_skill.request", "accepted": true, "reason_code": "private_skill_request_accepted"})
+	var newer := status.text
+	screen.call("apply_receipt", finished)
+	screen.call("apply_snapshot", next)
+	_expect(not newer.is_empty() and newer != generic and status.text == newer, "old maintenance replay does not override a newer skill status")
+	screen.call("apply_snapshot", opening)
+	var other := queue.duplicate(true)
+	other.queue_size = 2
+	other.binding.action_id = action + "2"
+	screen.call("apply_receipt", other)
+	screen.call("apply_snapshot", maintenance)
+	screen.call("apply_receipt", finished)
+	screen.call("apply_snapshot", next)
+	_expect(status.text == generic, "multiple different local cards never produce a single-card batch result")
+	print("V076_OPENING_RESOLUTION|case=multiple|locale=%s|display=%s" % [TranslationServer.get_locale(), status.text])
+	var fresh := next.duplicate(true)
+	fresh.match_id = "match.fresh"
+	fresh.batch_id = "batch.match.fresh.0002"
+	screen.call("apply_snapshot", fresh)
+	screen.call("apply_receipt", finished)
+	_expect(status.text == generic and (screen.get("_opening_play") as Dictionary).is_empty(), "a new match clears receipt linkage")
+	_expect(intents.is_empty() and JSON.stringify([queue, private_discard, built, taken]) == input_digest, "opening status emits no game intent and preserves authority receipt inputs")
 	screen.queue_free()
 	await process_frame

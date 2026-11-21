@@ -117,3 +117,77 @@ static func _is_reason_code(message: String) -> bool:
 		if not ((code >= 65 and code <= 90) or (code >= 97 and code <= 122) or (code >= 48 and code <= 57) or code in [45, 46, 58, 95]):
 			return false
 	return message.contains("_") or message.contains(".") or message == message.to_lower()
+
+
+# A public resolution has no actor. Only a local queue binding and a matching
+# owner-private discard can connect it to this viewer.
+static func opening_build_binding(receipt: Dictionary, batch: String, viewer: String) -> Dictionary:
+	if receipt.get("schema") != "V075ApplicationReceiptV1" or receipt.get("ruleset_id") != "v0.7.5" \
+			or receipt.get("accepted") != true or receipt.get("intent_kind") != "card.queue" \
+			or receipt.get("actor_id") != viewer:
+		return {}
+	var binding := receipt.get("binding", {}) as Dictionary
+	var action := str(binding.get("action_id", ""))
+	if viewer.is_empty() or batch.is_empty() or binding.get("actor_id") != viewer \
+			or not action.begins_with("action." + batch + "." + viewer + "."):
+		return {}
+	# Retain the identity of other accepted plays too. Multiple distinct cards
+	# in the opening batch have no single result that can summarize the batch.
+	var subject := {"action": action}
+	var definition := str(binding.get("card_definition_id", ""))
+	var parts := definition.split(".")
+	if receipt.get("queue_size") != 1 or receipt.get("reason_code") != "card_action_prebound" \
+			or parts.size() != 5 or parts[0] != "starter" or parts[1] != "facility" \
+			or parts[2] not in ["factory", "market"] or parts[4] != "rank_1" \
+			or binding.get("authority_zone") != "committed_escrow" or binding.get("target_bound") != true \
+			or binding.get("facility_action_mode") != "BUILD_NEW" \
+			or binding.get("card_reservation_request_id") != "intent.reserve." + action:
+		return subject
+	var region := str(binding.get("target_region_id", ""))
+	var card := str(binding.get("card_instance_id", ""))
+	var slot := str(binding.get("target_slot_id", ""))
+	if not region.begins_with("region.") or card.is_empty() or slot != "slot.%s.%s.%s" % [region, parts[2], parts[3]]:
+		return subject
+	subject.merge({"card": card, "definition": definition, "facility": parts[2], "industry": parts[3], "slot": slot, "region": region})
+	return subject
+
+
+static func opening_discard_public_id(r: Dictionary, subject: Dictionary, batch: String, viewer: String) -> String:
+	if not subject.has("card") or r.get("schema") != "V076OwnerPrivateCardLifecyclePresentationReceiptV1" \
+			or r.get("receipt_scope") != "owner_private" or r.get("event_kind") != "CARD_DISCARD" \
+			or r.get("accepted") != true or r.get("current_player_authorized") != true or r.get("owner_player_id") != viewer \
+			or r.get("batch_id") != batch or r.get("card_instance_id") != subject.card or r.get("card_definition_id") != subject.definition \
+			or r.get("source_zone") != "committed_escrow" or r.get("target_zone") != "discard" or r.get("destination_zone") != "discard":
+		return ""
+	var play := "intent.play." + str(subject.action)
+	var id := str(r.get("source_public_receipt_id", ""))
+	if r.get("source_authority_receipt_id") != play or r.get("source_receipt_id") != play \
+			or r.get("public_resolution_receipt_id") != id or not id.begins_with("receipt." + batch + ".anonymous."):
+		return ""
+	return id
+
+
+static func opening_public_result(history: Array, id: String, subject: Dictionary, batch: String) -> String:
+	if id.is_empty() or not subject.has("card"):
+		return ""
+	var matched := {}
+	for row in history:
+		if not row is Dictionary or row.get("combat_receipt_id") != id:
+			continue
+		if not matched.is_empty() and matched != row:
+			return ""
+		matched = row
+	var anonymous := str(matched.get("anonymous_action_id", ""))
+	if not anonymous.begins_with("anonymous.") or not id.begins_with("receipt.%s.%s." % [batch, anonymous]) \
+			or matched.get("accepted") != true or matched.get("action_domain") != "facility" \
+			or matched.has("actor_id") or matched.has("card_instance_id") or matched.get("facility_action_mode") != "BUILD_NEW" \
+			or matched.get("target_region_id") != subject.region or matched.get("target_slot_id") != subject.slot \
+			or matched.get("facility_type") != subject.facility or matched.get("industry_id") != subject.industry \
+			or matched.get("normal_card_destination") != "discard" or matched.get("action_slot_refunded") != false:
+		return ""
+	match [matched.get("outcome_id"), matched.get("reason_code"), matched.get("facility_created"), matched.get("asset_reservation_released")]:
+		["facility_action_resolved", "facility_action_resolved", true, false]:
+			return "built"
+		["facility_action_fizzled", "facility_target_invalid_slot_occupied", false, true]:
+			return "occupied"
+	return ""

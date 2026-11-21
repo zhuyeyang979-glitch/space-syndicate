@@ -3221,3 +3221,23 @@ msgstr "Match complete"
 
 msgid "本局已结束。打开右上角菜单可开始下一局。"
 msgstr "Open the menu in the upper right to start a new match."
+
+msgctxt "opening_resolution"
+msgid "请选择下一项行动。"
+msgstr "Plan your next action."
+
+msgctxt "opening_resolution"
+msgid "你的工厂已在%s建成。请选择下一项行动。"
+msgstr "Your factory was built in %s. Plan your next action."
+
+msgctxt "opening_resolution"
+msgid "你的市场已在%s建成。请选择下一项行动。"
+msgstr "Your market was built in %s. Plan your next action."
+
+msgctxt "opening_resolution"
+msgid "你的工厂未建成。%s的槽位已被占用。请选择下一项行动。"
+msgstr "Your factory was not built. The slot in %s was taken. Plan your next action."
+
+msgctxt "opening_resolution"
+msgid "你的市场未建成。%s的槽位已被占用。请选择下一项行动。"
+msgstr "Your market was not built. The slot in %s was taken. Plan your next action."

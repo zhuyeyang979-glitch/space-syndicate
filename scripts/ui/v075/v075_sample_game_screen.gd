@@ -396,6 +396,8 @@ var _v076_bounded_projection_fault: String = ""
 var _v075_capabilities: Dictionary = {}
 var _v075_identity: Dictionary = {}
 var _v075_snapshot: Dictionary = {}
+var _opening_play: Dictionary = {}
+var _opening_status_text := ""
 var _combat_projection: Dictionary = {}
 var _projection_adapter: RefCounted = ProjectionAdapter.new()
 var _presentation_consumer: Node
@@ -1055,6 +1057,7 @@ func apply_presentation_settings(snapshot: Dictionary) -> Dictionary:
 		_refresh_public_feed_accessibility()
 		_refresh_history()
 		_refresh_existing_card_language()
+		_refresh_opening_feedback()
 		_refresh_stance_copy()
 		_refresh_public_end_progress(_v075_snapshot)
 		_refresh_commodity_warehouse_preview_text()
@@ -2321,6 +2324,8 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	var v075_section_started_usec := v075_apply_started_usec
 	var incoming := snapshot
 	var incoming_ruleset := str(incoming.get("ruleset_id", ""))
+	if incoming.get("match_id") != _v075_snapshot.get("match_id") or incoming.get("viewer_id") != _v075_snapshot.get("viewer_id"):
+		_clear_opening_feedback()
 	_refresh_public_end_progress(incoming)
 	_refresh_track_cash_heading(incoming if incoming_ruleset in ["", V075_RULESET_ID] else {})
 	if (
@@ -2595,6 +2600,12 @@ func apply_receipt(receipt: Dictionary) -> void:
 	var buffered_context := (_v076_buffered_action_context_by_intent.get(buffered_id, {}) as Dictionary).duplicate(true)
 	_v076_buffered_action_context_by_intent.erase(buffered_id)
 	var receipt_intent := str(receipt.get("intent_kind", ""))
+	if receipt_intent == "card.queue":
+		_remember_opening_play(receipt)
+	var prior_status := _action_status.text
+	var protect_new_feedback: bool = receipt_intent == "maintenance.finish" and receipt.get("accepted") == true \
+		and _opening_submission_open() and (_current_action_mode != "idle" or _action_submission_pending \
+			or not _selected_card_id.is_empty() or (not _opening_status_text.is_empty() and _opening_status_text != prior_status))
 	if receipt_intent == "ui.pacing.set" and bool(receipt.get("accepted", false)) \
 			and is_instance_valid(_v075_flow) and _v075_flow.has_method("pacing_snapshot"):
 		var receipt_pace := receipt.get("pacing", {}) as Dictionary
@@ -2611,6 +2622,7 @@ func apply_receipt(receipt: Dictionary) -> void:
 			_apply_human_flow_receipt(receipt, {}, int(current_pace.get("effective_multiplier", 1)))
 			return
 	if receipt_intent == "new_game.start" and bool(receipt.get("accepted", false)):
+		_clear_opening_feedback()
 		_prepare_card_table_surfaces_for_new_game()
 	var defer_acceptance_refresh := receipt_intent in ["new_game.start", "submission.lock"]
 	if defer_acceptance_refresh:
@@ -2677,6 +2689,10 @@ func apply_receipt(receipt: Dictionary) -> void:
 	if _is_combat_receipt(receipt):
 		apply_combat_receipt(receipt)
 	_apply_human_flow_receipt(receipt, action_before)
+	if protect_new_feedback:
+		_action_status.text = prior_status
+	elif receipt_intent == "maintenance.finish" and receipt.get("accepted") == true:
+		_refresh_opening_feedback()
 	# Keep the maintenance receipt path non-blocking.  The inherited V073
 	# surface already schedules its diagnostic acceptance refresh; repeating
 	# that full map/layout audit synchronously here would delay the next-player
@@ -3774,6 +3790,7 @@ func apply_deck_lifecycle_receipt(receipt: Dictionary) -> void:
 			_consume_pending_deck_acquisition(source_track_id)
 		return
 	if event_kind == "CARD_DISCARD":
+		_remember_opening_discard(receipt)
 		var public_receipt_id := str(copy.get(
 			"source_public_receipt_id",
 			""
@@ -9815,6 +9832,83 @@ func _update_final_settlement_phase_label() -> void:
 		_phase_label.text = tr("终局结算", &"phase_clock")
 
 
+func _opening_standard_batch(snapshot: Dictionary, number: int) -> bool:
+	var match_id := str(snapshot.get("match_id", ""))
+	return snapshot.get("ruleset_id") == V075_RULESET_ID and snapshot.get("match_started") == true \
+		and not match_id.is_empty() and snapshot.get("viewer_id") == _viewer_player_id \
+		and snapshot.get("standard_end_progress_state") in ["tracking", "qualified"] \
+		and int(snapshot.get("batch_number", -1)) == number \
+		and snapshot.get("batch_id") == "batch.%s.%04d" % [match_id, number]
+
+
+func _clear_opening_feedback() -> void:
+	if not _opening_status_text.is_empty() and is_instance_valid(_action_status) and _action_status.text == _opening_status_text:
+		_action_status.text = ""
+	_opening_status_text = ""
+	_opening_play.clear()
+
+
+func _remember_opening_play(receipt: Dictionary) -> void:
+	if not _opening_standard_batch(_v075_snapshot, 1) or _v075_snapshot.get("phase") != "submission":
+		return
+	var batch := str(_v075_snapshot.batch_id)
+	var subject := PlayerActionFeedback.opening_build_binding(receipt, batch, _viewer_player_id)
+	if subject.is_empty():
+		return
+	if _opening_play.is_empty():
+		_opening_play = {"match_id": _v075_snapshot.match_id, "viewer": _viewer_player_id, "batch": batch, "subject": subject, "public_id": "", "ambiguous": false}
+	elif _opening_play.subject != subject:
+		_opening_play.ambiguous = true
+
+
+func _remember_opening_discard(receipt: Dictionary) -> void:
+	if _opening_play.is_empty() or _opening_play.ambiguous or _opening_play.viewer != _viewer_player_id \
+			or _opening_play.match_id != _v075_snapshot.get("match_id"):
+		return
+	var id := PlayerActionFeedback.opening_discard_public_id(receipt, _opening_play.subject, _opening_play.batch, _viewer_player_id)
+	if id.is_empty():
+		return
+	if not str(_opening_play.public_id).is_empty() and _opening_play.public_id != id:
+		_opening_play.ambiguous = true
+	else:
+		_opening_play.public_id = id
+	_refresh_opening_feedback()
+
+
+func _opening_submission_open() -> bool:
+	return _opening_standard_batch(_v075_snapshot, 2) and _v075_snapshot.get("phase") == "submission" \
+		and _v075_snapshot.get("submission_locked") == false and is_instance_valid(_lock_button) and not _lock_button.disabled
+
+
+func _refresh_opening_feedback() -> void:
+	if not is_instance_valid(_action_status):
+		return
+	if not _opening_submission_open():
+		if not _opening_status_text.is_empty() and _action_status.text == _opening_status_text:
+			_action_status.text = ""
+		_opening_status_text = ""
+		return
+	# A new selection, skill, purchase or other feedback takes priority. Only
+	# replace the previous upkeep receipt or our own still-visible summary.
+	var waiting := PlayerActionFeedback.text_for_reason("maintenance_already_finished", true, "maintenance.finish")
+	if _current_action_mode != "idle" or _action_submission_pending or not _selected_card_id.is_empty() \
+			or (_action_status.text != waiting and (_opening_status_text.is_empty() or _action_status.text != _opening_status_text)):
+		return
+	var message := tr("请选择下一项行动。", &"opening_resolution")
+	if not _opening_play.is_empty() and not _opening_play.ambiguous and _opening_play.viewer == _viewer_player_id \
+			and _opening_play.match_id == _v075_snapshot.get("match_id"):
+		var subject: Dictionary = _opening_play.subject
+		var result := PlayerActionFeedback.opening_public_result(_v075_snapshot.get("public_history", []), _opening_play.public_id, subject, _opening_play.batch)
+		var region := _feed_region_text(str(subject.get("region", "")))
+		if not result.is_empty() and not region.is_empty():
+			if result == "built":
+				message = tr("你的工厂已在%s建成。请选择下一项行动。", &"opening_resolution") % region if subject.facility == "factory" else tr("你的市场已在%s建成。请选择下一项行动。", &"opening_resolution") % region
+			else:
+				message = tr("你的工厂未建成。%s的槽位已被占用。请选择下一项行动。", &"opening_resolution") % region if subject.facility == "factory" else tr("你的市场未建成。%s的槽位已被占用。请选择下一项行动。", &"opening_resolution") % region
+	_action_status.text = message
+	_opening_status_text = message
+
+
 func _refresh_phase() -> void:
 	super._refresh_phase()
 	_phase_label.text = tr(_phase_label.text, &"phase_clock")
@@ -9832,6 +9926,7 @@ func _refresh_phase() -> void:
 			_merge_button.disabled = not _normal_merge_available() or merge_blocked
 		_merge_button.text = "合成"
 	_gate_v076_publication_controls(publication_pending)
+	_refresh_opening_feedback()
 	if _region_popup.visible:
 		if _current_action_mode == "commodity_info":
 			var card_id := str(_selected_commodity_item.get("instance_id", ""))
