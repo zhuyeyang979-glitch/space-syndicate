@@ -44,6 +44,7 @@ func _run_size(dimensions: Vector2i) -> void:
 	var before := _facts(flow)
 	_expect(int(before.get("hand_count", -1)) == 5 and int(before.get("commodity_inventory_count", -1)) == 0, str(dimensions) + " starts with five ordinary and zero commodity cards")
 	_assert_table(screen, dimensions, "empty")
+	_assert_goods_preview(screen, flow, dimensions, "empty")
 	_assert_action_details(screen, "idle", false)
 	var target: Control
 	for child in rail.get_children():
@@ -60,6 +61,7 @@ func _run_size(dimensions: Vector2i) -> void:
 		_expect(int(after.get("hand_count", -1)) == int(before.get("hand_count", -2)), str(dimensions) + " commodity keeps ordinary hand count")
 		_assert_inventory_projection(screen, flow)
 		_assert_table(screen, dimensions, "loaded")
+		_assert_goods_preview(screen, flow, dimensions, "loaded")
 		_assert_miniatures(screen, flow, "loaded")
 		await _assert_hover_cards(screen, flow, "loaded")
 		await _click(screen.find_child("CommodityHandTabButton", true, false) as Control)
@@ -67,6 +69,7 @@ func _run_size(dimensions: Vector2i) -> void:
 		_expect((screen.find_child("CommodityHandTabButton", true, false) as Button).button_pressed, "commodity tab actually selected")
 		_assert_inventory_projection(screen, flow)
 		_assert_table(screen, dimensions, "commodity_tab")
+		_assert_goods_preview(screen, flow, dimensions, "expanded")
 		_assert_miniatures(screen, flow, "commodity_tab")
 		await _assert_hover_cards(screen, flow, "commodity_tab")
 		await _click(screen.find_child("GeneralHandTabButton", true, false) as Control)
@@ -74,6 +77,7 @@ func _run_size(dimensions: Vector2i) -> void:
 		_expect((screen.find_child("GeneralHandTabButton", true, false) as Button).button_pressed, "ordinary tab actually selected")
 		_assert_inventory_projection(screen, flow)
 		_assert_table(screen, dimensions, "returned_hand")
+		_assert_goods_preview(screen, flow, dimensions, "returned")
 		_expect(int(_facts(flow).get("commodity_inventory_count", -1)) == int(after.get("commodity_inventory_count", -2)), str(dimensions) + " tabs never repeat acquisition")
 	# Exercise an authority-listed ordinary card through the same real pointer
 	# route; selecting it must not submit it or hide a boundary failure.
@@ -402,6 +406,60 @@ func _assert_strict_boundary_auditor() -> void:
 	var overflow := auditor.audit_controls([{ "node_path": "hand_dock", "visible": true, "global_rect": Rect2(12.0, 720.0, 1576.0, 242.0) }], viewport)
 	_expect(int(inside.get("offscreen_count", -1)) == 0, "existing auditor accepts a dock exactly at the viewport bottom")
 	_expect(int(overflow.get("offscreen_count", -1)) == 1 and overflow.get("offscreen", []) == ["hand_dock"], "existing auditor rejects the observed two-pixel bottom overflow")
+
+func _assert_goods_preview(screen: Control, flow: Node, dimensions: Vector2i, phase: String) -> void:
+	var snapshot := flow.call("local_snapshot") as Dictionary
+	var facts := _facts(flow)
+	var inventory := facts.get("commodity_inventory", []) as Array
+	var viewer := str(snapshot.get("viewer_id", ""))
+	var panel := screen.find_child("CommodityHandPreviewPanel", true, false) as Control
+	var rail := screen.find_child("CommodityHandPreviewRail", true, false) as Control
+	var title := screen.find_child("CommodityHandPreviewLabel", true, false) as Label
+	var hint := screen.find_child("CommodityHandEmptyHint", true, false) as Label
+	var goods_tab := screen.find_child("CommodityHandTabButton", true, false) as Button
+	var expanded := phase == "expanded"
+	var count := inventory.size()
+	var ordinary := "Goods inventory %d/5" if _english_ui() else "商品库存 %d/5"
+	var opened := "Goods inventory %d/5 (expanded)" if _english_ui() else "商品库存 %d/5（已展开）"
+	var expected_title := (opened if expanded else ordinary) % count
+	var expected_hint := "Claim goods from the shared supply. They use separate inventory slots." if _english_ui() else "从统一卡牌轨领取商品。商品使用独立库存格。"
+	var tall := dimensions.x >= 1180 and dimensions.y >= 820
+	var visible_hint := tall and count == 0 and not expanded
+	var caption := title.text + "\n" + title.tooltip_text + "\n" + hint.text
+	var card_ids: Array[String] = []
+	for child in rail.get_children():
+		if child is Control and child.is_visible_in_tree() and child.has_method("payload"):
+			var payload := child.call("payload") as Dictionary
+			card_ids.append(str(payload.get("instance_id", "")))
+			_expect(payload.get("authority_zone") == "commodity_hand" and payload.get("projection_role") == "private_commodity_card", phase + " every preview belongs to the private goods projection")
+			_expect((child as Control).size == Vector2(112, 124), phase + " loaded wide card retains its authored dimensions")
+	var expected_ids: Array[String] = []
+	if tall and not expanded:
+		expected_ids = _inventory_ids(facts, "commodity_inventory")
+	card_ids.sort()
+	_expect(not viewer.is_empty() and count == (0 if phase == "empty" else 1) and count == int(facts.get("commodity_inventory_count", -1)) and card_ids == expected_ids, phase + " count and exact visible instance IDs agree with the own inventory")
+	_expect(goods_tab.button_pressed == expanded and panel.is_visible_in_tree() == tall and hint.is_visible_in_tree() == visible_hint, phase + " true tab, responsive panel and guidance state")
+	_expect(title.text == expected_title and title.tooltip_text.is_empty() and hint.text == expected_hint, phase + " ordinary economy shows only its localized inventory heading and public instructions")
+	if tall:
+		var width := title.get_theme_font("font").get_string_size(expected_title, HORIZONTAL_ALIGNMENT_LEFT, -1, title.get_theme_font_size("font_size")).x
+		_expect(title.is_visible_in_tree() and width <= title.size.x + 0.5 and panel.get_global_rect().encloses(title.get_global_rect()), phase + " visible entire owner heading fits panel")
+	if visible_hint:
+		var para := TextParagraph.new()
+		para.width = hint.size.x
+		para.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+		para.line_spacing = hint.get_theme_constant("line_spacing")
+		para.add_string(expected_hint, hint.get_theme_font("font"), hint.get_theme_font_size("font_size"))
+		for i in range(para.get_line_count()):
+			_expect(para.get_line_width(i) <= hint.size.x + 0.5, phase + " every wrapped instruction line fits its real width")
+		_expect(hint.size.x == rail.size.x and hint.size.x > 112.0 and hint.custom_minimum_size == Vector2.ZERO and hint.size_flags_horizontal == Control.SIZE_EXPAND_FILL, phase + " empty hint occupies the actual rail width")
+		_expect(hint.autowrap_mode == TextServer.AUTOWRAP_WORD_SMART and hint.text_overrun_behavior == TextServer.OVERRUN_NO_TRIMMING and hint.get_line_count() == hint.get_visible_line_count() and para.get_size().y <= hint.size.y + 0.5 and rail.get_global_rect().encloses(hint.get_global_rect()) and panel.get_global_rect().encloses(rail.get_global_rect()), phase + " complete instructions and shaped height fit both panel and rail")
+	var seats := flow.get_node("V075RuntimeOwner").call("player_ids") as Array
+	_expect(seats.has(viewer) and seats.size() > 1, phase + " privacy check uses the active multiplayer roster")
+	for rival in seats:
+		if str(rival) != viewer:
+			_expect(not caption.contains(str(rival)), phase + " public guidance exposes no other seat's private identity")
+	print("V076_GOODS_PREVIEW|sample=" + JSON.stringify({"locale": TranslationServer.get_locale(), "window": str(dimensions), "phase": phase, "viewer": viewer, "count": count, "title": title.text, "hint": hint.text, "expanded": expanded, "panel_visible": panel.is_visible_in_tree(), "hint_visible": hint.is_visible_in_tree(), "visible_instances": card_ids, "rail_rect": str(rail.get_global_rect()), "hint_rect": str(hint.get_global_rect()), "lines": hint.get_line_count() if visible_hint else 0, "visible_lines": hint.get_visible_line_count() if visible_hint else 0}))
+
 
 func _assert_inventory_projection(screen: Control, flow: Node) -> void:
 	var inventory := _facts(flow).get("commodity_inventory", []) as Array

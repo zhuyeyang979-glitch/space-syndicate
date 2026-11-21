@@ -3056,3 +3056,12 @@ msgstr "Facilities"
 
 msgid "建造或修复"
 msgstr "Build or repair"
+
+msgid "商品库存 %d/5"
+msgstr "Goods inventory %d/5"
+
+msgid "商品库存 %d/5（已展开）"
+msgstr "Goods inventory %d/5 (expanded)"
+
+msgid "从统一卡牌轨领取商品。商品使用独立库存格。"
+msgstr "Claim goods from the shared supply. They use separate inventory slots."

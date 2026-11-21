@@ -1055,6 +1055,7 @@ func apply_presentation_settings(snapshot: Dictionary) -> Dictionary:
 		_refresh_public_feed_accessibility()
 		_refresh_history()
 		_refresh_existing_card_language()
+		_refresh_commodity_warehouse_preview_text()
 		_refresh_planet_view_header(_planet_first_candidate_enabled())
 		if is_instance_valid(_planet_first_layout):
 			_planet_first_layout.call("refresh_panel_language")
@@ -7883,8 +7884,6 @@ func _render_commodity_hand_preview(facts: Dictionary) -> void:
 	var inventory := facts.get("commodity_inventory", []) as Array
 	_commodity_hand_visible_count = 0
 	_commodity_hand_preview_content_revision += 1
-	if is_instance_valid(_commodity_hand_preview_label):
-		_commodity_hand_preview_label.text = "商品手牌（独立 %d/5）" % inventory.size()
 	if is_instance_valid(_commodity_hand_preview_panel):
 		# Compact play reaches the same owner-private inventory through its tab.
 		# The hidden duplicate must not reserve a late descendant minimum.
@@ -7897,23 +7896,20 @@ func _render_commodity_hand_preview(facts: Dictionary) -> void:
 			54.0 if inventory.is_empty() else (82.0 if compact_preview else 104.0)
 		) if show_duplicate_preview else 0.0
 	if is_instance_valid(_commodity_hand_empty_hint):
-		_commodity_hand_empty_hint.visible = inventory.is_empty()
+		_commodity_hand_empty_hint.visible = inventory.is_empty() and _active_hand_category != "commodity"
+	if inventory.is_empty() or _active_hand_category == "commodity":
+		_commodity_hand_preview_rail.custom_minimum_size = Vector2.ZERO
 	_refresh_commodity_warehouse_preview_text()
 	if _active_hand_category == "commodity":
 		_sync_commodity_card_rail(_commodity_hand_preview_rail, [], true)
 		# The same authority-owned commodity instance is expanded in HandRail while
 		# this tab is active.  Keep the compact sibling empty so one card never has
 		# two simultaneous HandCardControls.
-		if is_instance_valid(_commodity_hand_preview_label):
-			_commodity_hand_preview_label.text = "商品手牌（已展开 %d/5）" % inventory.size()
 		if is_instance_valid(_commodity_hand_preview_panel):
 			if _commodity_hand_preview_panel.visible:
 				_commodity_hand_preview_panel.custom_minimum_size.y = 54.0
 			else:
 				_commodity_hand_preview_panel.custom_minimum_size = Vector2.ZERO
-		if is_instance_valid(_commodity_hand_empty_hint):
-			_commodity_hand_empty_hint.visible = false
-		_refresh_commodity_warehouse_preview_text()
 		return
 	_commodity_hand_visible_count = _sync_commodity_card_rail(_commodity_hand_preview_rail, inventory, true)
 	if _commodity_hand_visible_count > 0 and is_instance_valid(_commodity_hand_empty_hint):
@@ -7931,8 +7927,14 @@ func _render_commodity_hand_preview(facts: Dictionary) -> void:
 func _refresh_commodity_warehouse_preview_text() -> void:
 	if not is_instance_valid(_commodity_hand_preview_label):
 		return
-	# Reuse the existing title; a single inventory line cannot cover card faces.
-	var base_text := _commodity_hand_preview_label.text.split("\n")[0].replace(" · 商品经济候选", "")
+	# Read this viewer's current inventory each time the tab, language or economy changes.
+	var personal := _v075_snapshot.get("personal_dbg", {}) as Dictionary
+	var facts := personal.get("facts", {}) as Dictionary
+	var inventory := facts.get("commodity_inventory", []) as Array
+	var template := "商品库存 %d/5（已展开）" if _active_hand_category == "commodity" else "商品库存 %d/5"
+	var base_text := tr(template) % inventory.size()
+	if is_instance_valid(_commodity_hand_empty_hint):
+		_commodity_hand_empty_hint.text = tr("从统一卡牌轨领取商品。商品使用独立库存格。")
 	_commodity_hand_preview_label.text = base_text
 	_commodity_hand_preview_label.tooltip_text = ""
 	if not _commodity_candidate_enabled():
@@ -8167,7 +8169,15 @@ func _fit_preview_card_row() -> void:
 	var available_width := _commodity_hand_preview_panel.size.x
 	if available_width <= 1.0:
 		available_width = _commodity_hand_preview_panel.custom_minimum_size.x
-	var card_count := maxi(1, _commodity_hand_preview_rail.get_child_count())
+	var cards: Array[V075InteractiveCardFace] = []
+	for child in _commodity_hand_preview_rail.get_children():
+		var card := child as V075InteractiveCardFace
+		if card != null and card.visible and not card.is_queued_for_deletion():
+			cards.append(card)
+	var card_count := cards.size()
+	if card_count == 0:
+		_commodity_hand_preview_rail.custom_minimum_size = Vector2.ZERO
+		return
 	var preview_card_width := clampf(
 		(available_width - 24.0 - float(card_count - 1) * 4.0) / float(card_count),
 		48.0,
@@ -8180,19 +8190,11 @@ func _fit_preview_card_row() -> void:
 	preview_margin.add_theme_constant_override("margin_bottom", 2 if short_view else 5)
 	_commodity_hand_preview_rail.custom_minimum_size.y = _hand_card_rail_height(preview_card_height)
 	_commodity_hand_preview_rail.alignment = BoxContainer.ALIGNMENT_CENTER
-	for child in _commodity_hand_preview_rail.get_children():
-		if child is Control:
-			var control := child as Control
-			control.custom_minimum_size = Vector2(
-				preview_card_width,
-				preview_card_height
-			)
-			# Keep each independent commodity face at its authored compact size.
-			# Expanding a single card to the whole preview lane made its CardUI
-			# vertically exceed the fixed dock and clipped the semantic footer.
-			control.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-			control.size_flags_vertical = Control.SIZE_SHRINK_END
-			control.size_flags_stretch_ratio = 0.0
+	for card in cards:
+		card.custom_minimum_size = Vector2(preview_card_width, preview_card_height)
+		card.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		card.size_flags_vertical = Control.SIZE_SHRINK_END
+		card.size_flags_stretch_ratio = 0.0
 
 
 func _set_hand_category(category: String) -> void:
