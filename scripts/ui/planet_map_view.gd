@@ -63,6 +63,8 @@ const EDITABLE_LAYER_NAMES := [
 	"DebugOverlayLayer",
 ]
 
+var _public_resolution_camera_receipt := ""
+var _selection_before_public_camera := -1
 var preview_note := "Waiting for map data"
 @export var sceneized_visual_cutover_enabled := true
 @export var legacy_draw_fallback_enabled := false
@@ -474,6 +476,8 @@ func set_map(
 	new_trade_product: String = "",
 	new_visual_layer_focus: String = "all"
 ) -> void:
+	if not _public_resolution_camera_receipt.is_empty():
+		_selection_before_public_camera = selected
 	_last_legacy_trade_product = new_trade_product
 	var visible_route_markers := _compose_optional_route_markers(new_districts)
 	var visible_trade_product := _optional_route_selected_product()
@@ -987,6 +991,55 @@ func focus_district(index: int, keep_zoom: bool = true) -> void:
 	super.focus_district(index, keep_zoom)
 	_sceneized_projection_signature = _current_sceneized_projection_signature()
 	call_deferred("_update_sceneized_projection_nodes")
+
+
+func focus_public_resolution_district(index: int, receipt_id: String) -> void:
+	if index < 0 or index >= districts.size():
+		return
+	# Several consecutive public visits may share the same player selection.
+	if _public_resolution_camera_receipt.is_empty():
+		_selection_before_public_camera = selected_district
+	focus_district(index, true)
+	_public_resolution_camera_receipt = receipt_id
+
+
+func reset_public_resolution_camera() -> void:
+	if not _public_resolution_camera_receipt.is_empty():
+		_cancel_focus_rotation()
+		_mark_interaction_detail_dirty()
+		queue_redraw()
+	_selection_before_public_camera = -1
+
+
+func release_public_resolution_camera(batch_id: String) -> void:
+	if batch_id.is_empty() or not _public_resolution_camera_receipt.begins_with("receipt." + batch_id + ".anonymous."):
+		return
+	_public_resolution_camera_receipt = ""
+	if _focus_rotation_active():
+		_cancel_focus_rotation()
+	# A public visit temporarily selected its district for the open reveal.
+	# Restore the player's selection without refocusing; a subsequent refresh
+	# of the same hand/region can now update its overlay in place.
+	selected_district = _selection_before_public_camera
+	_sceneized_projection_signature = _current_sceneized_projection_signature()
+	call_deferred("_update_sceneized_projection_nodes")
+	_mark_interaction_detail_dirty()
+	queue_redraw()
+
+
+func _start_focus_rotation(target_center_m: Vector2, district_index: int) -> void:
+	_public_resolution_camera_receipt = ""
+	super._start_focus_rotation(target_center_m, district_index)
+
+
+func _cancel_focus_rotation() -> void:
+	_public_resolution_camera_receipt = ""
+	super._cancel_focus_rotation()
+
+
+func _notify_camera_presentation_interaction(kind: String) -> void:
+	_public_resolution_camera_receipt = ""
+	super._notify_camera_presentation_interaction(kind)
 
 
 func region_global_screen_anchor(region_id: String) -> Dictionary:

@@ -428,6 +428,7 @@ func _run() -> void:
 	await _assert_anchor_retirement_boundaries(arrangement)
 	await _assert_anchor_late_source_boundaries(arrangement)
 	await _assert_resolution_header_projection_continuity(arrangement)
+	await _assert_previous_batch_map_handoff(arrangement)
 	arrangement.queue_free()
 	_finish()
 
@@ -935,3 +936,90 @@ func _finish() -> void:
 	else:
 		print("V076_PUBLIC_ACTION_ARRANGEMENT_TEST|status=FAIL|checks=%d|failures=%s" % [_checks, JSON.stringify(_failures)])
 	quit(0 if _failures.is_empty() else 1)
+
+
+func _assert_previous_batch_map_handoff(arrangement: Control) -> void:
+	arrangement.call("reset_for_new_game", "serial_map_handoff")
+	var old := "batch.match.ui.serial-map.0001"
+	var now := "batch.match.ui.serial-map.0002"
+	var receipts: Array[Dictionary] = []
+	for i in range(2):
+		var anonymous := "anonymous.%06d" % i
+		receipts.append({"accepted": true, "combat_receipt_id": "receipt.%s.%s.proof" % [old, anonymous], "anonymous_action_id": anonymous, "outcome_id": "facility_action_resolved", "public_effect_label": "设施建成", "action_domain": "facility"})
+	var first := str(receipts[0].combat_receipt_id)
+	var second := str(receipts[1].combat_receipt_id)
+	var started: Array[String] = []
+	var finished: Array[String] = []
+	var folded_anchors: Array[Rect2] = []
+	var terminal_counts: Array[int] = []
+	var start := func(r: Dictionary, evidence: Dictionary) -> void:
+		started.append(str(r.get("combat_receipt_id")))
+		if r.get("combat_receipt_id") == second:
+			folded_anchors.append(evidence.get("source_rect", Rect2()) as Rect2)
+			folded_anchors.append(evidence.get("target_rect", Rect2()) as Rect2)
+	var finish := func(id: String, evidence: Dictionary) -> void:
+		finished.append(id)
+		terminal_counts.append(int(evidence.get("terminal_stage_count", 0)))
+	arrangement.connect("resolution_presentation_started", start)
+	arrangement.connect("resolution_presentation_finished", finish)
+	arrangement.call("apply_public_arrangement", [], "结算中", "", "", {"phase": "resolving", "batch_id": old})
+	for receipt in receipts:
+		var queued := arrangement.call("consume_public_resolution_receipt", receipt) as Dictionary
+		_expect(queued.get("queued") == true, "each public opening receipt enters the normal serial presentation queue")
+	var deadline := Time.get_ticks_msec() + 3000
+	while started.is_empty() and Time.get_ticks_msec() < deadline:
+		await process_frame
+	var toggle := arrangement.find_child("PopoutToggle", true, false) as Button
+	var pin := arrangement.get("_popout_pin") as Button
+	var handle := arrangement.get("_popout_handle") as Button
+	_expect(started == [first] and toggle.is_visible_in_tree(), "the previous batch has a genuine active public receipt and expanded drawer")
+	for context: Dictionary in [{"phase": "maintenance", "batch_id": old}, {"phase": "submission", "batch_id": now}, {"phase": "submission", "batch_id": now, "previous_planning_batch": "batch.match.other.0001"}]:
+		arrangement.call("apply_public_arrangement", [], "提交", "", "", context)
+		toggle.pressed.emit()
+		_expect(toggle.is_visible_in_tree() and not handle.is_visible_in_tree(), "same, locked or foreign projection keeps its full serial presentation")
+	var actionable := {"phase": "submission", "batch_id": now, "previous_planning_batch": old}
+	arrangement.call("apply_public_arrangement", [], "提交", "", "", actionable)
+	pin.set_pressed_no_signal(true)
+	pin.pressed.emit()
+	arrangement.call("collapse_for_target_selection")
+	_expect(toggle.is_visible_in_tree(), "pinned serial presentation remains expanded")
+	pin.set_pressed_no_signal(false)
+	pin.pressed.emit()
+	toggle.pressed.emit()
+	_expect(handle.is_visible_in_tree() and not toggle.is_visible_in_tree() and not (arrangement.call("drawer_global_rect") as Rect2).has_area(), "player collapse returns hit testing to the current map")
+	_expect(arrangement.call("serial_resolution_yields_camera", first) == true and arrangement.call("serial_resolution_yields_camera", second) == false, "only the actually playing folded receipt yields its camera")
+	handle.pressed.emit()
+	_expect(toggle.is_visible_in_tree() and arrangement.call("serial_resolution_yields_camera", first) == false, "the normal handle restores inspection of the same playing card")
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	root.push_input(escape, true)
+	escape = escape.duplicate() as InputEventKey
+	escape.pressed = false
+	root.push_input(escape, true)
+	_expect(handle.is_visible_in_tree() and not toggle.is_visible_in_tree(), "a genuine Escape key pair folds the verified previous serial presentation")
+	handle.pressed.emit()
+	arrangement.call("collapse_for_target_selection")
+	_expect(handle.is_visible_in_tree(), "selecting a target can also fold the previous batch")
+	arrangement.call("restore_after_target_selection")
+	_expect(toggle.is_visible_in_tree(), "ending a temporary target selection restores the expanded presentation")
+	arrangement.call("collapse_for_target_selection")
+	arrangement.call("apply_public_arrangement", [], "提交", "", "", {"phase": "submission", "batch_id": now})
+	_expect(toggle.is_visible_in_tree(), "closing the local submission gate revokes a previous target fold")
+	arrangement.call("apply_public_arrangement", [], "提交", "", "", actionable)
+	toggle.pressed.emit()
+	arrangement.call("apply_public_arrangement", [], "提交", "更新", "", actionable)
+	_expect(handle.is_visible_in_tree(), "passive public refresh preserves the player's explicit collapse")
+	var replay := arrangement.call("consume_public_resolution_receipt", receipts[0]) as Dictionary
+	_expect(replay.get("replayed") == true and handle.is_visible_in_tree(), "replayed receipt cannot reopen a folded drawer or enter the queue")
+	deadline = Time.get_ticks_msec() + 12000
+	while finished.size() < 2 and Time.get_ticks_msec() < deadline:
+		await process_frame
+	var handle_rect := handle.get_global_rect()
+	_expect(started == [first, second] and finished == started and terminal_counts == [1, 1], "both original IDs start and finish in order with exactly one terminal each")
+	_expect(handle_rect.has_area() and folded_anchors == [handle_rect, handle_rect] and handle.is_visible_in_tree(), "the real compact control anchors the next serial animation while the map remains exposed")
+	var debug := arrangement.call("arrangement_debug_snapshot") as Dictionary
+	_expect(int(debug.get("resolution_prestart_failure_count", -1)) == 0 and int(debug.get("resolution_collision_count", -1)) == 0, "folding causes no prestart failure or receipt collision")
+	print("V076_PREVIOUS_BATCH_MAP|started=%d|finished=%d|terminals=%s|handle=%s|prestart=%d" % [started.size(), finished.size(), str(terminal_counts), str(handle_rect), int(debug.get("resolution_prestart_failure_count", -1))])
+	arrangement.disconnect("resolution_presentation_started", start)
+	arrangement.disconnect("resolution_presentation_finished", finish)

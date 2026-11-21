@@ -3,6 +3,7 @@ class_name V075PublicActionArrangement
 
 signal public_entry_hovered(entry: Dictionary)
 signal card_drop_requested(payload: Dictionary)
+signal previous_resolution_folded(batch_id: String)
 signal resolution_focus_ready(receipt: Dictionary, focus_global_rect: Rect2)
 signal card_transition_started(transition_id: String, evidence: Dictionary)
 signal card_transition_finished(transition_id: String, evidence: Dictionary)
@@ -163,6 +164,9 @@ var _target_selection_collapse_active := false
 var _resolution_window_active := false
 var _resolution_batch_id := ""
 var _last_resolution_projection_batch_id := ""
+var _serial_previous_batch := ""
+var _folded_serial_batch := ""
+var _folded_for_map_target := false
 var _resolution_revision := -1
 var _resolution_receipt_queue: Array[Dictionary] = []
 var _resolution_seen_receipts: Dictionary = {}
@@ -422,6 +426,17 @@ func apply_public_arrangement(
 	repeat_section_started_usec = Time.get_ticks_usec()
 	var safe_entries: Array = _track_state.get("entries", []) as Array
 	var batch_id := str(projection_context.get("batch_id", ""))
+	# The owner screen only supplies this field for an unlocked local submission.
+	# A bare phase change, an anonymous entry, or the experimental lane is insufficient.
+	var previous_batch := str(projection_context.get("previous_planning_batch", ""))
+	_serial_previous_batch = previous_batch if raw_phase == "submission" and not _parallel_public_lanes_enabled \
+		and not batch_id.is_empty() and batch_id != previous_batch and previous_batch == _last_resolution_projection_batch_id else ""
+	if not _folded_serial_batch.is_empty() and _folded_serial_batch != _serial_previous_batch:
+		_folded_serial_batch = ""
+		if _resolution_window_active:
+			_popout_user_toggled = false
+			_target_selection_collapse_active = false
+			_set_popout_expanded(true, false)
 	var fresh_submission := raw_phase == "submission" and not batch_id.is_empty() \
 		and not _last_resolution_projection_batch_id.is_empty() and batch_id != _last_resolution_projection_batch_id
 	if not batch_id.is_empty() and not _submission_overlap_collapsed_batch_id.is_empty():
@@ -681,11 +696,7 @@ func reset_for_new_game(reason := "new_game") -> void:
 			""
 		))
 		if not current_receipt_id.is_empty():
-			var end_rect := (
-				_resolution_focus_face.get_global_rect()
-				if is_instance_valid(_resolution_focus_face)
-				else resolution_sidecar_global_rect()
-			)
+			var end_rect := resolution_focus_global_rect() if is_instance_valid(_resolution_focus_face) else resolution_sidecar_global_rect()
 			resolution_presentation_finished.emit(current_receipt_id, {
 				"schema": "V076PublicResolutionPresentationFinishV1",
 				"receipt_id": current_receipt_id,
@@ -709,6 +720,8 @@ func reset_for_new_game(reason := "new_game") -> void:
 	_resolution_window_active = false
 	_resolution_batch_id = ""
 	_last_resolution_projection_batch_id = ""
+	_serial_previous_batch = ""
+	_folded_serial_batch = ""
 	_resolution_revision = -1
 	_resolution_current_terminal_count = 0
 	_resolution_focus_count = 0
@@ -810,12 +823,14 @@ func consume_public_resolution_receipt(receipt: Dictionary) -> Dictionary:
 		_resolution_stage_history = []
 	_resolution_receipt_queue.append(queued)
 	_resolution_window_active = true
-	_target_selection_collapse_active = false
-	_popout_user_toggled = false
-	_last_user_toggle_reason = "resolution_receipt_auto_open"
-	_cancel_peek()
-	if not _popout_expanded:
-		_set_popout_expanded(true, true)
+	if _folded_serial_batch.is_empty() or not _verified_previous_serial_receipt(queued):
+		_folded_serial_batch = ""
+		_target_selection_collapse_active = false
+		_popout_user_toggled = false
+		_last_user_toggle_reason = "resolution_receipt_auto_open"
+		_cancel_peek()
+		if not _popout_expanded:
+			_set_popout_expanded(true, true)
 	if _resolution_current_receipt.is_empty():
 		call_deferred("_start_next_resolution_receipt")
 	return {"accepted": true, "queued": true, "receipt_id": receipt_id}
@@ -848,6 +863,9 @@ func _start_next_resolution_receipt() -> void:
 		if not _resolution_callback_current(pending_generation):
 			return
 	_resolution_current_receipt = _resolution_receipt_queue.pop_front()
+	if not _folded_serial_batch.is_empty() and not _verified_previous_serial_receipt(_resolution_current_receipt):
+		_folded_serial_batch = ""
+		_set_popout_expanded(true, false)
 	_resolution_generation += 1
 	var generation := _resolution_generation
 	_resolution_stage = "QUEUED"
@@ -873,8 +891,9 @@ func _start_next_resolution_receipt() -> void:
 	var resolution_receipt_id := str(_resolution_current_receipt.get(
 		"presentation_receipt_id", ""
 	))
-	var source_rect := resolution_sidecar_global_rect()
-	var target_rect := _resolution_focus_face.get_global_rect()
+	var folded_rect := _folded_serial_handle_rect()
+	var source_rect := folded_rect if folded_rect.has_area() else resolution_sidecar_global_rect()
+	var target_rect := folded_rect if folded_rect.has_area() else _resolution_focus_face.get_global_rect()
 	if (
 		resolution_receipt_id.is_empty()
 		or not source_rect.has_area()
@@ -934,7 +953,7 @@ func _emit_resolution_focus_ready(generation: int) -> void:
 		or not is_instance_valid(_resolution_focus_face)
 	):
 		return
-	_resolution_focus_global_rect = _resolution_focus_face.get_global_rect()
+	_resolution_focus_global_rect = resolution_focus_global_rect()
 	resolution_focus_ready.emit(
 		_resolution_current_receipt.duplicate(true),
 		_resolution_focus_global_rect
@@ -979,11 +998,7 @@ func _finish_resolution_receipt(generation: int) -> void:
 	var finished_receipt_id := str(finished_receipt.get(
 		"presentation_receipt_id", ""
 	))
-	var finished_rect := (
-		_resolution_focus_face.get_global_rect()
-		if is_instance_valid(_resolution_focus_face)
-		else Rect2()
-	)
+	var finished_rect := resolution_focus_global_rect()
 	if is_instance_valid(_resolution_focus_face):
 		_resolution_focus_face.queue_free()
 	_resolution_focus_face = null
@@ -1014,6 +1029,7 @@ func _finish_resolution_receipt(generation: int) -> void:
 	if not _resolution_callback_current(close_generation) or not _resolution_current_receipt.is_empty() or not _resolution_receipt_queue.is_empty():
 		return
 	_resolution_window_active = false
+	_folded_serial_batch = ""
 	if not _popout_pinned and not _drag_drop_active and not _popout_user_toggled:
 		_set_popout_expanded(false, true)
 
@@ -2315,20 +2331,54 @@ func _on_toggle_pressed() -> void:
 	_cancel_peek()
 	_popout_user_toggled = true
 	_last_user_toggle_reason = "toggle_button"
-	_set_popout_expanded(not _popout_expanded, true)
+	_set_popout_expanded(not _popout_expanded, true, "toggle")
 
 
 func _on_pin_pressed() -> void:
 	_cancel_peek()
 	_popout_pinned = _popout_pin.button_pressed
 	if _popout_pinned:
+		_folded_serial_batch = ""
 		_popout_user_toggled = true
 		_last_user_toggle_reason = "pin_button"
 		_set_popout_expanded(true, true)
 
 
-func _set_popout_expanded(expanded: bool, count_transition: bool) -> void:
-	if not expanded and _resolution_window_active:
+func _verified_previous_serial_receipt(receipt: Dictionary) -> bool:
+	if _serial_previous_batch.is_empty() or _parallel_public_lanes_enabled or receipt.get("accepted") != true:
+		return false
+	var id := str(receipt.get("combat_receipt_id", ""))
+	var anonymous := str(receipt.get("anonymous_action_id", ""))
+	return anonymous.begins_with("anonymous.") and id.begins_with("receipt.%s.%s." % [_serial_previous_batch, anonymous]) \
+		and receipt.get("presentation_receipt_id") == id and _resolution_seen_receipts.has(id) \
+		and receipt.get("presentation_fingerprint") == _resolution_seen_receipts[id]
+
+
+func serial_resolution_yields_camera(receipt_id: String) -> bool:
+	return not _folded_serial_batch.is_empty() and _folded_serial_batch == _serial_previous_batch \
+		and _verified_previous_serial_receipt(_resolution_current_receipt) and _resolution_current_receipt.get("combat_receipt_id") == receipt_id
+
+
+func _folded_serial_handle_rect() -> Rect2:
+	if not _popout_expanded and not _folded_serial_batch.is_empty() and is_instance_valid(_popout_handle) and _popout_handle.is_visible_in_tree():
+		return _popout_handle.get_global_rect()
+	return Rect2()
+
+
+func _set_popout_expanded(expanded: bool, count_transition: bool, planning_gesture := "") -> void:
+	var focus_handle := false
+	var did_fold := false
+	if not _folded_serial_batch.is_empty():
+		# Automatic projection refreshes, receipt intake and stale PEEK cleanup
+		# must not reverse the player's choice between two old receipt animations.
+		return
+	if not expanded and _resolution_window_active and planning_gesture in ["toggle", "target"] and not _popout_pinned and _verified_previous_serial_receipt(_resolution_current_receipt):
+		_folded_serial_batch = _serial_previous_batch
+		_folded_for_map_target = planning_gesture == "target"
+		did_fold = true
+		var focus := get_viewport().gui_get_focus_owner()
+		focus_handle = not _folded_for_map_target and focus != null and _popout_panel.is_ancestor_of(focus)
+	elif not expanded and _resolution_window_active:
 		# Resolution owns a fail-visible presentation window until its final
 		# receipt drains.  Every collapse intent (toggle, Escape, outside click,
 		# target selection, drag cleanup, or a stale PEEK timer) converges here, so
@@ -2383,6 +2433,10 @@ func _set_popout_expanded(expanded: bool, count_transition: bool) -> void:
 		_popout_toggle.tooltip_text = "收起公开牌列，恢复地图主视角" if expanded else "展开公开牌列"
 	if not expanded:
 		_popout_mode = "COLLAPSED"
+	if did_fold:
+		previous_resolution_folded.emit(_folded_serial_batch)
+		if focus_handle and _popout_handle.is_visible_in_tree():
+			_popout_handle.grab_focus()
 	call_deferred("_update_popout_geometry")
 
 
@@ -2399,7 +2453,7 @@ func collapse_for_target_selection() -> void:
 	if _submission_overlap_mounted():
 		_update_submission_overlap_visibility()
 		return
-	_set_popout_expanded(false, true)
+	_set_popout_expanded(false, true, "target")
 
 
 func restore_after_target_selection() -> void:
@@ -2407,6 +2461,10 @@ func restore_after_target_selection() -> void:
 	if not _target_selection_collapse_active:
 		return
 	_target_selection_collapse_active = false
+	if not _folded_serial_batch.is_empty() and _folded_for_map_target:
+		_folded_serial_batch = ""
+		_set_popout_expanded(true, false)
+		return
 	if _submission_overlap_mounted():
 		_update_submission_overlap_visibility()
 		return
@@ -2432,6 +2490,7 @@ func begin_drag_drop_mode() -> Rect2:
 		_submission_overlap_title.text = "拖到这里出牌"
 		_update_submission_overlap_visibility()
 		return drag_drop_rect()
+	_folded_serial_batch = ""
 	_popout_user_toggled = false
 	_last_user_toggle_reason = "drag_drop_reset"
 	_set_popout_expanded(true, true)
@@ -2477,7 +2536,11 @@ func _on_handle_pressed() -> void:
 	_cancel_peek()
 	_popout_user_toggled = true
 	_last_user_toggle_reason = "drawer_handle"
+	var return_focus := not _folded_serial_batch.is_empty() and _popout_handle.has_focus()
+	_folded_serial_batch = ""
 	_set_popout_expanded(true, true)
+	if return_focus and _popout_toggle.is_visible_in_tree():
+		_popout_toggle.grab_focus()
 
 
 func _on_drawer_panel_gui_input(event: InputEvent) -> void:
@@ -2867,6 +2930,9 @@ func resolution_sidecar_global_rect() -> Rect2:
 
 
 func resolution_focus_global_rect() -> Rect2:
+	var handle := _folded_serial_handle_rect()
+	if handle.has_area():
+		return handle
 	if is_instance_valid(_resolution_focus_face):
 		_resolution_focus_global_rect = _resolution_focus_face.get_global_rect()
 	return _resolution_focus_global_rect
@@ -2896,7 +2962,7 @@ func _input(event: InputEvent) -> void:
 				return
 			_popout_user_toggled = true
 			_last_user_toggle_reason = "escape"
-			_set_popout_expanded(false, true)
+			_set_popout_expanded(false, true, "toggle")
 			get_viewport().set_input_as_handled()
 			return
 	if event is InputEventMouseButton:

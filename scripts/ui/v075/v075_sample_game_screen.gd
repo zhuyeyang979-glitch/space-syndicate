@@ -751,6 +751,8 @@ func _ready() -> void:
 				"card_drop_requested",
 				Callable(self, "_on_central_card_drop_requested")
 			)
+		if _central_public_action_arrangement.has_signal("previous_resolution_folded"):
+			_central_public_action_arrangement.connect("previous_resolution_folded", _on_previous_resolution_folded)
 		if _central_public_action_arrangement.has_signal("resolution_focus_ready"):
 			_central_public_action_arrangement.connect(
 				"resolution_focus_ready",
@@ -2987,6 +2989,12 @@ func _card_table_public_surface_evidence(evidence: Dictionary) -> Dictionary:
 	return sanitized
 
 
+func _on_previous_resolution_folded(batch_id: String) -> void:
+	var map_view := _combat_map_view()
+	if is_instance_valid(map_view) and map_view.has_method("release_public_resolution_camera"):
+		map_view.call("release_public_resolution_camera", batch_id)
+
+
 func _on_resolution_focus_ready(
 	receipt: Dictionary,
 	focus_global_rect: Rect2
@@ -3035,7 +3043,11 @@ func _apply_resolution_presentation(
 	var keep_user_view := false
 	if is_instance_valid(_central_public_action_arrangement) and _central_public_action_arrangement.has_method("parallel_public_resolution_is_compact"):
 		keep_user_view = bool(_central_public_action_arrangement.call("parallel_public_resolution_is_compact", receipt_id))
-	if not keep_user_view and map_view.has_method("focus_district"):
+	if is_instance_valid(_central_public_action_arrangement) and _central_public_action_arrangement.has_method("serial_resolution_yields_camera"):
+		keep_user_view = keep_user_view or bool(_central_public_action_arrangement.call("serial_resolution_yields_camera", receipt_id))
+	if not keep_user_view and map_view.has_method("focus_public_resolution_district"):
+		map_view.call("focus_public_resolution_district", region_index, receipt_id)
+	elif not keep_user_view and map_view.has_method("focus_district"):
 		map_view.call("focus_district", region_index, true)
 	var fizzle := str(receipt.get("reason_code", "")).to_lower().contains("fizzle") \
 		or str(receipt.get("outcome_id", "")).to_lower().contains("fizzle")
@@ -10070,6 +10082,18 @@ func _sync_public_arrangement_source_anchors() -> void:
 	)
 
 
+func _previous_public_batch_for_planning(projection: Dictionary) -> String:
+	var match_id := str(_v075_snapshot.get("match_id", ""))
+	var batch := int(_v075_snapshot.get("batch_number", 0))
+	var current := "batch.%s.%04d" % [match_id, batch]
+	if _v075_snapshot.get("ruleset_id") != V075_RULESET_ID or _v075_snapshot.get("match_started") != true \
+			or match_id.is_empty() or batch < 2 or _v075_snapshot.get("viewer_id") != _viewer_player_id \
+			or _v075_snapshot.get("phase") != "submission" or _v075_snapshot.get("submission_locked") != false \
+			or _v075_snapshot.get("batch_id") != current or projection.get("batch_id") != current or projection.get("phase") != "submission":
+		return ""
+	return "batch.%s.%04d" % [match_id, batch - 1]
+
+
 func _refresh_central_public_action_arrangement() -> void:
 	if not is_instance_valid(_central_public_action_arrangement):
 		return
@@ -10123,6 +10147,7 @@ func _refresh_central_public_action_arrangement() -> void:
 			"归属未公开前显示匿名行动；仅当前玩家自己的授权牌面可见。",
 			{
 				"phase": projection_phase,
+				"previous_planning_batch": _previous_public_batch_for_planning(runtime_projection),
 				"batch_id": str(runtime_projection.get("batch_id", "")),
 				"revision": int(runtime_projection.get("revision", -1)),
 				"handoff_sequence": int(runtime_projection.get("handoff_sequence", 0)),
@@ -11360,6 +11385,9 @@ func _reset_combat_animation_bridge() -> void:
 
 
 func _reset_combat_state() -> void:
+	var map_view := _combat_map_view()
+	if is_instance_valid(map_view) and map_view.has_method("reset_public_resolution_camera"):
+		map_view.call("reset_public_resolution_camera")
 	_reset_private_pending()
 	_reset_military_pending()
 	_reset_combat_animation_bridge()
