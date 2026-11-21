@@ -154,7 +154,8 @@ func set_interaction_state(state: Dictionary) -> void:
 	set_meta("card_interaction_state", _interaction_state.duplicate(true))
 	set_meta("card_visual_state", _card_visual_state_label())
 	_apply_frame_style()
-	if previous_border != _interaction_border_width() and _card_data.get("owned_inventory_face") == true and _is_dock_mini_card() and size.y <= 156.0:
+	var fit_border: bool = _card_data.get("owned_inventory_face") == true or _card_data.has("starter_face_effect")
+	if previous_border != _interaction_border_width() and fit_border and _is_dock_mini_card() and size.y <= 156.0:
 		_apply_density_for_size()
 
 
@@ -375,6 +376,112 @@ func _apply_density_for_size() -> void:
 	_apply_dock_text_layout(dock_mini, wrapped_goods_title)
 	if readable_profile_enabled():
 		_apply_readable_dock_layout()
+	var starter := dock_mini and _card_data.has("starter_face_effect")
+	# A face can be reused after a shorter view or a two-line translated name.
+	(type_label.get_parent() as Control).show()
+	if starter:
+		_apply_starter_dock_layout(margin, rows)
+
+
+func _apply_starter_dock_layout(margin: MarginContainer, rows: VBoxContainer) -> void:
+	var restriction := str(_card_data.get("disabled_reason", "")).strip_edges()
+	if bool(_card_data.get("disabled", false)) and not restriction.is_empty():
+		effect_label.text = PlayerActionFeedback.display_message(restriction, false)
+	else:
+		effect_label.text = tr(str(_card_data["starter_face_effect"]))
+	effect_label.visible = true
+	effect_label.max_lines_visible = -1
+	effect_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	var available := size.x - 2.0 * _interaction_border_width() - margin.get_theme_constant("margin_left") - margin.get_theme_constant("margin_right")
+	var font := effect_label.get_theme_font(&"font")
+	var pixels := effect_label.get_theme_font_size("font_size")
+	while pixels > 10 and font.get_string_size(effect_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x > available:
+		pixels -= 1
+	effect_label.add_theme_font_size_override("font_size", pixels)
+	if available <= 0.0:
+		return
+	# The normal table already reserves one complete summary row. Its child's
+	# HFlow minimum can still describe a zero-width rail during the initial
+	# configure/resize. A one-line caption needs no change to vertical layout.
+	if not readable_profile_enabled() and font.get_string_size(effect_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x <= available:
+		if size.x >= 132.0 and size.y >= 156.0:
+			return
+	# Preserve the normal layout when it fits. A translated title can acquire
+	# a second line from the selected border before the containers settle.
+	var gap := rows.get_theme_constant("separation")
+	var required := float(2 * _interaction_border_width() + margin.get_theme_constant("margin_top") + margin.get_theme_constant("margin_bottom"))
+	var visible_count := 0
+	for child in rows.get_children():
+		var row := child as Control
+		if row == null or not row.visible:
+			continue
+		visible_count += 1
+		if row == name_label or row == effect_label:
+			required += _starter_label_height(row as Label, available)
+		elif row == keyword_chip_rail:
+			required += _starter_chip_height(available)
+		elif row == cost_label.get_parent().get_parent():
+			var badge := cost_label.get_parent() as PanelContainer
+			var border := badge.get_theme_stylebox("panel").get_minimum_size()
+			var glyph := route_glyph_badge.get_combined_minimum_size()
+			var cost_width := maxf(1.0, available - glyph.x - row.get_theme_constant("separation") - border.x)
+			required += maxf(glyph.y, maxf(badge.custom_minimum_size.y, _starter_label_height(cost_label, cost_width) + border.y))
+		else:
+			required += row.get_combined_minimum_size().y
+	var gaps := maxi(0, visible_count - 1)
+	var deficit := ceili(required + gaps * gap - size.y)
+	if deficit <= 0:
+		return
+	if gaps > 0:
+		var reduce_gap := mini(gap, ceili(float(deficit) / gaps))
+		rows.add_theme_constant_override("separation", gap - reduce_gap)
+		gap -= reduce_gap
+		deficit -= reduce_gap * gaps
+	for edge: StringName in [&"margin_top", &"margin_bottom"]:
+		if deficit <= 0:
+			return
+		var original := margin.get_theme_constant(edge)
+		var reclaim := mini(deficit, maxi(0, original - 1))
+		margin.add_theme_constant_override(edge, original - reclaim)
+		deficit -= reclaim
+	if deficit > 0 and art_panel.visible:
+		var reclaim := mini(deficit, maxi(0, floori(art_panel.custom_minimum_size.y) - 12))
+		art_panel.custom_minimum_size.y -= reclaim
+		deficit -= reclaim
+	# Keep the real pointer and keyboard detail actions. Only their repeated
+	# hint and decorations may yield when the translated essential rows need it.
+	for optional: Control in [_dock_detail_hint, art_panel, type_label.get_parent()]:
+		if deficit <= 0:
+			return
+		if optional.visible:
+			deficit -= floori(optional.get_combined_minimum_size().y) + gap
+			optional.hide()
+
+
+func _starter_chip_height(width: float) -> float:
+	# The rail may still have its earlier width when the face resizes. Its one
+	# or two authored badges already expose their individual current minima.
+	var content_width := 0.0
+	var height := keyword_chip_rail.custom_minimum_size.y
+	for child in keyword_chip_rail.get_children():
+		var chip := child as Control
+		if chip == null or not chip.visible:
+			continue
+		if content_width > 0.0:
+			content_width += keyword_chip_rail.get_theme_constant("h_separation")
+		var minimum := chip.get_combined_minimum_size()
+		content_width += minimum.x
+		height = maxf(height, minimum.y)
+	return height if content_width <= width else keyword_chip_rail.get_combined_minimum_size().y
+
+
+func _starter_label_height(label: Label, width: float) -> float:
+	var paragraph := TextParagraph.new()
+	paragraph.width = width
+	paragraph.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+	paragraph.line_spacing = label.get_theme_constant("line_spacing")
+	paragraph.add_string(label.tr(label.text), label.get_theme_font("font"), label.get_theme_font_size("font_size"))
+	return maxf(label.custom_minimum_size.y, ceilf(paragraph.get_size().y))
 
 
 func _apply_readable_dock_layout() -> void:

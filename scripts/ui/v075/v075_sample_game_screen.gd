@@ -8586,6 +8586,8 @@ func _general_card_face_data(card: Dictionary) -> Dictionary:
 		"illustration_silent_fallback": true,
 		"card_frame_key": "card.frame.normal",
 	}
+	if player.has("starter_face_effect"):
+		result["starter_face_effect"] = player["starter_face_effect"]
 	result["tooltip"] = ReadableCardDetail.authorized_text(result) + "\n" + tr("右键查看完整详情")
 	return result
 

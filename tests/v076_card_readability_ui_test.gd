@@ -6,6 +6,9 @@ const CardFaceScene := preload("res://scenes/ui/CardFace.tscn")
 const InteractiveCardScene := preload("res://scenes/ui/v075/V075InteractiveCardFace.tscn")
 const ReadableDetail := preload("res://scripts/ui/v076/v076_readable_card_detail.gd")
 
+const StarterRegistry := preload("res://scripts/v075/cards/v075_card_definition_registry.gd")
+const StarterPlayerText := preload("res://scripts/ui/v076/v076_current_card_player_text.gd")
+
 const SIX_CHARACTER_NAME := "产业研究中心"
 const MULTI_COMPONENT_COST := "现金 21；打出 12 生命资产"
 const MEASUREMENT_TOLERANCE_PX := 1.0
@@ -26,6 +29,7 @@ func _run() -> void:
 	root.size = Vector2i(960, 540)
 	await _test_exact_miniature_text_geometry(Vector2(116, 116))
 	await _test_exact_miniature_text_geometry(Vector2(132, 156))
+	await _test_starter_faces()
 	_test_authorized_text_boundary()
 	await _test_detail_interaction_and_scroll()
 	print("V076_CARD_READABILITY_UI_TEST|status=%s|passed=%d|total=%d|natural_gameplay=false|visual_acceptance=false|measurements=%s|failures=%s" % [
@@ -123,11 +127,85 @@ func _line_break_flags(autowrap_mode: int) -> int:
 	return TextServer.BREAK_MANDATORY
 
 
+func _test_starter_faces() -> void:
+	var locale := TranslationServer.get_locale().get_slice("_", 0)
+	var english := locale == "en"
+	var face := CardFaceScene.instantiate() as Control
+	face.custom_minimum_size = Vector2.ZERO
+	face.position = Vector2(24, 24)
+	root.add_child(face)
+	for kind: String in ["factory", "market"]:
+		var color := "commerce" if kind == "factory" else "shipping"
+		var definition := StarterRegistry.definition(StarterRegistry.starter_definition_id(kind, color))
+		var standard := StarterRegistry.definition(StarterRegistry.standard_definition_id(kind, color, 1))
+		_expect(not StarterPlayerText.for_registered_card(definition).has("starter_face_effect") and not StarterPlayerText.for_owned_hand(standard, true).has("starter_face_effect"), kind + " private short caption stays off public and standard cards")
+		for commodity: bool in [false, true]:
+			var player := StarterPlayerText.for_owned_hand(definition, commodity)
+			var expected := "Build or repair" if english else "建造或修复"
+			if commodity:
+				expected = ("Produce on load" if english else "装同色商品可生产") if kind == "factory" else ("Loads raise demand" if english else "装同色商品增需求")
+			var dto := _readable_dto()
+			dto.merge(player, true)
+			dto["name"] = tr(str(player["name"]))
+			dto["cost"] = tr(str(player["cost"]))
+			dto["summary"] = player["short_effect"]
+			dto["full_effect"] = player["effect"]
+			var complete := ReadableDetail.authorized_text(dto)
+			var old_dto := dto.duplicate(true)
+			old_dto.erase("starter_face_effect")
+			_expect(complete == ReadableDetail.authorized_text(old_dto), kind + " full details are independent of its dock caption")
+			face.call("set_card_data", dto)
+			for planet: bool in [false, true]:
+				face.call("set_readable_profile", planet)
+				for dimensions: Vector2 in [Vector2(116, 116), Vector2(132, 156)]:
+					face.size = dimensions
+					for selected: bool in [false, true]:
+						face.call("set_interaction_state", {"selected": selected})
+						await _settle_frames(3)
+						var context := "%s %s commodity=%s planet=%s size=%s selected=%s" % [locale, kind, commodity, planet, dimensions, selected]
+						var effect := face.find_child("EffectLabel", true, false) as Label
+						var name := face.find_child("NameLabel", true, false) as Label
+						var cost := face.find_child("CostLabel", true, false) as Label
+						var chips := face.find_child("KeywordChipRail", true, false) as Control
+						_assert_complete_label_geometry(effect, expected, face, context + " effect")
+						_expect(face.size == dimensions and (face.get_node("CardFrame") as Control).get_global_rect() == face.get_global_rect(), context + " actual card and frame keep requested size")
+						_expect(name.text == dto["name"] and cost.text == dto["cost"] and _visible_through_control_ancestors(name) and _visible_through_control_ancestors(cost) and name.get_visible_line_count() == name.get_line_count(), context + " complete authorized name and cost keep their own space")
+						var state := "Ready" if english else "可出牌"
+						var found_state := false
+						for chip in chips.get_children():
+							var badge := chip.find_child("CardFaceKeywordChipLabel", true, false) as Label
+							if badge != null and badge.tr(badge.text) == state and _visible_through_control_ancestors(badge):
+								found_state = true
+						_expect(chips.is_visible_in_tree() and found_state and not chips.get_global_rect().intersects(effect.get_global_rect()), context + " state stays visible beside complete effect")
+						var art := face.find_child("ArtPanel", true, false) as Control
+						var hint := face.find_child("CardDetailHint", true, false) as Label
+						var footer := face.find_child("Footer", true, false) as Control
+						var margin := face.find_child("CardMargin", true, false) as MarginContainer
+						var rows := face.find_child("CardRows", true, false) as VBoxContainer
+						if not planet and dimensions == Vector2(132, 156):
+							_expect(art.is_visible_in_tree() and art.custom_minimum_size.y == 24 and _visible_through_control_ancestors(art), context + " wide table retains its original complete illustration")
+							_expect(hint.is_visible_in_tree() and hint.text == "预览 · 右键全文" and _visible_through_control_ancestors(hint), context + " wide table retains its native detail hint")
+							_expect(footer.is_visible_in_tree() and _visible_through_control_ancestors(footer) and rows.get_theme_constant("separation") == 2 and margin.get_theme_constant("margin_top") == 3 and margin.get_theme_constant("margin_bottom") == 3, context + " wide table preserves category, rank, and original row spacing")
+						if planet and dimensions == Vector2(116, 116) and name.get_line_count() == 1:
+							_expect(footer.is_visible_in_tree() and _visible_through_control_ancestors(footer), context + " short planet name leaves room for category and rank")
+						var sample: Dictionary = _measurements.back().duplicate()
+						sample.merge({"title_width": name.get_theme_font("font").get_string_size(name.tr(name.text), HORIZONTAL_ALIGNMENT_LEFT, -1, name.get_theme_font_size("font_size")).x, "title_available": name.size.x, "title_lines": name.get_line_count(), "frame_size": str((face.get_node("CardFrame") as Control).size)})
+						sample.merge({"art_visible": art.is_visible_in_tree(), "art_height": art.size.y, "hint_visible": hint.is_visible_in_tree(), "footer_visible": footer.is_visible_in_tree(), "row_gap": rows.get_theme_constant("separation"), "top_inset": margin.get_theme_constant("margin_top"), "bottom_inset": margin.get_theme_constant("margin_bottom")})
+						sample.merge({"locale": locale, "kind": kind, "commodity": commodity, "planet": planet, "selected": selected, "size": str(dimensions), "name": name.text, "cost": cost.text, "state": state})
+						print("V076_STARTER_FACE|sample=" + JSON.stringify(sample))
+	face.call("set_readable_profile", false)
+	face.call("set_card_data", _readable_dto())
+	await _settle_frames(2)
+	_expect((face.find_child("TypeLabel", true, false) as Label).is_visible_in_tree() and (face.find_child("EffectLabel", true, false) as Label).text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS, "reused generic card recovers its original footer and summary layout")
+	face.queue_free()
+	await process_frame
+
+
 func _test_authorized_text_boundary() -> void:
 	var dto := _readable_dto()
 	var original := dto.duplicate(true)
 	var clean := str(ReadableDetail.authorized_text(dto))
-	for visible_value in [SIX_CHARACTER_NAME, MULTI_COMPONENT_COST, "设施", "Ⅰ", "建造设施", "区域", "可出牌", "选择空闲位置", "完整效果测试"]:
+	for visible_value in [SIX_CHARACTER_NAME, MULTI_COMPONENT_COST, "设施", "Ⅰ", "建造设施", "区域", "Ready" if TranslationServer.get_locale().get_slice("_", 0) == "en" else "可出牌", "选择空闲位置", "完整效果测试"]:
 		_expect(clean.contains(visible_value), "authorized detail retains expected public field " + visible_value)
 	var contaminated := dto.duplicate(true)
 	for key in ["tooltip", "actor_id", "owner_id", "card_instance_id", "card_definition_id", "private_hand", "target_binding", "machine", "player", "developer", "effect_payload", "skill", "method_name", "script_path", "hidden_order"]:

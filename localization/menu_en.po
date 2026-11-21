@@ -3053,3 +3053,6 @@ msgstr "Public owner"
 msgctxt "target_rail_summary"
 msgid "设施"
 msgstr "Facilities"
+
+msgid "建造或修复"
+msgstr "Build or repair"

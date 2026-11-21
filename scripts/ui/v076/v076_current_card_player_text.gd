@@ -110,6 +110,8 @@ static func for_owned_hand(definition: Dictionary, commodity_enabled: bool) -> D
 		economy += "安装商品另占一次行动。实际售出才计入 GDP。"
 	result["use_case"] = "%s，%s" % [purpose, short_effect] if commodity_enabled else purpose
 	result["short_effect"] = short_effect
+	# The separate dock caption can omit the facility noun already visible in its title.
+	result["starter_face_effect"] = short_effect if commodity_enabled else "建造或修复"
 	result["requirement"] = "建造需同色同类型的空槽。修复需自己的同色同类型受损设施。"
 	result["effect"] = "用本牌建造 I 级%s，或修复自己的同类受损设施。%s\n本张起始牌的资产费用为零，合成后的标准牌按新等级付费。目标失效时，操作和目标不会自动更换，本牌仍进入弃牌堆。" % [facility, economy]
 	return result

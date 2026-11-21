@@ -53,7 +53,7 @@
   },
   {
     "path": "scripts/CardUI.gd",
-    "sha256": "c5b99bf35bdda503de62a9118e0b6f29f8faaebf2d691dda99f6c47f3b6b061f"
+    "sha256": "ca6efe1dccd86a50457d1bb4389803ffc107111620b19e38e08c9dce95d673de"
   },
   {
     "path": "scripts/presentation/v074/v074_planet_presentation_adapter_v1.gd",
@@ -169,7 +169,7 @@
   },
   {
     "path": "scripts/ui/v075/v075_sample_game_screen.gd",
-    "sha256": "f6558b60eb20340ab7e9ea54c3084b7d629659e6b6a10f6624d502e50071db58"
+    "sha256": "96ee012a61c1a05b006f551d2523cbe83deeddcfcc93b67c40d33de57faa9e4b"
   },
   {
     "path": "scripts/ui/v076/v076_chapter_goal_readable_layout.gd",

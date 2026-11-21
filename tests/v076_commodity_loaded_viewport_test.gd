@@ -770,7 +770,22 @@ func _assert_face_geometry(face: Control, context: String) -> Dictionary:
 	_expect(Rect2(Vector2.ZERO, (rows.get_parent() as Control).size).encloses(Rect2(rows.position, rows.size)), context + " all semantic rows fit actual content margin")
 	_expect(not (face.find_child("ArtLabel", true, false) as Control).visible and not bool(face.find_child("ArtView", true, false).get("show_semantic_overlay")), context + " no duplicate miniature art semantics")
 	var effect := face.find_child("EffectLabel", true, false) as Label
-	_expect(effect.max_lines_visible == 1 and effect.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS, context + " summary uses explicit single-line ellipsis, not full-text claim")
+	var dto := face.call("get_card_data") as Dictionary
+	if dto.has("starter_face_effect") and not bool(dto.get("disabled", false)):
+		var caption := face.tr(str(dto["starter_face_effect"]))
+		var ink := effect.get_theme_font("font").get_string_size(caption, HORIZONTAL_ALIGNMENT_LEFT, -1, effect.get_theme_font_size("font_size")).x
+		_expect(effect.is_visible_in_tree() and effect.text == caption and effect.text_overrun_behavior == TextServer.OVERRUN_NO_TRIMMING and effect.get_line_count() == 1 and effect.get_visible_line_count() == 1 and ink <= effect.size.x + 0.5, context + " authorized starter shows its complete one-line effect")
+		if not bool(face.call("readable_profile_enabled")) and face.size.x >= 132.0 and face.size.y >= 156.0:
+			var art := face.find_child("ArtPanel", true, false) as Control
+			var hint := face.find_child("CardDetailHint", true, false) as Label
+			var footer := face.find_child("Footer", true, false) as Control
+			_expect(art.is_visible_in_tree() and art.size.y >= 24.0 and face.get_global_rect().encloses(art.get_global_rect()), context + " real wide hand retains the 24px illustration")
+			_expect(hint.is_visible_in_tree() and hint.tr(hint.text) == ("Right-click for details" if _english_ui() else "预览 · 右键全文") and face.get_global_rect().encloses(hint.get_global_rect()), context + " real wide hand retains its complete detail hint")
+			_expect(footer.is_visible_in_tree() and face.get_global_rect().encloses(footer.get_global_rect()) and rows.get_theme_constant("separation") == 2, context + " real wide hand retains category, rank and original spacing")
+	elif dto.has("starter_face_effect"):
+		_expect(effect.is_visible_in_tree() and effect.text_overrun_behavior == TextServer.OVERRUN_NO_TRIMMING and effect.get_visible_line_count() == effect.get_line_count(), context + " starter preserves its current restriction")
+	else:
+		_expect(effect.max_lines_visible == 1 and effect.text_overrun_behavior == TextServer.OVERRUN_TRIM_ELLIPSIS, context + " summary uses explicit single-line ellipsis, not full-text claim")
 	var measured := {}
 	for row in rows.get_children():
 		if row is Control and row.is_visible_in_tree():
