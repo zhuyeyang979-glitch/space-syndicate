@@ -627,6 +627,7 @@ var _v076_full_snapshot_scheduled := false
 var _presentation_settings_snapshot: Dictionary = (
 	DEFAULT_PRESENTATION_SETTINGS.duplicate(true)
 )
+var _applied_text_language := ""
 var _presentation_settings_apply_count := 0
 var _presentation_settings_rejection_count := 0
 var _presentation_settings_last_reason := "session_defaults"
@@ -1059,9 +1060,10 @@ func apply_presentation_settings(snapshot: Dictionary) -> Dictionary:
 			if audio_result_variant is Dictionary
 			else bool(audio_result_variant)
 		)
-	var feed_language_changed: bool = normalized.get("language") != _presentation_settings_snapshot.get("language")
+	var language: String = normalized["language"]
 	_presentation_settings_snapshot = normalized.duplicate(true)
-	if feed_language_changed and is_node_ready():
+	if is_node_ready() and language != _applied_text_language:
+		_applied_text_language = language
 		_refresh_public_feed_accessibility()
 		_refresh_standard_supply_copy()
 		_refresh_history()
