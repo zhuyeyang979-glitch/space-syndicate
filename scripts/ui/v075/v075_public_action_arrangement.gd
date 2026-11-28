@@ -3,6 +3,7 @@ class_name V075PublicActionArrangement
 
 signal public_entry_hovered(entry: Dictionary)
 signal card_drop_requested(payload: Dictionary)
+signal resolution_window_changed
 signal previous_resolution_folded(batch_id: String)
 signal resolution_focus_ready(receipt: Dictionary, focus_global_rect: Rect2)
 signal card_transition_started(transition_id: String, evidence: Dictionary)
@@ -161,7 +162,11 @@ var _drawer_handle_input_count := 0
 var _drawer_root_input_intercept_count := 0
 var _target_mode_collapse_count := 0
 var _target_selection_collapse_active := false
-var _resolution_window_active := false
+var _resolution_window_active := false:
+	set(value):
+		if _resolution_window_active != value:
+			_resolution_window_active = value
+			resolution_window_changed.emit()
 var _resolution_batch_id := ""
 var _last_resolution_projection_batch_id := ""
 var _serial_previous_batch := ""
@@ -838,6 +843,10 @@ func consume_public_resolution_receipt(receipt: Dictionary) -> Dictionary:
 
 func set_public_resolution_reduced_motion(enabled: bool) -> void:
 	_public_resolution_reduced_motion = enabled
+
+
+func is_resolution_window_active() -> bool:
+	return _resolution_window_active
 
 
 func is_public_resolution_reduced_motion() -> bool:

@@ -165,7 +165,7 @@
   },
   {
     "path": "scripts/ui/v075/v075_public_action_arrangement.gd",
-    "sha256": "350d28f59883c79458e53c871de9cedd8bbe6f0bdc79512e14df0578ed1f1f53"
+    "sha256": "4844a18e9a3492fbae2e94721b24bb08d96a48a2f4b888cb4e48fb3ae6ecc7d6"
   },
   {
     "path": "scripts/ui/v075/v075_sample_game_screen.gd",
@@ -189,7 +189,7 @@
   },
   {
     "path": "scripts/ui/v076/v076_expanded_playfield_layout.gd",
-    "sha256": "859a5af2b81436e7156f5353fdb151d843346b50ac4f4ea6b7fbc18ad860e2f5"
+    "sha256": "6a6f50b13e18615d505426dd4cc7ebc3bfe58b03db65a056b0a3abd03e378141"
   },
   {
     "path": "scripts/ui/v076/v076_monster_confirm_edge_observer.gd",

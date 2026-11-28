@@ -109,6 +109,9 @@ func bind_screen(screen: Control) -> bool:
 	var hand := _nodes["hand"] as Control
 	if not hand.minimum_size_changed.is_connected(request_layout):
 		hand.minimum_size_changed.connect(request_layout)
+	var arrangement := _nodes["public"] as V075PublicActionArrangement
+	if is_instance_valid(arrangement) and not arrangement.resolution_window_changed.is_connected(request_layout):
+		arrangement.resolution_window_changed.connect(request_layout)
 	if _requested_enabled:
 		set_candidate_enabled(true)
 	return true
@@ -435,9 +438,21 @@ func _apply_floating_panel(panel: String, planet_rect: Rect2, viewport_size: Vec
 	var content := _nodes[panel] as Control
 	var frame := _panel_frames[panel] as Control
 	var show := bool(_opened[panel]) and not _focus
-	content.visible = show
 	frame.visible = show
 	(_panel_buttons[panel] as Button).set_pressed_no_signal(bool(_opened[panel]))
+	if panel == "public" and not show:
+		var arrangement := content as V075PublicActionArrangement
+		if is_instance_valid(arrangement) and arrangement.is_resolution_window_active():
+			# Keep the right-hand resolution drawer on the planet while the optional
+			# history window is closed. The drawer owns its cards, timing and input.
+			_place(arrangement, planet_rect)
+			arrangement.custom_minimum_size = Vector2.ZERO
+			arrangement.clip_contents = true
+			arrangement.z_as_relative = false
+			arrangement.z_index = frame.z_index + 1
+			arrangement.visible = true
+			return
+	content.visible = show
 	if not show:
 		# Hidden top-level descendants must also leave their old container's
 		# minimum calculation, even before their first open.
@@ -841,6 +856,9 @@ func _disconnect_screen() -> void:
 			_screen.resized.disconnect(request_layout)
 		if _screen.tree_exiting.is_connected(_on_screen_exiting):
 			_screen.tree_exiting.disconnect(_on_screen_exiting)
+	var arrangement := _nodes.get("public") as V075PublicActionArrangement
+	if is_instance_valid(arrangement) and arrangement.resolution_window_changed.is_connected(request_layout):
+		arrangement.resolution_window_changed.disconnect(request_layout)
 	var hand := _nodes.get("hand") as Control
 	if is_instance_valid(hand) and hand.minimum_size_changed.is_connected(request_layout):
 		hand.minimum_size_changed.disconnect(request_layout)
