@@ -9,6 +9,7 @@ const DEFINITION_ID := "military.submarine_fleet.energy.rank_1"
 var _checks := 0
 var _failures: Array[String] = []
 var _screen: Control
+var _english := false
 
 
 func _init() -> void:
@@ -16,6 +17,8 @@ func _init() -> void:
 
 
 func _run() -> void:
+	_english = OS.get_environment("V076_DECK_ZONE_LOCALE") == "en"
+	TranslationServer.set_locale("en" if _english else "zh_Hans")
 	root.size = Vector2i(1600, 960)
 	root.content_scale_size = Vector2i(1600, 960)
 	var packed := load(SCREEN_SCENE) as PackedScene
@@ -32,7 +35,7 @@ func _run() -> void:
 			"pressed_then_rebuilt",
 		]:
 			cases.append(await _case(packed, name))
-	print(JSON.stringify({
+	var report := {
 		"status": "PASS" if _failures.is_empty() else "FAIL",
 		"checks": _checks,
 		"failures": _failures,
@@ -42,7 +45,10 @@ func _run() -> void:
 		"visual_acceptance": false,
 		"performance_acceptance": false,
 		"cases": cases,
-	}))
+		"locale": TranslationServer.get_locale(),
+	}
+	print(JSON.stringify(report))
+	print("MILITARY_CHOOSER_INPUT|status=%s" % report.status)
 	quit(0 if _failures.is_empty() else 1)
 
 func _case(packed: PackedScene, name: String) -> Dictionary:
@@ -50,6 +56,7 @@ func _case(packed: PackedScene, name: String) -> Dictionary:
 	root.add_child(_screen)
 	await process_frame
 	await process_frame
+	TranslationServer.set_locale("en" if _english else "zh_Hans")
 	var result := await _measure(name)
 	_screen.queue_free()
 	await process_frame
@@ -102,6 +109,10 @@ func _measure(name: String) -> Dictionary:
 		return result
 	if name == "ordinary_same_button":
 		var menu := choice.get_parent().get_child(0) as OptionButton
+		var title := _screen.get("_region_popup_title") as Label
+		_expect(title.text == ("Choose a military target" if _english else "军队直接行动 · 选择目标"), "military picker heading matches the active language")
+		_expect(choice.text == ("Select region" if _english else "选择地区") and confirm.text == ("Send order" if _english else "确认行动"), "target and dispatch buttons match the active language")
+		_expect(body.get_parsed_text().contains("Attacks once on arrival" if _english else "仅执行一次攻击") and body.get_parsed_text().contains("Energy" if _english else "能源"), "briefing and asset color match the active language")
 		_check_region_preview_choices(menu, options)
 		menu.select(1)
 	var before := _target_edge_state(popup)
@@ -145,9 +156,16 @@ func _measure(name: String) -> Dictionary:
 		if name == "ordinary_same_button":
 			var details := _screen.get("_current_action_details") as Label
 			var region := str(_screen.call("_region_label", option.target_region_id))
-			var expected := "目标：%s｜敌方设施1座｜总伤害预算5" % region
-			_expect(details.is_visible_in_tree() and details.text.get_slice("\n", 0) == expected and details.text.contains("资产 2") and not details.text.contains("facility.private"),
+			var expected := ("%s · Sites 1 · Max damage 5" if _english else "目标：%s｜敌方设施1座｜总伤害预算5") % region
+			_expect(details.is_visible_in_tree() and details.text.get_slice("\n", 0) == expected and details.text.contains("Energy cost 2" if _english else "资产 2") and not details.text.contains("facility.private"),
 				"fixed Confirm shows the selected region's count and total budget before dispatch")
+			var status := _screen.get("_action_status") as Label
+			for sample: Array in [
+				["military_withdrawal_completed", "Unit withdrawn.", "军队已完成撤退。"],
+				["maintenance_already_finished", "Upkeep complete. Waiting for the next phase.", "维护已完成，等待下一阶段。"],
+			]:
+				_screen.call("_show_toast", sample[0], true)
+				_expect(status.tr(status.text) == str(sample[1] if _english else sample[2]), "status label localizes " + str(sample[0]))
 	else:
 		var signals := witness.get("button_signals", {}) as Dictionary
 		_expect(int(signals.get("pressed", 0)) == 0 and _target_edge_state(popup) == before
@@ -169,10 +187,10 @@ func _region_preview_option(suffix: String, region: String, ids: Array) -> Dicti
 
 func _check_region_preview_choices(menu: OptionButton, options: Array[Dictionary]) -> void:
 	var region := str(_screen.call("_region_label", options[0].target_region_id))
-	var plain := "地区 · %s · 成本 2" % region
+	var plain := ("Region · %s · Cost 2" if _english else "地区 · %s · 成本 2") % region
 	var second_region := str(_screen.call("_region_label", options[1].target_region_id))
-	var first_text := "%s｜成本2｜敌方设施3座｜总伤害预算5" % region
-	var second_text := "%s｜成本2｜敌方设施1座｜总伤害预算5" % second_region
+	var first_text := ("%s · Cost 2 · Sites 3 · Max damage 5" if _english else "%s｜成本2｜敌方设施3座｜总伤害预算5") % region
+	var second_text := ("%s · Cost 2 · Sites 1 · Max damage 5" if _english else "%s｜成本2｜敌方设施1座｜总伤害预算5") % second_region
 	_expect(menu.item_count == 2 and menu.get_item_text(0) == first_text and menu.get_item_text(1) == second_text,
 		"each region menu option shows its own enemy facility count and shared damage budget")
 	_expect(menu.get_item_metadata(0) == options[0] and menu.get_item_metadata(1) == options[1],
@@ -199,14 +217,14 @@ func _check_region_preview_choices(menu: OptionButton, options: Array[Dictionary
 	_expect(_screen.call("_military_option_target_label", absent) == plain and _screen.call("_military_option_target_label", anonymous) == plain,
 		"missing or anonymous region data does not reveal a damage preview")
 	var monster := options[0].merged({"task_kind": "assault_monster", "military_target_envelope": {}}, true)
-	_expect(_screen.call("_military_option_target_label", monster) == "怪兽 · 公开怪兽 · 成本 2",
+	_expect(_screen.call("_military_option_target_label", monster) == ("Monster · Public monster · Cost 2" if _english else "怪兽 · 公开怪兽 · 成本 2"),
 		"single-target monster choices preserve their original public label")
 
 
 func _region_choice(popup: Control) -> Button:
 	for child in popup.find_children("*", "Button", true, false):
 		var button := child as Button
-		if button.text == "选择地区":
+		if not (button is OptionButton) and button.get_parent().get_meta("military_target_task", "") == "assault_region":
 			return button
 	return null
 

@@ -3817,3 +3817,115 @@ msgstr "%s · Updating"
 msgctxt "target_rail"
 msgid "本轮行动或玩家已变化，请重新选择目标"
 msgstr "The turn changed. Choose a target again."
+
+msgctxt "military_order"
+msgid "军队直接行动 · 选择目标"
+msgstr "Choose a military target"
+
+msgctxt "military_order"
+msgid "仅执行一次攻击，按物理 ETA 到达，结算后撤离。"
+msgstr "Attacks once on arrival, then withdraws."
+
+msgctxt "military_order"
+msgid "当前合法目标 %d 个"
+msgstr "Legal targets %d"
+
+msgctxt "military_order"
+msgid "选择地区"
+msgstr "Select region"
+
+msgctxt "military_order"
+msgid "选择怪兽"
+msgstr "Select monster"
+
+msgctxt "military_order"
+msgid "攻击地区 · 当前无合法目标"
+msgstr "No region can be attacked"
+
+msgctxt "military_order"
+msgid "攻击怪兽 · 当前无合法目标"
+msgstr "No monster can be attacked"
+
+msgctxt "military_order"
+msgid "%s｜成本%d｜%s"
+msgstr "%s · Cost %d · %s"
+
+msgctxt "military_order"
+msgid "地区 · %s · 成本 %d"
+msgstr "Region · %s · Cost %d"
+
+msgctxt "military_order"
+msgid "怪兽 · %s · 成本 %d"
+msgstr "Monster · %s · Cost %d"
+
+msgctxt "military_order"
+msgid "敌方设施%d座｜总伤害预算%d"
+msgstr "Sites %d · Max damage %d"
+
+msgctxt "military_order"
+msgid "公开怪兽"
+msgstr "Public monster"
+
+msgctxt "military_order"
+msgid "军队目标已过期，请重新选择手牌"
+msgstr "That target changed. Select the card again."
+
+msgctxt "military_order"
+msgid "军队目标已选 · 请在固定行动区确认或取消"
+msgstr "Target selected. Send the order or cancel."
+
+msgctxt "military_order"
+msgid "军队直接行动 · %s"
+msgstr "%s order"
+
+msgctxt "military_order"
+msgid "成本：%s资产 %d｜任务：攻击一次后撤离"
+msgstr "%s cost %d · One attack, then withdraw"
+
+msgctxt "military_order"
+msgid "请选择地区或怪兽"
+msgstr "Choose a region or monster"
+
+msgctxt "military_order"
+msgid "%s\n目标：%s"
+msgstr "%s\nTarget · %s"
+
+msgctxt "military_order"
+msgid "目标：%s｜%s\n%s"
+msgstr "%s · %s\n%s"
+
+msgctxt "military_order"
+msgid "目标合法，将进入私密战斗行动；不进入公共批次"
+msgstr "Ready to send as a private order."
+
+msgctxt "military_order"
+msgid "当前没有合法军队目标"
+msgstr "No military targets available"
+
+msgctxt "military_order"
+msgid "可选合法军队目标 %d 个"
+msgstr "Legal targets %d"
+
+msgctxt "military_order"
+msgid "确认行动"
+msgstr "Send order"
+
+msgctxt "military_order"
+msgid "请先选择一个合法军队目标"
+msgstr "Choose a legal target first."
+
+msgctxt "military_order"
+msgid "军队目标授权已过期，请重新选择"
+msgstr "The target changed. Choose again."
+
+msgid "军队直接行动已提交，等待攻击结果。"
+msgstr "Order sent. Awaiting the attack."
+
+msgid "军队已派遣，等待攻击结果。"
+msgstr "Unit dispatched. Awaiting the attack."
+
+msgid "军队已完成撤退。"
+msgstr "Unit withdrawn."
+
+msgid "维护已完成，等待下一阶段。"
+msgstr "Upkeep complete. Waiting for the next phase."

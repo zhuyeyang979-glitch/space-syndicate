@@ -13225,7 +13225,6 @@ func _on_hand_card_dragged(_payload: Dictionary) -> void:
 
 func _render_military_card_action_popup(payload: Dictionary) -> void:
 	_region_popup.visible = true
-	_region_popup_title.text = "军队直接行动 · 选择目标"
 	_clear_children(_region_popup_choices)
 	_sync_military_target_popup(payload)
 
@@ -13250,14 +13249,15 @@ func _close_military_target_popup() -> void:
 
 
 func _sync_military_target_popup(payload: Dictionary) -> void:
+	_region_popup_title.text = tr("军队直接行动 · 选择目标", &"military_order")
 	var options := _military_options_for_card(str(payload.get("instance_id", "")))
 	var body := (
 		"[indent][b]%s[/b] · %s\n"
-		+ "仅执行一次攻击，按物理 ETA 到达，结算后撤离。\n"
-		+ "当前合法目标 %d 个[/indent]"
+		+ tr("仅执行一次攻击，按物理 ETA 到达，结算后撤离。", &"military_order") + "\n"
+		+ tr("当前合法目标 %d 个", &"military_order") + "[/indent]"
 	) % [
-		_card_type_label(str(payload.get("definition_id", ""))),
-		str(COLOR_LABELS.get(str(payload.get("primary_color", "")), str(payload.get("primary_color", "")))),
+		tr(_card_type_label(str(payload.get("definition_id", ""))), &"public_action_feed"),
+		tr(_combat_color_label(str(payload.get("primary_color", "")))),
 		options.size(),
 	]
 	if _region_popup_body.text != body:
@@ -13274,9 +13274,13 @@ func _sync_military_target_popup(payload: Dictionary) -> void:
 
 func _sync_military_target_row(index: int, task_kind: String, options: Array[Dictionary], previous: Control) -> void:
 	var old_menu := previous.get_child(0) as OptionButton if previous is HBoxContainer else null
-	if old_menu == null and options.is_empty() and previous != null:
+	var choose_text := tr("选择地区", &"military_order") if task_kind == "assault_region" else tr("选择怪兽", &"military_order")
+	var empty_text := tr("攻击地区 · 当前无合法目标", &"military_order") if task_kind == "assault_region" else tr("攻击怪兽 · 当前无合法目标", &"military_order")
+	if previous is Label and options.is_empty():
+		(previous as Label).text = empty_text
 		return
 	if old_menu != null and _military_target_menu_matches(old_menu, options):
+		(previous.get_child(1) as Button).text = choose_text
 		return
 
 	var row: Control
@@ -13284,7 +13288,7 @@ func _sync_military_target_row(index: int, task_kind: String, options: Array[Dic
 	var focused := get_viewport().gui_get_focus_owner()
 	if options.is_empty():
 		var unavailable := Label.new()
-		unavailable.text = "%s · 当前无合法目标" % ("攻击地区" if task_kind == "assault_region" else "攻击怪兽")
+		unavailable.text = empty_text
 		unavailable.add_theme_color_override("font_color", Color("#68788d"))
 		row = unavailable
 	else:
@@ -13307,7 +13311,7 @@ func _sync_military_target_row(index: int, task_kind: String, options: Array[Dic
 		target_menu.select(selected_index)
 		var choose_button := Button.new()
 		choose_button.custom_minimum_size = Vector2(118.0, 42.0)
-		choose_button.text = "选择地区" if task_kind == "assault_region" else "选择怪兽"
+		choose_button.text = choose_text
 		choose_button.pressed.connect(_activate_military_target_choice.bind(target_menu))
 		choice_row.add_child(target_menu)
 		choice_row.add_child(choose_button)
@@ -13377,9 +13381,9 @@ func _military_option_target_label(option: Dictionary) -> String:
 		var cost := int(option.get("primary_asset_cost", option.get("asset_cost", 0)))
 		var preview := _military_region_attack_preview(option)
 		if not preview.is_empty():
-			return "%s｜成本%d｜%s" % [region, cost, preview]
-		return "地区 · %s · 成本 %d" % [region, cost]
-	return "怪兽 · %s · 成本 %d" % [
+			return tr("%s｜成本%d｜%s", &"military_order") % [region, cost, preview]
+		return tr("地区 · %s · 成本 %d", &"military_order") % [region, cost]
+	return tr("怪兽 · %s · 成本 %d", &"military_order") % [
 		_military_target_name(option),
 		int(option.get("primary_asset_cost", option.get("asset_cost", 0))),
 	]
@@ -13407,7 +13411,7 @@ func _military_region_attack_preview(option: Dictionary) -> String:
 		if not (facility_id is String) or facility_id.strip_edges().is_empty() or seen.has(facility_id):
 			return ""
 		seen[facility_id] = true
-	return "敌方设施%d座｜总伤害预算%d" % [seen.size(), envelope.region_damage_budget]
+	return tr("敌方设施%d座｜总伤害预算%d", &"military_order") % [seen.size(), envelope.region_damage_budget]
 
 
 func _military_target_name(option: Dictionary) -> String:
@@ -13415,7 +13419,7 @@ func _military_target_name(option: Dictionary) -> String:
 		return _region_label(str(option.get("target_region_id", "")))
 	var source := _combat_public_source(str(option.get("target_monster_source_instance_id", "")))
 	var envelope := option.get("military_target_envelope", {}) as Dictionary
-	var target_name := "公开怪兽"
+	var target_name := tr("公开怪兽", &"military_order")
 	var seat_name := ""
 	var target_generation := int(option.get("target_source_generation", 0))
 	if target_generation > 0 and int(source.get("source_generation", 0)) == target_generation:
@@ -13439,14 +13443,14 @@ func _queue_military_target(option: Dictionary) -> void:
 		return
 	var canonical := _current_military_option(option)
 	if canonical.is_empty() or str(canonical.get("card_instance_id", "")) != _selected_card_id:
-		_show_toast("军队目标已过期，请重新选择手牌", false)
+		_show_toast(tr("军队目标已过期，请重新选择手牌", &"military_order"), false)
 		return
 	_pending_confirm_binding = canonical.duplicate(true)
 	_current_action_mode = "military"
 	_current_action_source_surface = "military_target_popup"
 	_current_action_started_msec = Time.get_ticks_msec()
 	_region_popup.visible = false
-	_action_status.text = "军队目标已选 · 请在固定行动区确认或取消"
+	_action_status.text = tr("军队目标已选 · 请在固定行动区确认或取消", &"military_order")
 	_emit_playtest_event("target_bound", {
 		"interaction_mode": str(canonical.get("task_kind", "")),
 		"region_id": str(canonical.get("target_region_id", "")),
@@ -13605,7 +13609,7 @@ func _confirm_current_action() -> void:
 			_emit_intent("merge.normal", _pending_confirm_binding.duplicate(true))
 		"military":
 			if _selected_card_id.is_empty() or _pending_confirm_binding.is_empty():
-				_current_action_reason.text = "请先选择一个合法军队目标"
+				_current_action_reason.text = tr("请先选择一个合法军队目标", &"military_order")
 				_current_action_reason.visible = true
 				return
 			var current_option := _current_military_option(
@@ -13615,7 +13619,7 @@ func _confirm_current_action() -> void:
 				current_option.is_empty()
 				or str(current_option.get("card_instance_id", "")) != _selected_card_id
 			):
-				_current_action_reason.text = "军队目标授权已过期，请重新选择"
+				_current_action_reason.text = tr("军队目标授权已过期，请重新选择", &"military_order")
 				_current_action_reason.visible = true
 				_update_current_action_panel()
 				return
@@ -13808,28 +13812,26 @@ func _update_current_action_panel() -> void:
 			var card := _selected_hand_card()
 			var color_id := str(card.get("primary_color", _selected_card_color))
 			var cost := int(card.get("primary_asset_cost", 0))
-			_current_action_title.text = "军队直接行动 · %s" % _card_type_label(
-				_selected_card_definition_id
-			)
-			var cost_and_task := "成本：%s资产 %d｜任务：攻击一次后撤离" % [_combat_color_label(color_id), cost]
-			var target := "请选择地区或怪兽" if _pending_confirm_binding.is_empty() else _military_target_name(_pending_confirm_binding)
+			_current_action_title.text = tr("军队直接行动 · %s", &"military_order") % tr(_card_type_label(_selected_card_definition_id), &"public_action_feed")
+			var cost_and_task := tr("成本：%s资产 %d｜任务：攻击一次后撤离", &"military_order") % [tr(_combat_color_label(color_id)), cost]
+			var target := tr("请选择地区或怪兽", &"military_order") if _pending_confirm_binding.is_empty() else _military_target_name(_pending_confirm_binding)
 			var preview := _military_region_attack_preview(_pending_confirm_binding)
 			if preview.is_empty():
-				_current_action_details.text = "%s\n目标：%s" % [cost_and_task, target]
+				_current_action_details.text = tr("%s\n目标：%s", &"military_order") % [cost_and_task, target]
 			else:
-				_current_action_details.text = "目标：%s｜%s\n%s" % [target, preview, cost_and_task]
+				_current_action_details.text = tr("目标：%s｜%s\n%s", &"military_order") % [target, preview, cost_and_task]
 			var military_count := _military_options_for_card(
 				_selected_card_id
 			).size()
 			_current_action_reason.text = (
-				"目标合法，将进入私密战斗行动；不进入公共批次"
+				tr("目标合法，将进入私密战斗行动；不进入公共批次", &"military_order")
 				if not _pending_confirm_binding.is_empty()
-				else "当前没有合法军队目标"
+				else tr("当前没有合法军队目标", &"military_order")
 				if military_count == 0
-				else "可选合法军队目标 %d 个" % military_count
+				else tr("可选合法军队目标 %d 个", &"military_order") % military_count
 			)
 			_current_action_reason.visible = true
-			_current_action_confirm_button.text = "确认行动"
+			_current_action_confirm_button.text = tr("确认行动", &"military_order")
 			_current_action_confirm_button.disabled = (
 				_selected_card_id.is_empty()
 				or _pending_confirm_binding.is_empty()
