@@ -757,7 +757,33 @@ func _automatic_combat_popup_position(popup: Window, preferred: Vector2i, compac
 	if compact_summary:
 		public_history = _combat_observatory_visible_control_rect(shell.get_node_or_null("TableArea/V075RightSidebar/PublicActionFeedPanel") as Control)
 		planet = _combat_observatory_visible_control_rect(shell.get_node_or_null("TableArea/PlanetBoard/PlanetRows/PlanetStageViewport") as Control)
+	var roster := _combat_observatory_visible_control_rect(shell.get_node_or_null("TableArea/RosterPanel") as Control)
+	var board := shell.get_node_or_null("TableArea/PlanetBoard/PlanetRows/PlanetStageViewport/MapHost/PlanetMapView") as Control
+	var globe := Rect2()
+	if is_instance_valid(board) and board.is_visible_in_tree():
+		var transform := board.get_global_transform_with_canvas()
+		var center: Vector2 = transform * (board.call("_globe_center") as Vector2)
+		var radius: float = board.call("_globe_radius")
+		var radii := radius * Vector2(transform.x.length(), transform.y.length())
+		globe = Rect2(center - radii, radii * 2.0)
+	var occupied: Array[Rect2] = []
 	var viewport := get_viewport_rect()
+	for entry: Dictionary in _combat_observatory_windows.values():
+		var other := entry.get("popup_window") as Window
+		if not is_instance_valid(other) or other == popup or not other.visible or not other.is_embedded():
+			continue
+		var margin := maxi(0, other.get_theme_constant("resize_margin"))
+		var title := maxi(0, other.get_theme_constant("title_height"))
+		var bounds := Rect2(Vector2(other.position), Vector2(other.size)).grow_individual(margin, margin + title, margin, margin)
+		if not compact_summary and bool(entry.get("expanded", true)):
+			# Expanded battles occupy separate columns even when their heights differ.
+			bounds.position.y = viewport.position.y
+			bounds.size.y = viewport.size.y
+		occupied.append(bounds.grow(4.0))
+	if roster.has_area():
+		occupied.append(roster)
+	if globe.has_area():
+		occupied.append(globe)
 	var resize_margin := maxi(0, popup.get_theme_constant("resize_margin"))
 	var title_margin := maxi(0, popup.get_theme_constant("title_height")) + resize_margin
 	var side_track := track.size.y > track.size.x and track.end.x < viewport.get_center().x
@@ -781,6 +807,8 @@ func _automatic_combat_popup_position(popup: Window, preferred: Vector2i, compac
 			var bounds := Rect2(Vector2(position), Vector2(popup.size)).grow_individual(
 				resize_margin, title_margin, resize_margin, resize_margin
 			)
+			if occupied.any(func(area: Rect2) -> bool: return bounds.intersects(area)):
+				continue
 			if public_history.has_area() and bounds.intersects(public_history.grow(4.0)):
 				continue
 			if planet.has_area() and bounds.has_point(planet.get_center()):

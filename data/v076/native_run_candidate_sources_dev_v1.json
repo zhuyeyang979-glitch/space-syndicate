@@ -153,7 +153,7 @@
   },
   {
     "path": "scripts/ui/v075/v075_combat_player_surface.gd",
-    "sha256": "425080e8885dee030b883b19b911991e2c2bcfc20b14e5079de762b9a498c6fb"
+    "sha256": "1a692976796ea8bf8c830a35278cffd32db3e46882cf681c0b5c6d4121fc6481"
   },
   {
     "path": "scripts/ui/v075/v075_interactive_card_face.gd",
