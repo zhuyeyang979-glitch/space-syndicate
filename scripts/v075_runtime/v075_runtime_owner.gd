@@ -9973,6 +9973,10 @@ func _facility_authority_revision() -> int:
 
 
 func _public_occupied_facilities() -> Array:
+	# The native filter detaches every admitted row. The full public getter
+	# still handles first materialization, empty state and derived readers.
+	if get_script() == V075RuntimeOwner and not _facility_state.is_empty() and not _v075_public_facility_slots_cache.is_empty():
+		return _occupied_public_facility_rows(_v075_public_facility_slots_cache)
 	return _occupied_public_facility_rows(_public_facility_slots())
 
 
