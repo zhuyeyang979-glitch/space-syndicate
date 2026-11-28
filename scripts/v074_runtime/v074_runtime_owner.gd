@@ -309,23 +309,31 @@ func ai_observation(actor_id: String) -> Dictionary:
 
 
 func player_snapshot(viewer_id: String) -> Dictionary:
+	var started := _v076_boundary_profile_start()
 	var snapshot := _player_snapshot_before_map(viewer_id)
+	_record_v076_boundary_profile("snapshot_before_map", started)
 	if snapshot.is_empty():
 		return {}
 	var adapter := _player_map_adapter(viewer_id)
 	if adapter == null:
 		_adapter_failure_count += 1
 		return {}
+	started = _v076_boundary_profile_start()
 	var inputs := _captured_player_map_inputs(snapshot, viewer_id)
+	_record_v076_boundary_profile("snapshot_map_inputs", started)
+	started = _v076_boundary_profile_start()
 	var projection := adapter.call(
 		"adapt", viewer_id, inputs["map_receipt"],
 		inputs["public_facilities"], inputs["legal_actions"]
 	) as Dictionary
+	_record_v076_boundary_profile("snapshot_map_adapt", started)
 	if projection.is_empty():
 		_adapter_failure_count += 1
 		return {}
 	# Only this actual producer supplies the separate, unsealed read identity.
+	started = _v076_boundary_profile_start()
 	snapshot["map_player_read_model_identity"] = adapter.call("read_model_identity") as Dictionary
+	_record_v076_boundary_profile("snapshot_map_identity", started)
 	snapshot["map_player_projection"] = projection
 	return snapshot
 

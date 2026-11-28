@@ -3599,14 +3599,10 @@ func legal_card_actions(actor_id: String) -> Array:
 		return _append_queued_action_options(actor_id, (
 			_v075_submission_legal_actions_cache.get(actor_id, []) as Array
 		).duplicate(true))
-	var result := super.legal_card_actions(actor_id)
-	if (
-		not _combat_initialized
-		or not _player_ids.has(actor_id)
-		or _phase != "submission"
-	):
-		return result
+	if not _combat_initialized or _phase != "submission" or not _player_ids.has(actor_id):
+		return super.legal_card_actions(actor_id)
 	var facts := _dbg_projection(actor_id).get("facts", {}) as Dictionary
+	var result := _facility_actions_for_projected_hand(actor_id, facts)
 	for card_variant in facts.get("hand", []) as Array:
 		var card := card_variant as Dictionary
 		var domain := CardDefinitionsV075.card_domain(
@@ -8347,6 +8343,10 @@ var _combat_projection_performance: Dictionary = {
 	"player_snapshot_cache_hit": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
 	"player_snapshot_cache_miss": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
 	"player_snapshot_super": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"snapshot_before_map": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"snapshot_map_inputs": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"snapshot_map_adapt": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"snapshot_map_identity": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
 	"player_snapshot_post_super_before_combat": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
 	"player_snapshot_private_facts": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
 	"player_snapshot_projection_authority": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},

@@ -921,8 +921,11 @@ func submission_seconds_remaining() -> float:
 func legal_card_actions(actor_id: String) -> Array:
 	if _phase != "submission" or not _player_ids.has(actor_id):
 		return []
-	var projection := _dbg_projection(actor_id)
-	var facts := projection.get("facts", {}) as Dictionary
+	var facts := _dbg_projection(actor_id).get("facts", {}) as Dictionary
+	return _facility_actions_for_projected_hand(actor_id, facts)
+
+
+func _facility_actions_for_projected_hand(actor_id: String, facts: Dictionary) -> Array:
 	var result: Array = []
 	for card_variant in facts.get("hand", []) as Array:
 		var card := card_variant as Dictionary
