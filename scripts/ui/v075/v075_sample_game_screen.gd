@@ -13377,7 +13377,7 @@ func _military_options_for_card(card_id: String) -> Array[Dictionary]:
 
 func _military_option_target_label(option: Dictionary) -> String:
 	if str(option.get("task_kind", "")) == "assault_region":
-		var region := _region_label(str(option.get("target_region_id", "")))
+		var region := _military_target_name(option)
 		var cost := int(option.get("primary_asset_cost", option.get("asset_cost", 0)))
 		var preview := _military_region_attack_preview(option)
 		if not preview.is_empty():
@@ -13416,7 +13416,7 @@ func _military_region_attack_preview(option: Dictionary) -> String:
 
 func _military_target_name(option: Dictionary) -> String:
 	if str(option.get("task_kind", "")) == "assault_region":
-		return _region_label(str(option.get("target_region_id", "")))
+		return _military_region_name(str(option.get("target_region_id", "")))
 	var source := _combat_public_source(str(option.get("target_monster_source_instance_id", "")))
 	var envelope := option.get("military_target_envelope", {}) as Dictionary
 	var target_name := tr("公开怪兽", &"military_order")
@@ -13432,10 +13432,19 @@ func _military_target_name(option: Dictionary) -> String:
 	var parts := PackedStringArray([target_name])
 	var region_id := str(envelope.get("public_target_region_id", ""))
 	if not region_id.is_empty():
-		parts.append(_region_label(region_id))
+		parts.append(_military_region_name(region_id))
 	if not seat_name.is_empty():
 		parts.append(seat_name)
 	return " · ".join(parts)
+
+
+func _military_region_name(region_id: String) -> String:
+	var projection := _snapshot.get("map_player_projection", {}) as Dictionary
+	var popups := projection.get("region_popup_by_id", {}) as Dictionary
+	var popup: Variant = popups.get(region_id)
+	if popup is Dictionary and popup.get("region_id") == region_id and popup.get("display_name") is String:
+		return V074VirtualizedTargetRail.region_name(popup.display_name)
+	return V074VirtualizedTargetRail.region_name("")
 
 
 func _queue_military_target(option: Dictionary) -> void:

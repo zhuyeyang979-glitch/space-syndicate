@@ -89,6 +89,13 @@ func _measure(name: String) -> Dictionary:
 	_screen.set("_v075_snapshot", {"phase": "submission", "viewer_id": VIEWER,
 		"personal_dbg": {"facts": {"hand": [payload]}}})
 	_screen.set("_combat_projection", {"viewer_player_id": VIEWER, "military_task_options": options})
+	_screen.set("_snapshot", {"viewer_id": VIEWER, "map_player_projection": {"region_popup_by_id": {
+		"region.000": {"region_id": "region.000", "display_name": "Region 01"},
+		"region.002": {"region_id": "region.002", "display_name": "区域 09"},
+		"region.003": {"region_id": "region.003", "display_name": "Nacre Bay"},
+		"region.004": {"region_id": "region.004", "display_name": "slot.private"},
+		"region.005": {"region_id": "region.006", "display_name": "Wrong shore"},
+	}}})
 	_screen.set("_selected_card_id", CARD_ID)
 	_screen.set("_selected_card_definition_id", DEFINITION_ID)
 	_screen.set("_selected_card_color", "energy")
@@ -155,7 +162,7 @@ func _measure(name: String) -> Dictionary:
 			name + " binds exactly one target and enables fixed Confirm")
 		if name == "ordinary_same_button":
 			var details := _screen.get("_current_action_details") as Label
-			var region := str(_screen.call("_region_label", option.target_region_id))
+			var region := "Region 09" if _english else "区域 09"
 			var expected := ("%s · Sites 1 · Max damage 5" if _english else "目标：%s｜敌方设施1座｜总伤害预算5") % region
 			_expect(details.is_visible_in_tree() and details.text.get_slice("\n", 0) == expected and details.text.contains("Energy cost 2" if _english else "资产 2") and not details.text.contains("facility.private"),
 				"fixed Confirm shows the selected region's count and total budget before dispatch")
@@ -186,9 +193,9 @@ func _region_preview_option(suffix: String, region: String, ids: Array) -> Dicti
 
 
 func _check_region_preview_choices(menu: OptionButton, options: Array[Dictionary]) -> void:
-	var region := str(_screen.call("_region_label", options[0].target_region_id))
+	var region := "Region 01" if _english else "区域 01"
 	var plain := ("Region · %s · Cost 2" if _english else "地区 · %s · 成本 2") % region
-	var second_region := str(_screen.call("_region_label", options[1].target_region_id))
+	var second_region := "Region 09" if _english else "区域 09"
 	var first_text := ("%s · Cost 2 · Sites 3 · Max damage 5" if _english else "%s｜成本2｜敌方设施3座｜总伤害预算5") % region
 	var second_text := ("%s · Cost 2 · Sites 1 · Max damage 5" if _english else "%s｜成本2｜敌方设施1座｜总伤害预算5") % second_region
 	_expect(menu.item_count == 2 and menu.get_item_text(0) == first_text and menu.get_item_text(1) == second_text,
@@ -204,6 +211,16 @@ func _check_region_preview_choices(menu: OptionButton, options: Array[Dictionary
 		if font.get_string_size(menu.get_item_text(index), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > text_width:
 			fits = false
 	_expect(fits, "the region summaries fit beside the arrow in the authored chooser")
+	var unknown := "Public region" if _english else "公开区域"
+	for entry: Array in [["region.003", "Nacre Bay"], ["region.004", unknown],
+			["region.005", unknown], ["region.unpublished", unknown]]:
+		var candidate := {"task_kind": "assault_region", "target_region_id": entry[0]}
+		_expect(_screen.call("_military_target_name", candidate) == entry[1],
+			"military public place-name matches the map or stays unnamed for " + str(entry[0]))
+	var public_monster := {"task_kind": "assault_monster", "military_target_envelope": {"public_target_region_id": "region.000"}}
+	var monster_text := ("Public monster · " if _english else "公开怪兽 · ") + region
+	_expect(_screen.call("_military_target_name", public_monster) == monster_text,
+		"public monster target uses its own published region label")
 	var envelope: Dictionary = options[0].military_target_envelope
 	for change: Dictionary in [{"region_damage_budget": null}, {"region_damage_budget": "5"},
 			{"locked_enemy_facility_ids": []}, {"locked_enemy_facility_ids": ["facility.private.a", ""]},
