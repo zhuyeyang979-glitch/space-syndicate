@@ -460,6 +460,13 @@ func _on_pool_button_focus_entered(button: Button) -> void:
 	_focus_index = int(button.get_meta("entry_index", -1))
 
 
+func public_region_popup(region_id: String) -> Dictionary:
+	var popup := _region_popups.get(region_id, {}) as Dictionary
+	if str(popup.get("region_id", "")) != region_id or not bool(PopupDto.validation_report(popup).get("valid", false)):
+		return {}
+	return popup.duplicate(true)
+
+
 func _activate_filtered_index(index: int) -> void:
 	if index < 0 or index >= _filtered_entries.size():
 		_emit_feedback("target_rail_index_invalid")
@@ -468,14 +475,14 @@ func _activate_filtered_index(index: int) -> void:
 	match str(entry.get("entry_kind", "")):
 		"region_popup":
 			var region_id := str(entry.get("region_id", ""))
-			var popup := _region_popups.get(region_id, {}) as Dictionary
-			if not bool(PopupDto.validation_report(popup).get("valid", false)):
+			var popup := public_region_popup(region_id)
+			if popup.is_empty():
 				_emit_feedback("region_popup_invalid")
 				return
 			_activation_count += 1
 			_last_region_popup_id = region_id
 			_last_reason_code = "region_popup_requested"
-			region_popup_requested.emit(popup.duplicate(true))
+			region_popup_requested.emit(popup)
 		"target_binding":
 			var binding := entry.get("binding", {}) as Dictionary
 			if not bool(TargetBinding.validation_report(binding).get("valid", false)):

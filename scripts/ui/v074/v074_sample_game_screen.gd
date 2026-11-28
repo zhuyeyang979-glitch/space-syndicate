@@ -48,6 +48,7 @@ const TRACK_PRESENTATION_MARKERS := ["静止", "交接中", "已交接"]
 var _open_target_list_button: Button
 var _region_display_id := ""
 var _region_display_body := ""
+var _region_display_fingerprint := ""
 var _rail_inspection_region_id := ""
 @onready var _virtual_target_rail_float: Control = (
 	$PlaytestUtilityLayer/PlaytestSafeArea/V074TargetRailFloat
@@ -157,6 +158,7 @@ func _ready() -> void:
 		if not _region_popup.is_visible_in_tree():
 			_region_display_id = ""
 			_region_display_body = ""
+			_region_display_fingerprint = ""
 			if not _rail_inspection_region_id.is_empty():
 				_restore_region_list_focus.call_deferred(_rail_inspection_region_id)
 				_rail_inspection_region_id = ""
@@ -2133,8 +2135,9 @@ func _refresh_targets() -> void:
 		))
 	if not source_bound and not projection.is_empty():
 		# Unknown caller, stale identity and gate bypass keep full DTO validation.
-		_virtual_target_rail.call("bind_projection", projection)
+		source_bound = bool(_virtual_target_rail.call("bind_projection", projection))
 	_virtual_target_rail.call("set_selected_card", _selected_card_id)
+	_sync_open_region_inspector(source_bound)
 	if not is_instance_valid(_open_target_list_button) or _open_target_list_button.get_parent() != _target_rail:
 		_clear_children(_target_rail)
 		_open_target_list_button = Button.new()
@@ -2225,6 +2228,7 @@ func _set_public_region_copy(dto: Dictionary) -> void:
 	_region_popup_body.text = "\n".join(lines)
 	_region_display_id = str(dto.get("region_id", ""))
 	_region_display_body = _region_popup_body.text
+	_region_display_fingerprint = str(dto.get("dto_fingerprint", ""))
 
 
 func _notification(what: int) -> void:
@@ -2260,6 +2264,20 @@ func _refresh_target_opener_copy(_count: int = 0) -> void:
 func _open_target_list() -> void:
 	_virtual_target_rail.visible = true
 	_virtual_target_rail.call("focus_search")
+
+
+func _sync_open_region_inspector(source_bound: bool) -> void:
+	if _region_display_id.is_empty() or not _region_popup.is_visible_in_tree() or _region_popup_body.text != _region_display_body:
+		return
+	var current: Dictionary = _virtual_target_rail.call("public_region_popup", _region_display_id) if source_bound else {}
+	if current.is_empty():
+		_region_popup.hide()
+		return
+	if current.get("dto_fingerprint") != _region_display_fingerprint:
+		var scroll := _region_popup_body.get_v_scroll_bar()
+		var position := scroll.value
+		_set_public_region_copy(current)
+		scroll.value = position
 
 
 func _render_region_popup(dto: Dictionary) -> void:

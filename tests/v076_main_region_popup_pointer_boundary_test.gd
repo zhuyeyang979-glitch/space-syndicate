@@ -69,6 +69,7 @@ func _run() -> void:
 	await _frames(3)
 	var popup := _screen.get("_region_popup") as Control
 	var panel := popup.get_node("Center/Panel") as Control
+	_check_republished_inspector(region_id, popup)
 	_check(popup.is_visible_in_tree(), "existing actual region inspector remains open")
 	_check(popup.mouse_filter == Control.MOUSE_FILTER_IGNORE, "popup layout ignores empty-area pointer")
 	_check((popup.get_node("Dim") as Control).mouse_filter == Control.MOUSE_FILTER_IGNORE, "dimmer ignores pointer")
@@ -98,6 +99,8 @@ func _run() -> void:
 	var close := _visible_button("RegionPopupClose")
 	_check(await _click_button(close, "region_inspector_real_close"), "actual inspector close retains real pointer delivery")
 	_check(not popup.visible, "actual close handler hides region inspector")
+	_screen.call("_refresh_targets")
+	_check(not popup.visible, "a subsequent map refresh keeps a closed inspector closed")
 	_check(_popup_authority_bytes() == before, "local inspector/tab/close operations change no authority facts")
 	_popup_result = {
 		"viewport": {"width": size.x, "height": size.y},
@@ -108,6 +111,32 @@ func _run() -> void:
 		"panel_rect": _json_safe(panel.get_global_rect()),
 	}
 	await _finish()
+
+
+func _check_republished_inspector(region_id: String, popup: Control) -> void:
+	var published: Dictionary = _flow.call("region_popup", region_id)
+	var body := popup.find_child("RegionPopupBody", true, false) as RichTextLabel
+	var close := popup.find_child("RegionPopupClose", true, false) as Button
+	var expected := body.text
+	var stale := published.duplicate(true)
+	stale.erase("dto_fingerprint")
+	stale.sunlit = not bool(published.sunlit)
+	stale.solar_efficiency_multiplier_bps = 20000 if stale.sunlit else 10000
+	var wire := preload("res://scripts/semantic/semantic_wire_v1.gd")
+	stale = wire.sealed_copy(stale, "dto_fingerprint")
+	# Only the inspector is painted with the older public presentation fixture.
+	_screen.call("_set_public_region_copy", stale)
+	_check(body.text != expected, "older displayed light differs from the current map row")
+	close.grab_focus()
+	var count := int((_screen.get("_interaction_counts") as Dictionary).get("region_popup", 0))
+	_screen.call("_refresh_targets")
+	_check(body.text == expected, "open inspector updates its light and multiplier in the same region")
+	_check(popup.is_visible_in_tree() and close.has_focus(), "passive region refresh preserves focus and visibility")
+	_check(count == int((_screen.get("_interaction_counts") as Dictionary).get("region_popup", 0)), "passive refresh does not count a second opening")
+	body.text = "Other open action"
+	_screen.call("_refresh_targets")
+	_check(body.text == "Other open action", "shared panel keeps another action's body")
+	_screen.call("_set_public_region_copy", published)
 
 
 func _popup_authority_bytes() -> PackedByteArray:

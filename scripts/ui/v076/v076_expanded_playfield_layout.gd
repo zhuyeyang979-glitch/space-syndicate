@@ -447,6 +447,15 @@ func _apply_requested_layout() -> void:
 		_region_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_region_center.offset_left = viewport_size.x - region_width - GUTTER
 		_region_center.offset_right = -GUTTER
+		# Keep the detail beside the planet and clear of the hand category tabs.
+		# Taller shared dialogs can use the full height of the window.
+		if planet_rect.size.y >= panel.get_combined_minimum_size().y:
+			_region_center.offset_top = planet_rect.position.y
+			_region_center.offset_bottom = planet_rect.end.y - viewport_size.y
+		else:
+			var panel_bottom := minf(viewport_size.y, maxf(hand_rect.position.y - GAP, panel.get_combined_minimum_size().y))
+			_region_center.offset_top = maxf(0.0, panel_bottom - panel.get_combined_minimum_size().y)
+			_region_center.offset_bottom = panel_bottom - viewport_size.y
 		_region_dim.hide()
 	_toolbar.visible = not _focus
 	_place(_nodes["root"] as Control, Rect2(Vector2.ZERO, viewport_size))
