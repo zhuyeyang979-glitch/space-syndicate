@@ -7929,6 +7929,9 @@ func _on_planet_first_supply_detail_input(event: InputEvent, card: V074TrackCard
 	panel.set_meta("supply_inspection", [source_id, _v075_snapshot.get("match_id"), _v075_snapshot.get("viewer_id")])
 	_open_supply_inspection = weakref(panel)
 	if not keyboard:
+		# A right-click selects this live offer as the target for keyboard inspection.
+		if card.focus_mode == Control.FOCUS_ALL:
+			card.grab_focus()
 		var close := panel.find_child("ReadableCardDetailCloseButton", true, false) as Button
 		if is_instance_valid(close):
 			close.pressed.connect(_return_from_pointer_supply_detail.bind(weakref(panel), weakref(card)), CONNECT_ONE_SHOT)
