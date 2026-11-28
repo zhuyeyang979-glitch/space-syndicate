@@ -75,6 +75,7 @@ var _playing := false
 var _reduced_motion := false
 var _is_support := false
 var _is_fizzle := false
+var _no_damage := false
 var _is_non_attack := false
 var _impact_only := false
 var _duration_ms := 0
@@ -150,6 +151,7 @@ func play(
 	]
 	_is_fizzle = str(_payload.get("outcome", "")) == "fizzled"
 	_is_non_attack = _event_kind in NON_ATTACK_EVENTS
+	_no_damage = not _is_support and not _is_non_attack and _public_amount() == 0
 	_impact_only = _event_kind in ["monster_damaged", "monster_downed", "monster_destroyed", "armor_absorbed", "facility_combat_damaged"]
 	_accent = Color("#84e5ae") if _is_support else Color("#68dbe9")
 	_configure_combatants()
@@ -179,7 +181,7 @@ func play(
 	_tween.tween_callback(_show_impact)
 	_tween.tween_method(_set_impact, 1.0, 0.0, duration * 0.17)
 	_tween.parallel().tween_method(_set_flash, 0.55, 0.0, duration * 0.17)
-	if not _reduced_motion and not _is_support and not _is_non_attack and not _is_fizzle:
+	if not _reduced_motion and not _is_support and not _is_non_attack and not _is_fizzle and not _no_damage:
 		_tween.parallel().tween_property(
 			_target_actor, "position", _target_home + Vector2(12.0, 2.0),
 			duration * 0.17
@@ -353,7 +355,7 @@ func _target_label() -> String:
 	))
 	if display_label.is_empty():
 		display_label = _public_region_fallback(region_id)
-	return "%s · %s" % [display_label, kind] if not display_label.is_empty() else kind
+	return "%s · %s" % [display_label, tr(kind)] if not display_label.is_empty() else tr(kind)
 
 
 func _public_region_fallback(region_id: String) -> String:
@@ -363,19 +365,19 @@ func _public_region_fallback(region_id: String) -> String:
 	var suffix := clean_id.trim_prefix("region.")
 	if suffix.is_empty() or not suffix.is_valid_int() or int(suffix) < 0:
 		return ""
-	return "区域 %s" % suffix
+	return tr("区域 %s") % suffix
 
 
 func _configure_hp(bar: ProgressBar, label: Label, facts: Dictionary, is_target: bool) -> void:
 	if is_target and not _valid_hp_transition() and not _is_non_attack and not _is_support:
 		bar.visible = false
-		label.text = "等待公开结果"
+		label.text = tr("等待公开结果", &"battle_stage")
 		return
 	bar.visible = _valid_nonnegative_int(facts, "hp") and _valid_positive_int(facts, "max_hp")
 	if bar.visible and int(facts.get("hp")) <= int(facts.get("max_hp")):
 		bar.max_value = float(facts.get("max_hp"))
 		bar.value = float(facts.get("hp"))
-		label.text = "观测 HP %d/%d" % [int(facts.get("hp")), int(facts.get("max_hp"))]
+		label.text = tr("观测 HP %d/%d", &"battle_stage") % [int(facts.get("hp")), int(facts.get("max_hp"))]
 		return
 	bar.visible = false
 	if is_target and _valid_nonnegative_int(_payload, "damage_before"):
@@ -463,7 +465,7 @@ func _v076_cpu_body_layout_actors() -> void:
 
 
 func _set_phase(label: String, phase: String) -> void:
-	_phase_label.text = label
+	_phase_label.text = tr(label)
 	_phase_samples.append({
 		"phase": phase,
 		"elapsed_msec": Time.get_ticks_msec(),
@@ -510,7 +512,7 @@ func _set_flash(value: float) -> void:
 	_v076_record_motion_cpu("attack_set_flash", Time.get_ticks_usec() - started_usec)
 
 func _v076_cpu_body_set_flash(value: float) -> void:
-	_flash = 0.0 if _is_fizzle or _is_non_attack else value
+	_flash = 0.0 if _is_fizzle or _is_non_attack or _no_damage else value
 	var material := _target_image.material as ShaderMaterial
 	if material != null:
 		material.set_shader_parameter("flash_amount", _flash)
@@ -525,7 +527,7 @@ func _set_impact(value: float) -> void:
 	_v076_record_motion_cpu("attack_set_impact", Time.get_ticks_usec() - started_usec)
 
 func _v076_cpu_body_set_impact(value: float) -> void:
-	_impact = 0.0 if _is_fizzle or _is_non_attack else value
+	_impact = 0.0 if _is_fizzle or _is_non_attack or _no_damage else value
 	_effects.queue_redraw()
 
 
@@ -533,11 +535,18 @@ func _show_impact() -> void:
 	_windup = 0.0
 	_set_impact(1.0)
 	_set_flash(0.55)
-	_set_phase("目标失效" if _is_fizzle else ("生效" if _is_support or _is_non_attack else "命中"), "impact")
+	var impact_caption := "命中"
+	if _is_fizzle:
+		impact_caption = "目标失效"
+	elif _is_support or _is_non_attack:
+		impact_caption = "生效"
+	elif _no_damage:
+		impact_caption = "护甲吸收" if int(_payload.get("armor_absorbed", 0)) > 0 else "未造成伤害"
+	_set_phase(tr(impact_caption), "impact")
 	if not _is_fizzle and not _is_non_attack:
 		var damage := _public_amount()
-		_damage.visible = damage >= 0
-		_damage.text = ("+%d" if _is_support else "−%d") % damage if damage >= 0 else ""
+		_damage.visible = damage > 0
+		_damage.text = ("+%d" if _is_support else "−%d") % damage if damage > 0 else ""
 		_damage.position = Vector2(_target_home.x + _target_actor.size.x * 0.30, 23.0)
 		_damage.modulate = Color("#84e5ae") if _is_support else Color("#ffe4a3")
 
@@ -547,8 +556,10 @@ func _public_amount() -> int:
 		return int(_payload.get("damage_amount"))
 	if _valid_nonnegative_int(_payload, "allocated_damage"):
 		return int(_payload.get("allocated_damage"))
-	if _valid_nonnegative_int(_payload, "region_damage_budget"):
-		return int(_payload.get("region_damage_budget"))
+	# A regional budget is a ceiling. Only an actual public allocation or
+	# an authoritative loss of HP supports a damage number.
+	if not _is_support and _valid_hp_transition():
+		return maxi(0, int(_payload.hp_before) - int(_payload.hp_after))
 	return -1
 
 
@@ -567,7 +578,7 @@ func _show_state() -> void:
 	elif _payload.has("facility_damage_state"):
 		_target_state.text = _status_text(str(_payload.get("facility_damage_state")))
 	elif _public_amount() >= 0:
-		_target_state.text = "%s %d" % ["效果" if _is_support else "命中伤害", _public_amount()]
+		_target_state.text = tr("效果 %d" if _is_support else "伤害 %d", &"battle_stage") % _public_amount() if _public_amount() > 0 else tr("未造成伤害")
 	_set_phase("状态更新", "state")
 
 
@@ -605,7 +616,7 @@ func _observe_settled_outcome(template: String, values: Array = []) -> void:
 	# can render the same settled public observations in the player's language.
 	_outcome_template = template
 	_outcome_values = values
-	_outcome.text = template if values.is_empty() else template % values
+	_outcome.text = localized_settled_outcome()
 
 
 func localized_settled_outcome() -> String:

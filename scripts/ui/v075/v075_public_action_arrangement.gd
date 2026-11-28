@@ -136,6 +136,7 @@ var _popout_host: Control
 var _pending_source_transitions: Dictionary = {}
 var _started_source_transition_ids: Dictionary = {}
 var _inflight_source_transition_card_ids: Dictionary = {}
+var folded_table_anchor: Control
 var _pending_anchor_transitions: Dictionary = {}
 var _inflight_anchor_transition_ids: Dictionary = {}
 var _active_transition_records: Dictionary = {}
@@ -2369,6 +2370,8 @@ func serial_resolution_yields_camera(receipt_id: String) -> bool:
 
 
 func _folded_serial_handle_rect() -> Rect2:
+	if not is_visible_in_tree() and is_instance_valid(folded_table_anchor) and folded_table_anchor.is_visible_in_tree():
+		return folded_table_anchor.get_global_rect()
 	if not _popout_expanded and not _folded_serial_batch.is_empty() and is_instance_valid(_popout_handle) and _popout_handle.is_visible_in_tree():
 		return _popout_handle.get_global_rect()
 	return Rect2()

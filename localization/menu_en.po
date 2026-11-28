@@ -3501,3 +3501,215 @@ msgstr "e.g. 45 minutes"
 
 msgid "提交并导出"
 msgstr "Submit and export"
+
+msgctxt "player_table"
+msgid "补给偏好"
+msgstr "Supply preferences"
+
+msgctxt "player_table"
+msgid "资产余额"
+msgstr "Assets"
+
+msgctxt "player_table"
+msgid "右键或 Shift+F10 查看卡牌详情"
+msgstr "Right-click or press Shift+F10 for card details"
+
+msgctxt "table_region"
+msgid "陆地"
+msgstr "Land"
+
+msgctxt "table_region"
+msgid "海洋"
+msgstr "Ocean"
+
+msgctxt "table_region"
+msgid "海岸"
+msgstr "Coast"
+
+msgctxt "table_region"
+msgid "城区"
+msgstr "City"
+
+msgctxt "table_region"
+msgid "日照"
+msgstr "Sunlit"
+
+msgctxt "table_region"
+msgid "暗面"
+msgstr "Shaded"
+
+msgctxt "table_region"
+msgid "当前选区"
+msgstr "Selected"
+
+msgctxt "table_region"
+msgid "已选 · "
+msgstr "Selected · "
+
+msgctxt "table_region"
+msgid "尚无设施"
+msgstr "No facilities"
+
+msgctxt "table_region"
+msgid "区域生命待同步"
+msgstr "Awaiting health"
+
+msgctxt "table_region"
+msgid "%s｜区域生命 %d/%d"
+msgstr "%s · HP %d/%d"
+
+msgctxt "table_region"
+msgid "%s｜共享生命 %d｜警戒 %d%%"
+msgstr "%s · HP %d · Alert %d%%"
+
+msgid "未造成伤害"
+msgstr "No damage"
+
+msgid "命中"
+msgstr "Hit"
+
+msgid "生效"
+msgstr "Resolved"
+
+msgid "目标失效"
+msgstr "Target unavailable"
+
+msgid "速度"
+msgstr "Speed"
+
+msgid "菜单"
+msgstr "Menu"
+
+msgid "总览"
+msgstr "Overview"
+
+msgid "标准局"
+msgstr "Standard game"
+
+msgid "合成"
+msgstr "Merge"
+
+msgctxt "player_table"
+msgid "你的手牌"
+msgstr "Your hand"
+
+msgctxt "player_table"
+msgid "你的手牌 · %d"
+msgstr "Your hand · %d"
+
+msgctxt "player_table"
+msgid "践踏 · %d 伤害"
+msgstr "Trample · %d damage"
+
+msgctxt "player_table"
+msgid "路程 %d 毫弧"
+msgstr "Distance %d milli-arc"
+
+msgctxt "player_table"
+msgid "已通过"
+msgstr "Passed through"
+
+msgctxt "player_table"
+msgid "基础攻击 · %d 伤害"
+msgstr "Basic attack · %d damage"
+
+msgctxt "player_table"
+msgid "攻击已结算"
+msgstr "Attack resolved"
+
+msgctxt "standard_result"
+msgid "受控地区未公布"
+msgstr "Controlled regions unreported"
+
+msgctxt "standard_result"
+msgid "受控地区 %d"
+msgstr "Controlled regions %d"
+
+msgctxt "standard_result"
+msgid "本席累计商品 GDP %.2f · %s"
+msgstr "Your cumulative goods GDP %.2f · %s"
+
+msgctxt "player_table"
+msgid "地面移动"
+msgstr "Ground movement"
+
+msgctxt "player_table"
+msgid "飞越"
+msgstr "Flyover"
+
+msgctxt "player_table"
+msgid "瞬移抵达"
+msgstr "Teleport arrival"
+
+msgctxt "player_table"
+msgid "怪兽抵达"
+msgstr "Monster arrival"
+
+msgctxt "player_table"
+msgid "当前为 %d 倍世界有效时间"
+msgstr "World time runs at %d×."
+
+msgctxt "battle_stage"
+msgid "观测 HP %d/%d"
+msgstr "Observed HP %d/%d"
+
+msgctxt "battle_stage"
+msgid "等待公开结果"
+msgstr "Awaiting result"
+
+msgctxt "battle_stage"
+msgid "效果 %d"
+msgstr "Effect %d"
+
+msgctxt "battle_stage"
+msgid "伤害 %d"
+msgstr "Damage %d"
+
+msgid "状态更新"
+msgstr "Result"
+
+msgid "体验反馈"
+msgstr "Feedback"
+
+msgctxt "supply_action"
+msgid "放入商品库存"
+msgstr "Goes into your goods inventory."
+
+msgctxt "supply_action"
+msgid "放入弃牌堆，洗牌后可抽到。"
+msgstr "Goes into your discard pile. Draw it after a reshuffle."
+
+msgctxt "supply_action"
+msgid "免费取得"
+msgstr "Free to claim"
+
+msgctxt "supply_action"
+msgid "购买价格待确认"
+msgstr "Waiting for the purchase price."
+
+msgctxt "supply_action"
+msgid "正在取得"
+msgstr "Claiming…"
+
+msgctxt "supply_action"
+msgid "单击牌面取得"
+msgstr "Click the card to claim it."
+
+msgctxt "supply_action"
+msgid "取得"
+msgstr "Claim"
+
+msgctxt "supply_action"
+msgid "购买"
+msgstr "Buy"
+
+msgctxt "supply_action"
+msgid "需要¥%d｜现有¥%d｜还差¥%d"
+msgstr "Price %d cash · You have %d · Need %d more"
+
+msgctxt "supply_action"
+msgid "现金 %d（余款 %d）"
+msgstr "Price %d cash · You have %d"
+
+msgid "正在呈现已结算的行动，请稍候再操作"
+msgstr "The last action is resolving. Please wait."

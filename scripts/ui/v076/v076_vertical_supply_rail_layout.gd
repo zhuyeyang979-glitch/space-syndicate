@@ -18,6 +18,8 @@ var _panel: Control
 var _rail: BoxContainer
 var _scroll: ScrollContainer
 var _header: BoxContainer
+var _preferences: Button
+var _preference_visibility := {}
 var _active := false
 var _reconcile_scheduled := false
 var _reconciling := false
@@ -67,7 +69,7 @@ func _effective_column_width() -> float:
 	if _requested_column_width > 0.0:
 		return _requested_column_width
 	var viewport_size := _screen.get_viewport_rect().size
-	return 196.0 if viewport_size.x >= 1500.0 and viewport_size.y >= 880.0 else 176.0
+	return 232.0 if viewport_size.x >= 1500.0 and viewport_size.y >= 880.0 else 204.0
 
 
 func activate(dock_parent: Control) -> bool:
@@ -116,6 +118,19 @@ func activate(dock_parent: Control) -> bool:
 	_content.mouse_filter = Control.MOUSE_FILTER_PASS
 	_rail.vertical = true
 	_header.vertical = true
+	if not is_instance_valid(_preferences):
+		_preferences = Button.new()
+		_preferences.name = "SupplySettingsToggle"
+		_preferences.toggle_mode = true
+		_preferences.toggled.connect(_set_preferences_open)
+		_header.add_child(_preferences)
+		_header.move_child(_preferences, _header.get_node("StanceLabel").get_index())
+	_preferences.text = tr("补给偏好", &"player_table")
+	_preferences.show()
+	_preferences.set_pressed_no_signal(false)
+	for key in ["StanceLabel", "IncreaseOption", "DecreaseOption", "ApplyStanceButton"]:
+		_preference_visibility[key] = (_header.get_node(key) as Control).visible
+	_set_preferences_open(false)
 	_rail.set_meta(AXIS_META, true)
 	_rail.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	_rail.position = Vector2.ZERO
@@ -133,11 +148,20 @@ func activate(dock_parent: Control) -> bool:
 	return true
 
 
+func _set_preferences_open(open: bool) -> void:
+	for key in _preference_visibility:
+		(_header.get_node(key) as Control).visible = open and bool(_preference_visibility[key])
+
+
 func deactivate() -> void:
 	if not _active:
 		return
 	_settle_original_handoff()
 	_active = false
+	_set_preferences_open(true)
+	_preference_visibility.clear()
+	if is_instance_valid(_preferences):
+		_preferences.hide()
 	_disconnect_layout_signals()
 	for value in _focus_saved.values():
 		var record := value as Dictionary

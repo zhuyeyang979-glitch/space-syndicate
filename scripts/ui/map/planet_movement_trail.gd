@@ -60,7 +60,10 @@ func _draw() -> void:
 	var color := _accent
 	color.a = 0.14 + alpha * 0.38 if card_ingress else 0.25 + alpha * 0.65
 	var width := 0.9 + alpha * 1.4 if card_ingress else 1.5 + alpha * 2.5
-	draw_line(_from_position, _to_position, color, width, true)
+	if _style == "monster_flight":
+		draw_dashed_line(_from_position, _to_position, color, width, 9.0)
+	else:
+		draw_line(_from_position, _to_position, color, width, true)
 	_draw_arrow_head(_from_position, _to_position, color, alpha, 0.58 if card_ingress else 1.0)
 	draw_circle(_to_position, (2.5 + alpha * 2.5) if card_ingress else (4.0 + alpha * 4.0), color)
 	if _label != "":

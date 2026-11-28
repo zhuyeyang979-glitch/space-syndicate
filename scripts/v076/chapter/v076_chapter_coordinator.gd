@@ -198,6 +198,10 @@ func _initialize_objective() -> void:
 	_observing = false
 	_last_acquisition_reason = ""
 	_status = "playing"
+	if _active_id == Catalog.FIRST_CHAPTER_ID:
+		var table := _screen.get_node_or_null("PlanetFirstLayout")
+		if is_instance_valid(table) and table.has_method("open_player_table"):
+			table.call("open_player_table")
 	_refresh_goal_text()
 	(_result_buttons["continue"] as Button).text = "继续练习" if _active_id in [Catalog.THIRD_CHAPTER_ID, Catalog.FOURTH_CHAPTER_ID, Catalog.FIFTH_CHAPTER_ID] else "继续本局"
 	_hud.show()

@@ -1842,6 +1842,9 @@ func _district_label_positions(compact_nonselected: bool, city_positions: Dictio
 		if not bool(projection.get("visible", true)):
 			continue
 		var base := projection.get("position", Vector2.ZERO) as Vector2
+		if index == selected_district:
+			# Reserve the actual projected hit target before laying out labels.
+			occupied.append(Rect2(base - Vector2(44, 44), Vector2(88, 88)))
 		var label_size := _district_label_size(index, compact_nonselected)
 		var radial := (base - globe_center).normalized()
 		if radial.length_squared() < 0.01:
@@ -2780,7 +2783,10 @@ func _sync_movement_trails() -> void:
 		if not (trail_variant is Dictionary):
 			continue
 		var trail: Dictionary = (trail_variant as Dictionary).duplicate(true)
-		var segment := _sceneized_route_segment(_as_vector2(trail.get("from", Vector2.ZERO)), _as_vector2(trail.get("to", Vector2.ZERO)))
+		var segment := _sceneized_route_segment(
+			_as_vector2(trail.get("from", Vector2.ZERO)), _as_vector2(trail.get("to", Vector2.ZERO)),
+			bool(trail.get("v075_combat_presentation", false))
+		)
 		if segment.is_empty():
 			continue
 		var node := PlanetMovementTrailScene.instantiate() as Control
@@ -3107,11 +3113,13 @@ func _compact_monster_token_position(base_position: Vector2, token_index: int) -
 	return base_position + radial * 34.0 + tangent * lane * 20.0
 
 
-func _sceneized_route_segment(from_world: Vector2, to_world: Vector2) -> Dictionary:
+func _sceneized_route_segment(from_world: Vector2, to_world: Vector2, require_both_visible := false) -> Dictionary:
 	if _is_globe_mode():
 		var from_projected := _project_globe(from_world)
 		var to_projected := _project_globe(to_world)
-		if not bool(from_projected.get("visible", true)) and not bool(to_projected.get("visible", true)):
+		var from_visible := bool(from_projected.get("visible", true))
+		var to_visible := bool(to_projected.get("visible", true))
+		if (not from_visible and not to_visible) or (require_both_visible and not (from_visible and to_visible)):
 			return {}
 		return {
 			"from_position": from_projected.get("position", Vector2.ZERO),

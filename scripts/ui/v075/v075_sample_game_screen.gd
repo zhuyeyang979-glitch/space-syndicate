@@ -4282,7 +4282,7 @@ func _apply_pacing_state(state: Dictionary) -> void:
 		button.tooltip_text = (
 			"教学进行中 · 完成后恢复 %d×" % _coach_pacing_restore_multiplier
 			if _coach_pacing_gate_active and int(entry.get("multiplier", 0)) != 0
-			else "当前为 %d 倍世界有效时间" % _pacing_multiplier
+			else tr("当前为 %d 倍世界有效时间", &"player_table") % _pacing_multiplier
 			if selected
 			else "%d 倍世界有效时间" % int(entry.get("multiplier", 1))
 		)
@@ -5059,6 +5059,7 @@ func _present_pending_final_settlement(generation: int) -> void:
 	_pending_final_settlement_present_count += 1
 	_update_final_settlement_phase_label()
 	super.present_final_settlement(settlement)
+	_show_local_commodity_result(settlement)
 	var queued := _enqueue_final_settlement_presentation(
 		settlement,
 		CARD_TABLE_SETTLEMENT_PROJECTION_CONSUMER
@@ -5070,6 +5071,44 @@ func _present_pending_final_settlement(generation: int) -> void:
 			CARD_TABLE_SETTLEMENT_PROJECTION_CONSUMER
 		)
 	_update_acceptance_state()
+
+
+func _show_local_commodity_result(settlement: Dictionary) -> void:
+	var viewer := str(_v075_snapshot.get("viewer_id", ""))
+	if viewer.is_empty() or viewer != _viewer_player_id or not _commodity_candidate_enabled():
+		return
+	var economy := _v075_snapshot.get("commodity_economy", {}) as Dictionary
+	if economy.get("accepted") != true:
+		return
+	for entry: Variant in settlement.get("standings", []) as Array:
+		if not entry is Dictionary or entry.get("player_id") != viewer:
+			continue
+		var text := _local_commodity_result_copy(economy, entry)
+		if not text.is_empty():
+			var summary := Label.new()
+			summary.name = "OwnCommodityResult"
+			summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			summary.add_theme_font_size_override("font_size", 18)
+			summary.text = text
+			_settlement_standings.add_child(summary)
+		return
+
+
+func _local_commodity_result_copy(economy: Dictionary, own_standing: Dictionary) -> String:
+	var totals: Variant = economy.get("gdp_totals_milli")
+	if not totals is Dictionary or economy.get("owner_id") != own_standing.get("player_id"):
+		return ""
+	var total_milli := 0
+	for color: String in StandardCommodityProfile.COLORS:
+		var value: Variant = totals.get(color)
+		if not value is int or value < 0:
+			return ""
+		total_milli += int(value)
+	var regions: Variant = own_standing.get("controlled_region_count")
+	var control := tr("受控地区未公布", &"standard_result")
+	if regions is int and regions >= 0:
+		control = tr("受控地区 %d", &"standard_result") % int(regions)
+	return tr("本席累计商品 GDP %.2f · %s", &"standard_result") % [float(total_milli) / 1000.0, control]
 
 
 func _cancel_pending_final_settlement(_reason: String) -> void:
@@ -7721,7 +7760,7 @@ func _set_v075_chrome() -> void:
 		$RootMargin/Shell/DockPanel/DockMargin/DockRows/DockHeader/DockTitle
 		as Label
 	)
-	dock_title.text = "手牌 + 当前行动"
+	dock_title.text = tr("你的手牌", &"player_table")
 	# The category tabs carry the full counts. This secondary heading may
 	# elide, rather than widening the whole table beyond a laptop viewport.
 	dock_title.clip_text = true
@@ -8075,7 +8114,7 @@ func _refresh_hand() -> void:
 			"配置占普通行动槽" if _commodity_candidate_enabled() else "独立库存",
 		]
 	else:
-		dock_title.text = "手牌 %d · 当前行动" % hand_count
+		dock_title.text = tr("你的手牌 · %d", &"player_table") % hand_count
 	if _active_hand_category == "commodity":
 		_render_commodity_inventory(facts)
 	else:
@@ -13173,7 +13212,7 @@ func _on_hand_card_dragged(_payload: Dictionary) -> void:
 	if _v076_screen_steps_blocks_input():
 		return
 	if _planet_first_candidate_enabled():
-		_planet_first_layout.call("show_panel", "public", true)
+		_planet_first_layout.call("show_hand_drop_target")
 	ReadableCardDetail.close_for(self)
 	# The semantic card wrapper emits this after the real CardFace hit control
 	# crosses the drag dead-zone.  Open the same bounded target used by the
@@ -13671,7 +13710,7 @@ func _update_current_action_panel() -> void:
 			_current_action_details_scroll.tooltip_text = _current_action_details.text
 			_current_action_reason.text = ""
 			_current_action_reason.hide()
-			_current_action_confirm_button.text = "确认"
+			_current_action_confirm_button.text = tr("确认", &"supply_preference")
 			_current_action_confirm_button.disabled = true
 			_current_action_cancel_button.disabled = true
 		"purchase":
@@ -13680,34 +13719,27 @@ func _update_current_action_panel() -> void:
 			var claimable := rejection_reason.is_empty()
 			var kind := str(item.get("card_kind", "normal_card"))
 			var quote := _own_track_cash_quote(item)
-			var purchase_cost_text := "免费取得"
+			var purchase_cost_text := tr("免费取得", &"supply_action")
 			if kind != "commodity_card":
 				purchase_cost_text = (
 					_own_track_purchase_cost_text(quote)
 					if not quote.is_empty()
-					else "购买价格待确认"
+					else tr("购买价格待确认", &"supply_action")
 				)
-			_current_action_title.text = "取得卡牌 · %s" % _track_item_public_name(item)
-			_current_action_details.text = (
-				"%s｜来源：共享寿司轨｜去向：%s"
-				% [
-					purchase_cost_text,
-					"商品库存"
-					if kind == "commodity_card"
-					else "弃牌堆，之后洗牌抽回（不占当前手牌）",
-				]
-			)
+			_current_action_title.text = _visible_supply_title(item)
+			var destination := tr("放入商品库存", &"supply_action") if kind == "commodity_card" else tr("放入弃牌堆，洗牌后可抽到。", &"supply_action")
+			_current_action_details.text = purchase_cost_text + "\n" + destination
 			var rejection_text := _purchase_rejection_text(rejection_reason)
 			if rejection_reason == "fixed_purchase_credit_unavailable" and not quote.is_empty():
 				rejection_text = _own_track_purchase_cost_text(quote)
 			_current_action_reason.text = (
-				"正在取得" if _action_submission_pending else "单击牌面取得"
+				tr("正在取得", &"supply_action") if _action_submission_pending else tr("单击牌面取得", &"supply_action")
 				if claimable
-				else rejection_text
+				else tr(rejection_text)
 			)
 			_current_action_reason.visible = true
 			_current_action_confirm_button.text = (
-				"取得" if kind == "commodity_card" else "购买"
+				tr("取得", &"supply_action") if kind == "commodity_card" else tr("购买", &"supply_action")
 			)
 			_current_action_confirm_button.disabled = (
 				not claimable or _action_submission_pending
@@ -13889,7 +13921,7 @@ func _update_current_action_panel() -> void:
 				_current_action_details.text = opening_help
 			_current_action_reason.text = ""
 			_current_action_reason.visible = false
-			_current_action_confirm_button.text = "确认"
+			_current_action_confirm_button.text = tr("确认", &"supply_preference")
 			_current_action_confirm_button.disabled = true
 	_sync_starter_target_copy(detail_card_id, detail_region)
 	var board := _planet_board as SpaceSyndicatePlanetBoard
@@ -14524,12 +14556,12 @@ func _own_track_purchase_cost_text(quote: Dictionary) -> String:
 	var price := maxi(0, int(quote.get("cash_price", 0)))
 	var current_cash := maxi(0, int(quote.get("credits_remaining", 0)))
 	if not bool(quote.get("credits_affordable", false)):
-		return "需要¥%d｜现有¥%d｜还差¥%d" % [
+		return tr("需要¥%d｜现有¥%d｜还差¥%d", &"supply_action") % [
 			price,
 			current_cash,
 			maxi(0, price - current_cash),
 		]
-	return "现金 %d（余款 %d）" % [price, current_cash]
+	return tr("现金 %d（余款 %d）", &"supply_action") % [price, current_cash]
 
 
 func _track_acquisition_phase_rejection_reason() -> String:
@@ -15093,7 +15125,11 @@ func _append_combat_cue_layers(
 	var accent := _combat_map_cue_color(event_kind, payload)
 	var target_region_id := _combat_cue_target_region(payload)
 	if event_kind == "monster_moved":
+		var profile := str(payload.get("movement_profile", ""))
 		var path := payload.get("ordered_region_path", []) as Array
+		# Flight follows the published route. Teleportation reveals arrival only.
+		if profile not in ["ground_trample", "flying_no_trample"]:
+			path = []
 		for index in range(maxi(0, path.size() - 1)):
 			var from_region_id := str(path[index])
 			var to_region_id := str(path[index + 1])
@@ -15106,8 +15142,8 @@ func _append_combat_cue_layers(
 				"v075_combat_presentation": true,
 				"from": centers.get(from_region_id),
 				"to": centers.get(to_region_id),
-				"label": "怪兽自动移动",
-				"style": "monster",
+				"label": _combat_map_cue_summary(event_kind, payload) if index == path.size() - 2 else "",
+				"style": "monster_flight" if profile == "flying_no_trample" else "monster",
 				"life": 6.0,
 				"duration": 6.0,
 				"color": accent,
@@ -15115,15 +15151,13 @@ func _append_combat_cue_layers(
 				"target_region_id": to_region_id,
 			})
 	elif event_kind == "monster_trample_resolved":
-		if centers.has(target_region_id):
+		var dealt := _public_trample_damage(payload)
+		if dealt > 0 and centers.has(target_region_id):
 			effects.append({
 				"v075_combat_presentation": true,
 				"kind": "impact",
 				"position": centers.get(target_region_id),
-				"label": "践踏 %d" % int(payload.get(
-					"region_damage_budget",
-					payload.get("damage_amount", 0)
-				)),
+				"label": tr("践踏 · %d 伤害", &"player_table") % dealt,
 				"life": 6.0,
 				"duration": 6.0,
 				"radius_m": 110.0,
@@ -15147,7 +15181,10 @@ func _append_combat_cue_layers(
 		"military_region_assault",
 		"military_monster_assault",
 	]:
-		if centers.has(target_region_id):
+		var public_miss: bool = event_kind == "monster_basic_attack" and (
+			payload.get("outcome") == "fizzled" or payload.get("damage_amount") == 0
+		)
+		if centers.has(target_region_id) and not public_miss:
 			effects.append({
 				"v075_combat_presentation": true,
 				"kind": (
@@ -15228,6 +15265,14 @@ func _combat_map_cue_title(event_kind: String) -> String:
 	return "怪兽"
 
 
+func _public_trample_damage(payload: Dictionary) -> int:
+	for key in ["allocated_damage", "damage_amount"]:
+		var amount: Variant = payload.get(key)
+		if amount is int and amount >= 0:
+			return int(amount)
+	return -1
+
+
 func _combat_map_cue_summary(
 	event_kind: String,
 	payload: Dictionary
@@ -15246,20 +15291,40 @@ func _combat_map_cue_summary(
 		"monster_replaced":
 			return "旧怪兽撤回，新怪兽部署"
 		"monster_moved":
-			return "沿动态地区最短路径移动"
+			match str(payload.get("movement_profile", "")):
+				"ground_trample":
+					return tr("地面移动", &"player_table")
+				"flying_no_trample":
+					return tr("飞越", &"player_table")
+				"teleport_no_trample":
+					return tr("瞬移抵达", &"player_table")
+				_:
+					return tr("怪兽抵达", &"player_table")
 		"monster_trample_resolved":
-			return "%s · 距离 %d · 伤害 %d" % [
-				str(payload.get("region_id", "")),
-				int(payload.get("distance_milli_arc", 0)),
-				int(payload.get(
-					"region_damage_budget",
-					payload.get("damage_amount", 0)
-				)),
-			]
+			var details := PackedStringArray()
+			var region := _combat_cue_target_region(payload)
+			if not region.is_empty():
+				details.append(region)
+			if payload.get("distance_milli_arc") is int:
+				details.append(tr("路程 %d 毫弧", &"player_table") % int(payload.distance_milli_arc))
+			var dealt := _public_trample_damage(payload)
+			if dealt > 0:
+				details.append(tr("践踏 · %d 伤害", &"player_table") % dealt)
+			elif dealt == 0:
+				details.append(tr("未造成伤害"))
+			else:
+				details.append(tr("已通过", &"player_table"))
+			return " · ".join(details)
 		"monster_basic_attack":
-			return "到达后基础攻击 · %d 伤害" % int(
-				payload.get("damage_amount", 0)
-			)
+			if payload.get("outcome") == "fizzled":
+				return tr("目标失效")
+			if payload.get("damage_amount") is int:
+				var dealt := int(payload.damage_amount)
+				if dealt == 0:
+					return tr("未造成伤害")
+				if dealt > 0:
+					return tr("基础攻击 · %d 伤害", &"player_table") % dealt
+			return tr("攻击已结算", &"player_table")
 		"monster_private_skill_resolved":
 			return "私密技能公开效果已结算"
 		"monster_damaged":

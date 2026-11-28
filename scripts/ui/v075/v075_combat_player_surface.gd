@@ -760,9 +760,12 @@ func _automatic_combat_popup_position(popup: Window, preferred: Vector2i, compac
 	var viewport := get_viewport_rect()
 	var resize_margin := maxi(0, popup.get_theme_constant("resize_margin"))
 	var title_margin := maxi(0, popup.get_theme_constant("title_height")) + resize_margin
-	var top := ceili(maxf(header.end.y, track.end.y) + title_margin + 8.0)
+	var side_track := track.size.y > track.size.x and track.end.x < viewport.get_center().x
+	var top_edge := header.end.y if side_track else maxf(header.end.y, track.end.y)
+	var top := ceili(top_edge + title_margin + 8.0)
 	var bottom := floori(dock.position.y - popup.size.y - resize_margin - 8.0)
-	var left := ceili(viewport.position.x + maxf(12.0, resize_margin))
+	var left_edge := maxf(viewport.position.x, track.end.x) if side_track else viewport.position.x
+	var left := ceili(left_edge + maxf(12.0, resize_margin))
 	var right := floori(viewport.end.x - popup.size.x - maxf(16.0, resize_margin))
 	if top > bottom or left > right:
 		return null
@@ -772,7 +775,7 @@ func _automatic_combat_popup_position(popup: Window, preferred: Vector2i, compac
 	if public_history.has_area():
 		candidates_y.append(clampi(floori(public_history.position.y - popup.size.y - resize_margin - 8.0), top, bottom))
 		candidates_y.append(clampi(ceili(public_history.end.y + title_margin + 8.0), top, bottom))
-	for x in [preferred_x, left]:
+	for x in [preferred_x, right, left]:
 		for y in candidates_y:
 			var position := Vector2i(x, y)
 			var bounds := Rect2(Vector2(position), Vector2(popup.size)).grow_individual(
@@ -1409,9 +1412,11 @@ func _start_combat_observatory_animation(receipt_id: String) -> void:
 	var stage := record.get("attack_stage", null) as Control
 	var tween: Tween
 	if stage != null and is_instance_valid(stage):
+		var stage_payload := (record.get("stage_payload", {}) as Dictionary).duplicate()
+		stage_payload["presentation_receipt_id"] = receipt_id
 		tween = stage.play(
 			str(record.get("event_kind", "")),
-			record.get("stage_payload", {}) as Dictionary,
+			stage_payload,
 			duration_ms,
 			_presentation_reduced_motion
 		)
@@ -1603,7 +1608,8 @@ func _auto_pop_out_clipped_active_attack(receipt_id: String) -> bool:
 		return false
 	var record := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
 	if (
-		not _is_attack_observatory_event(str(record.get("event_kind", "")))
+		not _opens_short_combat_window(record)
+		or _combat_observatory_application_modal_visible
 		or bool(record.get("popped_out", false))
 		or bool(record.get("hidden", false))
 		or not bool(record.get("expanded", true))
@@ -3018,6 +3024,16 @@ func _combat_attack_stage_payload(
 		if not target_id.is_empty() and row_id == target_id:
 			result["target_monster"] = visual.duplicate(true)
 	return result
+
+
+func _opens_short_combat_window(record: Dictionary) -> bool:
+	var kind := str(record.get("event_kind", ""))
+	if kind == "monster_private_skill_resolved":
+		var payload := record.get("public_payload", {}) as Dictionary
+		return str(payload.get("public_effect_id", "")) not in [
+			"combat.effect.self_heal", "combat.effect.self_armor_gain"
+		]
+	return kind in ["monster_basic_attack", "military_region_assault", "military_monster_assault"]
 
 
 func _is_attack_observatory_event(event_kind: String) -> bool:

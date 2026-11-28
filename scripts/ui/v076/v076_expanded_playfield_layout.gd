@@ -37,6 +37,12 @@ const PATHS := {
 	"public": "RootMargin/Shell/TableArea/PlanetBoard/PlanetRows/PlanetStageViewport/CentralPublicActionArrangement",
 }
 
+var _player_table := false
+var _wallet_open := false
+var _wallet_button: Button
+var _surface_styles := {}
+var _region_center: CenterContainer
+var _region_dim: ColorRect
 var _screen: Control
 var _nodes: Dictionary = {}
 var _original: Array[Dictionary] = []
@@ -59,6 +65,7 @@ var _panel_frames: Dictionary = {}
 var _panel_buttons: Dictionary = {}
 var _opened := {"roster": false, "feed": false, "public": false, "combat": true}
 var _panel_positions: Dictionary = {}
+var _temporary_public_drop := false
 var _drag_panel := ""
 var _drag_offset := Vector2.ZERO
 var _front_sequence := 0
@@ -100,6 +107,8 @@ func bind_screen(screen: Control) -> bool:
 			_nodes.clear()
 			return false
 		_nodes[key] = node
+	_region_center = screen.get_node_or_null("OverlayLayer/RegionPopup/Center") as CenterContainer
+	_region_dim = screen.get_node_or_null("OverlayLayer/RegionPopup/Dim") as ColorRect
 	if not screen.resized.is_connected(request_layout):
 		screen.resized.connect(request_layout)
 	if not screen.tree_exiting.is_connected(_on_screen_exiting):
@@ -140,16 +149,25 @@ func set_candidate_enabled(enabled: bool) -> void:
 		(_nodes["assets"] as Control).set_as_top_level(true)
 		refresh_asset_readability()
 		((_nodes["assets"] as Control).get_parent() as Control).update_minimum_size()
+		if _player_table:
+			_apply_table_surfaces()
+		_wallet_button.visible = _player_table
+		_toolbar.get_node("RestoreOriginalLayoutButton").visible = not _player_table
 		_toolbar.visible = true
 		_link_toolbar_focus()
 		set_process_input(true)
 		request_layout()
 	else:
 		_enabled = false
+		_temporary_public_drop = false
 		_focus = false
 		_drag_panel = ""
 		refresh_asset_readability()
 		_unlink_toolbar_focus()
+		if _player_table and is_instance_valid(_region_center):
+			_region_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			_region_dim.show()
+		_restore_table_surfaces()
 		_restore_original()
 		_focus_visibility.clear()
 		if is_instance_valid(_toolbar):
@@ -158,6 +176,47 @@ func set_candidate_enabled(enabled: bool) -> void:
 			(frame as Control).visible = false
 		set_process_input(false)
 	candidate_changed.emit(_enabled)
+
+
+func open_player_table() -> void:
+	# The ordinary Start Game control chooses the default table presentation.
+	# The view switch remains available for returning to the horizontal table.
+	_player_table = true
+	_wallet_button.show()
+	_toolbar.get_node("RestoreOriginalLayoutButton").hide()
+	_opened["combat"] = false
+	_wallet_open = false
+	_wallet_button.set_pressed_no_signal(false)
+	set_candidate_enabled(true)
+	_apply_table_surfaces()
+	request_layout()
+
+
+func _apply_table_surfaces() -> void:
+	for key in ["header", "supply", "hand", "target"]:
+		var panel := _nodes[key] as PanelContainer
+		if not is_instance_valid(panel) or _surface_styles.has(key):
+			continue
+		_surface_styles[key] = panel.get_theme_stylebox("panel") if panel.has_theme_stylebox_override("panel") else null
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color("#18232d") if key == "target" else Color("#101923")
+		style.set_corner_radius_all(6)
+		panel.add_theme_stylebox_override("panel", style)
+
+
+func _restore_table_surfaces() -> void:
+	for key in _surface_styles:
+		var panel := _nodes[key] as PanelContainer
+		if _surface_styles[key] == null:
+			panel.remove_theme_stylebox_override("panel")
+		else:
+			panel.add_theme_stylebox_override("panel", _surface_styles[key])
+	_surface_styles.clear()
+
+
+func _set_wallet_open(open: bool) -> void:
+	_wallet_open = open
+	request_layout()
 
 
 func candidate_enabled() -> bool:
@@ -266,9 +325,33 @@ func set_planet_focus_enabled(enabled: bool) -> void:
 	request_layout()
 
 
+func show_hand_drop_target() -> void:
+	if not _enabled or _focus or bool(_opened["public"]):
+		return
+	show_panel("public", true)
+	if _player_table:
+		_temporary_public_drop = true
+		call_deferred("_retire_hand_drop_target")
+
+
+func _retire_hand_drop_target() -> void:
+	if not _temporary_public_drop or not is_inside_tree():
+		return
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or get_viewport().gui_is_dragging():
+		return
+	show_panel("public", false)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_DRAG_END and _temporary_public_drop:
+		call_deferred("_retire_hand_drop_target")
+
+
 func show_panel(panel: String, show: bool = true) -> void:
 	if not _enabled or not _opened.has(panel):
 		return
+	if panel == "public":
+		_temporary_public_drop = false
 	_opened[panel] = show
 	# Information windows share a default location. Keep one of these open
 	# at a time; combat remains independent and no owner state is discarded.
@@ -324,9 +407,11 @@ func _apply_requested_layout() -> void:
 	var header_rect := Rect2(safe.position, Vector2(safe.size.x, header_height))
 	var toolbar_minimum := _toolbar.get_combined_minimum_size()
 	var asset_minimum := assets.get_combined_minimum_size()
-	var inline_resources := toolbar_minimum.x + asset_minimum.x + GAP * 2.0 <= safe.size.x
+	var show_wallet := not _player_table or _wallet_open
+	assets.visible = show_wallet and not _focus
+	var inline_resources := not show_wallet or toolbar_minimum.x + asset_minimum.x + GAP * 2.0 <= safe.size.x
 	var toolbar_height := maxf(30.0, toolbar_minimum.y)
-	if inline_resources:
+	if inline_resources and show_wallet:
 		toolbar_height = maxf(toolbar_height, asset_minimum.y)
 	var toolbar_rect := Rect2(Vector2(safe.position.x, header_rect.end.y + 4.0), Vector2(safe.size.x, toolbar_height))
 	var hand_rect := Rect2(Vector2(safe.position.x, safe.end.y - hand_height), Vector2(safe.size.x, hand_height))
@@ -336,7 +421,7 @@ func _apply_requested_layout() -> void:
 	var resource_y := toolbar_rect.end.y + 6.0
 	var table_top := toolbar_rect.end.y + GAP if inline_resources else resource_y + resource_height + GAP
 	var table_rect := Rect2(Vector2(safe.position.x, table_top), Vector2(safe.size.x, maxf(1.0, table_bottom - table_top)))
-	var supply_width := 196.0 if wide else 176.0
+	var supply_width := 232.0 if wide else 204.0
 	var supply_rect := Rect2(table_rect.position, Vector2(supply_width, maxf(1.0, safe.end.y - table_rect.position.y)))
 	var planet_rect := Rect2(Vector2(supply_rect.end.x + GAP, table_rect.position.y), Vector2(maxf(1.0, table_rect.size.x - supply_width - GAP), table_rect.size.y))
 	# Keep both columns when the live hand and target fit beside the supply.
@@ -356,6 +441,13 @@ func _apply_requested_layout() -> void:
 		planet_rect = Rect2(Vector2(GUTTER, 48.0), viewport_size - Vector2(GUTTER * 2.0, 60.0))
 		for key in ["header", "supply", "target", "hand", "assets"]:
 			(_nodes[key] as Control).visible = false
+	if _player_table and is_instance_valid(_region_center):
+		var panel := _region_center.get_node("Panel") as PanelContainer
+		var region_width := minf(viewport_size.x, panel.get_combined_minimum_size().x + GAP * 2)
+		_region_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_region_center.offset_left = viewport_size.x - region_width - GUTTER
+		_region_center.offset_right = -GUTTER
+		_region_dim.hide()
 	_toolbar.visible = not _focus
 	_place(_nodes["root"] as Control, Rect2(Vector2.ZERO, viewport_size))
 	var root_scroll := _nodes["root"] as ScrollContainer
@@ -434,6 +526,8 @@ func _toolbar_resource_rect(toolbar_rect: Rect2) -> Rect2:
 		left_width += child.get_combined_minimum_size().x
 	for index in range(spacer_index + 1, _toolbar.get_child_count()):
 		var child := _toolbar.get_child(index) as Control
+		if not child.visible:
+			continue
 		right_width += child.get_combined_minimum_size().x
 	return Rect2(
 		toolbar_rect.position + Vector2(left_width + GAP, 0.0),
@@ -447,7 +541,15 @@ func _apply_floating_panel(panel: String, planet_rect: Rect2, viewport_size: Vec
 	var show := bool(_opened[panel]) and not _focus
 	frame.visible = show
 	(_panel_buttons[panel] as Button).set_pressed_no_signal(bool(_opened[panel]))
-	if panel == "public" and not show:
+	if panel == "public" and _player_table:
+		var history := content as V075PublicActionArrangement
+		if show:
+			history.folded_table_anchor = null
+		elif _focus:
+			history.folded_table_anchor = _screen.get_node_or_null("PlanetFocusReturnButton") as Control
+		else:
+			history.folded_table_anchor = _panel_buttons["public"] as Control
+	if panel == "public" and not show and not _player_table:
 		var arrangement := content as V075PublicActionArrangement
 		if is_instance_valid(arrangement) and arrangement.is_resolution_window_active():
 			# Keep the right-hand resolution drawer on the planet while the optional
@@ -620,6 +722,13 @@ func _build_surface() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toolbar.add_child(spacer)
+	_wallet_button = Button.new()
+	_wallet_button.name = "WalletButton"
+	_wallet_button.toggle_mode = true
+	_wallet_button.visible = false
+	_wallet_button.custom_minimum_size = Vector2(100, 30)
+	_wallet_button.toggled.connect(_set_wallet_open)
+	_toolbar.add_child(_wallet_button)
 	var return_button := Button.new()
 	return_button.name = "RestoreOriginalLayoutButton"
 	return_button.custom_minimum_size = Vector2(92.0, 28.0)
@@ -667,6 +776,7 @@ func _build_panel(panel: String) -> void:
 func refresh_panel_language() -> void:
 	if not is_instance_valid(_toolbar):
 		return
+	_wallet_button.text = tr("资产余额", &"player_table")
 	for panel in _panel_buttons:
 		var copy: Array = PANEL_COPY[panel]
 		var button := _panel_buttons[panel] as Button
@@ -764,7 +874,7 @@ func _link_toolbar_focus() -> void:
 	var order: Array[Control] = [header]
 	for panel in PANEL_COPY:
 		order.append(_panel_buttons[panel] as Button)
-	order.append(_toolbar.get_node("RestoreOriginalLayoutButton") as Button)
+	order.append(_wallet_button if _player_table else _toolbar.get_node("RestoreOriginalLayoutButton") as Button)
 	order.append(hand_tab)
 	_connect_tab_order(order)
 	# Join the existing bottom-hand and header loops. The Return-to-Hand
@@ -842,6 +952,10 @@ func header_accept_event(panel: String) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _temporary_public_drop and event is InputEventMouseButton:
+		var release := event as InputEventMouseButton
+		if release.button_index == MOUSE_BUTTON_LEFT and not release.pressed:
+			call_deferred("_retire_hand_drop_target")
 	if _drag_panel.is_empty() or not _enabled or _focus:
 		return
 	if event is InputEventMouseButton:

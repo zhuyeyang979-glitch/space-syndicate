@@ -548,3 +548,5 @@ text = "基础经济：设施收益受昼夜与区域完整度影响。"
 autowrap_mode = 3
 
 [node name="StartConfiguredButton" parent="OverlayLayer/StartOverlay/Center/Panel/Margin/Rows/PlayerButtons/V074SettingsStack" index="4"]
+
+[connection signal="pressed" from="OverlayLayer/StartOverlay/Center/Panel/Margin/Rows/PlayerButtons/V074SettingsStack/StartConfiguredButton" to="PlanetFirstLayout" method="open_player_table" flags=1]

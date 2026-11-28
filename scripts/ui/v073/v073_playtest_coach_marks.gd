@@ -167,6 +167,10 @@ func _process(_delta: float) -> void:
 	if _target_available != available:
 		_position_callout("target_visibility")
 		return
+	var desired := _callout.get_combined_minimum_size().max(Vector2(320.0, 110.0))
+	if absf(_callout.size.y - desired.y) > 1.0:
+		_position_callout("settled_text_size")
+		return
 	var safe_rect := _safe_rect()
 	var current_rect := Rect2(
 		_callout.position,
@@ -337,6 +341,15 @@ func _position_callout(_reason := "geometry") -> void:
 	var safe_rect := _safe_rect()
 	var anchor_rect := anchor.get_global_rect()
 	var candidates := _placement_candidates(anchor_rect, callout_size)
+	var track := _anchors.get("track") as Control
+	var board := _anchors.get("planet") as Control
+	if is_instance_valid(track) and is_instance_valid(board):
+		var board_rect := board.get_global_rect()
+		if track.get_global_rect().end.x <= board_rect.position.x + 2.0:
+			var corner := board_rect.position + Vector2(CALLOUT_GAP, CALLOUT_GAP)
+			candidates.push_front({"direction":"board_edge", "rect":Rect2(corner, callout_size)})
+			corner.x = board_rect.end.x - CALLOUT_GAP - callout_size.x
+			candidates.push_front({"direction":"board_edge", "rect":Rect2(corner, callout_size)})
 	var best_rect := _clamp_to_safe(candidates[0].get("rect", Rect2()), safe_rect)
 	var best_direction := str(candidates[0].get("direction", "top"))
 	var best_score := INF

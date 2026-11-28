@@ -5,6 +5,8 @@ const TRACK_HOVER_SCALE := Vector2(1.025, 1.025)
 
 var _track_hover_tween: Tween
 var _focus_ring := Node2D.new()
+var _pressed_offer := ""
+var _pressed_slot := -1
 var _acquisition_publication_pending := false
 var _acquisition_phase_rejection := ""
 var _has_supply_details := false
@@ -171,7 +173,27 @@ func _supply_detail_hint() -> String:
 	return "\n" + tr("右键或按 Shift+F10 查看详情", &"supply_inspection") if _has_supply_details else ""
 
 
+func _get_drag_data(at_position: Vector2) -> Variant:
+	_pressed_offer = ""
+	return super._get_drag_data(at_position)
+
+
 func _gui_input(event: InputEvent) -> void:
+	if _supply_rail_badge and event is InputEventMouseButton:
+		var mouse := event as InputEventMouseButton
+		if mouse.button_index == MOUSE_BUTTON_LEFT:
+			accept_event()
+			var offer := str(_payload.get("instance_id", ""))
+			var slot := int(_payload.get("local_slot_index", -1))
+			if mouse.pressed:
+				_pressed_offer = offer
+				_pressed_slot = slot
+			else:
+				var same_offer := not offer.is_empty() and offer == _pressed_offer and slot == _pressed_slot
+				_pressed_offer = ""
+				if same_offer and Rect2(Vector2.ZERO, size).has_point(mouse.position):
+					activated.emit(payload())
+			return
 	if event is InputEventKey and has_focus() and event.is_action_pressed(&"ui_accept", false, true):
 		accept_event()
 		activated.emit(payload())
@@ -218,6 +240,11 @@ func _get_tooltip(_position: Vector2) -> String:
 func _animate_scale(target: Vector2) -> void:
 	if _track_hover_tween != null and _track_hover_tween.is_valid():
 		_track_hover_tween.kill()
+	# Supply cards fill the scroll clip. Scaling one moves its hit bounds
+	# outside that clip between mouse press and release.
+	if _supply_rail_badge:
+		scale = Vector2.ONE
+		return
 	var resolved := (
 		Vector2.ONE
 		if target == Vector2.ONE

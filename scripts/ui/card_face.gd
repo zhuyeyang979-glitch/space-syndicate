@@ -22,6 +22,12 @@ func set_card_data(data: Dictionary) -> void:
 
 
 func _make_custom_tooltip(for_text: String) -> Object:
+	if readable_profile_enabled() and not for_text.is_empty():
+		var hint := Label.new()
+		hint.theme_type_variation = &"TooltipLabel"
+		hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hint.text = tr("右键或 Shift+F10 查看卡牌详情", &"player_table")
+		return hint
 	var host := get_parent()
 	if not is_instance_valid(host) or not host.has_method("payload"):
 		return null

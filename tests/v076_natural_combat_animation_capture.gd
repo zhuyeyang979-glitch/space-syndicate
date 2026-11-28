@@ -723,6 +723,10 @@ func _capture_episode(cue: Dictionary, ordinal: int) -> void:
 	captured_images.clear()
 	var visible_sample_count := 0
 	for sample in sampled_windows:
+		var stage := sample.get("stage", {}) as Dictionary
+		if not (stage.get("phase_samples", []) as Array).is_empty() and stage.get("receipt_id") != receipt_id:
+			_fail("rendered stage does not identify its accepted public receipt")
+			break
 		if bool(sample.get("visible", false)):
 			visible_sample_count += 1
 	if frames.size() < 2:

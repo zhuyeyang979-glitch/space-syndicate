@@ -36,8 +36,10 @@ func configure(data: Dictionary) -> void:
 	var is_legal_target := bool(data.get("legal_target", true))
 	var is_sunlit := bool(data.get("sunlit", false))
 	var integrity_status := str(data.get("region_integrity_status", "legacy"))
-	var terrain := _terrain_label(str(data.get("terrain", "地表区")))
+	var terrain := tr(_terrain_label(str(data.get("terrain", "地表区"))), &"table_region")
 	var product_text := _joined_strings(data.get("products", []))
+	if product_text in ["日照", "暗面"]:
+		product_text = tr(product_text, &"table_region")
 	_compact_mode = bool(data.get("compact", false)) and not is_selected
 	modulate = Color.WHITE if is_legal_target else Color(0.62, 0.67, 0.74, 0.58)
 	var target_size := Vector2(92, 28) if _compact_mode else Vector2(128, 58)
@@ -82,10 +84,10 @@ func _configure_legacy_text(
 	var hp := int(data.get("hp", 0))
 	var panic := int(data.get("panic", 0))
 	if meta_label != null:
-		meta_label.text = "%s｜共享生命 %d｜警戒 %d%%" % [terrain, hp, panic]
+		meta_label.text = tr("%s｜共享生命 %d｜警戒 %d%%", &"table_region") % [terrain, hp, panic]
 	if state_label != null:
 		state_label.text = (
-			"当前选区" if is_selected
+			tr("当前选区", &"table_region") if is_selected
 			else ("日照 ×2.0" if is_sunlit else "暗面 ×1.0")
 		)
 	tooltip_text = "%s｜%s｜共享生命 %d｜警戒 %d%%｜产出 %s" % [
@@ -104,7 +106,7 @@ func _configure_region_integrity_text(
 	terrain: String,
 	product_text: String
 ) -> void:
-	var prefix := "当前选区｜" if is_selected else ""
+	var prefix := tr("已选 · ", &"table_region") if is_selected else ""
 	var district_name := str(data.get("name", "未命名区域"))
 	if integrity_status == "known":
 		var current_hp := int(data.get("hp", 0))
@@ -117,7 +119,7 @@ func _configure_region_integrity_text(
 		var integrity_percent := int(round(float(integrity_bp) / 100.0))
 		var efficiency := float(data.get("facility_efficiency_multiplier", 0.0))
 		if meta_label != null:
-			meta_label.text = "%s｜区域生命 %d/%d" % [terrain, current_hp, max_hp]
+			meta_label.text = tr("%s｜区域生命 %d/%d", &"table_region") % [terrain, current_hp, max_hp]
 		if state_label != null:
 			state_label.text = "%s%s %d%%" % [
 				prefix,
@@ -139,7 +141,7 @@ func _configure_region_integrity_text(
 		meta_label.text = terrain
 	if integrity_status == "empty":
 		if state_label != null:
-			state_label.text = prefix + "尚无设施"
+			state_label.text = tr("尚无设施", &"table_region")
 		tooltip_text = "%s｜%s｜尚无设施｜产出 %s" % [
 			district_name,
 			terrain,
@@ -147,7 +149,7 @@ func _configure_region_integrity_text(
 		]
 		return
 	if state_label != null:
-		state_label.text = prefix + "区域生命待同步"
+		state_label.text = prefix + tr("区域生命待同步", &"table_region")
 	tooltip_text = "%s｜%s｜区域生命待同步｜产出 %s" % [
 		district_name,
 		terrain,
