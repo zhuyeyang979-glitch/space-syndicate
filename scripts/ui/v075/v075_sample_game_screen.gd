@@ -14140,7 +14140,7 @@ func _poll_v076_facility_target_context() -> void:
 		_clear_v076_facility_target_context()
 		return
 	if str(_v075_snapshot.get("phase", "")) != "submission" or str(_v075_snapshot.get("viewer_id", "")) != str(_v076_facility_target_context.get("viewer_id", "")) or str(_v075_snapshot.get("match_id", "")) != str(_v076_facility_target_context.get("match_id", "")) or int(_v075_snapshot.get("batch_number", -1)) != int(_v076_facility_target_context.get("batch_number", -1)):
-		_cancel_v076_facility_target("本轮行动或玩家已变化，请重新选择目标")
+		_cancel_v076_facility_target(tr("本轮行动或玩家已变化，请重新选择目标", &"target_rail"))
 		return
 	if not is_instance_valid(_v075_flow) or not _v075_flow.has_method("projection_publication_snapshot"):
 		_cancel_v076_facility_target("目标同步连接已失效，请重新选择")
@@ -14196,7 +14196,7 @@ func _resume_v076_facility_target(generation: int) -> void:
 		_clear_v076_facility_target_context()
 		return # A newer UI choice or official submission owns the action panel.
 	if str(_v075_snapshot.get("phase", "")) != "submission" or str(_v075_snapshot.get("viewer_id", "")) != str(held.get("viewer_id", "")) or str(_v075_snapshot.get("match_id", "")) != str(held.get("match_id", "")) or int(_v075_snapshot.get("batch_number", -1)) != int(held.get("batch_number", -1)):
-		_cancel_v076_facility_target("本轮行动或玩家已变化，请重新选择目标")
+		_cancel_v076_facility_target(tr("本轮行动或玩家已变化，请重新选择目标", &"target_rail"))
 		return
 	var card := _selected_hand_card()
 	if card.is_empty() or str(card.get("instance_id", "")) != _selected_card_id or str(card.get("definition_id", card.get("card_definition_id", ""))) != _selected_card_definition_id:

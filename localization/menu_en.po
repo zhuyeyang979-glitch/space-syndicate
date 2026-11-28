@@ -3805,3 +3805,15 @@ msgstr "Damage unreported"
 msgctxt "battle_window"
 msgid "地区突击 · 共 %d 伤害"
 msgstr "Region assault · %d total damage"
+
+msgctxt "table_region"
+msgid "%s｜实际 ×%.2f"
+msgstr "%s · Output ×%.2f"
+
+msgctxt "table_region"
+msgid "%s｜待同步"
+msgstr "%s · Updating"
+
+msgctxt "target_rail"
+msgid "本轮行动或玩家已变化，请重新选择目标"
+msgstr "The turn changed. Choose a target again."

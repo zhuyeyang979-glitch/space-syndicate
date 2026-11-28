@@ -209,6 +209,41 @@ func _battle_window_copy_case() -> void:
 		var region := surface._combat_observatory_public_target({}, {"target_region_label":"Region 13"})
 		if language == "en":
 			check(melee == "Basic attack · 2 damage" and army == "Monster assault · 3 damage" and region == "Target · Region 13", "English public window: " + melee + " / " + army + " / " + region)
+		var expected_name := "Region 13" if language == "en" else "区域 13"
+		var expected_target_line := ("Target · " if language == "en" else "公开目标 · ") + expected_name
+		for published_name: String in ["Region 13", "区域 13", "North Reach", "Region 13 Annex"]:
+			var numeric := published_name in ["Region 13", "区域 13"]
+			var projection := {"target_region_label":published_name}
+			var stage_target := surface._combat_attack_stage_payload("military_region_assault", {}, projection)
+			var target_line := surface._combat_observatory_public_target({}, projection)
+			check(stage_target.get("target_display_label") == (expected_name if numeric else published_name), language + " defender caption " + published_name)
+			if numeric:
+				check(target_line == expected_target_line, language + " history caption " + published_name)
+		var district := preload("res://scenes/ui/map/PlanetDistrictNode.tscn").instantiate() as SpaceSyndicatePlanetDistrictNode
+		root.add_child(district)
+		var tile := {"index":0,"selected":true,"terrain":"ocean","name":"North Reach","sunlit":false,"region_integrity_status":"known","facility_efficiency_multiplier":0.5,"products":["暗面｜实际 ×0.50"]}
+		district.configure(tile)
+		check(district.product_label.text == ("Shaded · Output ×0.50" if language == "en" else "暗面｜实际 ×0.50"), language + " known region output")
+		var face := district.product_label.get_theme_font("font")
+		var width := face.get_string_size(district.product_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, district.product_label.get_theme_font_size("font_size")).x
+		check(width + district.get_theme_stylebox("panel").get_minimum_size().x <= district.custom_minimum_size.x, language + " selected district clips output")
+		# The live table also forwards previously published strings when the view rotates.
+		# Their original light and number must survive changes to presentation fields.
+		tile.merge({"sunlit":true, "facility_efficiency_multiplier":1.0}, true)
+		district.configure(tile)
+		check(district.product_label.text == ("Shaded · Output ×0.50" if language == "en" else "暗面｜实际 ×0.50"), language + " published light and output survive view refresh")
+		tile["products"] = ["日照｜实际 ×0.50 / Cobalt"]
+		district.configure(tile)
+		check(district.product_label.text == "日照｜实际 ×0.50 / Cobalt", language + " custom text with a numbered prefix")
+		tile.merge({"sunlit":true, "region_integrity_status":"unknown", "products":["日照｜待同步"]}, true)
+		district.configure(tile)
+		check(district.product_label.text == ("Sunlit · Updating" if language == "en" else "日照｜待同步"), language + " unknown region output")
+		tile["products"] = ["Cobalt"]
+		district.configure(tile)
+		check(district.product_label.text == "Cobalt", language + " custom region products")
+		district.free()
+		if language == "en":
+			check(surface.tr("本轮行动或玩家已变化，请重新选择目标", &"target_rail") == "The turn changed. Choose a target again.", "English expired target instruction")
 		actual.merge({"unknown":unknown, "melee":melee, "army":army, "target":region})
 		rows["battle_window_" + language] = actual
 		for kind: String in ["military_monster_assault", "military_region_assault"]:

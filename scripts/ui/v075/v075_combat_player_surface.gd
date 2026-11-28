@@ -1768,7 +1768,7 @@ func _combat_observatory_public_target(
 	payload: Dictionary,
 	animation_projection: Dictionary = {}
 ) -> String:
-	var display_label := _combat_observatory_clean_public_label(
+	var display_label := _combat_observatory_region_name(
 		animation_projection.get("target_region_label", "")
 	)
 	if not display_label.is_empty():
@@ -1796,13 +1796,21 @@ func _combat_observatory_region_fallback(region_id: String) -> String:
 	return tr("区域 %s", &"battle_window") % suffix
 
 
-func _combat_observatory_clean_public_label(value: Variant) -> String:
+func _combat_observatory_region_name(value: Variant) -> String:
 	var clean := ""
 	for character in str(value).strip_edges():
 		var code := character.unicode_at(0)
 		if code >= 32 and code != 127:
 			clean += character
-	return clean.left(120)
+	var label := clean.left(120)
+	for prefix: String in ["Region ", "区域 "]:
+		if label.begins_with(prefix):
+			var suffix := label.trim_prefix(prefix)
+			if suffix.is_valid_int():
+				var number := suffix.to_int()
+				if number > 0 and suffix in [str(number), "%02d" % number]:
+					return tr("区域 %s", &"battle_window") % suffix
+	return label
 
 
 func _apply_combat_observatory_window_style(receipt_id: String) -> void:
@@ -3012,7 +3020,7 @@ func _combat_attack_stage_payload(
 	animation_projection: Dictionary = {}
 ) -> Dictionary:
 	var result := payload.duplicate(true)
-	var target_display_label := _combat_observatory_clean_public_label(
+	var target_display_label := _combat_observatory_region_name(
 		animation_projection.get("target_region_label", "")
 	)
 	if not target_display_label.is_empty():

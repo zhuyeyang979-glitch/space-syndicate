@@ -37,13 +37,10 @@ func configure(data: Dictionary) -> void:
 	var is_sunlit := bool(data.get("sunlit", false))
 	var integrity_status := str(data.get("region_integrity_status", "legacy"))
 	var terrain := tr(_terrain_label(str(data.get("terrain", "地表区"))), &"table_region")
-	var product_text := _joined_strings(data.get("products", []))
-	if product_text in ["日照", "暗面"]:
-		product_text = tr(product_text, &"table_region")
+	var product_text := _product_caption(data)
 	_compact_mode = bool(data.get("compact", false)) and not is_selected
 	modulate = Color.WHITE if is_legal_target else Color(0.62, 0.67, 0.74, 0.58)
 	var target_size := Vector2(92, 28) if _compact_mode else Vector2(128, 58)
-	custom_minimum_size = target_size
 	name = "PlanetDistrictNode_%02d" % max(0, _region_index)
 	if name_label != null:
 		name_label.text = str(data.get("name", "未命名区域"))
@@ -66,12 +63,38 @@ func configure(data: Dictionary) -> void:
 	if state_label != null:
 		state_label.visible = not _compact_mode
 	_refresh_style(Color(str(data.get("accent", "#38bdf8"))), is_selected, _compact_mode)
+	if is_selected and product_label != null and not product_text.is_empty():
+		var face := product_label.get_theme_font("font")
+		var font_size := product_label.get_theme_font_size("font_size")
+		var caption_width := face.get_string_size(product_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var panel_width := get_theme_stylebox("panel").get_minimum_size().x
+		target_size.x = clampf(ceilf(caption_width + panel_width + 2.0), target_size.x, 220.0)
+	custom_minimum_size = target_size
 	# Hidden rows stop contributing to the container minimum only after their
 	# visibility changes, so apply the compact rect after updating all children.
 	update_minimum_size()
 	reset_size()
 	size = target_size
 	position = _as_vector2(data.get("screen_position", Vector2.ZERO)) - size * 0.5
+
+
+func _product_caption(data: Dictionary) -> String:
+	var text := _joined_strings(data.get("products", []))
+	if text in ["日照", "暗面"]:
+		return tr(text, &"table_region")
+	var fields := text.split("｜", true, 1)
+	if fields.size() != 2 or fields[0] not in ["日照", "暗面"]:
+		return text
+	var light := tr(fields[0], &"table_region")
+	if fields[1] == "待同步":
+		return tr("%s｜待同步", &"table_region") % light
+	if fields[1].begins_with("实际 ×"):
+		var amount := fields[1].trim_prefix("实际 ×")
+		if amount.is_valid_float():
+			var multiplier := amount.to_float()
+			if is_finite(multiplier) and multiplier >= 0.0 and amount == "%.2f" % multiplier:
+				return tr("%s｜实际 ×%.2f", &"table_region") % [light, multiplier]
+	return text
 
 
 func _configure_legacy_text(
