@@ -502,6 +502,7 @@ var _track_animation_last_envelope: Dictionary = {}
 var _track_animation_last_finish_evidence: Dictionary = {}
 var _standard_supply_advance: Dictionary = {}
 var _standard_supply_meta_style: Dictionary = {}
+var _open_supply_inspection: WeakRef
 var _track_animation_authority_receipt_count := 0
 var _track_animation_envelope_count := 0
 var _track_animation_director_queue_count := 0
@@ -918,6 +919,7 @@ func _on_planet_first_candidate_changed(enabled: bool) -> void:
 	if is_instance_valid(_vertical_supply_layout):
 		if enabled:
 			_vertical_supply_layout.call("activate", _planet_first_layout.call("supply_host"))
+			_planet_first_layout.call("refresh_supply_tab_order")
 		else:
 			_vertical_supply_layout.call("deactivate")
 	if enabled and is_instance_valid(_planet_focus_zoom):
@@ -2303,6 +2305,7 @@ func bind_application_flow(
 	capabilities: Dictionary
 ) -> void:
 	if flow != _v075_flow:
+		_close_supply_inspection()
 		_standard_supply_advance.clear()
 	_release_track_presentation_source()
 	_v075_flow = flow
@@ -2310,6 +2313,7 @@ func bind_application_flow(
 	_v075_capabilities = capabilities.duplicate(true)
 	var viewer := _resolve_viewer_player_id(identity, flow)
 	if viewer != _viewer_player_id:
+		_close_supply_inspection()
 		_reset_private_pending()
 		_clear_combat_projection()
 	_viewer_player_id = viewer
@@ -2631,6 +2635,7 @@ func apply_receipt(receipt: Dictionary) -> void:
 			return
 	if receipt_intent == "new_game.start" and bool(receipt.get("accepted", false)):
 		_clear_opening_feedback()
+		_close_supply_inspection()
 		_standard_supply_advance.clear()
 		_prepare_card_table_surfaces_for_new_game()
 	var defer_acceptance_refresh := receipt_intent in ["new_game.start", "submission.lock"]
@@ -7488,6 +7493,7 @@ func _refresh_existing_card_language() -> void:
 			elif child.has_meta("track_vacancy") and child.has_meta("track_local_slot_index"):
 				child.set_meta("accessibility_label", tr("第%d轨位已取走，等待共享轨自然滚动") % (int(child.get_meta("track_local_slot_index")) + 1))
 		_refresh_track_cash_heading(_v075_snapshot)
+		_refresh_open_supply_inspection()
 	_refresh_facility_choice_copy()
 	if is_instance_valid(_queue_rail):
 		var actions := _snapshot.get("queued_actions", []) as Array
@@ -7724,10 +7730,13 @@ func _refresh_assets() -> void:
 
 
 func _refresh_track() -> void:
+	var expanded := _planet_first_candidate_enabled()
+	var previous_slot := int(_planet_first_layout.call("suspend_supply_tab_order")) if expanded else -1
 	super._refresh_track()
-	if _planet_first_candidate_enabled():
-		_bind_planet_first_supply_details()
+	_bind_supply_details()
 	_sync_track_acquisition_controls(_v076_facility_publication_busy(), true)
+	if expanded:
+		_planet_first_layout.call("refresh_supply_tab_order", previous_slot)
 
 
 func _sync_track_acquisition_controls(pending: bool, rail_refreshed := false) -> void:
@@ -7747,6 +7756,7 @@ func _sync_track_acquisition_controls(pending: bool, rail_refreshed := false) ->
 		if is_instance_valid(card):
 			card.set_acquisition_phase_rejection(phase_rejection)
 			card.set_acquisition_publication_pending(pending)
+	_refresh_open_supply_inspection()
 	_refresh_standard_supply_copy()
 
 
@@ -7876,15 +7886,9 @@ func _apply_planet_first_card_readability(enabled: bool) -> void:
 			var face := child.get_node_or_null("CardFace") as Control
 			if is_instance_valid(face) and face.has_method("set_readable_profile"):
 				face.call("set_readable_profile", enabled)
-	if enabled:
-		_bind_planet_first_supply_details()
-	elif is_instance_valid(_track_rail):
-		for card in _track_rail.get_children():
-			if card is V074TrackCardButton:
-				card.set_supply_details_available(false)
 
 
-func _bind_planet_first_supply_details() -> void:
+func _bind_supply_details() -> void:
 	if not is_instance_valid(_track_rail):
 		return
 	for child in _track_rail.get_children():
@@ -7894,75 +7898,152 @@ func _bind_planet_first_supply_details() -> void:
 		var callback := _on_planet_first_supply_detail_input.bind(card)
 		if not card.gui_input.is_connected(callback):
 			card.gui_input.connect(callback)
+		card.set_meta("supply_inspection_scope", [_v075_snapshot.get("match_id"), _v075_snapshot.get("viewer_id")])
 		card.set_supply_details_available(true)
 
 
 func _on_planet_first_supply_detail_input(event: InputEvent, card: V074TrackCardButton) -> void:
-	if not _planet_first_candidate_enabled() or not event is InputEventMouseButton:
+	var keyboard := false
+	if event is InputEventKey:
+		var key := event as InputEventKey
+		if not card.has_focus() or key.keycode != KEY_F10 or not key.shift_pressed or key.ctrl_pressed or key.meta_pressed or key.alt_pressed or not key.pressed or key.echo:
+			return
+		keyboard = true
+	elif event is InputEventMouseButton:
+		var mouse := event as InputEventMouseButton
+		if not mouse.pressed or mouse.button_index != MOUSE_BUTTON_RIGHT:
+			return
+	else:
 		return
-	var button := event as InputEventMouseButton
-	if not button.pressed or button.button_index != MOUSE_BUTTON_RIGHT:
+	if card.is_queued_for_deletion() or not card.is_visible_in_tree() or card.get_parent() != _track_rail:
 		return
-	if not is_instance_valid(_track_rail) or card.get_parent() != _track_rail:
+	if card.get_meta("supply_inspection_scope", []) != [_v075_snapshot.get("match_id"), _v075_snapshot.get("viewer_id")]:
 		return
-	# Re-authorize against the current owner's visible supply membership at
-	# click time. Never reconstruct another segment or a hidden public back.
 	var source_id := str(card.payload().get("instance_id", ""))
-	var item := _current_track_item(source_id)
-	if item.is_empty():
-		return
-	var presentation := _planet_first_supply_detail_data(item)
+	var presentation := _planet_first_supply_detail_data({"instance_id": source_id})
 	if presentation.is_empty():
 		return
-	ReadableCardDetail.open_for(card, presentation, true)
+	var panel := ReadableCardDetail.open_for(card, presentation, true, keyboard)
+	if not is_instance_valid(panel):
+		return
+	panel.set_meta("supply_inspection", [source_id, _v075_snapshot.get("match_id"), _v075_snapshot.get("viewer_id")])
+	_open_supply_inspection = weakref(panel)
+	if not keyboard:
+		var close := panel.find_child("ReadableCardDetailCloseButton", true, false) as Button
+		if is_instance_valid(close):
+			close.pressed.connect(_return_from_pointer_supply_detail.bind(weakref(panel), weakref(card)), CONNECT_ONE_SHOT)
+	if keyboard:
+		var scroll := panel.find_child("ReadableCardDetailScroll", true, false) as ScrollContainer
+		scroll.tooltip_text = "↑↓ 逐行滚动，PgUp / PgDn 翻页，Esc 返回供给牌"
 	card.accept_event()
 
 
-func _planet_first_supply_detail_data(item: Dictionary) -> Dictionary:
-	var color := str(item.get("primary_color", ""))
-	var claimable := bool(item.get("claimable", false))
-	if str(item.get("card_kind", "")) == "commodity_card":
-		var catalog_player_text: Dictionary = CandidateCommodityPlayerText.catalog_text_for_authorized_visible_commodity(item)
-		var commodity_player_text := CandidateCommodityPlayerText.for_authorized_card(item, _commodity_candidate_enabled())
-		return {
-			"name": str(catalog_player_text.get("name", item.get("name", "商品 · " + _combat_color_label(color)))),
-			"type": "商品牌", "cost": "免费领取", "route": _combat_color_label(color),
-			"use_case": "领取到独立商品库存",
-			"target": "自己的商品库存",
-			"legality_state": "可领取" if claimable else "等待交接",
-			"disabled_reason": "" if claimable else "共享轨交接后解锁；商品库存须有空位。",
-			"full_effect": str(commodity_player_text.get("full_effect", catalog_player_text.get("effect", item.get("effect", item.get("short_effect", ""))))),
-		}
-	if str(item.get("card_kind", "")) != "normal_card":
+func _return_from_pointer_supply_detail(panel_ref: WeakRef, card_ref: WeakRef) -> void:
+	# The actual Close was activated. Passive expiry and a replaced offer never
+	# invoke this handler; recover focus only inside this exact viewer's view.
+	var panel := panel_ref.get_ref() as PanelContainer
+	var card := card_ref.get_ref() as V074TrackCardButton
+	if _open_supply_inspection == null or not is_instance_valid(panel) or _open_supply_inspection.get_ref() != panel:
+		return
+	if not is_instance_valid(card) or card.is_queued_for_deletion() or card.get_parent() != _track_rail or not card.is_visible_in_tree() or card.focus_mode != Control.FOCUS_ALL:
+		return
+	var source_id := str(card.payload().get("instance_id", ""))
+	var viewer := str(_v075_snapshot.get("viewer_id", ""))
+	var match_id := str(_v075_snapshot.get("match_id", ""))
+	var track: Dictionary = _v075_snapshot.get("unified_track", {})
+	if viewer.is_empty() or match_id.is_empty() or viewer != _viewer_player_id or track.get("viewer_actor_id") != viewer:
+		return
+	if panel.get("_source_instance_id") != card.get_instance_id() or panel.get_meta("supply_inspection", []) != [source_id, match_id, viewer] or _current_track_item(source_id).is_empty():
+		return
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused == null or focused == card or panel.is_ancestor_of(focused):
+		card.grab_focus()
+
+
+func _refresh_open_supply_inspection() -> void:
+	if _open_supply_inspection == null:
+		return
+	var panel := _open_supply_inspection.get_ref() as PanelContainer
+	if not is_instance_valid(panel) or panel.is_queued_for_deletion() or not panel.is_visible_in_tree():
+		_open_supply_inspection = null
+		return
+	var scope: Array = panel.get_meta("supply_inspection")
+	var control_id := int(panel.get("_source_instance_id"))
+	var source := instance_from_id(control_id) as V074TrackCardButton if is_instance_id_valid(control_id) else null
+	if is_instance_valid(source) and not source.is_queued_for_deletion() and source.get_parent() == _track_rail and source.is_visible_in_tree() and scope == [source.payload().get("instance_id"), _v075_snapshot.get("match_id"), _v075_snapshot.get("viewer_id")]:
+		var presentation := _planet_first_supply_detail_data({"instance_id": scope[0]})
+		if not presentation.is_empty():
+			ReadableCardDetail.refresh_open_for(source, presentation)
+			return
+	# The outgoing card may already have left the rail. Close only its original
+	# detail, without returning focus to a different offer occupying the slot.
+	_close_supply_inspection()
+
+
+func _close_supply_inspection() -> void:
+	if _open_supply_inspection == null:
+		return
+	var panel := _open_supply_inspection.get_ref() as PanelContainer
+	if is_instance_valid(panel) and not panel.is_queued_for_deletion():
+		panel.hide()
+		panel.queue_free()
+	_open_supply_inspection = null
+
+
+func _planet_first_supply_detail_data(locator: Dictionary) -> Dictionary:
+	var track: Dictionary = _v075_snapshot.get("unified_track", {})
+	var viewer := str(_v075_snapshot.get("viewer_id", ""))
+	if viewer.is_empty() or viewer != _viewer_player_id or track.get("viewer_actor_id") != viewer:
+		return {}
+	var item := _current_track_item(str(locator.get("instance_id", "")))
+	if item.is_empty() or item.get("card_face_mode", "face") != "face" or bool(item.get("anonymous", false)) or not str(item.get("anonymous_action_id", "")).is_empty():
+		return {}
+	var blocked := _track_acquisition_rejection_reason(item)
+	var state := tr("可取得") if blocked.is_empty() else tr("暂不可取")
+	var reason := tr(_purchase_rejection_text(blocked)) if not blocked.is_empty() else ""
+	var color := tr(_combat_color_label(str(item.get("primary_color", ""))), &"public_action_feed")
+	if item.get("card_kind") == "commodity_card":
+		var catalog := CandidateCommodityPlayerText.catalog_text_for_authorized_visible_commodity(item)
+		if catalog.is_empty():
+			return {}
+		var effect := tr("从你的五格商品库存中选择两件相同商品，可免费合成。", &"owned_goods")
+		effect += "\n" + tr("两件都须已解锁且本轮可用。1级＋1级升至2级，1级＋2级升至3级。", &"owned_goods")
+		if _commodity_candidate_enabled():
+			var rates := CandidateCommodityPlayerText.for_authorized_card(item, true)
+			effect = tr("配置到你的一座同色设施。零资产费，占一个普通行动。", &"owned_goods")
+			if rates.get("rates_confirmed") == true:
+				effect += "\n" + tr("工厂基础生产 %s 单位/分；市场基础需求 %s 单位/分。", &"owned_goods") % [String.num(float(rates.production_units_per_minute)), String.num(float(rates.demand_units_per_minute))]
+				effect += "\n" + tr("实际产销取决于吞吐、容量和匹配需求。只有售出才计入 GDP。", &"owned_goods")
+			else:
+				effect += "\n" + tr("本商品的基础速率待确认。", &"supply_inspection")
+		return {"name": tr(str(catalog.name), &"deck_zones"), "type": tr("商品牌", &"owned_goods"), "rank": "I",
+			"route": color, "cost": tr("免费领取", &"supply_inspection"), "use_case": tr("领取后放入自己的五格商品库存。", &"supply_inspection"),
+			"full_effect": effect, "legality_state": state, "disabled_reason": reason}
+	if item.get("card_kind") != "normal_card":
 		return {}
 	var definition := _v075_card_definition(str(item.get("card_definition_id", "")))
 	var player := CurrentCardPlayerText.for_registered_card(definition)
 	if player.is_empty():
 		return {}
 	var quote := _own_track_cash_quote(item)
-	var known := str(quote.get("schema_version", "")) == "v076.normal_card_cash_quote.v1"
-	var affordable := known and bool(quote.get("credits_affordable", false))
-	var cost := "购买价待确认；打出 " + str(player.get("cost", ""))
+	var price: Variant = quote.get("cash_price")
+	var known: bool = price is int and price >= 0 and quote.get("acquisition_route", "personal_discard") == "personal_discard"
+	if known and quote.has("credits_remaining"):
+		var account: Variant = _v075_snapshot.get("v076_own_track_purchase_quotes", {}).get("credits_remaining")
+		known = account is int and account >= 0 and account == quote.credits_remaining
+	var cost := tr("购买价待确认")
 	if known:
-		cost = "购买现金 %d；打出 %s" % [int(quote.get("cash_price", 0)), str(player.get("cost", ""))]
-	var reason := ""
-	if not claimable:
-		reason = "等待共享轨交接或合法购买窗口"
-	elif not known:
-		reason = "购买价格待确认"
-	elif not affordable:
-		reason = _own_track_purchase_cost_text(quote)
-	return {
-		"name": str(player.get("name", "普通牌")),
-		"type": str(player.get("type", "普通牌")), "rank": str(player.get("rank", "")),
-		"cost": cost, "route": _combat_color_label(color),
-		"use_case": "买入弃牌堆，洗牌抽回后使用",
-		"target": str(player.get("target", "")),
-		"legality_state": "可购买" if claimable and affordable else "暂不可购买",
-		"disabled_reason": reason,
-		"requirement": str(player.get("requirement", "")),
-		"full_effect": str(player.get("effect", player.get("short_effect", ""))),
-	}
+		cost = tr("购买：%d 现金", &"supply_inspection") % price
+	var play_color := tr(_combat_color_label(str(definition.primary_color)), &"public_action_feed")
+	cost += "\n" + (tr("打出所需%s资产：%d", &"supply_inspection") % [play_color, int(definition.primary_asset_cost)])
+	if (blocked.is_empty() or blocked == "fixed_purchase_credit_unavailable") and (not known or not quote.get("credits_affordable") is bool):
+		state = tr("待确认")
+		reason = ""
+	return {"name": tr(str(player.name)), "type": tr(str(player.type)), "rank": str(player.rank),
+		"cost": cost, "route": play_color, "use_case": tr("购买后进入弃牌堆；洗牌并抽到手中后才可打出。", &"supply_inspection"),
+		"target": tr(str(player.target)), "legality_state": state, "disabled_reason": reason,
+		"requirement": tr(str(player.requirement)), "full_effect": tr(str(player.effect))}
+
 
 func _refresh_hand() -> void:
 	var facts := (
@@ -8081,9 +8162,25 @@ func _render_commodity_hand_preview(facts: Dictionary) -> void:
 		call_deferred("_fit_preview_card_row")
 
 
+func _compact_goods_tab_help(show_preview: bool) -> String:
+	if show_preview:
+		return tr("切换商品库存；旁侧预览只显示你的商品牌", &"deck_zones")
+	var text := tr("打开商品库存；牌面详情只在库存页显示", &"deck_zones")
+	var viewer := str(_v075_snapshot.get("viewer_id", ""))
+	if viewer == _viewer_player_id and _commodity_candidate_enabled():
+		var economy: Dictionary = _v075_snapshot.get("commodity_economy", {})
+		var own := _standard_commodity_owner_feedback(economy, viewer)
+		if not own.is_empty():
+			text += "\n" + tr("商品经济候选", &"commodity_feedback") + "\n" + str(own.detail_text)
+	return text
+
+
 func _refresh_commodity_warehouse_preview_text() -> void:
 	if not is_instance_valid(_commodity_hand_preview_label):
 		return
+	if is_instance_valid(_commodity_hand_tab_button):
+		var viewport_size := get_viewport_rect().size
+		_commodity_hand_tab_button.tooltip_text = _compact_goods_tab_help(viewport_size.x >= 1180.0 and viewport_size.y >= 820.0)
 	# Read this viewer's current inventory each time the tab, language or economy changes.
 	var personal := _v075_snapshot.get("personal_dbg", {}) as Dictionary
 	var facts := personal.get("facts", {}) as Dictionary
@@ -8101,7 +8198,7 @@ func _refresh_commodity_warehouse_preview_text() -> void:
 	if economy.get("accepted") != true or economy.get("owner_id") != viewer or viewer.is_empty():
 		return
 	# This label follows the actual owner-filtered projection, not the draft.
-	base_text += " · 商品经济候选"
+	base_text += " · " + tr("商品经济候选", &"commodity_feedback")
 	_commodity_hand_preview_label.text = base_text
 	var own_feedback := _standard_commodity_owner_feedback(economy, viewer)
 	if not own_feedback.is_empty():
@@ -8193,12 +8290,12 @@ func _standard_commodity_owner_feedback(economy: Dictionary, viewer: String) -> 
 			or typeof(cumulative_gdp.get(color)) != TYPE_INT or int(cumulative_gdp.get(color)) < 0:
 		return {}
 	var scale := float(StandardCommodityProfile.QUANTITY_SCALE)
-	var color_label := _combat_color_label(color)
+	var color_label := tr(_combat_color_label(color), &"public_action_feed")
 	return {
-		"visible_text": "己方%s：生产%d项／需求%d项｜存%.2f／已售%.2f" % [
+		"visible_text": tr("己方%s：生产%d项／需求%d项｜存%.2f／已售%.2f", &"commodity_feedback") % [
 			color_label, production_count, demand_count, float(available) / scale, float(sold) / scale,
 		],
-		"detail_text": "己方%s｜生产配置%d项，需求配置%d项\n现存商品%.2f件，累计生产%.2f件，累计售出%.2f件\n当前GDP %.2f；累计销售贡献 %.2f GDP\n产销与仓库出入按已有合法路线自动进行；没有手动放货操作。" % [
+		"detail_text": tr("己方%s｜生产配置%d项，需求配置%d项\n现存商品%.2f件，累计生产%.2f件，累计售出%.2f件\n当前GDP %.2f；累计销售贡献 %.2f GDP\n产销与仓库出入按已有合法路线自动进行；没有手动放货操作。", &"commodity_feedback") % [
 			color_label, production_count, demand_count, float(available) / scale, float(produced) / scale,
 			float(sold) / scale, float(current_gdp[color]) / 1000.0, float(cumulative_gdp[color]) / 1000.0,
 		],
@@ -9037,11 +9134,7 @@ func _apply_v076_short_viewport_dock_density(viewport_size: Vector2) -> void:
 		)
 		var desired_margin := 2 if short_view else 5
 		var desired_separation := 1 if short_view else 4
-		var desired_tab_tooltip := (
-			tr("切换商品库存；旁侧预览只显示你的商品牌", &"deck_zones")
-			if show_duplicate_preview
-			else tr("打开商品库存；牌面详情只在库存页显示", &"deck_zones")
-		)
+		var desired_tab_tooltip := _compact_goods_tab_help(show_duplicate_preview)
 		var density_changed := (
 			dock_margin.get_theme_constant("margin_top") != desired_margin
 			or dock_margin.get_theme_constant("margin_bottom") != desired_margin
@@ -10089,6 +10182,8 @@ func _gate_v076_publication_controls(pending: bool) -> void:
 	if not pending:
 		_v076_publication_control_tooltips.clear()
 	_sync_track_acquisition_controls(pending)
+	if _planet_first_candidate_enabled():
+		_planet_first_layout.call("refresh_supply_command_focus")
 	_v076_publication_controls_pending = pending
 
 

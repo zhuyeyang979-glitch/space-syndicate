@@ -104,14 +104,14 @@ func _run() -> void:
 	if not await _mode_menu_action("new_run", "ordinary_menu_default") or not _mode_check_setup("legacy", "ordinary_menu_default"):
 		await _finish()
 		return
-	if not await _mode_return_to_idle_menu("before_candidate_shortcut"):
+	if not await _mode_return_to_idle_menu("before_candidate_shortcut", "new_run"):
 		await _finish()
 		return
 	if not await _mode_menu_action("new_run_commodity_candidate", "candidate_utility_presets_existing_setup") or not _mode_check_setup(ModeProfile.PROFILE_ID, "candidate_utility_presets_existing_setup"):
 		await _finish()
 		return
 	await _mode_save_still("01-candidate-setup.png", "candidate utility setup")
-	if not await _mode_return_to_idle_menu("candidate_to_ordinary_reset"):
+	if not await _mode_return_to_idle_menu("candidate_to_ordinary_reset", "new_run_commodity_candidate"):
 		await _finish()
 		return
 	if not await _mode_menu_action("new_run", "ordinary_menu_resets_candidate") or not _mode_check_setup("legacy", "ordinary_menu_resets_candidate"):
@@ -207,10 +207,35 @@ func _mode_verify_commodity_detail(native: bool, filename: String, stage: String
 	var data := _screen.call("_planet_first_supply_detail_data", item) as Dictionary
 	var expected := ModeReadableDetail.authorized_text(data)
 	var full_effect := str(data.get("full_effect", ""))
-	if not _mode_expect(not expected.is_empty() and data.get("type") == "商品牌", stage + ": expected complete display text comes only from the existing current-source authorization"):
+	if not _mode_expect(not expected.is_empty() and data.get("type") == TranslationServer.translate("商品牌", &"owned_goods"), stage + ": expected complete display text comes only from the existing current-source authorization"):
 		return false
-	var rate_matches := full_effect.contains("本级基础生产 60 单位/分，基础需求 60 单位/分。") if native else (full_effect == str(item.get("effect", item.get("short_effect", ""))) and full_effect.contains("10 单位/分钟") and not full_effect.contains("商品经济候选"))
-	if not _mode_expect(rate_matches, stage + (": selected candidate rank-one text contains the derived 60 production and demand units/minute" if native else ": selected legacy rank-one effect preserves its authored 10 units/minute byte-for-byte")):
+	var authorized_catalog: Dictionary = preload("res://scripts/ui/v076/v076_candidate_commodity_player_text.gd").catalog_text_for_authorized_visible_commodity(item)
+	var raw_effect := str(item.get("effect", item.get("short_effect", "")))
+	if not _mode_expect(str(authorized_catalog.get("effect", "")).contains("10 单位/分钟") and (raw_effect.is_empty() or raw_effect == authorized_catalog.get("effect")), stage + ": legacy SKU provenance remains intact even when the supply item omits display text"):
+		return false
+	var is_en := TranslationServer.get_locale().get_slice("_", 0) == "en"
+	var expected_effect := PackedStringArray([
+		"Install in one of your matching-color facilities. Costs one action and no assets." if is_en else "配置到你的一座同色设施。零资产费，占一个普通行动。",
+		"Factory base output: 60/min. Market base demand: 60/min." if is_en else "工厂基础生产 60 单位/分；市场基础需求 60 单位/分。",
+		"Throughput, capacity and matching demand affect sales. Only sales count toward GDP." if is_en else "实际产销取决于吞吐、容量和匹配需求。只有售出才计入 GDP。",
+	]) if native else PackedStringArray([
+		"Merge two of the same good in your five-slot inventory for free." if is_en else "从你的五格商品库存中选择两件相同商品，可免费合成。",
+		"Both must be unlocked and available this round. L1 + L1 makes L2. L1 + L2 makes L3." if is_en else "两件都须已解锁且本轮可用。1级＋1级升至2级，1级＋2级升至3级。",
+	])
+	var actual_lines := full_effect.split("\n", true)
+	var checked_rate_line := ""
+	if native and actual_lines.size() == 3:
+		var formatted := RegEx.new()
+		var pattern := "^Factory base output: (60(?:[.]0+)?)/min[.] Market base demand: (60(?:[.]0+)?)/min[.]$" if is_en else "^工厂基础生产 (60(?:[.]0+)?) 单位/分；市场基础需求 (60(?:[.]0+)?) 单位/分。$"
+		if formatted.compile(pattern) == OK:
+			var pair := formatted.search(actual_lines[1])
+			if pair != null and float(pair.get_string(1)) == 60.0 and float(pair.get_string(2)) == 60.0:
+				expected_effect[1] = actual_lines[1]
+				checked_rate_line = actual_lines[1]
+	if not _mode_runs.is_empty():
+		var run: Dictionary = _mode_runs.back()
+		run["supply_effect_before_assertion"] = {"locale":TranslationServer.get_locale(), "native":native, "definition":item.get("card_definition_id"), "historical_catalog_text":str(authorized_catalog.get("effect", "")), "actual":full_effect, "checked_rate_line":checked_rate_line}
+	if not _mode_expect((not native or not checked_rate_line.is_empty()) and full_effect == "\n".join(expected_effect), stage + ": displayed effect exactly matches the active economy"):
 		return false
 	var before := _mode_detail_marker(source)
 	var deadline := ModeReady.phase_deadline(self, _mode_readiness, "submission")
@@ -230,7 +255,7 @@ func _mode_verify_commodity_detail(native: bool, filename: String, stage: String
 				private_free = private_free and not body.text.contains(local_id)
 	if not _mode_expect(panel != null and panel.is_visible_in_tree() and body != null and title != null and body.text == expected and private_free and body.get_theme_font_size("font_size") >= 16 and title.get_theme_font_size("font_size") >= 16 and body.text_overrun_behavior == TextServer.OVERRUN_NO_TRIMMING and body.autowrap_mode == TextServer.AUTOWRAP_WORD_SMART, stage + ": real RIGHT-down opens complete authorized sixteen-point body with no internal source or player identities"):
 		return false
-	if not _mode_expect(body.text.contains("本级基础生产 60 单位/分，基础需求 60 单位/分。") if native else (body.text.contains("10 单位/分钟") and not body.text.contains("商品经济候选")), stage + ": actual opened Body presents this mode's expected rate text"):
+	if not _mode_expect(body.text == expected and body.text.ends_with("\n".join(expected_effect)), stage + ": the real opened body shows the whole active-mode effect"):
 		return false
 	var hand_clip := _screen.find_child("HandScroll", true, false) as Control
 	var scroll := panel.find_child("ReadableCardDetailScroll", true, false) as ScrollContainer
@@ -525,7 +550,7 @@ func _mode_menu_action(action: String, stage: String) -> bool:
 	return true
 
 
-func _mode_return_to_idle_menu(stage: String) -> bool:
+func _mode_return_to_idle_menu(stage: String, previous_action: String) -> bool:
 	if not _mode_expect(str(_runtime.call("phase")) == "idle", stage + ": no game was started by the setup selection"):
 		return false
 	var close := _visible_button("StartOverlayClose")
@@ -533,12 +558,24 @@ func _mode_return_to_idle_menu(stage: String) -> bool:
 		_fail(stage + ": existing StartOverlayClose did not accept real pointer input")
 		return false
 	await _frames(4)
-	var menu := _visible_button("CommercialMenuButton")
-	if menu == null or not await _loop_click(menu, "mode_idle_header_menu_" + stage):
-		_fail(stage + ": original header Menu did not accept real pointer input")
+	var lobby := _mode_lobby()
+	var header_used := false
+	if lobby == null:
+		var menu := _visible_button("CommercialMenuButton")
+		if not _loop_control_live(menu) or not await _loop_click(menu, "mode_idle_header_menu_" + stage):
+			_fail(stage + ": the original header did not reopen the idle menu")
+			return false
+		header_used = true
+		await _frames(6)
+		lobby = _mode_lobby()
+	if not _mode_expect(is_instance_valid(lobby), stage + ": actual idle menu has reopened"):
 		return false
-	await _frames(6)
-	return _mode_expect(_mode_lobby() != null, stage + ": actual idle menu has reopened")
+	var opener := lobby.call("get_action_button", previous_action) as Button
+	var flow_phase := str(_flow.call("runtime_phase"))
+	var owner_phase := str(_runtime.call("phase"))
+	var focused := is_instance_valid(opener) and root.gui_get_focus_owner() == opener
+	_mode_stages.append({"stage": stage + "_returned_to_idle_lobby", "lobby": str(lobby.get_path()), "previous_action": previous_action, "opener": str(opener.get_path()) if is_instance_valid(opener) else "", "opener_focused": focused, "header_used": header_used, "flow_phase": flow_phase, "owner_phase": owner_phase})
+	return _mode_expect(focused and _loop_control_live(opener) and flow_phase == "idle" and owner_phase == "idle", stage + ": real Close returned to its live originating lobby action with no game started")
 
 
 func _mode_check_setup(expected_mode: String, stage: String) -> bool:
@@ -636,7 +673,7 @@ func _mode_start_and_observe(native: bool, stage: String) -> bool:
 	var witness: Dictionary = {"stage": stage, "Main": _application.get_instance_id(), "Flow": _flow.get_instance_id(), "Owner": _runtime.get_instance_id(), "phase": _runtime.call("phase"), "expected_native": native, "actual_policy": _runtime.get("_v076_commodity_policy"), "actual_Core_valid": is_instance_valid(_runtime.get("_v076_commodity_core")), "actual_Bridge_valid": is_instance_valid(_runtime.get("_v076_commodity_bridge")), "actual_session_nonempty": not str(_runtime.get("_v076_commodity_session")).is_empty(), "actual_enabled": _runtime.call("_v076_commodity_enabled"), "chapter_setup": chapter, "accepted_start_parameters": starts[0].parameters, "dynamic_standard_victory_target": victory_target, "map_scalars": {"accepted": map.get("accepted"), "map_seed": map.get("map_seed"), "region_count": map.get("region_count"), "map_id": map.get("map_id"), "map_fingerprint": map.get("map_fingerprint")}}
 	_mode_runs.append(witness)
 	if native:
-		return _mode_check_native(dto, witness)
+		return await _mode_check_native(dto, witness)
 	return _mode_check_legacy(dto, witness)
 
 
@@ -652,6 +689,69 @@ func _mode_wait_ready(stage: String) -> bool:
 	var ok := Time.get_ticks_msec() < deadline and bool(observed.get("ready", false))
 	ModeReady.note(_mode_readiness, stage + ("_ready" if ok else "_failed"), observed)
 	return _mode_expect(ok, stage + ": actual fixed getters show fully published same Main/Flow/Owner submission, no hold/pending/fault")
+
+
+func _mode_visible_owner_tooltip(node: Node) -> Label:
+	if node is Label:
+		var label := node as Label
+		if label.get_window() is PopupPanel and label.get_window().visible and label.is_visible_in_tree() and str(label.theme_type_variation).contains("Tooltip"):
+			return label
+	for child in node.get_children(true):
+		var found := _mode_visible_owner_tooltip(child)
+		if found != null:
+			return found
+	return null
+
+
+func _mode_hover_owner_feedback(tab: Control, witness: Dictionary) -> String:
+	var record := {"target":str(tab.get_path()), "label_source":tab.tooltip_text, "locale":TranslationServer.get_locale(), "raw": "", "image":{}}
+	witness["own_native_tab_hover"] = record
+	if not _loop_control_live(tab):
+		return ""
+	var initial_intents := _mode_intents.size()
+	var initial_receipts := _loop_receipts.size()
+	var point := tab.get_global_rect().get_center()
+	_push_mouse_motion(Vector2(4, 4), Vector2.ZERO)
+	await _frames(3)
+	_push_mouse_motion(point, Vector2.ZERO)
+	await _frames(2)
+	var hit_before := root.gui_get_hovered_control() == tab
+	var deadline := Time.get_ticks_msec() + 2200
+	var tip: Label
+	while Time.get_ticks_msec() < deadline:
+		tip = _mode_visible_owner_tooltip(root)
+		if tip != null and tip.text == tab.tooltip_text:
+			break
+		await create_timer(0.06).timeout
+	await RenderingServer.frame_post_draw
+	tip = _mode_visible_owner_tooltip(root)
+	var actual := ""
+	if tip != null:
+		var popup := tip.get_window()
+		actual = tip.tr(tip.text) if tip.can_auto_translate() else tip.text
+		var popup_rect := Rect2(Vector2(popup.position), Vector2(popup.size))
+		if not popup.is_embedded():
+			popup_rect.position -= Vector2(root.position)
+		var font := tip.get_theme_font("font")
+		var px := tip.get_theme_font_size("font_size")
+		var layout := tip.get_theme_stylebox("normal")
+		var available := tip.size - layout.get_minimum_size()
+		var lines := actual.split("\n")
+		var width := 0.0
+		for line: String in lines:
+			width = maxf(width, font.get_string_size(line,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x)
+		record.merge({"raw":tip.text, "actual":actual,"popup":str(popup.get_path()),"target_under_pointer":root.gui_get_hovered_control() == tab,"popup_in_root":root.get_visible_rect().encloses(popup_rect),"popup_rect":popup_rect,"label_size":tip.size,"text_space":available,"word_width":width,"lines":tip.get_line_count(),"visible_lines":tip.get_visible_line_count(),"point":point,"frame":Engine.get_process_frames(),"intents_before":initial_intents,"intents_after":_mode_intents.size(),"receipts_before":initial_receipts,"receipts_after":_loop_receipts.size()}, true)
+		if _mode_stills_enabled:
+			var image := popup.get_texture().get_image()
+			var filename := _capture_root.path_join("own-goods-tab-tooltip.png")
+			if image != null and image.get_size() == popup.size and not FileAccess.file_exists(filename) and image.save_png(filename) == OK:
+				record.image = {"path":filename,"sha256":FileAccess.get_sha256(filename),"width":image.get_width(),"height":image.get_height()}
+		record["source_hit_before_popup"] = hit_before
+		if not hit_before or not record.popup_in_root or tip.get_line_count() != tip.get_visible_line_count() or width > available.x + 1.0 or actual != tab.tooltip_text or (_mode_stills_enabled and record.image.is_empty()) or _mode_intents.size() != initial_intents or _loop_receipts.size() != initial_receipts:
+			actual = ""
+	_push_mouse_motion(Vector2(4, 4), Vector2.ZERO)
+	await _frames(2)
+	return actual
 
 
 func _mode_check_native(dto: Dictionary, witness: Dictionary) -> bool:
@@ -685,17 +785,33 @@ func _mode_check_native(dto: Dictionary, witness: Dictionary) -> bool:
 	if not _mode_expect(screen_economy.get("owner_id") == viewer and screen_economy.get("profile_id") == ModeProfile.PROFILE_ID and screen_economy.get("session_id") == dto.get("session_id"), "visible Screen commodity summary is bound to this actual own DTO and session"):
 		return false
 	var label := _screen.find_child("CommodityHandPreviewLabel", true, false) as Label
-	if not _mode_expect(_mode_readable_label(label) and label.text.contains("商品经济候选") and label.text.contains("生产0项／需求0项｜存0.00／已售0.00") and label.tooltip_text.contains("当前GDP 0.00；累计销售贡献 0.00 GDP") and label.tooltip_text.contains("没有手动放货操作"), "actual empty own DTO yields readable finite production/demand/stock/sales feedback without invented release or cash"):
+	var tab := _screen.get_node("%CommodityHandTabButton") as Button
+	var compact := _mode_size.x < 1180 or _mode_size.y < 820
+	var is_en := TranslationServer.get_locale().get_slice("_", 0) == "en"
+	var marker := "Goods economy" if is_en else "商品经济候选"
+	var summary := "Your Industry · Prod 0 / Demand 0 · Stock 0.00 / Sold 0.00" if is_en else "己方工业：生产0项／需求0项｜存0.00／已售0.00"
+	var detail := "Your Industry · Production sites 0, demand sites 0\nStock 0.00 · Produced 0.00 · Sold 0.00\nCurrent GDP 0.00 · GDP from all sales 0.00\nGoods move automatically along valid routes. No manual release." if is_en else "己方工业｜生产配置0项，需求配置0项\n现存商品0.00件，累计生产0.00件，累计售出0.00件\n当前GDP 0.00；累计销售贡献 0.00 GDP\n产销与仓库出入按已有合法路线自动进行；没有手动放货操作。"
+	var expected := detail
+	var surface: Control = label
+	if compact:
+		surface = tab
+		var nav := "Open your goods inventory to see your goods cards." if is_en else "打开商品库存；牌面详情只在库存页显示"
+		expected = nav + "\n" + marker + "\n" + detail
+	witness["own_feedback_before_assertion"] = {"locale":TranslationServer.get_locale(), "source":"goods_tab" if compact else "visible_preview", "label":label.text, "preview_visible":label.is_visible_in_tree(), "tab":tab.text,"tooltip":surface.tooltip_text, "expected":expected}
+	var visible_feedback := await _mode_hover_owner_feedback(surface,witness)
+	var mounted_ok := (not label.is_visible_in_tree() and tab.is_visible_in_tree()) if compact else (_mode_readable_label(label) and label.text.contains(marker) and label.text.contains(summary))
+	if not _mode_expect(mounted_ok and visible_feedback == expected and not visible_feedback.is_empty(), "actual empty own DTO yields readable finite production/demand/stock/sales feedback without invented release or cash"):
 		return false
-	var visible_feedback := label.text + "\n" + label.tooltip_text
+	if not compact:
+		visible_feedback = label.text + "\n" + visible_feedback
 	for player in _runtime.call("player_ids") as Array:
 		if str(player) != viewer and not _mode_expect(not visible_feedback.contains(str(player)), "visible own feedback does not disclose opponent identity: " + str(player)):
 			return false
 	witness["own_empty_inventory_counts"] = counts
 	witness["native_inventory_free_slots"] = inventory.free_slots
-	witness["own_feedback_actual_text"] = label.text
-	witness["own_feedback_actual_tooltip"] = label.tooltip_text
-	witness["own_feedback_rect"] = label.get_global_rect()
+	witness["own_feedback_actual_text"] = tab.text if compact else label.text
+	witness["own_feedback_actual_tooltip"] = surface.tooltip_text
+	witness["own_feedback_rect"] = surface.get_global_rect()
 	witness["privacy_scope"] = "actual empty genesis DTO and own feedback; populated warehouse/receipt privacy is separate contract/route QA"
 	return true
 
@@ -709,7 +825,7 @@ func _mode_check_legacy(dto: Dictionary, witness: Dictionary) -> bool:
 	var snapshot := _screen.get("_v075_snapshot") as Dictionary
 	var economy := snapshot.get("commodity_economy", {}) as Dictionary
 	var label := _screen.find_child("CommodityHandPreviewLabel", true, false) as Label
-	return _mode_expect(economy.is_empty() and label != null and not label.text.contains("商品经济候选") and label.tooltip_text.is_empty(), "fresh ordinary visible commodity panel drops the prior native marker and private tooltip")
+	return _mode_expect(economy.is_empty() and label != null and not label.text.contains("商品经济候选") and label.tooltip_text.is_empty() and not label.text.contains("Goods economy") and not str((_screen.get_node("%CommodityHandTabButton") as Button).tooltip_text).contains("Goods economy") and not str((_screen.get_node("%CommodityHandTabButton") as Button).tooltip_text).contains("商品经济候选"), "fresh ordinary visible commodity panel drops the prior native marker and private tooltip")
 
 
 func _mode_on_intent(intent: Dictionary) -> void:
@@ -781,7 +897,7 @@ func _finish() -> void:
 		"actual_visible_commodity_detail_witnesses": _mode_details,
 		"right_click_method_provenance": {"source": "tests/v076_natural_planet_first_layout_capture.gd", "source_sha256": "261025FC5F781EEDB9939B1967CDDA96591241E523F5390D31E7A27F149C6B3E", "methods": ["_pf_right_click:639", "_pf_wheel:335", "_pf_verify_real_detail:586-636"], "full_facility_state_hash_copied": false},
 		"actual_chinese_reason_constants": _mode_reason_map, "invalid_closed_mode_GUI_inputs_exercised": false,
-		"small_actual_viewport_stills": _mode_stills, "frame_readback_count": _mode_stills.size(),
+		"small_actual_viewport_stills": _mode_stills, "frame_readback_count": _mode_stills.size(), "additional_owner_popup_readbacks": 1 if not _mode_runs.is_empty() and not (_mode_runs[0].get("own_native_tab_hover", {}).get("image", {}) as Dictionary).is_empty() else 0,
 		"direct_gameplay_commands": 0, "direct_authority_writes": 0, "injected_cards_or_resources": 0,
 		"fixture_receipts_or_fake_progress": 0, "player_Save_Load_verified": false, "player_finished_restart_verified": false,
 		"visual_acceptance": false, "battle_FPS_verified": false, "human_fun_proven": false,

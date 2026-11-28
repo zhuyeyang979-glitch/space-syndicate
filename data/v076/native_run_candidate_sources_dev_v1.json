@@ -149,7 +149,7 @@
   },
   {
     "path": "scripts/ui/v074/v074_track_card_button.gd",
-    "sha256": "c65d5e19274d10299feaede9b645ddf2759cea50cad8263fbc853aab5a51dcfc"
+    "sha256": "9a83395836a34ec772d657a67b354fd14a4bd063bb7c2e11f48007638bc56ee5"
   },
   {
     "path": "scripts/ui/v075/v075_combat_player_surface.gd",
@@ -169,7 +169,7 @@
   },
   {
     "path": "scripts/ui/v075/v075_sample_game_screen.gd",
-    "sha256": "c343691c2be25781f52f44cf0af91967c62eae70c25c995c787234338fa8f4f5"
+    "sha256": "40b7ecf0b5062fae477f72d3fcef2595c2511a1cdcdf957526c0e89e3cc5acee"
   },
   {
     "path": "scripts/ui/v076/v076_chapter_goal_readable_layout.gd",
@@ -189,7 +189,7 @@
   },
   {
     "path": "scripts/ui/v076/v076_expanded_playfield_layout.gd",
-    "sha256": "b3475c9398bc1b7fe2f7bb01135ac8c005e98efea237ba8a15377685586bfaa3"
+    "sha256": "859a5af2b81436e7156f5353fdb151d843346b50ac4f4ea6b7fbc18ad860e2f5"
   },
   {
     "path": "scripts/ui/v076/v076_monster_confirm_edge_observer.gd",

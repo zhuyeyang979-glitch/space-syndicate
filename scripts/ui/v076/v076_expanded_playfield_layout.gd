@@ -53,6 +53,8 @@ var _last_error := ""
 var _toolbar: HBoxContainer
 var _toolbar_spacer: Control
 var _toolbar_focus_links: Array[Dictionary] = []
+var _supply_bottom_id: int = 0
+var _supply_header_id: int = 0
 var _panel_frames: Dictionary = {}
 var _panel_buttons: Dictionary = {}
 var _opened := {"roster": false, "feed": false, "public": false, "combat": true}
@@ -660,6 +662,74 @@ func refresh_panel_language() -> void:
 		request_layout()
 
 
+func _supply_tab_stops() -> Array[Control]:
+	var stops: Array[Control] = []
+	var rail := _screen.get("_track_rail") as Control
+	if not is_instance_valid(rail) or not rail.is_visible_in_tree():
+		return stops
+	for child in rail.get_children():
+		var card := child as V074TrackCardButton
+		if is_instance_valid(card) and not card.is_queued_for_deletion() and card.is_visible_in_tree() and card.focus_mode == Control.FOCUS_ALL:
+			stops.append(card)
+	return stops
+
+
+func suspend_supply_tab_order() -> int:
+	if not _enabled or _focus or _exiting:
+		return -1
+	var slot := -1
+	var focused := _screen.get_viewport().gui_get_focus_owner() as V074TrackCardButton
+	if is_instance_valid(focused) and focused.get_parent() == _screen.get("_track_rail"):
+		slot = int(focused.get_meta("track_local_slot_index", -1))
+	_unlink_toolbar_focus()
+	return slot
+
+
+func refresh_supply_tab_order(retired_slot: int = -1) -> void:
+	if not _enabled or _focus or _exiting:
+		return
+	_unlink_toolbar_focus()
+	_link_toolbar_focus()
+	if retired_slot < 0 or _screen.get_viewport().gui_get_focus_owner() != null:
+		return
+	# The original rail already restores focus on a same-batch purchase. Only
+	# recover a vacated focus when its actual button disappeared on rotation.
+	var next: Control = _supply_bottom_anchor()
+	for card: Control in _supply_tab_stops():
+		next = card
+		if int(card.get_meta("track_local_slot_index", -1)) >= retired_slot:
+			break
+	if is_instance_valid(next):
+		next.grab_focus()
+
+
+func refresh_supply_command_focus() -> void:
+	if not _enabled or _focus or _exiting:
+		return
+	var bottom := _supply_bottom_anchor()
+	var header := _supply_header_anchor()
+	var bottom_id := bottom.get_instance_id() if is_instance_valid(bottom) else 0
+	var header_id := header.get_instance_id() if is_instance_valid(header) else 0
+	if bottom_id != _supply_bottom_id or header_id != _supply_header_id:
+		refresh_supply_tab_order()
+
+
+func _supply_bottom_anchor() -> Button:
+	return _supply_focus_anchor(["%LockButton", "%FinishMaintenanceButton", "%CommodityHandTabButton", "%GeneralHandTabButton"])
+
+
+func _supply_header_anchor() -> Button:
+	return _supply_focus_anchor(["%CommercialMenuButton", "%GuideButton"])
+
+
+func _supply_focus_anchor(paths: Array) -> Button:
+	for path: String in paths:
+		var button := _screen.get_node_or_null(path) as Button
+		if is_instance_valid(button) and button.is_visible_in_tree() and not button.disabled and button.focus_mode == Control.FOCUS_ALL:
+			return button
+	return null
+
+
 func _link_toolbar_focus() -> void:
 	if not _toolbar_focus_links.is_empty():
 		return
@@ -674,18 +744,35 @@ func _link_toolbar_focus() -> void:
 		order.append(_panel_buttons[panel] as Button)
 	order.append(_toolbar.get_node("RestoreOriginalLayoutButton") as Button)
 	order.append(hand_tab)
+	_connect_tab_order(order)
+	# Join the existing bottom-hand and header loops. The Return-to-Hand
+	# edge above and the history-owned previous link on the header stay intact.
+	var supply_order: Array[Control] = []
+	var bottom := _supply_bottom_anchor()
+	var menu := _supply_header_anchor()
+	_supply_bottom_id = bottom.get_instance_id() if is_instance_valid(bottom) else 0
+	_supply_header_id = menu.get_instance_id() if is_instance_valid(menu) else 0
+	if is_instance_valid(bottom):
+		supply_order.append(bottom)
+	supply_order.append_array(_supply_tab_stops())
+	if is_instance_valid(menu):
+		supply_order.append(menu)
+	_connect_tab_order(supply_order)
+
+
+func _connect_tab_order(order: Array[Control]) -> void:
 	for i in range(order.size() - 1):
 		var first := order[i]
 		var second := order[i + 1]
-		_toolbar_focus_links.append({"first": first, "second": second, "next": first.focus_next, "previous": second.focus_previous})
+		_toolbar_focus_links.append({"first": weakref(first), "second": weakref(second), "next": first.focus_next, "previous": second.focus_previous})
 		first.focus_next = first.get_path_to(second)
 		second.focus_previous = second.get_path_to(first)
 
 
 func _unlink_toolbar_focus() -> void:
 	for link in _toolbar_focus_links:
-		var first := link["first"] as Control
-		var second := link["second"] as Control
+		var first := (link["first"] as WeakRef).get_ref() as Control
+		var second := (link["second"] as WeakRef).get_ref() as Control
 		if is_instance_valid(first):
 			first.focus_next = link["next"]
 		if is_instance_valid(second):

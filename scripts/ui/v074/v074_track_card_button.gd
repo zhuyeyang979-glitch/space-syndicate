@@ -168,7 +168,7 @@ func set_supply_details_available(enabled: bool) -> void:
 
 
 func _supply_detail_hint() -> String:
-	return "\n" + tr("右键查看完整详情") if _has_supply_details else ""
+	return "\n" + tr("右键或按 Shift+F10 查看详情", &"supply_inspection") if _has_supply_details else ""
 
 
 func _gui_input(event: InputEvent) -> void:

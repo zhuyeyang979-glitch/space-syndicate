@@ -322,6 +322,68 @@ func _pf_check_panel_copy(panel: String, button: Button, frame: Control, close: 
 	return _chapter_expect(locale in ["en", "zh"] and title.is_visible_in_tree() and _loop_control_live(close) and button.text == name_wanted and title.text == name_wanted and button.tooltip_text == tip_wanted and close.text == ("Collapse" if english else "收起") and close.tooltip_text == ("Close this panel." if english else "收起此面板。"), "actual dock toggle, panel title and close control present their localized text: " + panel)
 
 
+func _pf_supply_focus_targets() -> Array[Control]:
+	var targets: Array[Control] = []
+	var rail := _screen.find_child("TrackRail", true, false) as Control
+	if not is_instance_valid(rail) or not rail.is_visible_in_tree():
+		return targets
+	for child in rail.get_children():
+		var card := child as V074TrackCardButton
+		if is_instance_valid(card) and card.is_visible_in_tree() and not card.is_queued_for_deletion() and card.focus_mode == Control.FOCUS_ALL:
+			targets.append(card)
+	return targets
+
+
+func _pf_send_tab(reverse: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = KEY_TAB
+	event.physical_keycode = KEY_TAB
+	event.shift_pressed = reverse
+	event.pressed = true
+	Input.parse_input_event(event)
+	await process_frame
+	event = event.duplicate() as InputEventKey
+	event.pressed = false
+	Input.parse_input_event(event)
+	await process_frame
+
+
+func _pf_walk_supply_tabs(offers: Array[Control]) -> bool:
+	var bottom: Button
+	for name: String in ["%LockButton", "%FinishMaintenanceButton", "%CommodityHandTabButton", "%GeneralHandTabButton"]:
+		var candidate := _screen.get_node_or_null(name) as Button
+		if is_instance_valid(candidate) and candidate.is_visible_in_tree() and not candidate.disabled and candidate.focus_mode == Control.FOCUS_ALL:
+			bottom = candidate
+			break
+	var menu := _screen.get_node_or_null("%CommercialMenuButton") as Button
+	if not _chapter_expect(is_instance_valid(bottom) and _loop_control_live(menu), "live table command and header menu bound the supply section"):
+		return false
+	var seen: Dictionary = {}
+	while root.gui_get_focus_owner() != bottom:
+		var owner := root.gui_get_focus_owner()
+		var owner_id := owner.get_instance_id() if is_instance_valid(owner) else 0
+		if seen.has(owner_id) or seen.size() >= 200:
+			return _chapter_expect(false, "Tab did not reach the active table command")
+		seen[owner_id] = true
+		await _pf_send_tab(false)
+	var order: Array[Control] = [bottom]
+	order.append_array(offers)
+	order.append(menu)
+	var trace: Array = []
+	for reverse in [false, true]:
+		var targets := order.duplicate()
+		if reverse:
+			targets.reverse()
+		for i in range(1, targets.size()):
+			var expected := targets[i] as Control
+			await _pf_send_tab(reverse)
+			if not _chapter_expect(is_instance_valid(expected) and expected.is_visible_in_tree() and root.gui_get_focus_owner() == expected, "actual Tab reaches "+str(expected.name)+" in the active layout"):
+				return false
+			trace.append({"reverse":reverse, "path":str(expected.get_path())})
+	_pf_usability_evidence.append({"stage":"real_table_supply_menu_tabs", "physical_targets":trace})
+	return true
+
+
 func _pf_toolbar_focus_edges(require_links: bool) -> Array:
 	var order: Array[Control] = [_screen.get_node_or_null("%PlanetFirstLayoutButton") as Button]
 	for name in ["RosterPanelToggle", "FeedPanelToggle", "PublicPanelToggle", "CombatPanelToggle", "RestoreOriginalLayoutButton"]:
@@ -349,6 +411,11 @@ func _pf_check_toolbar_return() -> bool:
 	if not _chapter_expect(active_links.size() == 6 and _pf_original_focus_links.size() == 6, "visible toolbar and the first hand tab have six reciprocal native focus links"):
 		return false
 	if not _pf_check_view_copy(button, true, "toolbar_return"):
+		return false
+	var offers := _pf_supply_focus_targets()
+	if not _chapter_expect(not offers.is_empty(), "ordinary visible supply has focusable current cards"):
+		return false
+	if not await _pf_walk_supply_tabs(offers):
 		return false
 	var focus_record := {"button_down_owned_focus": false}
 	button.button_down.connect(func() -> void: focus_record["button_down_owned_focus"] = button.has_focus(), CONNECT_ONE_SHOT)

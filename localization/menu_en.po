@@ -3293,3 +3293,46 @@ msgstr "The generation pool contains %d%% normal cards and %d%% goods."
 msgctxt "supply_rotation"
 msgid "每次轮换，供给沿轨道向右移一格。"
 msgstr "Each rotation moves the supply one space to the right."
+
+msgctxt "supply_inspection"
+msgid "右键或按 Shift+F10 查看详情"
+msgstr "Right-click or press Shift+F10 for details."
+
+msgid "↑↓ 逐行滚动，PgUp / PgDn 翻页，Esc 返回供给牌"
+msgstr "Use Up or Down to scroll, Page Up or Page Down to turn a page, and Esc to return to this offer."
+
+msgctxt "supply_inspection"
+msgid "本商品的基础速率待确认。"
+msgstr "Base rates for this good are unconfirmed."
+
+msgctxt "supply_inspection"
+msgid "免费领取"
+msgstr "Claim for free"
+
+msgctxt "supply_inspection"
+msgid "领取后放入自己的五格商品库存。"
+msgstr "Goes to your five-slot goods inventory."
+
+msgctxt "supply_inspection"
+msgid "购买：%d 现金"
+msgstr "Buy: %d cash"
+
+msgctxt "supply_inspection"
+msgid "打出所需%s资产：%d"
+msgstr "Play cost in %s assets: %d"
+
+msgctxt "supply_inspection"
+msgid "购买后进入弃牌堆；洗牌并抽到手中后才可打出。"
+msgstr "Goes to your discard pile. You can play it after a reshuffle draws it into your hand."
+
+msgctxt "commodity_feedback"
+msgid "商品经济候选"
+msgstr "Goods economy"
+
+msgctxt "commodity_feedback"
+msgid "己方%s：生产%d项／需求%d项｜存%.2f／已售%.2f"
+msgstr "Your %s · Prod %d / Demand %d · Stock %.2f / Sold %.2f"
+
+msgctxt "commodity_feedback"
+msgid "己方%s｜生产配置%d项，需求配置%d项\n现存商品%.2f件，累计生产%.2f件，累计售出%.2f件\n当前GDP %.2f；累计销售贡献 %.2f GDP\n产销与仓库出入按已有合法路线自动进行；没有手动放货操作。"
+msgstr "Your %s · Production sites %d, demand sites %d\nStock %.2f · Produced %.2f · Sold %.2f\nCurrent GDP %.2f · GDP from all sales %.2f\nGoods move automatically along valid routes. No manual release."
