@@ -10918,6 +10918,17 @@ func _positive_int_field(source: Dictionary, field_name: String) -> bool:
 	)
 
 
+func _public_facilities_for_mission_preview(task_kind: String, target_region_id: String) -> Array:
+	var facilities := _public_occupied_facilities()
+	if task_kind != "assault_region" or get_script() != V075RuntimeOwner or _combat_owner.get_script() != V075CombatRuntimeOwner:
+		return facilities
+	# The native region mission validates only targets in the requested region.
+	# Keep their original public rows and order, including duplicate or destroyed entries.
+	return facilities.filter(func(row: Dictionary) -> bool:
+		return str(row.get("region_id", "")) == target_region_id
+	)
+
+
 func _military_option(
 	actor_id: String,
 	card: Dictionary,
@@ -10979,7 +10990,7 @@ func _military_option(
 			"target_region_id": target_region_id,
 			"target_monster_source_instance_id": target_monster_id,
 		},
-		_public_occupied_facilities()
+		_public_facilities_for_mission_preview(task_kind, target_region_id)
 	) as Dictionary
 	if not bool(preview.get("accepted", false)):
 		return {}
