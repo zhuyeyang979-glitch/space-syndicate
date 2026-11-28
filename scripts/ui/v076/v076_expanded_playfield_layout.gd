@@ -229,6 +229,13 @@ func floating_host() -> Control:
 	return self
 
 
+func roster_button_rect() -> Rect2:
+	var button := _panel_buttons.get("roster") as Button
+	if _enabled and is_instance_valid(button) and button.is_visible_in_tree():
+		return button.get_global_rect()
+	return Rect2()
+
+
 func get_supply_rect() -> Rect2:
 	return _last_snapshot.get("supply_rect", Rect2()) as Rect2
 

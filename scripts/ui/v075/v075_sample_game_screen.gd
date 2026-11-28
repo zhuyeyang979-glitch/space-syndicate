@@ -952,12 +952,14 @@ func _settle_planet_first_original_layout() -> void:
 		return
 	_apply_single_viewport_layout()
 	_resolve_combat_layout()
+	_sync_public_arrangement_source_anchors()
 	table_view_layout_settled.emit()
 
 
 func _on_planet_first_layout_applied(snapshot: Dictionary) -> void:
 	if _planet_first_candidate_enabled():
 		_single_viewport_layout_snapshot = snapshot.duplicate(true)
+		_sync_public_arrangement_source_anchors()
 		call_deferred("_fit_hand_cards_to_single_row")
 
 
@@ -10289,14 +10291,19 @@ func _sync_public_arrangement_source_anchors() -> void:
 		)
 	):
 		return
+	var roster_button := Rect2()
+	if _planet_first_candidate_enabled():
+		roster_button = _planet_first_layout.call("roster_button_rect")
 	var anchors := {}
-	for child_index in range(_roster_grid.get_child_count()):
-		if child_index == 0:
-			continue
+	for child_index in range(1, _roster_grid.get_child_count()):
 		var seat := _roster_grid.get_child(child_index) as Control
-		if seat == null or not seat.is_visible_in_tree():
+		if seat == null:
 			continue
-		anchors["ai_seat_%02d" % child_index] = seat.get_global_rect()
+		# When the seats are folded away, their visible Players button is the
+		# starting point for the same anonymous card backs.
+		var source := seat.get_global_rect() if seat.is_visible_in_tree() else roster_button
+		if source.has_area():
+			anchors["ai_seat_%02d" % child_index] = source
 	_central_public_action_arrangement.call(
 		"set_source_anchor_rects",
 		anchors
