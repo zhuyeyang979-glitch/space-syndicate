@@ -1130,18 +1130,18 @@ func _create_combat_observatory_window(
 	margin.add_child(rows)
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 4)
-	rows.add_child(header)
 	var select_button := Button.new()
 	select_button.name = "SelectWindow"
 	select_button.custom_minimum_size = Vector2(88.0, 25.0)
 	select_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	select_button.clip_text = true
+	select_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	select_button.text = _combat_observatory_event_title(event_kind)
 	_set_observatory_tooltip(select_button, "切换到此公开战斗观测窗")
 	select_button.pressed.connect(
 		_on_combat_observatory_window_selected.bind(receipt_id)
 	)
-	header.add_child(select_button)
+	rows.add_child(select_button)
+	rows.add_child(header)
 	var pin_button := Button.new()
 	pin_button.name = "PinWindow"
 	pin_button.custom_minimum_size = Vector2(48.0, 25.0)
@@ -1772,7 +1772,7 @@ func _combat_observatory_public_target(
 		animation_projection.get("target_region_label", "")
 	)
 	if not display_label.is_empty():
-		return "公开目标 · %s" % display_label
+		return tr("公开目标 · %s", &"battle_window") % display_label
 	for field_name in [
 		"target_region_id",
 		"destination_region_id",
@@ -1782,8 +1782,8 @@ func _combat_observatory_public_target(
 			str(payload.get(field_name, ""))
 		)
 		if not fallback.is_empty():
-			return "公开目标 · %s" % fallback
-	return "公开目标"
+			return tr("公开目标 · %s", &"battle_window") % fallback
+	return tr("公开目标", &"battle_window")
 
 
 func _combat_observatory_region_fallback(region_id: String) -> String:
@@ -1793,7 +1793,7 @@ func _combat_observatory_region_fallback(region_id: String) -> String:
 	var suffix := clean_id.trim_prefix("region.")
 	if suffix.is_empty() or not suffix.is_valid_int() or int(suffix) < 0:
 		return ""
-	return "区域 %s" % suffix
+	return tr("区域 %s", &"battle_window") % suffix
 
 
 func _combat_observatory_clean_public_label(value: Variant) -> String:
@@ -2604,17 +2604,21 @@ func _cue_summary(
 		"monster_moved":
 			return "怪兽沿公开路径移动"
 		"monster_trample_resolved":
-			return "践踏 %s · %d 伤害" % [
-				str(payload.get("region_id", "")),
-				int(payload.get(
-					"region_damage_budget",
-					payload.get("damage_amount", 0)
-				)),
-			]
+			var dealt := V075CombatPresentationConsumer.observed_damage(payload)
+			if dealt == 0:
+				return tr("未造成伤害")
+			if dealt > 0:
+				return tr("践踏 · %d 伤害", &"player_table") % dealt
+			return tr("已通过", &"player_table")
 		"monster_basic_attack":
-			return "基础攻击 · %d 伤害" % int(
-				payload.get("damage_amount", 0)
-			)
+			if payload.get("outcome") == "fizzled":
+				return tr("目标失效")
+			var dealt: Variant = payload.get("damage_amount")
+			if dealt is int and dealt == 0:
+				return tr("未造成伤害")
+			if dealt is int and dealt > 0:
+				return tr("基础攻击 · %d 伤害", &"player_table") % dealt
+			return tr("攻击已结算", &"player_table")
 		"monster_private_skill_resolved":
 			return "怪兽释放技能 · 公开效果已结算"
 		"monster_skill_cooldown_started":
@@ -2631,10 +2635,17 @@ func _cue_summary(
 			return "怪兽被摧毁"
 		"monster_withdrawn":
 			return "怪兽已撤回"
-		"military_region_assault":
-			return "军队完成地区攻击"
-		"military_monster_assault":
-			return "军队完成怪兽攻击"
+		"military_region_assault", "military_monster_assault":
+			var dealt := V075CombatPresentationConsumer.observed_damage(payload)
+			if payload.get("outcome") == "fizzled":
+				return tr("目标失效")
+			if dealt == 0:
+				return tr("未造成伤害")
+			if dealt > 0:
+				if event_kind == "military_region_assault":
+					return tr("地区突击 · 共 %d 伤害", &"battle_window") % dealt
+				return tr("对怪突击 · %d 伤害", &"battle_window") % dealt
+			return tr("攻击已结算", &"player_table")
 		"military_withdrawn":
 			return "军队任务完成 · 已撤离并弃置"
 		"facility_combat_damaged":

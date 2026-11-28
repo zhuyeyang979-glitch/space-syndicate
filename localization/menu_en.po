@@ -3713,3 +3713,95 @@ msgstr "Price %d cash · You have %d"
 
 msgid "正在呈现已结算的行动，请稍候再操作"
 msgstr "The last action is resolving. Please wait."
+
+msgctxt "battle_window"
+msgid "公开目标 · %s"
+msgstr "Target · %s"
+
+msgctxt "battle_window"
+msgid "公开目标"
+msgstr "Public target"
+
+msgctxt "battle_window"
+msgid "区域 %s"
+msgstr "Region %s"
+
+msgctxt "battle_window"
+msgid "对怪突击 · %d 伤害"
+msgstr "Monster assault · %d damage"
+
+msgctxt "battle_phase"
+msgid "蓄力"
+msgstr "Windup"
+
+msgctxt "battle_phase"
+msgid "施放"
+msgstr "Attack"
+
+msgctxt "battle_phase"
+msgid "命中"
+msgstr "Hit"
+
+msgctxt "battle_phase"
+msgid "生效"
+msgstr "Resolved"
+
+msgctxt "battle_phase"
+msgid "未造成伤害"
+msgstr "No damage"
+
+msgctxt "battle_phase"
+msgid "目标失效"
+msgstr "Target unavailable"
+
+msgctxt "battle_phase"
+msgid "护甲吸收"
+msgstr "Armor absorbed"
+
+msgctxt "battle_phase"
+msgid "状态更新"
+msgstr "Result"
+
+msgctxt "battle_phase"
+msgid "结算"
+msgstr "Resolved"
+
+msgctxt "battle_status"
+msgid "行动中"
+msgstr "Active"
+
+msgctxt "battle_status"
+msgid "已击倒"
+msgstr "Downed"
+
+msgctxt "battle_status"
+msgid "已击毁"
+msgstr "Destroyed"
+
+msgctxt "battle_status"
+msgid "已撤回"
+msgstr "Withdrawn"
+
+msgctxt "battle_status"
+msgid "已受损"
+msgstr "Damaged"
+
+msgctxt "battle_status"
+msgid "目标失效"
+msgstr "Target unavailable"
+
+msgctxt "battle_status"
+msgid "结果已更新"
+msgstr "Updated"
+
+msgctxt "battle_stage"
+msgid "总伤害 %d"
+msgstr "Total damage %d"
+
+msgctxt "battle_stage"
+msgid "未公布伤害"
+msgstr "Damage unreported"
+
+msgctxt "battle_window"
+msgid "地区突击 · 共 %d 伤害"
+msgstr "Region assault · %d total damage"

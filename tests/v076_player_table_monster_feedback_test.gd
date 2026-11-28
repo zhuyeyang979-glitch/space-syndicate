@@ -190,6 +190,54 @@ func _map_contract(with_facilities: bool) -> void:
 	screen.free()
 
 
+func _battle_window_copy_case() -> void:
+	var previous := TranslationServer.get_locale()
+	var surface := V075CombatPlayerSurface.new()
+	for language: String in ["en", "zh_Hans"]:
+		TranslationServer.set_locale(language)
+		var actual := {}
+		for amount: int in [0, 2]:
+			var facts := {"region_id":"region.012", "region_damage_budget":5, "allocated_damage":amount}
+			var summary := surface._cue_summary("monster_trample_resolved", facts)
+			var expected := ("No damage" if language == "en" else "未造成伤害") if amount == 0 else ("Trample · 2 damage" if language == "en" else "践踏 · 2 伤害")
+			check(summary.contains(expected) and not summary.contains("5"), language + " trample amount " + str(amount) + ": " + summary)
+			actual[str(amount)] = summary
+		var unknown := surface._cue_summary("monster_trample_resolved", {"region_damage_budget":5, "region_id":"region.012"})
+		check(not unknown.contains("5") and not unknown.contains("0"), language + " undisclosed damage: " + unknown)
+		var melee := surface._cue_summary("monster_basic_attack", {"damage_amount":2})
+		var army := surface._cue_summary("military_monster_assault", {"allocated_damage":3, "damage_amount":3})
+		var region := surface._combat_observatory_public_target({}, {"target_region_label":"Region 13"})
+		if language == "en":
+			check(melee == "Basic attack · 2 damage" and army == "Monster assault · 3 damage" and region == "Target · Region 13", "English public window: " + melee + " / " + army + " / " + region)
+		actual.merge({"unknown":unknown, "melee":melee, "army":army, "target":region})
+		rows["battle_window_" + language] = actual
+		for kind: String in ["military_monster_assault", "military_region_assault"]:
+			var kind_region := kind == "military_region_assault"
+			var dealt := 5 if kind_region else 3
+			var public_facts := {"status":"withdrawn", "outcome":"resolved", "target_kind":"region" if kind_region else "monster", "allocated_damage":dealt, "damage_amount":dealt}
+			var stage := Stage.instantiate() as V076CombatAttackStage
+			root.add_child(stage)
+			stage.play(kind, public_facts, 800)
+			stage._show_impact()
+			var name_rect := (stage.get_node("%TargetName") as Label).get_global_rect()
+			var number_rect := (stage.get_node("%DamageNumber") as Label).get_global_rect()
+			check(not name_rect.intersects(number_rect), language + " " + kind + ": damage obscures defender name")
+			stage.finish_now()
+			var actor: String = (stage.get_node("%SourceState") as Label).text
+			var target: String = (stage.get_node("%TargetState") as Label).text
+			var expected_target := ("Total damage 5" if kind_region else "Damage 3") if language == "en" else ("总伤害 5" if kind_region else "伤害 3")
+			var expected_actor := "Withdrawn" if language == "en" else "已撤回"
+			var summary := surface._cue_summary(kind, public_facts)
+			if kind_region:
+				var expected_summary := "Region assault · 5 total damage" if language == "en" else "地区突击 · 共 5 伤害"
+				check(summary == expected_summary, language + " artillery summary: " + summary)
+			check(actor == expected_actor and target == expected_target, language + " " + kind + " actor/target: " + actor + " / " + target)
+			rows[language + "_" + kind] = {"source":actor, "target":target, "public_amount":dealt, "public_mission_status":"withdrawn", "summary":summary}
+			stage.free()
+	TranslationServer.set_locale(previous)
+	surface.free()
+
+
 func _run() -> void:
 	output = OS.get_environment("V076_COMBAT_CAPTURE_ROOT").replace("\\", "/")
 	read_frames = OS.get_environment("V076_COMBAT_NO_FRAME_READBACK") != "1"
@@ -198,6 +246,7 @@ func _run() -> void:
 		quit(2)
 		return
 	root.size = Vector2i(800, 480)
+	_battle_window_copy_case()
 	for profile in ["ground_trample","flying_no_trample","teleport_no_trample"]:
 		rows[profile] = _rule_case(profile)
 		_movement_map_case(profile)

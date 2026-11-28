@@ -15151,7 +15151,7 @@ func _append_combat_cue_layers(
 				"target_region_id": to_region_id,
 			})
 	elif event_kind == "monster_trample_resolved":
-		var dealt := _public_trample_damage(payload)
+		var dealt := V075CombatPresentationConsumer.observed_damage(payload)
 		if dealt > 0 and centers.has(target_region_id):
 			effects.append({
 				"v075_combat_presentation": true,
@@ -15265,14 +15265,6 @@ func _combat_map_cue_title(event_kind: String) -> String:
 	return "怪兽"
 
 
-func _public_trample_damage(payload: Dictionary) -> int:
-	for key in ["allocated_damage", "damage_amount"]:
-		var amount: Variant = payload.get(key)
-		if amount is int and amount >= 0:
-			return int(amount)
-	return -1
-
-
 func _combat_map_cue_summary(
 	event_kind: String,
 	payload: Dictionary
@@ -15307,7 +15299,7 @@ func _combat_map_cue_summary(
 				details.append(region)
 			if payload.get("distance_milli_arc") is int:
 				details.append(tr("路程 %d 毫弧", &"player_table") % int(payload.distance_milli_arc))
-			var dealt := _public_trample_damage(payload)
+			var dealt := V075CombatPresentationConsumer.observed_damage(payload)
 			if dealt > 0:
 				details.append(tr("践踏 · %d 伤害", &"player_table") % dealt)
 			elif dealt == 0:

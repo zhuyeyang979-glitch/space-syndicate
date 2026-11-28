@@ -249,6 +249,14 @@ func debug_snapshot() -> Dictionary:
 	}
 
 
+static func observed_damage(payload: Dictionary) -> int:
+	for key in ["allocated_damage", "damage_amount"]:
+		var amount: Variant = payload.get(key)
+		if amount is int and amount >= 0:
+			return int(amount)
+	return -1
+
+
 func _build_public_cue(receipt: Dictionary) -> Dictionary:
 	var receipt_id := str(receipt.get("presentation_receipt_id", ""))
 	var event_kind := str(receipt.get("presentation_kind", ""))

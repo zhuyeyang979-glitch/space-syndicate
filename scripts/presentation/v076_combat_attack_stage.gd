@@ -383,7 +383,7 @@ func _configure_hp(bar: ProgressBar, label: Label, facts: Dictionary, is_target:
 	if is_target and _valid_nonnegative_int(_payload, "damage_before"):
 		label.text = "损伤 %d" % int(_payload.get("damage_before"))
 	elif not str(facts.get("status", "")).is_empty():
-		label.text = _status_text(str(facts.get("status")))
+		label.text = tr(_status_text(str(facts.get("status"))), &"battle_status")
 	else:
 		label.text = "公开目标" if is_target else "准备行动"
 
@@ -450,7 +450,7 @@ func _v076_cpu_body_layout_actors() -> void:
 		return
 	var width := maxf(_arena.size.x, 260.0)
 	var actor_width := clampf(width * 0.33, 85.0, 150.0)
-	var actor_size := Vector2(actor_width, 142.0)
+	var actor_size := Vector2(actor_width, 152.0)
 	_source_actor.size = actor_size
 	_target_actor.size = actor_size
 	_source_actor.pivot_offset = actor_size * 0.5
@@ -465,7 +465,7 @@ func _v076_cpu_body_layout_actors() -> void:
 
 
 func _set_phase(label: String, phase: String) -> void:
-	_phase_label.text = tr(label)
+	_phase_label.text = tr(label, &"battle_phase")
 	_phase_samples.append({
 		"phase": phase,
 		"elapsed_msec": Time.get_ticks_msec(),
@@ -542,12 +542,13 @@ func _show_impact() -> void:
 		impact_caption = "生效"
 	elif _no_damage:
 		impact_caption = "护甲吸收" if int(_payload.get("armor_absorbed", 0)) > 0 else "未造成伤害"
-	_set_phase(tr(impact_caption), "impact")
+	_set_phase(impact_caption, "impact")
 	if not _is_fizzle and not _is_non_attack:
 		var damage := _public_amount()
 		_damage.visible = damage > 0
 		_damage.text = ("+%d" if _is_support else "−%d") % damage if damage > 0 else ""
-		_damage.position = Vector2(_target_home.x + _target_actor.size.x * 0.30, 23.0)
+		var portrait := _target_image.get_rect()
+		_damage.position = _target_home + portrait.get_center() - _damage.size * 0.5
 		_damage.modulate = Color("#84e5ae") if _is_support else Color("#ffe4a3")
 
 
@@ -573,10 +574,21 @@ func _show_state() -> void:
 		_target_state.text = "损伤 %d" % int(_payload.get("damage_after"))
 	elif _is_fizzle:
 		_target_state.text = "目标失效"
+	elif _event_kind in ["military_monster_assault", "military_region_assault"]:
+		# The mission's withdrawal describes the attacker. Its public allocation
+		# describes the attack target without inventing an HP or status change.
+		var dealt := V075CombatPresentationConsumer.observed_damage(_payload)
+		if dealt > 0:
+			var pattern := "总伤害 %d" if _event_kind == "military_region_assault" else "伤害 %d"
+			_target_state.text = tr(pattern, &"battle_stage") % dealt
+		elif dealt == 0:
+			_target_state.text = tr("未造成伤害")
+		else:
+			_target_state.text = tr("未公布伤害", &"battle_stage")
 	elif _payload.has("status"):
-		_target_state.text = _status_text(str(_payload.get("status")))
+		_target_state.text = tr(_status_text(str(_payload.get("status"))), &"battle_status")
 	elif _payload.has("facility_damage_state"):
-		_target_state.text = _status_text(str(_payload.get("facility_damage_state")))
+		_target_state.text = tr(_status_text(str(_payload.get("facility_damage_state"))), &"battle_status")
 	elif _public_amount() >= 0:
 		_target_state.text = tr("效果 %d" if _is_support else "伤害 %d", &"battle_stage") % _public_amount() if _public_amount() > 0 else tr("未造成伤害")
 	_set_phase("状态更新", "state")
