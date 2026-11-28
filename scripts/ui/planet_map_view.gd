@@ -1400,9 +1400,9 @@ func _v076_cpu_body_update_sceneized_projection_nodes_immediate() -> void:
 	_sync_projection_metrics_for_query()
 	_sync_underlay_components()
 	var compact_nonselected := _sceneized_nonselected_labels_compact()
-	var label_positions := _district_label_positions(compact_nonselected)
 	var city_compact := not _should_draw_table_token_labels()
 	var city_positions := _city_marker_screen_positions(city_compact)
+	var label_positions := _district_label_positions(compact_nonselected, city_positions, city_compact)
 	for index in range(districts.size()):
 		var entry := districts[index] as Dictionary
 		var center_projection := _sceneized_world_projection(entry.get("center", Vector2.ZERO))
@@ -1647,9 +1647,9 @@ func _sync_district_nodes(reused_nodes: Array[Node] = []) -> void:
 	if district_layer == null:
 		return
 	var compact_nonselected := _sceneized_nonselected_labels_compact()
-	var label_positions := _district_label_positions(compact_nonselected)
 	var city_compact := not _should_draw_table_token_labels()
 	var city_positions := _city_marker_screen_positions(city_compact)
+	var label_positions := _district_label_positions(compact_nonselected, city_positions, city_compact)
 	for index in range(districts.size()):
 		var entry: Dictionary = districts[index]
 		var center_projection := _sceneized_world_projection(entry.get("center", Vector2.ZERO))
@@ -1816,9 +1816,18 @@ func _sceneized_nonselected_labels_compact() -> bool:
 	return _sceneized_overview_compact() or _map_detail_reduced() or size.y < 320.0
 
 
-func _district_label_positions(compact_nonselected: bool) -> Dictionary:
+func _district_label_positions(compact_nonselected: bool, city_positions: Dictionary, city_compact: bool) -> Dictionary:
 	var result := {}
 	var occupied: Array[Rect2] = []
+	# Keep built facilities legible during camera movement and in the settled view.
+	# Labels already search for the nearest free space around their own region.
+	var marker_size := SpaceSyndicatePlanetCityMarker.COMPACT_SIZE if city_compact else SpaceSyndicatePlanetCityMarker.DETAIL_SIZE
+	for index: int in city_positions:
+		var marker := city_markers[index] as Dictionary
+		if marker.get("facility_type", "city") not in ["warehouse", "factory", "market"]:
+			continue
+		var center: Vector2 = city_positions[index]
+		occupied.append(Rect2(center - marker_size * 0.5, marker_size))
 	var ordered_indices: Array[int] = []
 	if selected_district >= 0 and selected_district < districts.size():
 		ordered_indices.append(selected_district)
@@ -1905,7 +1914,8 @@ func _district_label_intersection_count() -> int:
 
 
 func _overview_district_label_positions() -> Dictionary:
-	return _district_label_positions(true)
+	var city_compact := not _should_draw_table_token_labels()
+	return _district_label_positions(true, _city_marker_screen_positions(city_compact), city_compact)
 
 
 func _city_marker_screen_positions(compact: bool) -> Dictionary:

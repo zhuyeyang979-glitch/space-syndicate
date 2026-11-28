@@ -129,7 +129,7 @@
   },
   {
     "path": "scripts/ui/planet_map_view.gd",
-    "sha256": "e7b2edca3de41dd61847e91dbcb6225388bafe1e0ddedd2a6cade15502234acc"
+    "sha256": "ed218c467b33a13e993bbcc60483b88219952ff0e97aa6bf0fa7c964395a91a0"
   },
   {
     "path": "scripts/ui/v073/v073_playtest_questionnaire.gd",
