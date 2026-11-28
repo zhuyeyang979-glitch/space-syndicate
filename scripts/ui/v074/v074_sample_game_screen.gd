@@ -1396,14 +1396,11 @@ func _build_track_vacancy_slot(
 	style.set_corner_radius_all(4)
 	vacancy.add_theme_stylebox_override("panel", style)
 
-	var center := CenterContainer.new()
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vacancy.add_child(center)
 	var labels := VBoxContainer.new()
 	labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	labels.alignment = BoxContainer.ALIGNMENT_CENTER
 	labels.add_theme_constant_override("separation", 4)
-	center.add_child(labels)
+	vacancy.add_child(labels)
 
 	var status := Label.new()
 	status.text = "已取走"

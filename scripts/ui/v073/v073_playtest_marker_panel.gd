@@ -15,6 +15,7 @@ const SAFE_MARGIN := 12.0
 var _last_viewport_size := Vector2(1600.0, 960.0)
 var _last_layout_mode := "REGULAR_DESKTOP"
 var _top_inset := 92.0
+var _in_planet_footer := false
 
 
 func _ready() -> void:
@@ -42,7 +43,17 @@ func apply_safe_layout(
 		SAFE_MARGIN,
 		minf(_top_inset, maxf(SAFE_MARGIN, viewport_size.y - desired_size.y - SAFE_MARGIN))
 	)
+	if _in_planet_footer:
+		# The planet layout reserves a 42 px footer under the hand and supply.
+		position.y = maxf(0.0, viewport_size.y - size.y - 4.0)
 	z_index = 80
+
+
+func set_planet_footer(enabled: bool) -> void:
+	if _in_planet_footer == enabled:
+		return
+	_in_planet_footer = enabled
+	_refresh_safe_layout()
 
 
 func set_temporarily_hidden(hidden: bool) -> void:

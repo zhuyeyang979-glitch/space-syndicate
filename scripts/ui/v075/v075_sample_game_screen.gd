@@ -914,6 +914,8 @@ func _toggle_planet_first_layout() -> void:
 
 func _on_planet_first_candidate_changed(enabled: bool) -> void:
 	ReadableCardDetail.close_for(self)
+	if is_instance_valid(_marker_panel):
+		_marker_panel.call("set_planet_footer", enabled)
 	_apply_planet_first_card_readability(enabled)
 	if not enabled and is_instance_valid(_planet_focus_zoom):
 		_planet_focus_zoom.call("set_candidate_enabled", false)
