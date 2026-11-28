@@ -3336,3 +3336,93 @@ msgstr "Your %s · Prod %d / Demand %d · Stock %.2f / Sold %.2f"
 msgctxt "commodity_feedback"
 msgid "己方%s｜生产配置%d项，需求配置%d项\n现存商品%.2f件，累计生产%.2f件，累计售出%.2f件\n当前GDP %.2f；累计销售贡献 %.2f GDP\n产销与仓库出入按已有合法路线自动进行；没有手动放货操作。"
 msgstr "Your %s · Production sites %d, demand sites %d\nStock %.2f · Produced %.2f · Sold %.2f\nCurrent GDP %.2f · GDP from all sales %.2f\nGoods move automatically along valid routes. No manual release."
+
+msgid "星际商业与战斗"
+msgstr "Interstellar trade and combat"
+
+msgid "新游戏 · 创建星球"
+msgstr "New Game · Create a Planet"
+
+msgid "种子"
+msgstr "Seed"
+
+msgid "随机"
+msgstr "Randomize"
+
+msgid "复制"
+msgstr "Copy"
+
+msgid "玩家"
+msgstr "Players"
+
+msgid "地理"
+msgstr "Terrain"
+
+msgid "陆海"
+msgstr "Land / sea"
+
+msgid "简洁"
+msgstr "Simple"
+
+msgid "标准"
+msgstr "Standard"
+
+msgid "复杂"
+msgstr "Complex"
+
+msgid "大陆"
+msgstr "Continents"
+
+msgid "均衡"
+msgstr "Balanced"
+
+msgid "群岛"
+msgstr "Archipelago"
+
+msgid "%d 个区域 · %s · %s"
+msgstr "%d regions · %s · %s"
+
+msgid "重新预览"
+msgstr "Refresh preview"
+
+msgid "经济模式"
+msgstr "Economy"
+
+msgid "标准局 · 基础经济"
+msgstr "Basic Economy"
+
+msgid "标准局 · 真实商品经济（候选）"
+msgstr "Commodity Economy (Preview)"
+
+msgid "基础经济：设施收益受昼夜与区域完整度影响。"
+msgstr "Daylight and region integrity affect facility output."
+
+msgid "开始游戏"
+msgstr "Start Game"
+
+msgid "本局仅支持新游戏；暂不支持中途保存"
+msgstr "New games only. Mid-game saving is unavailable."
+
+msgid "生成自然体验用种子"
+msgstr "Generate a random map seed."
+
+msgid "复制当前地图种子"
+msgstr "Copy the current map seed."
+
+msgid "按当前设置重新生成权威地图预览"
+msgstr "Regenerate the map preview with these settings."
+
+msgid "候选模式只在新局显式选择；普通菜单每次回到旧标准经济。"
+msgstr "Select the preview economy for this game. New games default to the basic economy."
+
+msgid "使用当前标准经济与终局规则；教学章节进度单独保存。"
+msgstr "Use the standard economy and victory rules. Tutorial progress is saved separately."
+
+msgid "仅支持新局｜全场设施行动达到本局目标后结算；按设施→资产→座位判胜。"
+msgstr "Reach the table’s facility-action goal to end the game. Rank by facilities, then assets, then seat order."
+
+msgid "真实商品经济（候选）使用实际生产、需求、仓储和物流。全场设施行动达到本局目标后结算；胜者按设施数、资产总量、座位顺序比较，GDP不直接判胜。当前仅支持新局，不支持中途保存/读取。"
+msgstr "Produce, store and ship goods to meet demand. The game ends at the table’s facility-action goal. Rank by facilities, then assets, then seat order. GDP does not decide the winner. Mid-game saves are unavailable."
+
+msgid "候选仅支持新局；暂不支持中途保存/读取。"
+msgstr "Start a new game to use the preview economy. Mid-game saves are unavailable."

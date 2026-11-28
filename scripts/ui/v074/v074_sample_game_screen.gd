@@ -1459,17 +1459,12 @@ func apply_receipt(receipt: Dictionary) -> void:
 		_preview_receipt = (
 			receipt.get("map_genesis_receipt", {}) as Dictionary
 		).duplicate(true)
-		_preview_label.text = "%d 个区域 · %s · %s" % [
-		int(_preview_receipt.get("region_count", 0)),
-		_metadata_option_label(str((_preview_receipt.get("request", {}) as Dictionary).get(
-			"geography_complexity",
-			""
-		))),
-		_metadata_option_label(str((_preview_receipt.get("request", {}) as Dictionary).get(
-			"land_ocean_profile",
-			""
-		))),
-	]
+		var request := _preview_receipt.get("request", {}) as Dictionary
+		_preview_label.text = tr("%d 个区域 · %s · %s") % [
+			int(_preview_receipt.get("region_count", 0)),
+			_metadata_option_label(str(request.get("geography_complexity", ""))),
+			_metadata_option_label(str(request.get("land_ocean_profile", ""))),
+		]
 		_apply_preview_planet()
 
 
@@ -1532,14 +1527,14 @@ func _populate_metadata_option(
 
 
 func _metadata_option_label(value: String) -> String:
-	return str({
+	return tr(str({
 		"SIMPLE": "简洁",
 		"STANDARD": "标准",
 		"COMPLEX": "复杂",
 		"CONTINENTAL": "大陆",
 		"BALANCED": "均衡",
 		"ARCHIPELAGO": "群岛",
-	}.get(value, value))
+	}.get(value, value)))
 
 func _configure_planet_shell() -> void:
 	if _planet_board.has_method("set_board_state"):
