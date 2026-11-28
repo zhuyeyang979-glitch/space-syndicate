@@ -3426,3 +3426,78 @@ msgstr "Produce, store and ship goods to meet demand. The game ends at the table
 
 msgid "候选仅支持新局；暂不支持中途保存/读取。"
 msgstr "Start a new game to use the preview economy. Mid-game saves are unavailable."
+
+msgid "本局体验"
+msgstr "Match feedback"
+
+msgid "1 = 非常不同意，7 = 非常同意。点击滑块或用左右键评分，按回车可确认当前分值。未作答的题目留空。问卷可跳过，仅保存在本地。"
+msgstr "Rate each statement from 1 (strongly disagree) to 7 (strongly agree). Click a slider or use the arrow keys. Press Enter to select the current value. You can leave questions unanswered or skip the form. Your feedback stays on this computer."
+
+msgid "未作答"
+msgstr "Unanswered"
+
+msgid "规则是否容易理解"
+msgstr "The rules were easy to understand."
+
+msgid "第一回合是否知道该做什么"
+msgstr "I knew what to do on my first turn."
+
+msgid "六色资产是否容易理解"
+msgstr "I understood how the six asset colors worked."
+
+msgid "统一轨是否容易理解"
+msgstr "I understood how the shared supply worked."
+
+msgid "出牌目标是否容易选择"
+msgstr "I could choose a target for my cards easily."
+
+msgid "行动排序是否有策略感"
+msgstr "The order of my actions mattered."
+
+msgid "Fizzle 是否公平"
+msgstr "It felt fair when a card had no effect."
+
+msgid "隐藏首位是否公平"
+msgstr "It felt fair to keep the first seat hidden."
+
+msgid "30 秒是否足够"
+msgstr "Thirty seconds was enough time to plan my actions."
+
+msgid "我能接受本局的结算等待时间"
+msgstr "I was comfortable with how long it took to resolve the actions."
+
+msgid "AI 是否看起来合理"
+msgstr "The AI players' choices made sense."
+
+msgid "UI 是否容易读取"
+msgstr "The interface was easy to read."
+
+msgid "整局是否有趣"
+msgstr "I enjoyed the match."
+
+msgid "是否愿意再玩一局"
+msgstr "I would play another match."
+
+msgid "最有趣的时刻"
+msgstr "What was the most fun?"
+
+msgid "最困惑的地方"
+msgstr "What was the most confusing?"
+
+msgid "最挫败的地方"
+msgstr "What was the most frustrating?"
+
+msgid "最想修改的一条规则"
+msgstr "Which rule would you most like to change?"
+
+msgid "期望的单局时长"
+msgstr "How long would you like a match to last?"
+
+msgid "可选"
+msgstr "Optional"
+
+msgid "例如：45 分钟"
+msgstr "e.g. 45 minutes"
+
+msgid "提交并导出"
+msgstr "Submit and export"
