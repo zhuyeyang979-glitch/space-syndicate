@@ -108,6 +108,7 @@ var _combat_observatory_windows: Dictionary = {}
 # UI intent is retained in each receipt record; application modals only mask Window visibility.
 var _combat_observatory_application_modals: Array[Control] = []
 var _combat_observatory_application_modal_visible := false
+var _target_picker: Control
 var _combat_observatory_order: Array[String] = []
 var _combat_observatory_tweens: Dictionary = {}
 var _combat_observatory_finished_ids: Dictionary = {}
@@ -770,7 +771,9 @@ func _automatic_combat_popup_position(popup: Window, preferred: Vector2i, compac
 	var viewport := get_viewport_rect()
 	for entry: Dictionary in _combat_observatory_windows.values():
 		var other := entry.get("popup_window") as Window
-		if not is_instance_valid(other) or other == popup or not other.visible or not other.is_embedded():
+		if not is_instance_valid(other) or other == popup or not other.is_embedded():
+			continue
+		if not entry.get("popped_out", false) or entry.get("hidden", false) or (not other.visible and not _combat_popup_is_masked(other)):
 			continue
 		var margin := maxi(0, other.get_theme_constant("resize_margin"))
 		var title := maxi(0, other.get_theme_constant("title_height"))
@@ -1917,6 +1920,12 @@ func _bind_combat_observatory_application_modals() -> void:
 			"OverlayLayer/CommercialShellSurfaceLayer/MenuModalOverlay"
 		) as Control
 		if is_instance_valid(menu):
+			_target_picker = ancestor.get_node_or_null(
+				"PlaytestUtilityLayer/PlaytestSafeArea/V074TargetRailFloat/V074VirtualizedTargetRail"
+			) as Control
+			if is_instance_valid(_target_picker):
+				_target_picker.visibility_changed.connect(_sync_combat_picker_visibility, CONNECT_DEFERRED)
+				_target_picker.item_rect_changed.connect(_sync_combat_picker_visibility, CONNECT_DEFERRED)
 			for modal_path in [
 				"OverlayLayer/CommercialShellSurfaceLayer/MenuModalOverlay",
 				"OverlayLayer/StartOverlay",
@@ -1940,21 +1949,35 @@ func _sync_combat_observatory_application_modal_visibility() -> void:
 	if modal_visible == _combat_observatory_application_modal_visible:
 		return
 	_combat_observatory_application_modal_visible = modal_visible
-	for record_variant in _combat_observatory_windows.values():
-		var record := record_variant as Dictionary
-		var popup := record.get("popup_window", null) as Window
-		if not is_instance_valid(popup):
+	_sync_combat_picker_visibility()
+
+
+func _sync_combat_picker_visibility() -> void:
+	for record: Dictionary in _combat_observatory_windows.values():
+		var popup := record.get("popup_window") as Window
+		if not is_instance_valid(popup) or not record.get("popped_out", false) or record.get("hidden", false):
 			continue
-		if modal_visible:
-			# Embedded Windows route input before root Control CanvasLayers. Mask
-			# their visibility, preserving the panel, live Tween and all user intent.
-			popup.hide()
-		elif bool(record.get("popped_out", false)) and not bool(record.get("hidden", false)):
+		if _combat_popup_is_masked(popup):
+			if popup.visible:
+				popup.hide()
+		elif not popup.visible:
 			_show_observatory_popup_without_focus(popup)
 
 
-func _show_observatory_popup(popup: Window) -> void:
+func _combat_popup_is_masked(popup: Window) -> bool:
 	if _combat_observatory_application_modal_visible:
+		return true
+	if not is_instance_valid(_target_picker) or not _target_picker.is_visible_in_tree() or _target_picker.call("is_collapsed"):
+		return false
+	# Embedded windows receive clicks before the table's Control layers.
+	var margin := maxi(0, popup.get_theme_constant("resize_margin"))
+	var title := maxi(0, popup.get_theme_constant("title_height"))
+	var bounds := Rect2(Vector2(popup.position), Vector2(popup.size)).grow_individual(margin, title + margin, margin, margin)
+	return bounds.intersects(_combat_observatory_visible_control_rect(_target_picker))
+
+
+func _show_observatory_popup(popup: Window) -> void:
+	if _combat_popup_is_masked(popup):
 		popup.hide()
 		return
 	popup.show()
@@ -1973,7 +1996,7 @@ func _show_observatory_popup_without_focus(popup: Window) -> void:
 
 
 func _focus_observatory_popup(popup: Window) -> void:
-	if _combat_observatory_application_modal_visible:
+	if _combat_popup_is_masked(popup):
 		return
 	# Late receipt visibility must not cover or steal input from an active result
 	# or confirmation Window. Retain every combat view and its running Tween.
