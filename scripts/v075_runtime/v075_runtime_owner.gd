@@ -3694,7 +3694,23 @@ func _combat_option_identity(option: Dictionary) -> String:
 	]
 
 
+func _dbg_projection(actor_id: String) -> Dictionary:
+	if not _v076_boundary_leaf_profile_enabled:
+		return super._dbg_projection(actor_id)
+	var started := Time.get_ticks_usec()
+	var projection := super._dbg_projection(actor_id)
+	if projection.get("facts") is Dictionary:
+		_record_combat_projection_performance("diagnostic_owner_hand_and_escrow_projection", Time.get_ticks_usec() - started)
+	return projection
+
+
 func _card_in_hand(actor_id: String, card_instance_id: String) -> Dictionary:
+	return _v075_read_submission_hand_card(actor_id, card_instance_id, null)
+
+
+func _v075_read_submission_hand_card(
+	actor_id: String, card_instance_id: String, projected_facts: Variant
+) -> Dictionary:
 	if _phase == "submission":
 		var actor_cache := _v075_submission_card_cache.get(
 			actor_id,
@@ -3704,7 +3720,14 @@ func _card_in_hand(actor_id: String, card_instance_id: String) -> Dictionary:
 			return (
 				actor_cache.get(card_instance_id, {}) as Dictionary
 			).duplicate(true)
-	var result := super._card_in_hand(actor_id, card_instance_id)
+	var result: Dictionary = {}
+	if projected_facts is Dictionary:
+		for card: Dictionary in (projected_facts as Dictionary).get("hand", []) as Array:
+			if str(card.get("instance_id", "")) == card_instance_id:
+				result = card.duplicate(true)
+				break
+	else:
+		result = super._card_in_hand(actor_id, card_instance_id)
 	if _phase == "submission":
 		var actor_cache := _v075_submission_card_cache.get(
 			actor_id,
@@ -4099,8 +4122,20 @@ func _auto_action_affordable(actor_id: String, option: Dictionary, queue: Array)
 		var cached_affordable := bool(_v075_ai_submission_asset_preview_cache.get(cache_key, false))
 		_record_combat_projection_performance("ai_available_affordable_cache_hit", Time.get_ticks_usec() - v076_leaf_started_hit)
 		return cached_affordable
+	var native_dbg := _dbg_by_player.get(actor_id) as RefCounted
+	var share_facts: bool = not _v076_ai_available_read_scope_enabled \
+			and Thread.is_main_thread() and get_script() == (V075RuntimeOwner as Script) \
+			and is_instance_valid(native_dbg) and native_dbg.get_script() == DBG_CORE
+	var available: Dictionary = {}
+	var facts: Variant = null
+	if share_facts:
+		available = _v076_ai_available_asset_view(actor_id).get("own_available_assets", {}) as Dictionary
+		if _v075_complete_asset_projection(available):
+			facts = _dbg_projection(actor_id).get("facts", {}) as Dictionary
+	# Current hand eligibility and queued costs use different zone precedence.
+	# They can read the same owner projection during this native advisory call.
 	var v076_leaf_started_ai_available_affordable_hand_read := Time.get_ticks_usec()
-	var card := _card_in_hand(actor_id, card_id)
+	var card := _v075_read_submission_hand_card(actor_id, card_id, facts) if facts is Dictionary else _card_in_hand(actor_id, card_id)
 	_record_combat_projection_performance("ai_available_affordable_hand_read", Time.get_ticks_usec() - v076_leaf_started_ai_available_affordable_hand_read)
 	var pending := queue.duplicate(true)
 	pending.append({
@@ -4110,19 +4145,8 @@ func _auto_action_affordable(actor_id: String, option: Dictionary, queue: Array)
 	})
 	var v076_leaf_started_ai_available_affordable_preview := Time.get_ticks_usec()
 	var preview: Dictionary
-	var native_dbg := _dbg_by_player.get(actor_id) as RefCounted
-	if pending.size() > 1 and not _v076_ai_available_read_scope_enabled \
-			and Thread.is_main_thread() and get_script() == (V075RuntimeOwner as Script) \
-			and is_instance_valid(native_dbg) and native_dbg.get_script() == DBG_CORE:
-		# A queued card and its alternatives all read the same actor's hand and
-		# escrow in this synchronous preview. Resolve those IDs from one native
-		# projection, using the same escrow-first order as the player preview.
-		var asset_view := _v076_ai_available_asset_view(actor_id)
-		var available := asset_view.get("own_available_assets", {}) as Dictionary
-		var preview_cards := {}
-		if _v075_complete_asset_projection(available):
-			var facts := _dbg_projection(actor_id).get("facts", {}) as Dictionary
-			preview_cards = _v075_submission_preview_cards_by_instance(facts)
+	if share_facts:
+		var preview_cards := _v075_submission_preview_cards_by_instance(facts) if facts is Dictionary else {}
 		preview = _v075_submission_asset_plan_with_available(actor_id, pending, available, preview_cards)
 	else:
 		preview = _v075_submission_asset_plan(actor_id, pending)
@@ -8380,6 +8404,7 @@ var _combat_projection_performance: Dictionary = {
 	"ai_available_plan_full_queue": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
 	"ai_available_plan_card_lookup": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
 	"ai_available_plan_reservation": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"diagnostic_owner_hand_and_escrow_projection": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
 	"ai_available_affordable_hand_read": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
 	"ai_available_affordable_preview": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
 	"ai_available_affordable_cache_hit": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
