@@ -399,6 +399,7 @@ var _v075_public_card_identity_rejection_count := 0
 var _v075_submission_legal_actions_cache: Dictionary = {}
 var _v075_submission_card_cache: Dictionary = {}
 var _v075_ai_submission_asset_preview_cache: Dictionary = {}
+var _v075_filter_hand_reader: Callable
 var _v076_ai_available_read_scope_enabled: bool = OS.get_environment("SPACE_SYNDICATE_EXPERIMENTAL_MAP_WORKER") == "1"
 var _v076_ai_available_read_scope: Dictionary = {}
 var _v076_ai_available_read_record: Dictionary = {}
@@ -3722,6 +3723,8 @@ func _v075_read_submission_hand_card(
 			return (
 				actor_cache.get(card_instance_id, {}) as Dictionary
 			).duplicate(true)
+	if projected_facts == null:
+		projected_facts = _v075_active_filter_hand(actor_id)
 	var result: Dictionary = {}
 	if projected_facts is Dictionary:
 		for card: Dictionary in (projected_facts as Dictionary).get("hand", []) as Array:
@@ -4125,6 +4128,12 @@ func _v075_can_share_native_hand_projection(actor_id: String) -> bool:
 			and is_instance_valid(native_dbg) and native_dbg.get_script() == DBG_CORE
 
 
+func _v075_active_filter_hand(actor_id: String) -> Variant:
+	if Thread.is_main_thread() and _v075_filter_hand_reader.is_valid():
+		return _v075_filter_hand_reader.call(actor_id)
+	return null
+
+
 func _auto_action_affordable(actor_id: String, option: Dictionary, queue: Array) -> bool:
 	var card_id := str(option.get("card_instance_id", ""))
 	var queue_ids: Array = []
@@ -4143,7 +4152,9 @@ func _auto_action_affordable(actor_id: String, option: Dictionary, queue: Array)
 	if share_facts:
 		available = _v076_ai_available_asset_view(actor_id).get("own_available_assets", {}) as Dictionary
 		if _v075_complete_asset_projection(available):
-			facts = _dbg_projection(actor_id).get("facts", {}) as Dictionary
+			facts = _v075_active_filter_hand(actor_id)
+			if facts == null:
+				facts = _dbg_projection(actor_id).get("facts", {}) as Dictionary
 	# Current hand eligibility and queued costs use different zone precedence.
 	# They can read the same owner projection during this native advisory call.
 	var v076_leaf_started_ai_available_affordable_hand_read := Time.get_ticks_usec()
@@ -13782,6 +13793,27 @@ func _auto_available_actions(
 	legal: Array
 ) -> Array:
 	_v075_ai_submission_asset_preview_cache = {}
+	if _phase != "submission" or not _v075_can_share_native_hand_projection(actor_id):
+		return _v075_filter_available_actions(actor_id, queue, legal)
+	# Only these synchronous advisory lookups may share this actor's original
+	# projection. Replacing either the owner or the scan cache invalidates it.
+	var scan_cache := _v075_ai_submission_asset_preview_cache
+	var deck_owner: Variant = _dbg_by_player.get(actor_id)
+	var hand: Array[Dictionary] = []
+	var previous_reader := _v075_filter_hand_reader
+	_v075_filter_hand_reader = func(viewer: String) -> Variant:
+		if viewer != actor_id or not is_same(scan_cache, _v075_ai_submission_asset_preview_cache) \
+				or not is_same(deck_owner, _dbg_by_player.get(viewer)):
+			return null
+		if hand.is_empty():
+			hand.append(_dbg_projection(viewer).get("facts", {}) as Dictionary)
+		return hand[0]
+	var result := _v075_filter_available_actions(actor_id, queue, legal)
+	_v075_filter_hand_reader = previous_reader
+	return result
+
+
+func _v075_filter_available_actions(actor_id: String, queue: Array, legal: Array) -> Array:
 	var v076_leaf_started_ai_available_inherited_filters := Time.get_ticks_usec()
 	var previous_read_scope := _v076_ai_available_open_read_scope(actor_id)
 	var inherited := super._auto_available_actions(actor_id, queue, legal)
