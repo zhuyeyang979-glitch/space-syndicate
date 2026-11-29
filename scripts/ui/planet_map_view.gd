@@ -166,6 +166,16 @@ var _presentation_instant_test_mode := false
 var _presentation_policy_apply_count := 0
 
 
+# Preserve the ordinary map listeners and camera path when a focused embedded
+# battle received a wheel whose pointer is over this map.
+func apply_wheel_from_battle_window(mouse: InputEventMouseButton, root_point: Vector2) -> void:
+	var local_event := mouse.duplicate() as InputEventMouseButton
+	local_event.position = get_global_transform_with_canvas().affine_inverse() * root_point
+	local_event.global_position = root_point
+	gui_input.emit(local_event)
+	super._gui_input(local_event)
+
+
 func _ready() -> void:
 	_facility_lifecycle_trace_enabled = OS.get_environment("V076_FACILITY_LIFECYCLE_TRACE") == "1"
 	super._ready()

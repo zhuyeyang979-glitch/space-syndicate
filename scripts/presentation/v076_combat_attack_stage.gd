@@ -5,6 +5,13 @@ class_name V076CombatAttackStage
 ## command port is referenced here. Missing HP stays unknown rather than being
 ## inferred from a damage amount. The caller retains receipt/queue ownership.
 
+signal embedded_wheel(event: InputEventMouseButton, origin: Window)
+
+const ART_ZOOM_STEP := 0.20
+const ART_ZOOM_MIN := 0.60
+const ART_ZOOM_MAX := 2.00
+var _art_zoom := 1.0
+
 const CATALOG := preload(
 	"res://resources/presentation/alpha01_card_illustration_catalog.tres"
 )
@@ -93,9 +100,35 @@ var _public_monsters_by_id: Dictionary = {}
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_arena.mouse_filter = Control.MOUSE_FILTER_PASS
+	_arena.gui_input.connect(_on_arena_gui_input)
 	_effects.draw.connect(_draw_effects)
 	_arena.resized.connect(_layout_actors)
 	_layout_actors()
+
+
+func _input(event: InputEvent) -> void:
+	var mouse := event as InputEventMouseButton
+	if mouse == null or not mouse.pressed or mouse.button_index not in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		return
+	var origin := get_window()
+	if origin.is_embedded() and origin.has_meta(&"combat_observatory_receipt"):
+		embedded_wheel.emit(mouse, origin)
+
+
+func _on_arena_gui_input(event: InputEvent) -> void:
+	var mouse := event as InputEventMouseButton
+	if mouse != null and mouse.pressed and mouse.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		zoom_artwork(mouse)
+		_arena.accept_event()
+
+
+func zoom_artwork(mouse: InputEventMouseButton) -> void:
+	var amount := mouse.factor if mouse.factor > 0.0 else 1.0
+	var direction := 1.0 if mouse.button_index == MOUSE_BUTTON_WHEEL_UP else -1.0
+	_art_zoom = clampf(_art_zoom + direction * amount * ART_ZOOM_STEP, ART_ZOOM_MIN, ART_ZOOM_MAX)
+	for image: TextureRect in [_source_image, _target_image]:
+		(image.material as ShaderMaterial).set_shader_parameter(&"art_zoom", _art_zoom)
 
 
 func configure_public_monsters(public_monsters: Array) -> void:

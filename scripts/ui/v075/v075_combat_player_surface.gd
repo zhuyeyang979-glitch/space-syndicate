@@ -155,6 +155,52 @@ var _presentation_screen_shake_enabled := true
 var _presentation_policy_apply_count := 0
 
 
+func _input(event: InputEvent) -> void:
+	var mouse := event as InputEventMouseButton
+	if mouse != null and mouse.pressed and mouse.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		_route_observatory_wheel(mouse, get_window())
+
+
+func _route_observatory_wheel(mouse: InputEventMouseButton, origin: Window) -> void:
+	var viewport := get_viewport()
+	var from_popup := origin != viewport
+	var point := mouse.position
+	if from_popup:
+		point = Vector2(origin.position) + origin.get_final_transform() * point
+	# Embedded windows receive wheels by focus, which can differ from the visible target.
+	var windows := viewport.get_embedded_subwindows()
+	for index in range(windows.size() - 1, -1, -1):
+		var popup := windows[index]
+		if not popup.visible or not ObservatoryFocusPolicy.decorated_frame(popup).has_point(point):
+			continue
+		if not popup.has_meta(&"combat_observatory_receipt"):
+			return
+		var id := str(popup.get_meta(&"combat_observatory_receipt"))
+		var entry: Dictionary = _combat_observatory_windows.get(id, {})
+		var stage := entry.get("attack_stage") as V076CombatAttackStage
+		if entry.get("popup_window") != popup or not is_instance_valid(stage):
+			return
+		var arena := stage.get_node("%Arena") as Control
+		if _combat_observatory_visible_control_rect(arena).has_point(point):
+			stage.zoom_artwork(mouse)
+			origin.set_input_as_handled()
+		elif origin != popup:
+			# Chrome covers the planet too. Keep native scrolling within its owner.
+			origin.set_input_as_handled()
+		return
+	if from_popup:
+		var hovered := viewport.gui_get_hovered_control()
+		while is_instance_valid(hovered):
+			if hovered is SpaceSyndicatePlanetMapView:
+				(hovered as SpaceSyndicatePlanetMapView).apply_wheel_from_battle_window(mouse, point)
+				origin.set_input_as_handled()
+				return
+			# City marker rows normally pass wheel events to their map through the GUI.
+			if hovered is ScrollContainer or (hovered.mouse_filter == Control.MOUSE_FILTER_STOP and not hovered.mouse_force_pass_scroll_events):
+				return
+			hovered = hovered.get_parent_control()
+
+
 func _ready() -> void:
 	_apply_styles()
 	_presentation_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -605,6 +651,7 @@ func pop_out_combat_observatory_window(
 		popup = Window.new()
 		popup.name = "CombatPopOut_%s" % receipt_id.sha256_text().left(12)
 		popup.visible = false
+		popup.set_meta(&"combat_observatory_receipt", receipt_id)
 		popup.exclusive = false
 		popup.unresizable = false
 		# The complete public stage and controls must fit, including theme minima.
@@ -1303,6 +1350,7 @@ func _create_combat_observatory_window(
 	body.add_child(route_label)
 	var attack_stage := AttackStageScene.instantiate()
 	attack_stage.name = "AttackStage"
+	attack_stage.embedded_wheel.connect(_route_observatory_wheel)
 	attack_stage.configure_public_monsters(_projection.get("public_monsters", []) as Array)
 	body.add_child(attack_stage)
 	var progress := ProgressBar.new()

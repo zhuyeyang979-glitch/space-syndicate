@@ -65,7 +65,7 @@
   },
   {
     "path": "scripts/presentation/v076_combat_attack_stage.gd",
-    "sha256": "50df5a77bb1e370b9a4b68790cbdd4f0fd9835a837de8438c7baf180ed542214"
+    "sha256": "25a05d1567ae2d37410172a3c61d8adc5e801da758dee43a39e68ccdd37f7d6a"
   },
   {
     "path": "scripts/presentation/v076_facility_damage_plan_worker_job.gd",
@@ -129,7 +129,7 @@
   },
   {
     "path": "scripts/ui/planet_map_view.gd",
-    "sha256": "8c71cc19e20623614ae08f77664fe598657d94fffec4c7fc234c462ee9677622"
+    "sha256": "98e544616019a7abd48a9014e275af7964de419ba9bf0d2db10751cdebfa94fa"
   },
   {
     "path": "scripts/ui/v073/v073_playtest_questionnaire.gd",
@@ -153,7 +153,7 @@
   },
   {
     "path": "scripts/ui/v075/v075_combat_player_surface.gd",
-    "sha256": "1b9dfb24a1139694c1dd67b13ba1be392823e6c5c547d137bc1136ac56b6291c"
+    "sha256": "fed609598783e7fc0d7aabd1990c2d579be8cfd7782b737a1daa0ec34710b25b"
   },
   {
     "path": "scripts/ui/v075/v075_interactive_card_face.gd",

@@ -1,14 +1,19 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/presentation/v076_combat_attack_stage.gd" id="1_stage"]
 
 [sub_resource type="Shader" id="Shader_hit"]
-code = "shader_type canvas_item;\nuniform float flash_amount : hint_range(0.0, 1.0) = 0.0;\nvoid fragment() {\n vec4 base = texture(TEXTURE, UV) * COLOR;\n COLOR = vec4(mix(base.rgb, vec3(1.0), flash_amount), base.a);\n}\n"
+code = "shader_type canvas_item;\nuniform float art_zoom = 1.0;\nuniform float flash_amount : hint_range(0.0, 1.0) = 0.0;\nuniform bool hit_target = false;\nvoid vertex() {\n\tUV = (UV - vec2(0.5)) / art_zoom + vec2(0.5);\n}\nvoid fragment() {\n\tif (any(lessThan(UV, vec2(0.0))) || any(greaterThan(UV, vec2(1.0)))) {\n\t\tdiscard;\n\t}\n\tif (hit_target) {\n\t\tvec4 base = texture(TEXTURE, UV) * COLOR;\n\t\tCOLOR = vec4(mix(base.rgb, vec3(1.0), flash_amount), base.a);\n\t}\n}\n"
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_hit"]
 resource_local_to_scene = true
 shader = SubResource("Shader_hit")
 shader_parameter/flash_amount = 0.0
+shader_parameter/hit_target = true
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_source"]
+resource_local_to_scene = true
+shader = SubResource("Shader_hit")
 
 [node name="V076CombatAttackStage" type="Control"]
 custom_minimum_size = Vector2(290, 224)
@@ -90,6 +95,7 @@ max_lines_visible = 2
 text_overrun_behavior = 3
 
 [node name="SourceImage" type="TextureRect" parent="Margin/Rows/Arena/SourceActor"]
+material = SubResource("ShaderMaterial_source")
 unique_name_in_owner = true
 layout_mode = 1
 anchor_right = 1.0
