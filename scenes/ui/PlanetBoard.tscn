@@ -31,6 +31,14 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 4
 
+[node name="GoodsFlowMenu" type="MenuButton" parent="PlanetRows/PlanetHudRow/PlanetCameraControls"]
+unique_name_in_owner = true
+visible = false
+focus_mode = 2
+layout_mode = 2
+text = "商品流"
+flat = false
+
 [node name="ResetOverviewButton" type="Button" parent="PlanetRows/PlanetHudRow/PlanetCameraControls"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(58, 34)
@@ -224,6 +232,27 @@ mouse_filter = 1
 unique_name_in_owner = true
 layout_mode = 2
 clip_contents = true
+
+[node name="FullscreenGoodsControls" type="HBoxContainer" parent="PlanetFullscreenLayer/PlanetFullscreenOverlay"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -460.0
+offset_top = 34.0
+offset_right = -86.0
+offset_bottom = 72.0
+grow_horizontal = 0
+mouse_filter = 2
+alignment = 2
+
+[node name="FullscreenGoodsFlowMenu" type="MenuButton" parent="PlanetFullscreenLayer/PlanetFullscreenOverlay/FullscreenGoodsControls"]
+unique_name_in_owner = true
+visible = false
+focus_mode = 2
+layout_mode = 2
+text = "商品流"
+flat = false
 
 [node name="FullscreenCloseButton" type="Button" parent="PlanetFullscreenLayer/PlanetFullscreenOverlay"]
 unique_name_in_owner = true

@@ -31,6 +31,12 @@ signal fullscreen_changed(open: bool)
 @onready var fullscreen_close_button: Button = get_node_or_null("%FullscreenCloseButton") as Button
 @onready var fullscreen_map_view: Control = get_node_or_null("%FullscreenMapView") as Control
 
+const GoodsManifest := preload("res://resources/content/alpha01/alpha01_content_manifest.tres")
+const GoodsCatalog := preload("res://resources/cards/runtime/card_runtime_catalog_v06.tres")
+var _goods_name_keys: Array[String] = ["隐藏商品流", "全部商品"]
+var _goods_mode := 0
+var _goods_buttons: Array[MenuButton] = []
+
 const STAGE_STAR_COUNT := 54
 const SIDE_RAIL_GAP := 8.0
 const SIDE_RAIL_MIN_WIDTH := 120.0
@@ -86,6 +92,9 @@ func _ready() -> void:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		for button in _goods_buttons:
+			_refresh_goods_labels(button)
 	if what == NOTIFICATION_RESIZED or what == NOTIFICATION_SORT_CHILDREN:
 		call_deferred("_fit_square_stage")
 		queue_redraw()
@@ -98,6 +107,82 @@ func set_board_state(data: Dictionary) -> void:
 	_set_weather_strip(data.get("weather", {}))
 	_configure_pointer_passthrough_layers()
 	call_deferred("_fit_square_stage")
+
+
+func enable_goods_flow_menu() -> void:
+	if not _goods_buttons.is_empty():
+		return
+	_goods_buttons.assign([%GoodsFlowMenu, %FullscreenGoodsFlowMenu])
+	var product_ids: Array[String] = []
+	for card_id in GoodsManifest.acquisition_card_ids():
+		if not card_id.begins_with("commodity."):
+			continue
+		var card := GoodsCatalog.card_snapshot(card_id)
+		var name_key := str((card.get("player", {}) as Dictionary).get("name", ""))
+		if not name_key.is_empty():
+			product_ids.append(card_id)
+			_goods_name_keys.append(name_key)
+	for button in _goods_buttons:
+		button.visible = true
+		var popup := button.get_popup()
+		for index in range(_goods_name_keys.size()):
+			popup.add_radio_check_item(_goods_name_keys[index])
+			if index >= 2:
+				popup.set_item_metadata(index, product_ids[index - 2])
+		popup.about_to_popup.connect(_refresh_goods_labels.bind(button))
+		popup.set_item_checked(0, true)
+		popup.index_pressed.connect(_select_goods_flow)
+		var view := get_embedded_map_view() if button == _goods_buttons[0] else fullscreen_map_view
+		view.connect("goods_flow_count_changed", _update_goods_button.bind(button))
+		_refresh_goods_labels(button)
+
+
+func _refresh_goods_labels(button: MenuButton) -> void:
+	var popup := button.get_popup()
+	for index in range(popup.item_count):
+		var key := _goods_name_keys[index]
+		popup.set_item_text(index, tr(key, "deck_zones") if index >= 2 else tr(key))
+	var view := get_embedded_map_view() if button == _goods_buttons[0] else fullscreen_map_view
+	var state: Dictionary = view.call("optional_route_presentation_snapshot")
+	_update_goods_button(int(state.get("visible_route_count", 0)), button)
+
+
+func reset_goods_flow_menu() -> void:
+	if _goods_buttons.is_empty():
+		return
+	for view: Control in [get_embedded_map_view(), fullscreen_map_view]:
+		var state: Dictionary = view.call("optional_route_presentation_snapshot")
+		if _goods_mode != 0 or state.get("explicit_public_source", false):
+			view.call("reset_optional_route_presentation_for_new_run")
+	if _goods_mode != 0:
+		_select_goods_flow(0)
+
+
+func _select_goods_flow(index: int) -> void:
+	_goods_mode = index
+	for button in _goods_buttons:
+		var popup := button.get_popup()
+		for item in range(popup.item_count):
+			popup.set_item_checked(item, item == index)
+		var view := get_embedded_map_view() if button == _goods_buttons[0] else fullscreen_map_view
+		if index == 1:
+			view.call("set_optional_route_panorama")
+		else:
+			var product_id := str(popup.get_item_metadata(index)) if index > 1 else ""
+			view.call("set_optional_route_selection", product_id)
+		var state: Dictionary = view.call("optional_route_presentation_snapshot")
+		_update_goods_button(int(state.get("visible_route_count", 0)), button)
+
+
+func _update_goods_button(count: int, button: MenuButton) -> void:
+	if _goods_mode == 0:
+		button.text = tr("商品流")
+		button.tooltip_text = tr("查看地图上已公开的商品流向。")
+		return
+	var key := _goods_name_keys[_goods_mode]
+	var selected := tr(key, "deck_zones") if _goods_mode >= 2 else tr(key)
+	button.text = tr("%s · 暂无公开流向") % selected if count == 0 else tr("%s · %d 条流向") % [selected, count]
+	button.tooltip_text = tr("仅显示已公开的实际流量。可按图鉴商品筛选。")
 
 
 func set_layout_mode(mode: String) -> void:

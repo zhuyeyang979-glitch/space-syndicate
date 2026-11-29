@@ -87,6 +87,14 @@ func select_product(product_id: String) -> bool:
 	if normalized.is_empty():
 		hide_routes()
 		return false
+	return _show_products(normalized)
+
+
+func select_all_products() -> bool:
+	return _show_products("")
+
+
+func _show_products(normalized: String) -> bool:
 	if route_view_enabled and selected_trade_product_id == normalized:
 		return true
 	route_view_enabled = true
@@ -112,7 +120,7 @@ func compose_visible_snapshot(public_flow_snapshot: Dictionary, _world_effective
 	_last_rejected_count = 0
 	_last_public_revision = -1
 	_last_snapshot_available = false
-	if not route_view_enabled or selected_trade_product_id.is_empty():
+	if not route_view_enabled:
 		return []
 	if not _public_flow_snapshot_valid(public_flow_snapshot):
 		_last_rejected_count = 1
@@ -133,7 +141,7 @@ func compose_visible_snapshot(public_flow_snapshot: Dictionary, _world_effective
 		if not _public_flow_summary_valid(summary, _last_public_revision):
 			_last_rejected_count += 1
 			continue
-		if str(summary.get("commodity_id", "")) != selected_trade_product_id:
+		if not selected_trade_product_id.is_empty() and str(summary.get("commodity_id", "")) != selected_trade_product_id:
 			continue
 		visible.append(_to_map_marker(summary))
 	visible.sort_custom(_visible_flow_precedes)
@@ -159,7 +167,7 @@ func local_state_snapshot() -> Dictionary:
 		"route_view_enabled": route_view_enabled,
 		"selected_trade_product_id": selected_trade_product_id,
 		"state_revision": _state_revision,
-		"status_text": "%s｜仅显示当前或近期真实流量" % selected_trade_product_id if route_view_enabled else "商路已隐藏",
+		"status_text": "%s｜仅显示当前或近期真实流量" % ("全部商品" if selected_trade_product_id.is_empty() else selected_trade_product_id) if route_view_enabled else "商路已隐藏",
 		"saved_with_economy": false,
 		"affects_ai": false,
 		"affects_economy": false,

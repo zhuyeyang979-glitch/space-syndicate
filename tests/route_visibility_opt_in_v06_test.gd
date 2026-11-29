@@ -29,6 +29,8 @@ func _run() -> void:
 		return
 	root.add_child(embedded)
 	root.add_child(fullscreen)
+	embedded.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	fullscreen.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	embedded.size = Vector2(620, 700)
 	fullscreen.size = Vector2(620, 700)
 	fullscreen.position = Vector2(640, 0)
@@ -46,6 +48,24 @@ func _run() -> void:
 	fullscreen.call("set_map", districts, 1400.0, 950.0, -1, [Color("#38bdf8"), Color("#22c55e"), Color("#f59e0b")], [], [], [], [], [], legacy_candidates, "晶雾", "all")
 	_expect(_visible_route_count(embedded) == 0, "new run ignores legacy auto-selected product and shows zero routes")
 	_expect(_visible_route_count(fullscreen) == 0, "fullscreen mode also remains hidden by default")
+
+	embedded.call("set_optional_route_panorama")
+	_expect(_visible_route_count(embedded) == 4 and _visible_route_count(fullscreen) == 0, "panorama shows both public goods on the selected map; the other view remains closed")
+	var narrowed := actual_flows.duplicate(true)
+	narrowed["selected_commodity_id"] = "晶雾"
+	embedded.call("set_optional_route_public_snapshot", narrowed)
+	_expect(_visible_route_count(embedded) == 0, "panorama requires the unfiltered public snapshot")
+	var private_row := (actual_flows["rows"][0] as Dictionary).duplicate(true)
+	private_row["inventory_owner"] = "hidden"
+	var restricted := actual_flows.duplicate(true)
+	restricted["rows"] = [private_row, _legacy_candidate("晶雾")]
+	embedded.call("set_optional_route_public_snapshot", restricted)
+	_expect(_visible_route_count(embedded) == 0, "private inventory and proposed routes cannot become an actual transfer")
+	embedded.call("set_optional_route_public_snapshot", actual_flows)
+	embedded.call("set_optional_route_selection", "氦藻")
+	_expect(_visible_route_count(embedded) == 1, "specific good replaces the all-goods view")
+	embedded.call("set_optional_route_selection", "")
+	_expect(_visible_route_count(embedded) == 0, "the original empty selection still closes the panorama")
 
 	var toolbar := TOOLBAR_SCENE.instantiate() as Control
 	root.add_child(toolbar)

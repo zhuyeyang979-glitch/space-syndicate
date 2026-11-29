@@ -3,6 +3,8 @@ class_name SpaceSyndicatePlanetMapView
 
 const _V076_SAME_CHAIN_OWN_MAP_SOURCE_DIGEST := "f75b572ca19840c4512423d63f2c914c0c5f446b8f2f39bb9a86f93b0b2781eb"
 
+signal goods_flow_count_changed(count: int)
+
 signal facility_presentation_finished(
 	receipt_id: String,
 	evidence: Dictionary
@@ -760,6 +762,12 @@ func set_optional_route_selection(product_id: String) -> bool:
 	return selected
 
 
+func set_optional_route_panorama() -> void:
+	if optional_route_presentation_service != null:
+		optional_route_presentation_service.call("select_all_products")
+		_apply_optional_route_presentation()
+
+
 func hide_optional_route_presentation() -> void:
 	set_optional_route_selection("")
 
@@ -846,7 +854,10 @@ func _compose_optional_route_markers(district_source: Array = districts) -> Arra
 		_optional_route_public_snapshot,
 		_optional_route_world_effective_seconds
 	)
-	return _materialize_optional_route_geometry((value as Array).duplicate(true), district_source) if value is Array else []
+	var markers := _materialize_optional_route_geometry((value as Array).duplicate(true), district_source) if value is Array else []
+	if markers.size() != trade_route_markers.size():
+		goods_flow_count_changed.emit(markers.size())
+	return markers
 
 
 func _materialize_optional_route_geometry(markers: Array, district_source: Array = districts) -> Array:

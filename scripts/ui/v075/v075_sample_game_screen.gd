@@ -700,6 +700,7 @@ func _ensure_central_public_action_arrangement() -> void:
 
 
 func _ready() -> void:
+	(_planet_board as SpaceSyndicatePlanetBoard).enable_goods_flow_menu()
 	_configure_public_feed_keyboard()
 	_preview_planet_adapter = RegionIntegrityPlanetAdapter.new()
 	set_process_input(true)
@@ -1889,6 +1890,7 @@ func _reset_card_table_presentation_bridge() -> void:
 
 
 func _prepare_card_table_surfaces_for_new_game() -> void:
+	(_planet_board as SpaceSyndicatePlanetBoard).reset_goods_flow_menu()
 	_chosen_owned_monster.clear()
 	_latest_owned_card_queue_feedback.clear()
 	_latest_track_purchase_feedback.clear()

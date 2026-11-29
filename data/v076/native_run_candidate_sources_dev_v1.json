@@ -17,7 +17,7 @@
   },
   {
     "path": "scenes/ui/PlanetBoard.tscn",
-    "sha256": "541191b60e657eceac77d9acf796728206e97811687983ee3891186ec71e9b90"
+    "sha256": "85a430c0c4db444d638263bdf88fb54577aa27056deb310b8400b0bf8b33fa31"
   },
   {
     "path": "scenes/ui/PlanetMapView.tscn",
@@ -125,11 +125,11 @@
   },
   {
     "path": "scripts/ui/planet_board.gd",
-    "sha256": "6df40edf80017df2141aa2bd5f5b48585cf39ed95b4ab40b5c01a2bb82a45e4e"
+    "sha256": "a1024683a9c212bc3f80a3fb97a6f5ac00d7db74cb0afe076e9419c3cae4fab6"
   },
   {
     "path": "scripts/ui/planet_map_view.gd",
-    "sha256": "98e544616019a7abd48a9014e275af7964de419ba9bf0d2db10751cdebfa94fa"
+    "sha256": "f15a7d7a2631002927142576d8ddeb7611f77a3eecdfb3ed9c637c2baa997ac4"
   },
   {
     "path": "scripts/ui/v073/v073_playtest_questionnaire.gd",
@@ -169,7 +169,7 @@
   },
   {
     "path": "scripts/ui/v075/v075_sample_game_screen.gd",
-    "sha256": "10590a53c86c0cdd4c740a0460359e616b0f53d10950c2c252a4e164472836b4"
+    "sha256": "a6846b84b4de6e44c66f23a8d995fd8f2819b30b2a20dfecee9b14c417b6770a"
   },
   {
     "path": "scripts/ui/v076/v076_chapter_goal_readable_layout.gd",

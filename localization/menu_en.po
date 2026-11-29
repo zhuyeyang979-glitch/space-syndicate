@@ -4119,3 +4119,24 @@ msgstr "The objective is checked at the end of a full batch. Economic progress a
 
 msgid "两处本人设施仍在，一只同色怪兽已支付费用并保持活跃；完整批次已结算。"
 msgstr "Two facilities you built remain in different regions. Your paid monster is active and matches a facility's color. The full batch has resolved."
+
+msgid "商品流"
+msgstr "Goods flow"
+
+msgid "隐藏商品流"
+msgstr "Hide goods flow"
+
+msgid "全部商品"
+msgstr "All goods"
+
+msgid "查看地图上已公开的商品流向。"
+msgstr "Show published goods flows on the map."
+
+msgid "%s · 暂无公开流向"
+msgstr "%s · No public flows"
+
+msgid "%s · %d 条流向"
+msgstr "%s · %d flows"
+
+msgid "仅显示已公开的实际流量。可按图鉴商品筛选。"
+msgstr "Shows actual public transfers. Filter by a good from the catalog."
