@@ -330,7 +330,7 @@ theme_override_constants/separation = 5
 [node name="RosterTitle" type="Label" parent="RootMargin/Shell/TableArea/RosterPanel/RosterMargin/RosterRows" unique_id=1795924797]
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
-text = "玩家 ROSTER"
+text = "玩家"
 horizontal_alignment = 1
 
 [node name="RosterGrid" type="GridContainer" parent="RootMargin/Shell/TableArea/RosterPanel/RosterMargin/RosterRows" unique_id=358037680]

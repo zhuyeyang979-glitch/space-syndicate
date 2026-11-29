@@ -777,12 +777,9 @@ func _refresh_roster() -> void:
 		style.set_corner_radius_all(4)
 		panel.add_theme_stylebox_override("panel", style)
 		var label := Label.new()
-		label.text = "%s
-%s · 设施 %d" % [
-			_standard_roster_display_alias(row),
-			"AI" if bool(row.get("is_ai", false)) else "LOCAL",
-			int(row.get("facility_count", 0)),
-		]
+		var role := "AI" if bool(row.get("is_ai", false)) else tr("本席", &"player_roster")
+		var detail := tr("%s · 设施 %d", &"player_roster") % [role, int(row.get("facility_count", 0))]
+		label.text = "%s\n%s" % [_standard_roster_display_alias(row), detail]
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		label.add_theme_font_size_override("font_size", 11)

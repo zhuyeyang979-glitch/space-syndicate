@@ -4171,3 +4171,11 @@ msgstr "This card can't be played in %s. Choose a highlighted region."
 msgctxt "standard_result"
 msgid "指挥官"
 msgstr "Commander"
+
+msgctxt "player_roster"
+msgid "本席"
+msgstr "You"
+
+msgctxt "player_roster"
+msgid "%s · 设施 %d"
+msgstr "%s · Facilities %d"

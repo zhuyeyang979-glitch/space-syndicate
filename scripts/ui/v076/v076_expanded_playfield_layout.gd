@@ -110,6 +110,11 @@ func bind_screen(screen: Control) -> bool:
 			_nodes.clear()
 			return false
 		_nodes[key] = node
+	# The floating drawer has its own title. Remember the optional embedded
+	# heading with the other restored surfaces for the return to table view.
+	var roster_title := (_nodes["roster"] as Control).get_node_or_null("RosterMargin/RosterRows/RosterTitle") as Label
+	if roster_title != null:
+		_nodes["roster_title"] = roster_title
 	_battle_actions = screen.get_node_or_null("%WindowControls") as HBoxContainer
 	if is_instance_valid(_battle_actions):
 		_battle_actions_parent = _battle_actions.get_parent() as Control
@@ -148,6 +153,8 @@ func set_candidate_enabled(enabled: bool) -> void:
 			_last_error = "bind_screen_required"
 			return
 		_capture_original()
+		if _nodes.has("roster_title"):
+			(_nodes["roster_title"] as Label).hide()
 		_enabled = true
 		_focus = false
 		_focus_visibility.clear()
