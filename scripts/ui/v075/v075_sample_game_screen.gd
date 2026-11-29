@@ -12753,10 +12753,20 @@ func _handle_region_selection(
 		and _v075_card_domain(_selected_card_definition_id) == "facility"
 	)
 	if legal.is_empty():
-		var message := (
-			"不可选择 %s：不是当前卡牌的合法目标；请重新选择"
-			% _region_label(region_id)
-		)
+		var phase := str(_v075_snapshot.get("phase", _snapshot.get("phase", "")))
+		var message: String
+		if phase != "submission":
+			message = tr("这次未选中目标。请在出牌阶段选择地区。")
+		elif bool(_v075_snapshot.get("submission_locked", false)):
+			message = tr("本轮行动已锁定，无法选择目标。")
+		else:
+			var region_name := _feed_region_text(region_id)
+			if region_name.is_empty():
+				region_name = _public_map_region_name(region_id)
+			if region_name.is_empty():
+				message = tr("这张牌不能放在这里。请选择高亮地区。")
+			else:
+				message = tr("这张牌不能放在%s。请选择高亮地区。") % region_name
 		if facility_region_target:
 			_reject_v076_facility_target_choice(source_surface, message)
 			return

@@ -244,8 +244,7 @@ func _run() -> void:
 	_expect(
 		confirm.disabled
 		and reason.visible
-		and reason.text.contains("不是当前卡牌的合法目标")
-		and reason.text.contains("请重新选择")
+		and reason.text == screen.tr("这张牌不能放在这里。请选择高亮地区。")
 		and _intents.size() == stale_intent_count,
 		"invalid retarget disables Confirm, preserves the rejection, and submits no intent"
 	)
@@ -257,6 +256,38 @@ func _run() -> void:
 		and int(screen.get("_v076_facility_target_generation")) == invalid_generation,
 		"the stale deferred callback cannot restore the former legal target"
 	)
+
+	# Read the same rejection from both player locales at each legal boundary.
+	var original_locale := TranslationServer.get_locale()
+	var original_phase := str(snapshot["phase"])
+	var original_locked := bool(snapshot["submission_locked"])
+	snapshot["map_player_projection"] = {"region_popup_by_id": {"region.002": {"display_name": "Region 03"}}}
+	for locale in ["en", "zh_Hans"]:
+		TranslationServer.set_locale(locale)
+		for state in ["planning", "locked", "resolving"]:
+			snapshot["phase"] = "resolving" if state == "resolving" else "submission"
+			snapshot["submission_locked"] = state == "locked"
+			screen.set("_v075_snapshot", snapshot)
+			screen.call("_handle_region_selection", "region.002", "planet_map")
+			var english := {
+				"planning": "This card can't be played in Region 03. Choose a highlighted region.",
+				"locked": "Your actions are locked. You can choose a target in the next play phase.",
+				"resolving": "No target was selected. Choose a region during the play phase.",
+			}
+			var chinese := {
+				"planning": "这张牌不能放在区域 03。请选择高亮地区。",
+				"locked": "本轮行动已锁定，无法选择目标。",
+				"resolving": "这次未选中目标。请在出牌阶段选择地区。",
+			}
+			var expected := str(english[state] if locale == "en" else chinese[state])
+			_expect(
+				reason.text == expected and confirm.disabled and _intents.size() == stale_intent_count,
+				"%s %s rejects the click once with the correct reason: %s" % [locale, state, reason.text]
+			)
+	TranslationServer.set_locale(original_locale)
+	snapshot["phase"] = original_phase
+	snapshot["submission_locked"] = original_locked
+	snapshot.erase("map_player_projection")
 
 	# A region can remain legal in the published snapshot while fresh authority
 	# rejects it. That second click must never leave the first region confirmable.

@@ -4155,3 +4155,15 @@ msgstr "Target facility"
 
 msgid "界面正在同步，请稍候"
 msgstr "Updating…"
+
+msgid "这次未选中目标。请在出牌阶段选择地区。"
+msgstr "No target was selected. Choose a region during the play phase."
+
+msgid "本轮行动已锁定，无法选择目标。"
+msgstr "Your actions are locked. You can choose a target in the next play phase."
+
+msgid "这张牌不能放在这里。请选择高亮地区。"
+msgstr "This card can't be played here. Choose a highlighted region."
+
+msgid "这张牌不能放在%s。请选择高亮地区。"
+msgstr "This card can't be played in %s. Choose a highlighted region."
