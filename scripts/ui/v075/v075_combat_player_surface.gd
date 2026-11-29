@@ -732,7 +732,7 @@ static func _combat_popout_initial_position(viewport_size: Vector2, popup_size: 
 	)
 
 
-func _automatic_combat_popup_position(popup: Window, preferred: Vector2i, compact_summary := false) -> Variant:
+func _automatic_combat_popup_position(popup: Window, preferred: Vector2i, compact_summary := false, movable_summaries: Dictionary = {}) -> Variant:
 	var shell: Control
 	var ancestor := get_parent()
 	while is_instance_valid(ancestor):
@@ -771,13 +771,11 @@ func _automatic_combat_popup_position(popup: Window, preferred: Vector2i, compac
 	var viewport := get_viewport_rect()
 	for entry: Dictionary in _combat_observatory_windows.values():
 		var other := entry.get("popup_window") as Window
-		if not is_instance_valid(other) or other == popup or not other.is_embedded():
+		if not is_instance_valid(other) or other == popup or not other.is_embedded() or movable_summaries.has(other):
 			continue
 		if not entry.get("popped_out", false) or entry.get("hidden", false) or (not other.visible and not _combat_popup_is_masked(other)):
 			continue
-		var margin := maxi(0, other.get_theme_constant("resize_margin"))
-		var title := maxi(0, other.get_theme_constant("title_height"))
-		var bounds := Rect2(Vector2(other.position), Vector2(other.size)).grow_individual(margin, margin + title, margin, margin)
+		var bounds := _combat_popup_frame(other)
 		if not compact_summary and bool(entry.get("expanded", true)):
 			# Expanded battles occupy separate columns even when their heights differ.
 			bounds.position.y = viewport.position.y
@@ -821,6 +819,42 @@ func _automatic_combat_popup_position(popup: Window, preferred: Vector2i, compac
 			):
 				return position
 	return null
+
+
+func _combat_popup_frame(popup: Window) -> Rect2:
+	var margin := maxi(0, popup.get_theme_constant("resize_margin"))
+	var title := maxi(0, popup.get_theme_constant("title_height"))
+	return Rect2(Vector2(popup.position), Vector2(popup.size)).grow_individual(margin, title + margin, margin, margin)
+
+
+func _place_first_expanded_result(popup: Window) -> bool:
+	var position: Variant = _automatic_combat_popup_position(popup, popup.position)
+	if position != null:
+		popup.position = position as Vector2i
+		return true
+	# A player's chosen result takes priority over untouched automatic summaries.
+	var movable := {}
+	for entry: Dictionary in _combat_observatory_windows.values():
+		var other := entry.get("popup_window") as Window
+		if not is_instance_valid(other) or other == popup or not other.visible or not other.is_embedded():
+			continue
+		if entry.get("automatic_summary_collapsed", false) and not entry.get("expanded", true) \
+				and not entry.get("animation_pending", false) and not entry.get("pinned", false) \
+				and not entry.get("manual_expansion_requested", false) and not entry.get("user_presentation_choice", false) \
+				and entry.get("last_automatic_popup_bounds") == Rect2i(other.position, other.size) \
+				and not ObservatoryFocusPolicy.focused_popup_owns_selection(entry):
+			movable[other] = entry["receipt_id"]
+	if movable.is_empty():
+		return false
+	position = _automatic_combat_popup_position(popup, popup.position, false, movable)
+	if position == null:
+		return false
+	popup.position = position as Vector2i
+	var expanded_frame := _combat_popup_frame(popup).grow(4.0)
+	for other: Window in movable:
+		if expanded_frame.intersects(_combat_popup_frame(other)):
+			_sync_combat_observatory_popup_geometry(movable[other])
+	return true
 
 
 func _toggle_combat_observatory_popout(receipt_id: String) -> void:
@@ -1019,7 +1053,9 @@ func _sync_combat_observatory_popup_geometry(receipt_id: String) -> void:
 		if record.has("expanded_popup_position"):
 			popup.position = record.get("expanded_popup_position")
 		elif bool(record.get("automatic_summary_collapsed", false)) and bool(record.get("manual_expansion_requested", false)):
-			# The first explicit expansion starts from the smaller summary's position.
+			if not record.get("player_adjusted_summary_geometry", false) and _place_first_expanded_result(popup):
+				return
+			# Preserve a player's position, or fit the client if the table has no free flank.
 			var viewport := get_viewport_rect()
 			var inset := maxi(0, popup.get_theme_constant("resize_margin")) + 8
 			var title_inset := maxi(0, popup.get_theme_constant("title_height")) + inset
@@ -1033,6 +1069,9 @@ func _sync_combat_observatory_popup_geometry(receipt_id: String) -> void:
 	popup.size = Vector2i(maxi(popup.size.x, int(ceilf(minimum.x))), popup.min_size.y)
 	if not bool(record.get("automatic_summary_collapsed", false)):
 		return
+	if bool(record.get("user_presentation_choice", false)) or bool(record.get("manual_expansion_requested", false)) or bool(record.get("pinned", false)) or ObservatoryFocusPolicy.focused_popup_owns_selection(record):
+		# Folding a player-controlled result keeps its current anchor and reachable Expand control.
+		return
 	var track_bottom := 258.0
 	var ancestor := get_parent()
 	while is_instance_valid(ancestor):
@@ -1043,9 +1082,6 @@ func _sync_combat_observatory_popup_geometry(receipt_id: String) -> void:
 		ancestor = ancestor.get_parent()
 	var cascade := posmod(_combat_observatory_order.find(receipt_id), 4) * 24
 	var preferred := _combat_popout_initial_position(get_viewport_rect().size, popup.size, cascade, track_bottom)
-	if bool(record.get("user_presentation_choice", false)) or bool(record.get("manual_expansion_requested", false)) or bool(record.get("pinned", false)) or ObservatoryFocusPolicy.focused_popup_owns_selection(record):
-		popup.position = preferred
-		return
 	var position: Variant = _automatic_combat_popup_position(popup, preferred, true)
 	if position == null:
 		_dock_combat_observatory_window(receipt_id, false)
@@ -1110,6 +1146,9 @@ func _on_combat_observatory_window_expanded(
 ) -> void:
 	if expanded and _combat_observatory_windows.has(receipt_id):
 		var record := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
+		if record.get("automatic_summary_collapsed", false) and not record.has("expanded_popup_position"):
+			var popup := record.get("popup_window") as Window
+			record["player_adjusted_summary_geometry"] = _combat_popup_geometry_was_adjusted(record, popup)
 		record["manual_expansion_requested"] = true
 		_combat_observatory_windows[receipt_id] = record
 	set_combat_observatory_window_expanded(receipt_id, expanded)
@@ -1970,10 +2009,7 @@ func _combat_popup_is_masked(popup: Window) -> bool:
 	if not is_instance_valid(_target_picker) or not _target_picker.is_visible_in_tree() or _target_picker.call("is_collapsed"):
 		return false
 	# Embedded windows receive clicks before the table's Control layers.
-	var margin := maxi(0, popup.get_theme_constant("resize_margin"))
-	var title := maxi(0, popup.get_theme_constant("title_height"))
-	var bounds := Rect2(Vector2(popup.position), Vector2(popup.size)).grow_individual(margin, title + margin, margin, margin)
-	return bounds.intersects(_combat_observatory_visible_control_rect(_target_picker))
+	return _combat_popup_frame(popup).intersects(_combat_observatory_visible_control_rect(_target_picker))
 
 
 func _show_observatory_popup(popup: Window) -> void:
