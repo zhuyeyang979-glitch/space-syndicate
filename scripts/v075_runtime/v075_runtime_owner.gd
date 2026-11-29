@@ -8428,6 +8428,7 @@ var _combat_projection_performance: Dictionary = {
 	"ai_available_plan_card_lookup": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
 	"ai_available_plan_reservation": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
 	"diagnostic_owner_hand_and_escrow_projection": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
+	"diagnostic_lock_bound_actions": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
 	"ai_available_affordable_hand_read": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
 	"ai_available_affordable_preview": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
 	"ai_available_affordable_cache_hit": {"count": 0, "total_usec": 0, "last_usec": 0, "max_usec": 0},
@@ -8513,7 +8514,7 @@ func _record_v076_batch_boundary_performance(section: String, elapsed_usec: int)
 
 func _record_combat_projection_performance(section: String, elapsed_usec: int) -> void:
 	if _v076_boundary_leaf_profile_enabled and _v076_boundary_hand_spans != null:
-		if section == "diagnostic_owner_hand_and_escrow_projection" or section.begins_with("ai_"):
+		if section in ["diagnostic_owner_hand_and_escrow_projection", "diagnostic_lock_bound_actions"] or section.begins_with("ai_"):
 			var trace: Array = _v076_boundary_hand_spans
 			if trace.size() < 32768:
 				trace.append([section, Time.get_ticks_usec(), elapsed_usec])
@@ -10149,6 +10150,18 @@ func _facility_is_publicly_occupied(facility: Dictionary) -> bool:
 			"warehouse",
 		]
 	)
+
+
+func _facility_cards_for_lock(actor_id: String, queue: Array) -> Dictionary:
+	if queue.size() < 2 or not _v075_can_share_native_hand_projection(actor_id):
+		return {}
+	for binding: Variant in queue:
+		if not binding is Dictionary or binding.get("action_domain", "facility") != "facility":
+			return {}
+	# Facility bindings only read card facts until all actions are built.
+	# The caller owns this map for one actor and one lock.
+	var facts := _dbg_projection(actor_id).get("facts", {}) as Dictionary
+	return _v075_submission_preview_cards_by_instance(facts)
 
 
 func _build_bound_actions(

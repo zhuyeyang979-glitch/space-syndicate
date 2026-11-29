@@ -237,7 +237,7 @@
   },
   {
     "path": "scripts/v073_runtime/v073_sample_runtime_owner.gd",
-    "sha256": "4468adcc3e4e0a66cb943f8c21af6a506922d8d246662ad7e7aac70be871dfef"
+    "sha256": "2f1f40836a5726a15ba79a84b681426591084fdf5e60626c4453c7d949550c11"
   },
   {
     "path": "scripts/v074/ai/v074_dynamic_map_ai_observation_adapter.gd",
@@ -265,7 +265,7 @@
   },
   {
     "path": "scripts/v075_runtime/v075_runtime_owner.gd",
-    "sha256": "91692eca38f5fb5c7f6611d40fe303d312216d5d73665b96918c2e5bbd899739"
+    "sha256": "49c4e1b00f15f8899e7ab5014481569b5d0d8a64f21e9755a83316038a30a027"
   },
   {
     "path": "scripts/v075/ai/v075_combat_ai_adapter.gd",

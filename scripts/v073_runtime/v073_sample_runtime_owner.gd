@@ -1169,10 +1169,18 @@ func lock_player_submission(actor_id: String) -> Dictionary:
 	var queue := _queued_by_player.get(actor_id, []) as Array
 	var asset_actions: Array = []
 	var facility_actions: Array = []
+	var binding_started := _v076_boundary_profile_start()
+	var facility_cards := _facility_cards_for_lock(actor_id, queue)
 	for index in range(queue.size()):
 		var binding := queue[index] as Dictionary
-		var built := _build_bound_actions(actor_id, binding, index)
+		var built: Dictionary
+		if facility_cards.is_empty():
+			built = _build_bound_actions(actor_id, binding, index)
+		else:
+			var id := str(binding.get("card_instance_id", ""))
+			built = _build_bound_facility_action(actor_id, binding, index, facility_cards.get(id, {}))
 		if built.is_empty():
+			_record_v076_boundary_profile("diagnostic_lock_bound_actions", binding_started)
 			var rejection := _reject_action(
 				"prebound_action_build_failed"
 			)
@@ -1181,6 +1189,7 @@ func lock_player_submission(actor_id: String) -> Dictionary:
 			return rejection
 		asset_actions.append((built.get("asset_action", {}) as Dictionary).duplicate(true))
 		facility_actions.append((built.get("facility_action", {}) as Dictionary).duplicate(true))
+	_record_v076_boundary_profile("diagnostic_lock_bound_actions", binding_started)
 	var intent := ASSET_BATCH_CORE.build_lock_intent(
 		"intent.lock.%s.%s" % [_batch_id(), actor_id],
 		_batch_id(),
@@ -2491,6 +2500,10 @@ func _commit_victory() -> void:
 	final_settlement_committed.emit(_final_settlement.duplicate(true))
 	_emit_local_state()
 
+func _facility_cards_for_lock(_actor_id: String, _queue: Array) -> Dictionary:
+	return {}
+
+
 func _build_bound_actions(
 	actor_id: String,
 	binding: Dictionary,
@@ -2500,6 +2513,15 @@ func _build_bound_actions(
 		actor_id,
 		str(binding.get("card_instance_id", ""))
 	)
+	return _build_bound_facility_action(actor_id, binding, local_index, card)
+
+
+func _build_bound_facility_action(
+	actor_id: String,
+	binding: Dictionary,
+	local_index: int,
+	card: Dictionary
+) -> Dictionary:
 	var slot := _slot_by_id(str(binding.get("target_slot_id", "")))
 	if card.is_empty() or slot.is_empty() 			or not _legal_slot_for_card(actor_id, card, slot) 			or not _binding_matches_slot(binding, slot):
 		return {}
