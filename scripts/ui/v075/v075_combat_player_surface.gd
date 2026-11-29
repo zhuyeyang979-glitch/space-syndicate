@@ -1012,6 +1012,7 @@ func set_combat_observatory_window_expanded(
 	record["expanded"] = expanded
 	expand_button.set_pressed_no_signal(expanded)
 	body.visible = expanded
+	(record.skip_button as Button).visible = expanded and _opens_short_combat_window(record)
 	if record.get("compact_battle_layout", false):
 		var details := record.get("details_button") as Button
 		details.visible = expanded
@@ -1282,6 +1283,13 @@ func _create_combat_observatory_window(
 	title_row.add_theme_constant_override("separation", 4)
 	rows.add_child(title_row)
 	title_row.add_child(select_button)
+	var skip := Button.new()
+	skip.name = "SkipBattle"
+	skip.text = "跳过动画"
+	skip.disabled = true
+	_set_observatory_tooltip(skip, "立即显示这场战斗的结果。")
+	skip.pressed.connect(_skip_battle_animation.bind(receipt_id))
+	title_row.add_child(skip)
 	var details := Button.new()
 	details.name = "BattleDetails"
 	details.text = "战斗详情"
@@ -1376,6 +1384,7 @@ func _create_combat_observatory_window(
 		"panel": panel,
 		"body": body,
 		"select_button": select_button,
+		"skip_button": skip,
 		"details_button": details,
 		"window_controls": header,
 		"pin_button": pin_button,
@@ -1395,6 +1404,7 @@ func _create_combat_observatory_window(
 		"evidence": {},
 	}
 	_combat_observatory_windows[receipt_id] = record
+	skip.visible = _opens_short_combat_window(record)
 	_combat_observatory_order.append(receipt_id)
 	select_button.resized.connect(_refresh_observatory_select_copy.bind(record))
 	_combat_observatory_window_create_count += 1
@@ -1616,7 +1626,18 @@ func _start_combat_observatory_animation(receipt_id: String) -> void:
 		)
 	)
 	_combat_observatory_tweens[receipt_id] = tween
+	(record.skip_button as Button).disabled = not is_instance_valid(stage) or not _opens_short_combat_window(record)
 	_refresh_combat_observatory_header()
+
+
+func _skip_battle_animation(receipt_id: String) -> void:
+	var record := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
+	if not _combat_observatory_tweens.has(receipt_id) or not _opens_short_combat_window(record):
+		return
+	var stage := record.get("attack_stage") as V076CombatAttackStage
+	if is_instance_valid(stage) and stage.finish_now("skip_to_end"):
+		select_combat_observatory_window(receipt_id)
+		_complete_combat_observatory_animation(receipt_id, "skip_to_end")
 
 
 func _capture_combat_observatory_mid_rect(receipt_id: String) -> void:
@@ -1642,6 +1663,7 @@ func _complete_combat_observatory_animation(
 		return
 	var record := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
 	var panel := record.get("panel", null) as PanelContainer
+	(record.skip_button as Button).disabled = true
 	var evidence := (record.get("evidence", {}) as Dictionary).duplicate(true)
 	if panel != null and is_instance_valid(panel):
 		# A completion callback may also be reached by bounded eviction.  Restore

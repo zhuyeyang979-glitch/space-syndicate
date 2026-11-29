@@ -4140,3 +4140,9 @@ msgstr "%s · %d flows"
 
 msgid "仅显示已公开的实际流量。可按图鉴商品筛选。"
 msgstr "Shows actual public transfers. Filter by a good from the catalog."
+
+msgid "跳过动画"
+msgstr "Skip"
+
+msgid "立即显示这场战斗的结果。"
+msgstr "Show the result of this battle now."

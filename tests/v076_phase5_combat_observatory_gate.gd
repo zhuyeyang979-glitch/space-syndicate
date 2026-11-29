@@ -220,6 +220,14 @@ func _run() -> void:
 			"live map anchor resolves for %s" % region_id
 		)
 
+	var skip_mode := OS.get_environment("V076_SELECTED_BATTLE_FIXTURE")
+	if skip_mode in ["watch", "skip"]:
+		await _check_selected_battle(screen, surface, flow, skip_mode == "skip")
+		await _cleanup(screen, flow)
+		_restore_viewport(original_size, original_scale_size)
+		_finish()
+		return
+
 	var raw_receipts: Array[Dictionary] = [
 		{
 			"combat_receipt_id": "phase5.fixture.monster.move.001",
@@ -732,6 +740,65 @@ func _test_static_unique_composition() -> void:
 			) == 1,
 		"Observatory lives inside the one established Combat Surface, not beside it"
 	)
+
+
+# The older three-window fixture also observes movement and trample. This pair
+# uses two independently identified assaults and the normal public receipt chain.
+func _check_selected_battle(screen: Node, surface: Control, flow: FixtureFlow, skip: bool) -> void:
+	var initial_intents := flow.issued.size()
+	var ids: Array[String] = []
+	for index in range(2):
+		var receipt := _v2({
+			"combat_receipt_id": "phase5.fixture.dual-assault.%d" % index,
+			"event_kind": "military_region_assault",
+			"military_tier": 2,
+			"task_kind": "assault_region",
+			"target_region_id": ["region.07", "region.14"][index],
+			"damage_amount": [7, 0][index],
+			"public_summary": "公开军队地区攻击已结算",
+		}, index)
+		ids.append(str(receipt.presentation_receipt_id))
+		var accepted := screen.call("apply_combat_receipt", receipt) as Dictionary
+		_expect(bool(accepted.get("applied")), "each independent public assault enters the observer")
+	var tweens := surface.get("_combat_observatory_tweens") as Dictionary
+	for frame in range(30):
+		if tweens.has(ids[0]) and tweens.has(ids[1]):
+			break
+		await process_frame
+	_expect(ids[0] != ids[1] and tweens.has(ids[0]) and tweens.has(ids[1]), "two separate battle tweens are simultaneously playing")
+	if not _failures.is_empty():
+		return
+	var records := surface.get("_combat_observatory_windows") as Dictionary
+	var chosen := records[ids[1]] as Dictionary
+	var peer_tween := tweens.get(ids[0]) as Tween
+	var duplicate_before := int(surface.get("_combat_observatory_finish_duplicate_count"))
+	if skip:
+		var button := (chosen.panel as Control).find_child("SkipBattle", true, false) as Button
+		_expect(is_instance_valid(button) and button.is_visible_in_tree() and not button.disabled, "playing receipt has a reachable Skip button")
+		if not is_instance_valid(button) or not _failures.is_empty():
+			return
+		# Signal-level fixture. Normal entry and OS pointer use have separate evidence.
+		button.pressed.emit()
+		_expect(int(_finish_signal_counts.get(ids[1], 0)) == 1 and button.disabled, "chosen result is retained and Skip is disabled immediately")
+		_expect(int(_finish_signal_counts.get(ids[0], 0)) == 0 and tweens.get(ids[0]) == peer_tween and peer_tween.is_running(), "peer continues its original tween")
+		button.pressed.emit()
+	var deadline := Time.get_ticks_msec() + 6000
+	while _finish_signal_count < 2 and Time.get_ticks_msec() < deadline:
+		await process_frame
+	var results := []
+	for id in ids:
+		var evidence := _finish_evidence_by_receipt.get(id, {}) as Dictionary
+		var stage_result := evidence.get("attack_stage", {}) as Dictionary
+		var reason := "skip_to_end" if skip and id == ids[1] else "tween_completed"
+		_expect(int(_finish_signal_counts.get(id, 0)) == 1 and evidence.get("completion_reason") == reason, "receipt %s completes once by %s" % [id, reason])
+		_expect(stage_result.get("receipt_id") == id and bool(stage_result.get("finished")) and not str(stage_result.get("outcome_label", "")).is_empty(), "retained stage has the matching settled outcome")
+		results.append({"id": id, "reason": evidence.get("completion_reason"), "outcome": stage_result.get("outcome_label"), "hp": stage_result.get("hp_transition")})
+	_expect(int(surface.get("_combat_observatory_finish_duplicate_count")) == duplicate_before and _finish_signal_count == 2, "repeat skip cannot finish either receipt twice")
+	_expect(flow.issued.size() == initial_intents, "no game intent emitted by watching or skipping")
+	if skip:
+		_expect(bool(chosen.expanded) and not bool(chosen.hidden) and (chosen.attack_stage as Control).is_visible_in_tree(), "selected public result stays open")
+	_expect(bool(surface.call("select_combat_observatory_window", ids[0])), "player can select the peer after both results")
+	print("SELECTED_BATTLE_FIXTURE|skip=%s|results=%s" % [skip, JSON.stringify(results)])
 
 
 func _v2(raw_receipt: Dictionary, sequence: int) -> Dictionary:
