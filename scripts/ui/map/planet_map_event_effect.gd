@@ -2,6 +2,9 @@
 extends Control
 class_name SpaceSyndicatePlanetMapEventEffect
 
+const CombatWindowGeometry := preload("res://scripts/ui/v076/v076_combat_window_focus_policy.gd")
+
+var _drawn_trample_caption := Rect2()
 var _kind := "impact"
 var _from_position := Vector2.ZERO
 var _to_position := Vector2.ZERO
@@ -76,6 +79,7 @@ func debug_snapshot() -> Dictionary:
 		"label": _label,
 		"motion_family": _motion_family,
 		"effect_layer": _effect_layer,
+		"trample_caption_rect": _drawn_trample_caption,
 		"military_caption_rect": (
 			_military_caption_rect(get_theme_default_font(), get_theme_default_font_size())
 			if not _label.is_empty() and _motion_family in ["military_region_assault", "military_monster_assault"]
@@ -229,6 +233,42 @@ func _military_caption_rect(font: Font, font_size: int) -> Rect2:
 	return Rect2(Vector2(left, top), Vector2(width, measured.y))
 
 
+func _trample_caption_rect(font: Font, font_size: int) -> Rect2:
+	var extent := font.get_string_size(_label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	var inset := Vector2(4.0, 4.0)
+	var limit := (size - extent - inset).max(inset)
+	var preferred := _position + Vector2(9.0, -20.0 - font.get_ascent(font_size))
+	var original := Rect2(preferred.clamp(inset, limit), extent)
+	var inverse := get_global_transform_with_canvas().affine_inverse()
+	var barriers: Array[Rect2] = [Rect2(_position - Vector2(4, 4), Vector2(8, 8))]
+	for popup in get_viewport().get_embedded_subwindows():
+		if popup.visible and popup.is_embedded():
+			# Include the frame and text outline, in the same coordinates as _draw.
+			var frame: Rect2 = inverse * CombatWindowGeometry.decorated_frame(popup)
+			barriers.append(frame.grow(4.0))
+	var best := original
+	var least_overlap := INF
+	var candidates := [original.position, Vector2(_position.x - extent.x * 0.5, preferred.y)]
+	var below := _position.y + 12.0
+	candidates.append(Vector2(preferred.x, below))
+	for frame in barriers:
+		candidates.append(Vector2(frame.position.x - extent.x, preferred.y))
+		candidates.append(Vector2(frame.end.x, preferred.y))
+		candidates.append(Vector2(frame.position.x - extent.x, below))
+		candidates.append(Vector2(frame.end.x, below))
+	for placement: Vector2 in candidates:
+		var candidate := Rect2(placement.clamp(inset, limit), extent)
+		var overlap := 0.0
+		for frame in barriers:
+			overlap += candidate.intersection(frame).get_area()
+		if overlap < least_overlap:
+			best = candidate
+			least_overlap = overlap
+			if is_zero_approx(overlap):
+				break
+	return best
+
+
 func _draw_label(alpha: float) -> void:
 	if _label == "":
 		return
@@ -245,10 +285,11 @@ func _draw_label(alpha: float) -> void:
 		return
 	if _motion_family == "monster_trample":
 		var font_size := get_theme_default_font_size()
-		var width := font.get_string_size(_label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-		var baseline := _position + Vector2(9.0, -20.0)
-		baseline.x = clampf(baseline.x, 4.0, maxf(4.0, size.x - width - 4.0))
-		baseline.y = clampf(baseline.y, font.get_ascent(font_size) + 3.0, maxf(font.get_ascent(font_size) + 3.0, size.y - font.get_descent(font_size) - 3.0))
+		_drawn_trample_caption = _trample_caption_rect(font, font_size)
+		var nearest := _position.clamp(_drawn_trample_caption.position, _drawn_trample_caption.end)
+		if nearest.distance_to(_position) > 24.0:
+			draw_line(_position.move_toward(nearest, 8.0), nearest, label_color, 1.0, true)
+		var baseline := _drawn_trample_caption.position + Vector2(0.0, font.get_ascent(font_size))
 		draw_string_outline(font, baseline, _label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 3, Color(0.02, 0.04, 0.07, label_color.a))
 		draw_string(font, baseline, _label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, label_color)
 		return

@@ -838,9 +838,7 @@ func _automatic_combat_popup_position(popup: Window, preferred: Vector2i, compac
 
 
 func _combat_popup_frame(popup: Window) -> Rect2:
-	var margin := maxi(0, popup.get_theme_constant("resize_margin"))
-	var title := maxi(0, popup.get_theme_constant("title_height"))
-	return Rect2(Vector2(popup.position), Vector2(popup.size)).grow_individual(margin, title + margin, margin, margin)
+	return ObservatoryFocusPolicy.decorated_frame(popup)
 
 
 func _place_first_expanded_result(popup: Window) -> bool:

@@ -153,7 +153,7 @@
   },
   {
     "path": "scripts/ui/v075/v075_combat_player_surface.gd",
-    "sha256": "df8ef675d62305d7d316acc919b0406fddee8445259516b89142f3d115b6e413"
+    "sha256": "1b9dfb24a1139694c1dd67b13ba1be392823e6c5c547d137bc1136ac56b6291c"
   },
   {
     "path": "scripts/ui/v075/v075_interactive_card_face.gd",
@@ -185,7 +185,7 @@
   },
   {
     "path": "scripts/ui/v076/v076_combat_window_focus_policy.gd",
-    "sha256": "2187af7d695950611d361925d4b19ba8c06991dd111875b0cbf3060069d42691"
+    "sha256": "6b2ff293ef4ba3cde61d6cf54f2a8e1f3d56c2ea1f1b086d2c25d4a2e96967c5"
   },
   {
     "path": "scripts/ui/v076/v076_expanded_playfield_layout.gd",
