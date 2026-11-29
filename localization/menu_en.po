@@ -3180,8 +3180,14 @@ msgstr "Waiting for upkeep to end"
 msgid "等待终局结算"
 msgstr "Settlement pending"
 
-msgid "全桌任何玩家成功结算一次设施建造、升级或修复，进度加 1。\n达到目标后，全体玩家结束手牌维护时检查终局资格。\n终局结算至少需要完成与座位数相同的批次，并结清剩余行动。\n拥有设施最多的玩家获胜。设施数相同，就比较六色资产总量。\n若仍相同，座位靠前者获胜。"
-msgstr "Each successful facility build, upgrade or repair by any player adds 1.\nAfter the target is reached, eligibility is checked when everyone finishes hand upkeep.\nSettlement requires at least as many completed batches as seats in the match.\nAll pending actions must also finish.\nThe player with the most facilities wins. Ties go to total assets across all six colors.\nIf still tied, the earlier seat wins."
+msgid "全桌任何玩家完成一次设施建造、升级或修复，进度加 1。\n达标后，所有席位都领过一轮、待办行动已结清时，才会在维护结束后结算。\n结算面板列出每位玩家的设施数和六色资产总量。"
+msgstr "Each facility build, upgrade or repair by any player adds 1 to the table goal.\nOnce the goal is met, settlement is checked after upkeep. Every seat must have led a round and all queued actions must be resolved.\nThe results show each player's facilities and total assets across all six colors."
+
+msgid "目标已达成（%d/%d）· 第 %d 轮，至少需 %d 轮"
+msgstr "Goal met (%d/%d) · Round %d of at least %d"
+
+msgid "目标已达成（%d/%d）· 维护后检查结算"
+msgstr "Goal met (%d/%d) · Settlement check after upkeep"
 
 msgctxt "standard_result"
 msgid "终局结算"

@@ -33,7 +33,7 @@
   },
   {
     "path": "scenes/ui/v075/V075SampleGameScreen.tscn",
-    "sha256": "82bc0002ee4f77d423441f69668b266b791ea1ae24e9da89f9dbec8b47c784f1"
+    "sha256": "22b93b75c6d0ad45cc289ac09825b1c36f1a0eefae4cb86ded758a7ff8304d6c"
   },
   {
     "path": "scenes/ui/v076/v076_chapter_goal_readable_layout.tscn",
@@ -169,7 +169,7 @@
   },
   {
     "path": "scripts/ui/v075/v075_sample_game_screen.gd",
-    "sha256": "0c4cad202f3d5b01e50bc04e4db148c17e55e0a98ee9d528fcd04821ec1ceb93"
+    "sha256": "7fdc87c73425a51a8ae2453767f88c9a84198fa2a4338e46fe42552b5a46eb54"
   },
   {
     "path": "scripts/ui/v076/v076_chapter_goal_readable_layout.gd",

@@ -733,7 +733,7 @@ func _test_standard_end_progress() -> void:
 	var original_title := title.text
 	var finish := screen.get_node("%FinishMaintenanceButton") as Button
 	var en_goal := TranslationServer.get_locale().get_slice("_", 0) == "en"
-	var wanted_tip := "Each successful facility build, upgrade or repair by any player adds 1.\nAfter the target is reached, eligibility is checked when everyone finishes hand upkeep.\nSettlement requires at least as many completed batches as seats in the match.\nAll pending actions must also finish.\nThe player with the most facilities wins. Ties go to total assets across all six colors.\nIf still tied, the earlier seat wins." if en_goal else "全桌任何玩家成功结算一次设施建造、升级或修复，进度加 1。\n达到目标后，全体玩家结束手牌维护时检查终局资格。\n终局结算至少需要完成与座位数相同的批次，并结清剩余行动。\n拥有设施最多的玩家获胜。设施数相同，就比较六色资产总量。\n若仍相同，座位靠前者获胜。"
+	var wanted_tip := "Each facility build, upgrade or repair by any player adds 1 to the table goal.\nOnce the goal is met, settlement is checked after upkeep. Every seat must have led a round and all queued actions must be resolved.\nThe results show each player's facilities and total assets across all six colors." if en_goal else "全桌任何玩家完成一次设施建造、升级或修复，进度加 1。\n达标后，所有席位都领过一轮、待办行动已结清时，才会在维护结束后结算。\n结算面板列出每位玩家的设施数和六色资产总量。"
 	var waiting := "当前：等待公开行动" if TranslationServer.get_locale().get_slice("_", 0) == "zh" else "Waiting for a public action"
 	var emitted: Array[Dictionary] = []
 	screen.application_intent_requested.connect(func(intent: Dictionary) -> void: emitted.append(intent.duplicate(true)))
@@ -779,6 +779,9 @@ func _test_standard_end_progress() -> void:
 		{"name": "a missing local upkeep flag gives no finish instruction", "goal_only": true, "patch": {"phase": "maintenance", "public_progress_points": 11}, "text": "Table goal · Facility actions 11/8 · Waiting for upkeep to end" if en_goal else "全场目标 · 设施行动 11/8 · 等待维护结束", "erase": "maintenance_done"},
 		{"name": "eight seat goal", "goal_only": true, "patch": {"public_progress_target": 16, "public_progress_points": 9}, "text": "Table goal · Facility actions 9/16" if en_goal else "全场目标 · 设施行动 9/16"},
 		{"name": "eight seat qualified", "goal_only": true, "patch": {"public_progress_target": 16, "public_progress_points": 19, "standard_end_progress_state": "qualified"}, "text": "Table goal · Facility actions 19/16 · Settlement pending" if en_goal else "全场目标 · 设施行动 19/16 · 等待终局结算"},
+		{"name": "confirmed goal before the fourth seat has led", "seats": 4, "goal_only": true, "patch": {"batch_number": 2, "public_progress_points": 10, "standard_end_progress_state": "qualified"}, "text": "Goal met (10/8) · Round 2 of at least 4" if en_goal else "目标已达成（10/8）· 第 2 轮，至少需 4 轮"},
+		{"name": "eight-seat minimum comes from the public roster", "seats": 8, "goal_only": true, "patch": {"batch_number": 2, "public_progress_target": 16, "public_progress_points": 19, "standard_end_progress_state": "qualified"}, "text": "Goal met (19/16) · Round 2 of at least 8" if en_goal else "目标已达成（19/16）· 第 2 轮，至少需 8 轮"},
+		{"name": "minimum reached while actions can still be pending", "seats": 4, "goal_only": true, "patch": {"batch_number": 4, "public_progress_points": 20, "standard_end_progress_state": "qualified"}, "text": "Goal met (20/8) · Settlement check after upkeep" if en_goal else "目标已达成（20/8）· 维护后检查结算"},
 		{"name": "ignore a noninteger target", "goal_only": true, "patch": {"public_progress_target": "8"}, "text": ""},
 		{"name": "ignore a negative public count", "goal_only": true, "patch": {"public_progress_points": -1}, "text": ""},
 		{"name": "ignore an unknown standard marker", "goal_only": true, "patch": {"standard_end_progress_state": "unverified"}, "text": ""},
@@ -789,6 +792,12 @@ func _test_standard_end_progress() -> void:
 	}
 	for case: Dictionary in cases:
 		var snapshot := base.merged(case["patch"] as Dictionary, true)
+		if case.has("seats"):
+			var roster: Array = []
+			for seat in range(int(case.seats)):
+				var actor_id := "player.local" if seat == 0 else "player.ai.%d" % seat
+				roster.append({"player_id": actor_id, "display_name": actor_id, "public_order_index": seat, "is_local_player": seat == 0, "is_ai": seat != 0})
+			snapshot["roster"] = roster
 		if case.has("erase"):
 			snapshot.erase(case["erase"])
 		var checksum := JSON.stringify(snapshot).sha256_text()

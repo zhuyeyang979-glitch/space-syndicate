@@ -14532,7 +14532,16 @@ func _refresh_public_end_progress(snapshot: Dictionary) -> void:
 		caption = tr("全场目标 · 设施行动 %d/%d") % [points, target]
 		var detail := ""
 		if state == "qualified":
-			detail = tr("等待终局结算")
+			var round_number: Variant = snapshot.get("batch_number")
+			var roster: Variant = snapshot.get("roster")
+			if round_number is int and round_number > 0 and roster is Array and not roster.is_empty():
+				var seats := (roster as Array).size()
+				if round_number < seats:
+					caption = tr("目标已达成（%d/%d）· 第 %d 轮，至少需 %d 轮") % [points, target, round_number, seats]
+				else:
+					caption = tr("目标已达成（%d/%d）· 维护后检查结算") % [points, target]
+			else:
+				detail = tr("等待终局结算")
 		elif points >= target:
 			if snapshot.get("phase") != "maintenance":
 				detail = tr("维护后检查")
