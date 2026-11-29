@@ -435,6 +435,7 @@ var _combat_military_intent_count := 0
 var _last_combat_intent_kind := ""
 var _monster_mode_popup_card_id := ""
 var _combat_map_cues: Array[Dictionary] = []
+var _trample_map_sync_pending := false
 var _combat_animation_active_receipts: Dictionary = {}
 var _combat_animation_last_envelope: Dictionary = {}
 var _combat_animation_envelope_count := 0
@@ -6523,6 +6524,11 @@ func _on_presentation_cue_ready(cue: Dictionary) -> void:
 			"combat_animation_terminal_quiescent"
 		)
 		return
+	if cue.get("event_kind") == "facility_combat_damaged" and _collect_trample_map_damage(cue):
+		if not _trample_map_sync_pending:
+			_trample_map_sync_pending = true
+			_sync_pending_trample_map.call_deferred()
+		return
 	var request := _combat_animation_director_request(cue)
 	if not bool(request.get("accepted", false)):
 		_combat_animation_envelope_rejection_count += 1
@@ -6592,6 +6598,40 @@ func _on_presentation_cue_ready(cue: Dictionary) -> void:
 	_combat_map_cue_apply_count += 1
 	_sync_combat_map_projection()
 	_append_combat_public_feedback(cue)
+
+
+func _collect_trample_map_damage(cue: Dictionary) -> bool:
+	# This signal is emitted by the receipt consumer after identity, privacy and replay checks.
+	if cue.get("schema") != "V075CombatPresentationCueV1" or cue.get("audience_scope") != "PUBLIC" or cue.get("presentation_only") != true:
+		return false
+	var source_id := str(cue.get("source_receipt_id", ""))
+	var fact: Dictionary = cue.get("public_payload", {})
+	var region := str(fact.get("region_id", ""))
+	if source_id.is_empty() or region.is_empty() or not (fact.get("damage_before") is int and fact.get("damage_after") is int):
+		return false
+	var damage := int(fact.damage_after) - int(fact.damage_before)
+	if damage <= 0 or int(fact.damage_before) < 0:
+		return false
+	for movement: Dictionary in _combat_map_cues:
+		if movement.get("event_kind") != "monster_trample_resolved":
+			continue
+		var payload: Dictionary = movement.get("public_payload", {})
+		if source_id not in (payload.get("facility_damage_receipt_ids", []) as Array):
+			continue
+		var regions: Dictionary = movement.get("map_damage_by_region", {})
+		var hits: Dictionary = regions.get(region, {})
+		hits[source_id] = damage
+		regions[region] = hits
+		movement["map_damage_by_region"] = regions
+		return true
+	return false
+
+
+func _sync_pending_trample_map() -> void:
+	if _trample_map_sync_pending:
+		_trample_map_sync_pending = false
+		if not _is_combat_terminal():
+			_sync_combat_map_projection()
 
 
 func _combat_animation_director_request(cue: Dictionary) -> Dictionary:
@@ -11178,6 +11218,8 @@ func _combat_public_display_payload(row: Dictionary) -> Dictionary:
 		return {"_display_payload_invalid": true}
 	var source := source_variant as Dictionary
 	var result := {}
+	if row.get("event_kind") == "monster_trample_resolved" and source.get("facility_damage_receipt_ids") is Array:
+		return {"public_trample_route": true}
 	for field_name in [
 		"public_summary",
 		"region_id",
@@ -11665,6 +11707,7 @@ func _reset_combat_state() -> void:
 	_reset_phase6_animation_bridges()
 	_combat_terminal_phase = ""
 	_combat_map_cues.clear()
+	_trample_map_sync_pending = false
 	for effect_id_variant in _resolution_screen_links.keys().duplicate():
 		_expire_resolution_presentation(str(effect_id_variant))
 	_resolution_screen_links.clear()
@@ -15162,21 +15205,25 @@ func _append_combat_cue_layers(
 				"target_region_id": to_region_id,
 			})
 	elif event_kind == "monster_trample_resolved":
+		if payload.has("facility_damage_receipt_ids"):
+			var regions: Dictionary = cue.get("map_damage_by_region", {})
+			for region: String in regions:
+				if not centers.has(region):
+					continue
+				var hits: Dictionary = regions[region]
+				var amount := 0
+				for delta: int in hits.values():
+					amount += delta
+				var effect := _trample_map_impact(region, centers[region], amount, accent)
+				effect["movement_id"] = payload["movement_id"]
+				effect["source_receipt_ids"] = hits.keys()
+				effect["damage_amount"] = amount
+				effects.append(effect)
+			# This receipt covers the entire movement. Its destination is not a damage allocation.
+			return
 		var dealt := V075CombatPresentationConsumer.observed_damage(payload)
 		if dealt > 0 and centers.has(target_region_id):
-			effects.append({
-				"v075_combat_presentation": true,
-				"kind": "impact",
-				"position": centers.get(target_region_id),
-				"label": tr("践踏 · %d 伤害", &"player_table") % dealt,
-				"life": 6.0,
-				"duration": 6.0,
-				"radius_m": 110.0,
-				"motion_family": "monster_trample",
-				"effect_layer": "combat",
-				"color": accent,
-				"region_id": target_region_id,
-			})
+			effects.append(_trample_map_impact(target_region_id, centers[target_region_id], dealt, accent))
 	elif event_kind in [
 		"monster_deployed",
 		"monster_refreshed",
@@ -15237,6 +15284,22 @@ func _append_combat_cue_layers(
 		"event_kind": event_kind,
 		"region_id": target_region_id,
 	})
+
+
+func _trample_map_impact(region: String, center: Vector2, amount: int, accent: Color) -> Dictionary:
+	return {
+		"v075_combat_presentation": true,
+		"kind": "impact",
+		"position": center,
+		"label": tr("践踏 · %d 伤害", &"player_table") % amount,
+		"life": 6.0,
+		"duration": 6.0,
+		"radius_m": 110.0,
+		"motion_family": "monster_trample",
+		"effect_layer": "combat",
+		"color": accent,
+		"region_id": region,
+	}
 
 
 func _combat_cue_target_region(payload: Dictionary) -> String:
@@ -15304,6 +15367,8 @@ func _combat_map_cue_summary(
 				_:
 					return tr("怪兽抵达", &"player_table")
 		"monster_trample_resolved":
+			if payload.has("facility_damage_receipt_ids") or payload.get("public_trample_route", false):
+				return tr("地面移动", &"player_table")
 			var details := PackedStringArray()
 			var region := _combat_cue_target_region(payload)
 			if not region.is_empty():

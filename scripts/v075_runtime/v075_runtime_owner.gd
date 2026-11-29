@@ -4901,9 +4901,18 @@ func consume_v076_monster_production_result(result: Dictionary) -> Dictionary:
 	for trample_variant in result.get("trample_payloads", []) as Array:
 		var trample := trample_variant as Dictionary
 		var trample_id := str(trample.get("trample_region_receipt_id", ""))
+		# Keep the original source witness. The public observer can join this movement
+		# to the same committed facility receipts that will be published below.
+		var linked_ids: Array[String] = []
+		var intent_ids: Array = trample.get("facility_damage_intent_receipt_ids", [])
+		for receipt: Dictionary in applied.get("newly_committed_receipts", []):
+			if receipt.get("accepted", false) and receipt.get("combat_receipt_id") in intent_ids:
+				linked_ids.append(receipt["receipt_id"])
+		var public_trample := trample.duplicate()
+		public_trample["facility_damage_receipt_ids"] = linked_ids
 		_publish_combat_event(
 			"monster_trample_resolved",
-			trample,
+			public_trample,
 			trample_id,
 			trample_id,
 			PresentationReceiptIdentity.source_fingerprint(trample_id, trample),

@@ -221,6 +221,15 @@ func _draw_label(alpha: float) -> void:
 	var font := get_theme_default_font()
 	var label_color := _accent.lightened(0.12)
 	label_color.a = clampf(0.28 + alpha * 0.66, 0.0, 1.0)
+	if _motion_family == "monster_trample":
+		var font_size := get_theme_default_font_size()
+		var width := font.get_string_size(_label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var baseline := _position + Vector2(9.0, -20.0)
+		baseline.x = clampf(baseline.x, 4.0, maxf(4.0, size.x - width - 4.0))
+		baseline.y = clampf(baseline.y, font.get_ascent(font_size) + 3.0, maxf(font.get_ascent(font_size) + 3.0, size.y - font.get_descent(font_size) - 3.0))
+		draw_string_outline(font, baseline, _label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 3, Color(0.02, 0.04, 0.07, label_color.a))
+		draw_string(font, baseline, _label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, label_color)
+		return
 	draw_string(font, _position + Vector2(9.0, -20.0), _short_text(_label, 12), HORIZONTAL_ALIGNMENT_LEFT, 96.0, 11, label_color)
 
 
