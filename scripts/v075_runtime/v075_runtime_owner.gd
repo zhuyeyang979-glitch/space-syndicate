@@ -13753,6 +13753,10 @@ func _auto_available_actions(
 	)
 	_record_combat_projection_performance("ai_available_combat_reserve", Time.get_ticks_usec() - v076_leaf_started_ai_available_combat_reserve)
 	var v076_leaf_started_filters := Time.get_ticks_usec()
+	# The inherited filter creates a detached deep copy for every option.
+	# Only the native owner can transfer it directly; an override may retain
+	# an option it receives while evaluating the combat reserve.
+	var native_owner: bool = get_script() == (V075RuntimeOwner as Script)
 	var result: Array = []
 	for option_variant in inherited:
 		var option := option_variant as Dictionary
@@ -13768,7 +13772,7 @@ func _auto_available_actions(
 			queue,
 			reserve
 		):
-			result.append(option.duplicate(true))
+			result.append(option if native_owner else option.duplicate(true))
 	_record_combat_projection_performance("ai_available_reserve_filters", Time.get_ticks_usec() - v076_leaf_started_filters)
 	_v075_ai_submission_asset_preview_cache = {}
 	return result
