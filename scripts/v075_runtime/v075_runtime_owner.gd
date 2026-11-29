@@ -4109,7 +4109,24 @@ func _auto_action_affordable(actor_id: String, option: Dictionary, queue: Array)
 		"card_definition_id": str(card.get("definition_id", "")),
 	})
 	var v076_leaf_started_ai_available_affordable_preview := Time.get_ticks_usec()
-	var affordable := bool(_v075_submission_asset_plan(actor_id, pending).get("accepted", false))
+	var preview: Dictionary
+	var native_dbg := _dbg_by_player.get(actor_id) as RefCounted
+	if pending.size() > 1 and not _v076_ai_available_read_scope_enabled \
+			and Thread.is_main_thread() and get_script() == (V075RuntimeOwner as Script) \
+			and is_instance_valid(native_dbg) and native_dbg.get_script() == DBG_CORE:
+		# A queued card and its alternatives all read the same actor's hand and
+		# escrow in this synchronous preview. Resolve those IDs from one native
+		# projection, using the same escrow-first order as the player preview.
+		var asset_view := _v076_ai_available_asset_view(actor_id)
+		var available := asset_view.get("own_available_assets", {}) as Dictionary
+		var preview_cards := {}
+		if _v075_complete_asset_projection(available):
+			var facts := _dbg_projection(actor_id).get("facts", {}) as Dictionary
+			preview_cards = _v075_submission_preview_cards_by_instance(facts)
+		preview = _v075_submission_asset_plan_with_available(actor_id, pending, available, preview_cards)
+	else:
+		preview = _v075_submission_asset_plan(actor_id, pending)
+	var affordable := bool(preview.get("accepted", false))
 	_record_combat_projection_performance("ai_available_affordable_preview", Time.get_ticks_usec() - v076_leaf_started_ai_available_affordable_preview)
 	_v075_ai_submission_asset_preview_cache[cache_key] = affordable
 	return affordable
