@@ -15188,6 +15188,9 @@ func _append_combat_cue_layers(
 	var accent := _combat_map_cue_color(event_kind, payload)
 	var target_region_id := _combat_cue_target_region(payload)
 	var itinerary := ""
+	var suppress_military_impact: bool = event_kind in ["military_region_assault", "military_monster_assault"] and (
+		payload.get("outcome") == "fizzled" or V075CombatPresentationConsumer.observed_damage(payload) <= 0
+	)
 	if event_kind == "monster_moved":
 		var profile := str(payload.get("movement_profile", ""))
 		var path := payload.get("ordered_region_path", []) as Array
@@ -15254,7 +15257,7 @@ func _append_combat_cue_layers(
 		var public_miss: bool = event_kind == "monster_basic_attack" and (
 			payload.get("outcome") == "fizzled" or payload.get("damage_amount") == 0
 		)
-		if centers.has(target_region_id) and not public_miss:
+		if centers.has(target_region_id) and not public_miss and not suppress_military_impact:
 			effects.append({
 				"v075_combat_presentation": true,
 				"kind": (
@@ -15288,8 +15291,8 @@ func _append_combat_cue_layers(
 		return
 	callouts.append({
 		"v075_combat_presentation": true,
-		"title": summary if not itinerary.is_empty() else _combat_map_cue_title(event_kind),
-		"detail": itinerary if not itinerary.is_empty() else summary,
+		"title": summary if suppress_military_impact or not itinerary.is_empty() else _combat_map_cue_title(event_kind),
+		"detail": "" if suppress_military_impact else (itinerary if not itinerary.is_empty() else summary),
 		"show_itinerary": not itinerary.is_empty(),
 		"life": 8.0,
 		"duration": 8.0,
@@ -15357,12 +15360,12 @@ func _combat_map_cue_title(event_kind: String) -> String:
 	if event_kind == "monster_deployed":
 		return tr("怪兽已部署", &"public_action_feed")
 	if event_kind.begins_with("military_"):
-		return "军队"
+		return _feed_term("军队")
 	if event_kind == "facility_combat_damaged":
-		return "设施受损"
+		return _feed_term("设施受损")
 	if event_kind == "monster_trample_resolved":
-		return "怪兽践踏"
-	return "怪兽"
+		return _feed_term("怪兽践踏")
+	return _feed_term("怪兽")
 
 
 func _combat_map_cue_summary(
@@ -15429,12 +15432,19 @@ func _combat_map_cue_summary(
 			return "怪兽倒地"
 		"monster_destroyed":
 			return "怪兽被摧毁"
-		"military_region_assault":
-			return "区域总伤害预算已分配"
-		"military_monster_assault":
-			return "锁定怪兽受到一次攻击"
+		"military_region_assault", "military_monster_assault":
+			if payload.get("outcome") == "fizzled":
+				return _feed_term("行动未生效")
+			var allocation := V075CombatPresentationConsumer.observed_damage(payload)
+			if allocation < 0:
+				return _feed_term("公开结果待确认")
+			if allocation == 0:
+				return tr("未造成伤害")
+			if event_kind == "military_region_assault":
+				return _feed_term("区域总伤害预算已分配")
+			return _feed_term("锁定怪兽受到一次攻击")
 		"military_withdrawn":
-			return "任务完成，军队撤离并进入弃牌池"
+			return _feed_term("任务完成，军队撤离并进入弃牌池")
 		"facility_combat_damaged":
 			return "%s · %s设施受到战斗伤害" % [
 				_combat_cue_target_region(payload),

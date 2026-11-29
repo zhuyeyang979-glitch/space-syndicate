@@ -76,6 +76,11 @@ func debug_snapshot() -> Dictionary:
 		"label": _label,
 		"motion_family": _motion_family,
 		"effect_layer": _effect_layer,
+		"military_caption_rect": (
+			_military_caption_rect(get_theme_default_font(), get_theme_default_font_size())
+			if not _label.is_empty() and _motion_family in ["military_region_assault", "military_monster_assault"]
+			else Rect2()
+		),
 		"from_position": _from_position,
 		"to_position": _to_position,
 		"screen_position": _position,
@@ -215,12 +220,29 @@ func _draw_burst(pos: Vector2, alpha: float, progress: float, strength: float) -
 		draw_line(inner, outer, burst, 1.4 + alpha, true)
 
 
+
+func _military_caption_rect(font: Font, font_size: int) -> Rect2:
+	var width := minf(maxf(size.x - 8.0, 1.0), font_size * 11.0)
+	var measured := font.get_multiline_string_size(_label, HORIZONTAL_ALIGNMENT_CENTER, width, font_size)
+	var left := clampf(_position.x - width * 0.5, 4.0, maxf(4.0, size.x - width - 4.0))
+	var top := clampf(_position.y - 16.0 - measured.y, 3.0, maxf(3.0, size.y - measured.y - 3.0))
+	return Rect2(Vector2(left, top), Vector2(width, measured.y))
+
+
 func _draw_label(alpha: float) -> void:
 	if _label == "":
 		return
 	var font := get_theme_default_font()
 	var label_color := _accent.lightened(0.12)
 	label_color.a = clampf(0.28 + alpha * 0.66, 0.0, 1.0)
+	if _motion_family in ["military_region_assault", "military_monster_assault"]:
+		var font_size := get_theme_default_font_size()
+		var bounds := _military_caption_rect(font, font_size)
+		var width := bounds.size.x
+		var baseline := bounds.position + Vector2(0.0, font.get_ascent(font_size))
+		draw_multiline_string_outline(font, baseline, _label, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, -1, 3, Color(0.02, 0.04, 0.07, label_color.a))
+		draw_multiline_string(font, baseline, _label, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, -1, label_color)
+		return
 	if _motion_family == "monster_trample":
 		var font_size := get_theme_default_font_size()
 		var width := font.get_string_size(_label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
