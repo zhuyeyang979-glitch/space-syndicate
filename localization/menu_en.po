@@ -3993,3 +3993,24 @@ msgstr "Warehouse timing practice"
 
 msgid "固定供牌练习：可先保留同款商品，增加生产，再延后安装需求。仓库按策略选择；练习不记录章节完成。"
 msgstr "Practice with a fixed supply. Keep goods of one kind, add production, then install demand later. Warehouses are optional. This practice does not count toward chapter completion."
+
+msgid "暂定角色：孪星兽栏，本人的怪兽容量 2；倒地怪兽仍占容量。"
+msgstr "Twin-Star Menagerie lets you control two monsters. A downed monster still occupies its slot."
+
+msgid "本章以两只不同家族活跃怪兽为目标；经济进度不会提前结束练习。标准模式保持原终局。"
+msgstr "Keep monsters from two different families active at once. Economic progress cannot end this lesson early."
+
+msgid "能力：怪兽容量 2；倒地仍占位。"
+msgstr "You can control two monsters. A downed monster still occupies its slot."
+
+msgid "购牌：已确认 %d 张怪兽卡。"
+msgstr "Monster cards bought: %d."
+
+msgid "活跃家族：%d / 2；部署后等待整批结算。"
+msgstr "Active families: %d/2. Deploy both monsters and let the batch resolve."
+
+msgid "购牌 %d · 活跃家族 %d/2"
+msgstr "Bought %d · Active families %d/2"
+
+msgid "购入并抽回一张 I 阶军队牌，支付主色 2 资产，对对手设施造成实际伤害并完成撤退。"
+msgstr "Buy and draw a tier I military card. Spend 2 resources of its color, damage an opposing facility and complete the withdrawal."

@@ -204,6 +204,8 @@ func _initialize_objective() -> void:
 		opening_prompt = "从供给轨领取同一商品的生产牌和需求牌，分配到对应的工厂和市场。出售商品取得资源，再付费建造购入的设施。"
 		if _active_variant_id == "warehouse_pressure_v1":
 			opening_prompt = "先保留同款商品并增加生产，再安装需求，观察余货如何变化。"
+	elif _active_id == Catalog.THIRD_CHAPTER_ID:
+		opening_prompt = str(Catalog.definition(_active_id).get("description", ""))
 	_screen.call("set_chapter_table", true, opening_prompt)
 	var table := _screen.get_node_or_null("PlanetFirstLayout")
 	if is_instance_valid(table) and table.has_method("open_player_table"):
@@ -727,9 +729,14 @@ func _refresh_goal_text() -> void:
 		lines.append("发展对应主色资产 2，选择对手有设施的区域。")
 		lines.append("军队独立出手；实际损伤并撤退后完成，不占公共行动槽。")
 	elif _active_id == Catalog.THIRD_CHAPTER_ID:
-		lines.append("能力：怪兽容量 2；倒地仍占位。")
-		lines.append("购牌：已确认 %d 张怪兽卡。" % int(acquisition_observation_snapshot().get("acquired_monster_count", 0)))
-		lines.append("活跃家族：%d / 2；部署后等待整批结算。" % int(state.get("distinct_family_count", 0)))
+		var bought := int(acquisition_observation_snapshot().get("acquired_monster_count", 0))
+		var families := int(state.get("distinct_family_count", 0))
+		lines = [tr(str(chapter.get("title", ""))), tr(str(chapter.get("description", ""))),
+			tr("能力：怪兽容量 2；倒地仍占位。"),
+			tr("购牌：已确认 %d 张怪兽卡。") % bought,
+			tr("活跃家族：%d / 2；部署后等待整批结算。") % families]
+		if is_instance_valid(_goal_readable_layout):
+			_goal_readable_layout.call("set_compact_progress", tr("购牌 %d · 活跃家族 %d/2") % [bought, families])
 	else:
 		var build_progress := "建成：%d / %d；提交本批后等待完整结算。"
 		if _requires_paid_acquisition():

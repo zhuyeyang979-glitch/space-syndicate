@@ -305,7 +305,7 @@
   },
   {
     "path": "scripts/v076/chapter/v076_chapter_coordinator.gd",
-    "sha256": "0a36396052e28b8ba5a23b4712486a0322c394544822a35733d276098f08d11a"
+    "sha256": "23ccdbf96c9daaec07979b244702935e86c696df06e886b749e84a0f5ddcf4ef"
   },
   {
     "path": "scripts/v076/chapter/v076_chapter_objective_adapter.gd",
