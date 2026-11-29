@@ -773,7 +773,7 @@ func _chapter_drive_goal(attempt: int) -> bool:
 			# and automatically pause during the normal resume-button gesture.
 			# A completed goal must not be resumed merely to satisfy a UI oracle.
 			if str(_chapter_coordinator.get("_status")) != "completed":
-				var resumed := await _loop_set_speed("Speed4xButton", 4)
+				var resumed := await _loop_set_speed("PauseButton", 1)
 				if not resumed and str(_chapter_coordinator.get("_status")) != "completed":
 					_fail("normal pacing could not resume the dispatched private military mission")
 					return false
@@ -784,7 +784,7 @@ func _chapter_drive_goal(attempt: int) -> bool:
 			return false
 		var lock := _visible_button("LockButton")
 		var receipt_start := _loop_receipts.size()
-		if lock == null or not await _loop_click(lock, "normal_fourth_nonempty_growth_submission_lock") or not await _loop_wait_receipt(receipt_start, "submission.lock") or not await _loop_set_speed("Speed4xButton", 4) or not await _loop_wait_batch_resolved(batch):
+		if lock == null or not await _loop_click(lock, "normal_fourth_nonempty_growth_submission_lock") or not await _loop_wait_receipt(receipt_start, "submission.lock") or not await _loop_set_speed("PauseButton", 1) or not await _loop_wait_batch_resolved(batch):
 			_fail("fourth normal growth lock/full batch failed")
 			return false
 		count += 1
@@ -851,6 +851,8 @@ func _fourth_verify_source_chain(completion: Dictionary) -> bool:
 	if not _chapter_expect(valid, "same card traces real paid track purchase, later ordinary draw, actual legal target confirmation, primary2 consumption and native discard withdrawal"):
 		return false
 	var actual_damage := 0
+	var hit_ids := {}
+	var destroyed_ids := {}
 	var sinks: Array[Dictionary] = []
 	for value in (witness.get("damage_settlement", {}) as Dictionary).get("facility_receipts", []) as Array:
 		var sink := value as Dictionary
@@ -859,13 +861,21 @@ func _fourth_verify_source_chain(completion: Dictionary) -> bool:
 		var increase := after - before
 		if sink.get("accepted") == true and increase > 0:
 			actual_damage += increase
+			hit_ids[sink["target_facility_id"]] = true
+			if sink.get("facility_destroyed") == true:
+				destroyed_ids[sink["target_facility_id"]] = true
 			sinks.append({"target_facility_id": sink.get("target_facility_id"), "target_generation_id": sink.get("target_generation_id"), "requested_applied_damage": sink.get("applied_damage"), "damage_points_before": before, "damage_points_after": after, "actual_damage_increase": increase, "application_count_after": sink.get("application_count_after"), "receipt_fingerprint": sink.get("receipt_fingerprint")})
 	if not _chapter_expect(actual_damage > 0 and not sinks.is_empty() and witness.get("execution_count") == 1 and witness.get("withdrawal_intent_count") == 1, "at least one actual opponent facility loses HP once, and the native mission executes/withdraws once"):
+		return false
+	var label := _chapter_coordinator.get("_result_text") as Label
+	var expected := "Opposing facilities · %d hit, %d destroyed.\nYour unit paid its resource cost and withdrew." if TranslationServer.get_locale().begins_with("en") else "本次攻击命中 %d 座敌方设施，击毁 %d 座。\n军队费用已实际消耗，军队已撤退。"
+	expected = expected % [hit_ids.size(), destroyed_ids.size()]
+	if not _chapter_expect(is_instance_valid(label) and label.is_visible_in_tree() and label.text.contains(expected), "visible military result matches this locale and the actual distinct damaged and destroyed facilities"):
 		return false
 	var live := _flow.call("chapter_completed_local_military_witness", str(witness.get("submission_id", ""))) as Dictionary
 	if not _chapter_expect(live == witness, "saved goal retains the exact current native InputOwner derived witness"):
 		return false
-	_fourth_source_evidence.append({"actual_actor": actor, "card_id": id, "card_definition_id": witness.get("card_definition_id"), "source_track_id": purchase.get("source_instance_id"), "purchase_batch": purchase.get("batch"), "actual_cash_purchase_price": purchase.get("cash_price"), "draw_batch": draw.get("observed_batch"), "hand_visible_batch": visible_batch, "target_region_id": lock.get("target_region_id"), "primary_color": color, "actual_consumed_primary_assets": 2, "actual_facility_damage_increase": actual_damage, "actual_facility_sink_receipts": sinks, "native_execution_count": witness.get("execution_count"), "native_withdrawal_count": witness.get("withdrawal_intent_count"), "native_settlement_fingerprint": witness.get("native_settlement_fingerprint"), "derived_witness_fingerprint": witness.get("witness_fingerprint"), "goal_result_fingerprint": completion.get("result_fingerprint"), "private_goal_not_public_batch": true})
+	_fourth_source_evidence.append({"actual_actor": actor, "card_id": id, "card_definition_id": witness.get("card_definition_id"), "source_track_id": purchase.get("source_instance_id"), "purchase_batch": purchase.get("batch"), "actual_cash_purchase_price": purchase.get("cash_price"), "draw_batch": draw.get("observed_batch"), "hand_visible_batch": visible_batch, "target_region_id": lock.get("target_region_id"), "primary_color": color, "actual_consumed_primary_assets": 2, "visible_result": expected, "distinct_facilities_hit": hit_ids.size(), "distinct_facilities_destroyed": destroyed_ids.size(), "actual_facility_damage_increase": actual_damage, "actual_facility_sink_receipts": sinks, "native_execution_count": witness.get("execution_count"), "native_withdrawal_count": witness.get("withdrawal_intent_count"), "native_settlement_fingerprint": witness.get("native_settlement_fingerprint"), "derived_witness_fingerprint": witness.get("witness_fingerprint"), "goal_result_fingerprint": completion.get("result_fingerprint"), "private_goal_not_public_batch": true})
 	return true
 
 
@@ -1355,7 +1365,7 @@ func _fourth_verify_post_goal_public_step() -> bool:
 		return false
 	var receipt_start := _loop_receipts.size()
 	var lock := _visible_button("LockButton")
-	if lock == null or not await _loop_click(lock, "normal_fourth_post_military_nonempty_submission_lock") or not await _loop_wait_receipt(receipt_start, "submission.lock") or not await _loop_set_speed("Speed4xButton", 4) or not await _loop_wait_batch_resolved(batch):
+	if lock == null or not await _loop_click(lock, "normal_fourth_post_military_nonempty_submission_lock") or not await _loop_wait_receipt(receipt_start, "submission.lock") or not await _loop_set_speed("PauseButton", 1) or not await _loop_wait_batch_resolved(batch):
 		_fail("same-world public batch failed after real military damage and withdrawal")
 		return false
 	_fourth_batch_count += 1

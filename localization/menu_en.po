@@ -4062,3 +4062,9 @@ msgstr "After drawing the military card, choose a region with an opposing facili
 
 msgid "为买到的怪兽准备同色资源，抽回后部署。两只活跃怪兽须来自不同家族。"
 msgstr "Build up resources in your monsters’ colors. Draw and deploy monsters from two different families."
+
+msgid "本次攻击命中 %d 座敌方设施，击毁 %d 座。\n军队费用已实际消耗，军队已撤退。"
+msgstr "Opposing facilities · %d hit, %d destroyed.\nYour unit paid its resource cost and withdrew."
+
+msgid "本次攻击的设施战果未能核实。"
+msgstr "The facility damage could not be verified."

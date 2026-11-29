@@ -814,13 +814,13 @@ func _first_facility_result(batch: Dictionary) -> String:
 func _military_result_outcome() -> String:
 	const UNKNOWN := "本次攻击的设施战果未能核实。"
 	if not (_objective is MilitaryObjective) or not is_instance_valid(_owner) or not _objective_context_is_current():
-		return UNKNOWN
+		return tr(UNKNOWN)
 	# Replays keep the first win in profile progress. This objective belongs to the current match.
 	var current := (_objective as MilitaryObjective).snapshot()
 	var completion := current.get("completion", {}) as Dictionary
 	if completion.get("match_id") != _objective_match_id or completion.get("local_player_id") != _objective_local_player_id \
 		or not bool(MilitaryObjective.validate_completion(completion).get("valid", false)):
-		return UNKNOWN
+		return tr(UNKNOWN)
 	var witness := completion["military_native_witness"] as Dictionary
 	var settlement := witness["damage_settlement"] as Dictionary
 	var hit_facilities := {}
@@ -833,7 +833,7 @@ func _military_result_outcome() -> String:
 		hit_facilities[facility_id] = true
 		if receipt["facility_destroyed"] == true:
 			destroyed_facilities[facility_id] = true
-	return "本次攻击命中 %d 座敌方设施，击毁 %d 座。\n军队费用已实际消耗，军队已撤退。" % [hit_facilities.size(), destroyed_facilities.size()]
+	return tr("本次攻击命中 %d 座敌方设施，击毁 %d 座。\n军队费用已实际消耗，军队已撤退。") % [hit_facilities.size(), destroyed_facilities.size()]
 
 
 func _chapter_setup_lines(chapter: Dictionary) -> Array[String]:

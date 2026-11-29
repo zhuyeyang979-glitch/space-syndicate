@@ -158,6 +158,8 @@ func _test_result_outcome(first: Dictionary, overkill: Dictionary, owner_id: int
 	var valid_fixtures := not first_completion.is_empty() and not (second_goal.snapshot()["completion"] as Dictionary).is_empty() and not (destroyed_goal.snapshot()["completion"] as Dictionary).is_empty()
 	_expect(valid_fixtures, "controlled current objectives validate positive native sinks for single, multi and destroyed outcomes")
 	coordinator._objective = first_goal
+	var previous_locale := TranslationServer.get_locale()
+	TranslationServer.set_locale("zh_Hans")
 	var first_text := coordinator._chapter_completion_message(true)
 	_expect(first_text.contains("本次攻击命中 1 座敌方设施，击毁 0 座。"), "one surviving facility is one hit and zero destroyed")
 	coordinator._progress = {"completed_by_chapter": {Catalog.FOURTH_CHAPTER_ID: first_completion.duplicate(true)}}
@@ -187,6 +189,11 @@ func _test_result_outcome(first: Dictionary, overkill: Dictionary, owner_id: int
 		(damage["facility_receipts"][0] as Dictionary)["facility_destroyed"] = true
 	first_goal.set("_completion", changed)
 	_expect(_unknown_outcome(coordinator._chapter_completion_message(true)), "a modified native damage receipt cannot become a reported destruction")
+	TranslationServer.set_locale("en")
+	_expect(coordinator._chapter_completion_message(true).contains("The facility damage could not be verified."), "English rejects a changed damage witness")
+	coordinator._objective = second_goal
+	_expect(coordinator._chapter_completion_message(true).contains("Opposing facilities · 3 hit, 0 destroyed."), "English formats the current distinct hit and destroyed counts")
+	TranslationServer.set_locale(previous_locale)
 	coordinator.free()
 
 
