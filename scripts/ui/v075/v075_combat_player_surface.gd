@@ -111,6 +111,7 @@ var _combat_observatory_application_modal_visible := false
 var _target_picker: Control
 var _combat_observatory_order: Array[String] = []
 var _combat_observatory_tweens: Dictionary = {}
+var _battle_flank_retry_scheduled := false
 var _combat_observatory_finished_ids: Dictionary = {}
 var _combat_observatory_evidence: Array[Dictionary] = []
 var _active_combat_observatory_receipt_id := ""
@@ -1115,6 +1116,39 @@ func _collapse_completed_automatic_attack_window(receipt_id: String, allow_expan
 	set_combat_observatory_window_expanded(receipt_id, false)
 	if docked_for_layout:
 		call_deferred("_show_completed_summary_from_dock", receipt_id, outcome)
+
+	if expanded_popup and not _combat_observatory_tweens.is_empty() and not _battle_flank_retry_scheduled:
+		_battle_flank_retry_scheduled = true
+		_show_waiting_battles_on_free_flanks.call_deferred()
+
+
+# A folded result can make room for a battle that already started in the rail.
+# Reparent its existing stage after the collapsed popup has settled.
+func _show_waiting_battles_on_free_flanks() -> void:
+	_battle_flank_retry_scheduled = false
+	if not is_inside_tree() or _combat_observatory_application_modal_visible:
+		return
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or _hand_gesture_owns_main_input():
+		return
+	for receipt_id in _combat_observatory_order:
+		if not _combat_observatory_tweens.has(receipt_id):
+			continue
+		var record := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
+		if (
+			not record.get("automatic_visibility_docked", false)
+			or not record.get("animation_pending", false)
+			or not record.get("expanded", true)
+			or record.get("popped_out", false)
+			or record.get("hidden", false)
+			or record.get("pinned", false)
+			or record.get("user_presentation_choice", false)
+			or record.get("manual_expansion_requested", false)
+			or not _opens_short_combat_window(record)
+		):
+			continue
+		if pop_out_combat_observatory_window(receipt_id, true):
+			record = _combat_observatory_windows[receipt_id]
+			record["auto_popout_for_visibility"] = true
 
 
 func _show_completed_summary_from_dock(receipt_id: String, outcome: String) -> void:

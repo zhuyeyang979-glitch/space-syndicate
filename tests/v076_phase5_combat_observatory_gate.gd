@@ -116,8 +116,10 @@ func _run() -> void:
 	_test_static_unique_composition()
 	var original_size := root.size
 	var original_scale_size := root.content_scale_size
-	root.content_scale_size = TEST_VIEWPORT
-	root.size = TEST_VIEWPORT
+	var skip_mode := OS.get_environment("V076_SELECTED_BATTLE_FIXTURE")
+	var dimensions := Vector2i(1152, 768) if skip_mode == "overflow" else TEST_VIEWPORT
+	root.content_scale_size = dimensions
+	root.size = dimensions
 	await _settle_frames(3)
 	_test_visible_rect_clipping()
 
@@ -163,8 +165,7 @@ func _run() -> void:
 	})
 	await _settle_frames(6)
 	var screen_before := screen.call("combat_debug_snapshot") as Dictionary
-	var skip_mode := OS.get_environment("V076_SELECTED_BATTLE_FIXTURE")
-	var planet_table := skip_mode in ["flanks", "history", "pinned"]
+	var planet_table := skip_mode in ["flanks", "history", "pinned", "overflow"]
 	if planet_table:
 		# This isolated screen starts in setup. Use its real controls to present
 		# the planet table before publishing the two synthetic public receipts.
@@ -232,7 +233,9 @@ func _run() -> void:
 		)
 
 	if planet_table or skip_mode in ["watch", "skip"]:
-		if skip_mode in ["history", "pinned"]:
+		if skip_mode == "overflow":
+			await _check_running_overflow(screen, surface, flow)
+		elif skip_mode in ["history", "pinned"]:
 			await _check_previous_monster_result(screen, surface, flow, skip_mode == "pinned")
 		else:
 			await _check_selected_battle(screen, surface, flow, skip_mode)
@@ -887,6 +890,71 @@ func _check_previous_monster_result(screen: Node, surface: Control, flow: Fixtur
 	var director := screen.find_child("V076PresentationAnimationDirector", true, false)
 	_final_director_queue_count = int((director.call("animation_debug_snapshot") as Dictionary).get("queued_cue_count", -1))
 	_expect(_final_director_queue_count == 0, "director drains all three public receipts")
+
+
+# An attack deferred behind two live flanks must keep its original clock when one opens.
+func _check_running_overflow(screen: Node, surface: Control, flow: FixtureFlow) -> void:
+	var intent_count := flow.issued.size()
+	var ids: Array[String] = []
+	var records := surface.get("_combat_observatory_windows") as Dictionary
+	var tweens := surface.get("_combat_observatory_tweens") as Dictionary
+	for index in range(2):
+		var assault := _v2({
+			"combat_receipt_id": "phase5.fixture.occupied.%d" % index,
+			"event_kind": "military_region_assault", "task_kind": "assault_region",
+			"military_tier": 2, "damage_amount": 5,
+			"target_region_id": ["region.07", "region.14"][index],
+		}, index)
+		ids.append(assault.presentation_receipt_id)
+		screen.call("apply_combat_receipt", assault)
+	var deadline := Time.get_ticks_msec() + 4500
+	while Time.get_ticks_msec() < deadline:
+		if tweens.has(ids[0]) and tweens.has(ids[1]) and (tweens[ids[0]] as Tween).get_total_elapsed_time() >= 0.35:
+			break
+		await process_frame
+	for id in ids:
+		var stage_rect: Rect2 = surface.call("_combat_observatory_visible_control_rect", records[id].attack_stage)
+		_expect(tweens.has(id) and stage_rect.has_area() and records[id].popped_out, "an original active assault occupies its own visible flank")
+	if not _failures.is_empty():
+		return
+	var third := _v2({
+		"combat_receipt_id": "phase5.fixture.waiting-monster", "event_kind": "monster_basic_attack",
+		"damage_amount": 2, "target_region_id": "region.10",
+	}, 2)
+	var id := str(third.presentation_receipt_id)
+	screen.call("apply_combat_receipt", third)
+	for frame in range(12):
+		if tweens.has(id):
+			break
+		await process_frame
+	var row := records.get(id, {}) as Dictionary
+	var original := tweens.get(id) as Tween
+	var stage := row.get("attack_stage") as Control
+	var initial: Rect2 = surface.call("_combat_observatory_visible_control_rect", stage)
+	_expect(is_instance_valid(original) and row.get("automatic_visibility_docked", false) and not initial.has_area(), "third attack starts behind two occupied flanks")
+	if not _failures.is_empty():
+		return
+	var visible := Rect2()
+	deadline = Time.get_ticks_msec() + 4500
+	while tweens.has(id) and Time.get_ticks_msec() < deadline:
+		visible = surface.call("_combat_observatory_visible_control_rect", stage)
+		if visible.has_area():
+			break
+		await process_frame
+	_expect(visible.has_area() and tweens.get(id) == original and original.is_running(), "the already-playing third stage uses the freed flank on its original tween")
+	print("BATTLE_OVERFLOW_FLANK|initial=%s|later=%s|same_live_tween=%s" % [initial, visible, tweens.get(id) == original])
+	while _finish_signal_count < 3 and Time.get_ticks_msec() < deadline:
+		await process_frame
+	ids.append(id)
+	for receipt_id in ids:
+		_expect(_finish_signal_counts.get(receipt_id, 0) == 1, "overflow presentation delivers exactly one completion per receipt")
+	var result := _finish_evidence_by_receipt.get(id, {}) as Dictionary
+	_expect(result.get("completion_reason") == "tween_completed" and result.get("attack_stage", {}).get("receipt_id") == id, "the original monster attack settles naturally")
+	_expect(flow.issued.size() == intent_count, "moving an in-flight presentation issues no game intent")
+	_final_window_count = records.size()
+	var director := screen.find_child("V076PresentationAnimationDirector", true, false)
+	_final_director_queue_count = int(director.call("animation_debug_snapshot").get("queued_cue_count", -1))
+	_expect(_final_director_queue_count == 0, "director drains the overflow receipt")
 
 
 func _v2(raw_receipt: Dictionary, sequence: int) -> Dictionary:
