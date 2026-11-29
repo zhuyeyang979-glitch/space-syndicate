@@ -269,7 +269,7 @@ func _chapter_drive_goal(attempt: int) -> bool:
 	await _chapter_capture_still("goods_native_pair_installed")
 	# Resolving and maintenance freeze world time. Resume a real submission,
 	# let actual sales reach conversion, pause, then freeze that completed GDP.
-	if not await _loop_wait_for_submission() or not await _loop_set_speed("Speed4xButton", 4):
+	if not await _loop_wait_for_submission() or not await _loop_set_speed("PauseButton", 1):
 		return false
 	var sale_deadline := mini(_deadline_msec, Time.get_ticks_msec() + 30000)
 	var next_observation := 0
@@ -815,7 +815,7 @@ func _goods_lock_and_resolve(purpose: String, require_income: bool) -> bool:
 		return false
 	if require_income and not _chapter_expect(int(completed.get(_goods_color, 0)) >= GoodsAsset.DEFAULT_GDP_MILLI_PER_ASSET, "GDP was earned before lock, not injected or added to its snapshot after lock"):
 		return false
-	if not await _loop_set_speed("Speed4xButton", 4) or not await _loop_wait_batch_resolved(batch) or not await _loop_set_speed("PauseButton", 0):
+	if not await _loop_set_speed("PauseButton", 1) or not await _loop_wait_batch_resolved(batch) or not await _loop_set_speed("PauseButton", 0):
 		return _goods_fail("actual commodity/public batch did not settle within the bounded phase budget")
 	var after := (_runtime.get("_asset_state") as Dictionary).duplicate(true)
 	var refresh_count := 0

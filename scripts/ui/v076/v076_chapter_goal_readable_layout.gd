@@ -32,6 +32,7 @@ var _close: Button
 var _scroll: ScrollContainer
 var _enabled := false
 var _expanded := false
+var _compact_progress := ""
 var _focus := false
 var _pending := false
 var _applying := false
@@ -217,11 +218,17 @@ func _apply_layout() -> void:
 	layout_applied.emit(layout_snapshot())
 
 
+func set_compact_progress(progress: String) -> void:
+	_compact_progress = progress
+
+
 func _compact_caption() -> String:
 	# Consume only the Coordinator's already player-facing text. Full goals,
 	# limits and progress sentences remain unchanged in the scrollable panel.
 	var lines := _goal.text.split("\n", false)
 	var title := str(lines[0]).strip_edges() if not lines.is_empty() else tr("当前章节")
+	if not _compact_progress.is_empty():
+		return tr("%s · 查看目标") % title + "\n" + _compact_progress
 	var progress: Array[String] = []
 	for raw: String in lines:
 		var line := raw.strip_edges()

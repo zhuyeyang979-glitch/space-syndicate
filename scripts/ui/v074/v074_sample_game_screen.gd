@@ -469,7 +469,7 @@ func _refresh_track() -> void:
 	_track_direction_source_player_id = str(direction_players.get("source", ""))
 	_track_direction_target_player_id = str(direction_players.get("target", ""))
 	_track_meta_base_text = (
-		"共享寿司轨 %d/%d · 空位 %d · 60%% 普通 / 40%% 商品 · 滚动 %d · %s → %s（向右推进）"
+		tr("补给 %d/%d · 空位 %d · 60%% 普通 / 40%% 商品 · 第 %d 次轮换 · %s → %s", &"supply_rotation")
 		% [
 			_track_real_card_count,
 			V074_TRACK_VISIBLE_CAPACITY,
@@ -481,7 +481,7 @@ func _refresh_track() -> void:
 	)
 	_track_meta.text = "%s · %s" % [
 		_track_meta_base_text,
-		TRACK_PRESENTATION_MARKERS[_track_motion_marker_index],
+		tr(TRACK_PRESENTATION_MARKERS[_track_motion_marker_index], &"supply_rotation"),
 	]
 	_track_authoritative_scroll_sequence = int(
 		next_sequence
@@ -603,7 +603,7 @@ func _advance_track_presentation(_delta: float) -> void:
 	if is_instance_valid(_track_meta) and not _track_meta_base_text.is_empty():
 		_track_meta.text = "%s · %s" % [
 			_track_meta_base_text,
-			TRACK_PRESENTATION_MARKERS[_track_motion_marker_index],
+			tr(TRACK_PRESENTATION_MARKERS[_track_motion_marker_index], &"supply_rotation"),
 		]
 
 
@@ -1300,19 +1300,19 @@ func _track_direction_players() -> Dictionary:
 
 func _track_player_cue(player_id: String, fallback: String) -> String:
 	if player_id.is_empty():
-		return fallback
+		return tr(fallback, &"supply_rotation")
 	if player_id == str(_snapshot.get(
 		"local_player_id",
 		_snapshot.get("viewer_player_id", "")
 	)):
-		return "你"
+		return tr("你", &"supply_rotation")
 	for row_variant in _snapshot.get("roster", []) as Array:
 		if not (row_variant is Dictionary):
 			continue
 		var row := row_variant as Dictionary
 		if str(row.get("player_id", row.get("id", ""))) == player_id:
-			return str(row.get("display_name", fallback))
-	return fallback
+			return str(row.get("display_name", tr(fallback, &"supply_rotation")))
+	return tr(fallback, &"supply_rotation")
 
 
 func _track_cards_match_authoritative_slots() -> bool:

@@ -3932,3 +3932,49 @@ msgstr "Upkeep complete. Waiting for the next phase."
 
 msgid "战斗详情"
 msgstr "Details"
+
+msgid "计时已恢复"
+msgstr "Clock resumed"
+
+msgid "暂时无法暂停或继续。"
+msgstr "Pause or resume is unavailable right now."
+
+msgid "购牌：已确认 %d 张普通设施卡。"
+msgstr "Facility cards bought: %d."
+
+msgid "付费建成：%d / %d；抽到购入的普通设施卡后，支付 1 个同色资源建造。整批结算后完成目标。"
+msgstr "Paid builds: %d/%d. Draw the facility you bought, then spend 1 matching resource to build it. The goal completes when the batch resolves."
+
+msgid "购牌 %d · 付费建成 %d/%d"
+msgstr "Bought %d · Paid builds %d/%d"
+
+msgid "从零资源起步，本章每种颜色只开放一种商品。先领取同商品的生产与需求卡，为同色工厂和市场配置产销，再购买普通设施卡，经正常抽牌后支付资源并建成。本章以教学目标完成为结束条件。"
+msgstr "You start with no resources. Each color has one product. Claim production and demand cards for the same product, then assign them to a matching factory and market. Buy a facility card, draw it, and spend the matching resource to build it and complete the lesson."
+
+msgctxt "supply_rotation"
+msgid "补给 %d/%d · 空位 %d · 60%% 普通 / 40%% 商品 · 第 %d 次轮换 · %s → %s"
+msgstr "Supply %d/%d · %d empty · 60%% cards / 40%% goods · Rotation %d · %s → %s"
+
+msgctxt "supply_rotation"
+msgid "静止"
+msgstr "At rest"
+
+msgctxt "supply_rotation"
+msgid "交接中"
+msgstr "Passing"
+
+msgctxt "supply_rotation"
+msgid "已交接"
+msgstr "Passed"
+
+msgctxt "supply_rotation"
+msgid "你"
+msgstr "You"
+
+msgctxt "supply_rotation"
+msgid "当前可领区"
+msgstr "Your supply"
+
+msgctxt "supply_rotation"
+msgid "下位玩家"
+msgstr "Next player"

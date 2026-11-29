@@ -552,6 +552,7 @@ var _manual_drag_active := false
 var _manual_drag_last_drop_card_id := ""
 var _manual_drag_last_drop_msec := -1
 var _local_feedback_sequence := 0
+var _chapter_table := false
 var _pacing_multiplier := 1
 var _pacing_state: Dictionary = {}
 var _fast_forward_button: Button = null
@@ -4734,8 +4735,8 @@ func _apply_human_flow_receipt(
 			_apply_pacing_state(receipt.get("pacing", {}) as Dictionary)
 			if pacing_target == 0:
 				_show_toast("已暂停", true)
-			elif pacing_target in [1, 2, 4]:
-				_show_toast(tr("已切换至 %d×") % _pacing_multiplier, true)
+			elif pacing_target == 1:
+				_show_toast(tr("计时已恢复"), true)
 			if (
 				_coach_pacing_gate_active and pacing_target != 0
 			) or (
@@ -4745,7 +4746,7 @@ func _apply_human_flow_receipt(
 			):
 				call_deferred("_reconcile_coach_pacing_gate")
 		else:
-			_show_toast("速度切换被拒绝", false)
+			_show_toast(tr("暂时无法暂停或继续。"), false)
 	elif intent_kind == "ui.pacing.fast_forward_next_decision":
 		_fast_forward_request_pending = false
 		if accepted:
@@ -7728,8 +7729,13 @@ func _projection_for_phase(
 	return quiescent
 
 
+func set_chapter_table(active: bool) -> void:
+	_chapter_table = active
+	_ruleset_label.text = tr("教学章节") if active else tr("标准局")
+
+
 func _set_v075_chrome() -> void:
-	_ruleset_label.text = "标准局"
+	set_chapter_table(_chapter_table)
 	# The production surface has one visible countdown owner. The inherited
 	# header values remain available to the compatibility base, but are hidden
 	# so they cannot disagree with the reused BottomCountdownBar.

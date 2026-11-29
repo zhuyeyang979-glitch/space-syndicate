@@ -145,7 +145,7 @@
   },
   {
     "path": "scripts/ui/v074/v074_sample_game_screen.gd",
-    "sha256": "2d8739908a3865c523c4d80f23184d5d72d5160f6b75a64e90c4b1f2f42153e3"
+    "sha256": "c7bf3eb70910cbc51fb852660467b4acdda474a2d378c949e01ebd925b5caede"
   },
   {
     "path": "scripts/ui/v074/v074_track_card_button.gd",
@@ -169,11 +169,11 @@
   },
   {
     "path": "scripts/ui/v075/v075_sample_game_screen.gd",
-    "sha256": "767e92c6bafa0170d7fe38ebfd3572792cc9813e5bf492b032c7cbc7ab759b96"
+    "sha256": "b565138dd8598ad844ec024a7541e357fddab0388553c1a56506353b714df9d0"
   },
   {
     "path": "scripts/ui/v076/v076_chapter_goal_readable_layout.gd",
-    "sha256": "a58ea2b7a5eb89320e9bf03ebff5816d7e75dccc81f06b1126eed80fc7ad8250"
+    "sha256": "4556dde59c51461a3420a0ab49155a23a56664a9eebf853824588c6013c19313"
   },
   {
     "path": "scripts/ui/v076/v076_chapter_selection_panel.gd",
@@ -305,7 +305,7 @@
   },
   {
     "path": "scripts/v076/chapter/v076_chapter_coordinator.gd",
-    "sha256": "7f866266427655db69fddd1271cafa250a9c2f61ab3845a0be01dc1d0c36935d"
+    "sha256": "2bde03d1a015c7c938bb0a8df8cb9258a8b6f30e4c854465c42844820b22ece0"
   },
   {
     "path": "scripts/v076/chapter/v076_chapter_objective_adapter.gd",

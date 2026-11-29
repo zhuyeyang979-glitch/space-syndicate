@@ -48,6 +48,7 @@ var _last_acquisition_reason := ""
 var _monster_observation_scheduled := false
 var _last_objective_observation_reason := ""
 var _fresh_chapters_pending := false
+var _result_message_scroll: ScrollContainer
 var _warehouse_practice_overlay: Control
 var _goal_readable_layout: Control
 
@@ -198,10 +199,10 @@ func _initialize_objective() -> void:
 	_observing = false
 	_last_acquisition_reason = ""
 	_status = "playing"
-	if _active_id == Catalog.FIRST_CHAPTER_ID:
-		var table := _screen.get_node_or_null("PlanetFirstLayout")
-		if is_instance_valid(table) and table.has_method("open_player_table"):
-			table.call("open_player_table")
+	_screen.call("set_chapter_table", true)
+	var table := _screen.get_node_or_null("PlanetFirstLayout")
+	if is_instance_valid(table) and table.has_method("open_player_table"):
+		table.call("open_player_table")
 	_refresh_goal_text()
 	(_result_buttons["continue"] as Button).text = "继续练习" if _active_id in [Catalog.THIRD_CHAPTER_ID, Catalog.FOURTH_CHAPTER_ID, Catalog.FIFTH_CHAPTER_ID] else "继续本局"
 	_hud.show()
@@ -326,6 +327,7 @@ func _show_result(message: String, status: String) -> void:
 	_flow.call("submit_intent", _flow.call("issue_intent", "ui.pacing.set", {"multiplier": 0}))
 	_status = status
 	_result_text.text = message
+	_result_message_scroll.scroll_vertical = 0
 	_ensure_result_window()
 	_result_window.title = tr("章节反馈")
 	_backdrop.show()
@@ -546,15 +548,18 @@ func _build_ui() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 18)
 	_result.add_child(column)
+	_result_message_scroll = ScrollContainer.new()
+	_result_message_scroll.name = "ResultMessageScroll"
+	_result_message_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_result_message_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_result_message_scroll.focus_mode = Control.FOCUS_ALL
+	column.add_child(_result_message_scroll)
 	_result_text = Label.new()
 	_result_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	# Shape the first message at the actual 640 - 2 * 16 content width,
-	# before the hidden container's first asynchronous layout pass.
-	_result_text.custom_minimum_size = Vector2(608, 180)
-	_result_text.size = Vector2(608, 180)
-	_result_text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_result_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_result_text.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_result_text.add_theme_font_size_override("font_size", 20)
-	column.add_child(_result_text)
+	_result_message_scroll.add_child(_result_text)
 	for action in ["retry", "chapters", "continue"]:
 		var button := Button.new()
 		button.text = {"retry": "重新挑战（返回章节选择）", "chapters": "返回章节选择", "continue": "继续本局"}[action]
@@ -573,6 +578,7 @@ func _build_ui() -> void:
 
 
 func _reset_objective_session() -> void:
+	_screen.call("set_chapter_table", false)
 	# Chapter-local observation only. This never resets RuntimeOwner authority,
 	# DBG zones, Track receipts, assets, world time, or the free-game lifecycle.
 	if is_instance_valid(_warehouse_practice_overlay):
@@ -679,6 +685,8 @@ func acquisition_observation_snapshot() -> Dictionary:
 func _refresh_goal_text() -> void:
 	if _objective == null or _active_id.is_empty():
 		return
+	if is_instance_valid(_goal_readable_layout):
+		_goal_readable_layout.call("set_compact_progress", "")
 	if _active_variant_id == "warehouse_pressure_v1":
 		_goal_text.text = "错峰仓储练习｜仓库可按策略选择；先积存剩余，再增加同款需求。\n固定种子供牌练习；结束后返回章节选择。"
 		if is_instance_valid(_goal_readable_layout):
@@ -690,6 +698,15 @@ func _refresh_goal_text() -> void:
 	if _active_id == Catalog.FIRST_CHAPTER_ID:
 		lines = [tr(str(chapter.get("title", ""))), tr(FIRST_BUILD_GUIDE),
 			tr("建造进度：%d / %d") % [int(state.get("committed_action_count", 0)), int(state.get("minimum_committed_actions", 1))]]
+	elif _active_id == Catalog.SECOND_CHAPTER_ID and _requires_paid_acquisition():
+		var bought := int(acquisition_observation_snapshot().get("acquired_normal_facility_count", 0))
+		var built := int(state.get("committed_action_count", 0))
+		var required := int(state.get("minimum_committed_actions", 1))
+		lines = [tr(str(chapter.get("title", ""))), tr(str(chapter.get("description", ""))),
+			tr("购牌：已确认 %d 张普通设施卡。") % bought,
+			tr("付费建成：%d / %d；抽到购入的普通设施卡后，支付 1 个同色资源建造。整批结算后完成目标。") % [built, required]]
+		if is_instance_valid(_goal_readable_layout):
+			_goal_readable_layout.call("set_compact_progress", tr("购牌 %d · 付费建成 %d/%d") % [bought, built, required])
 	elif _active_id == Catalog.FIFTH_CHAPTER_ID:
 		lines.append("已保有设施：%d · 异区 %d/2 · 怪兽 购%d 抽%d 活%d" % [
 			int(state.get("owned_confirmed_facility_count", 0)), mini(int(state.get("owned_facility_region_count", 0)), 2),
