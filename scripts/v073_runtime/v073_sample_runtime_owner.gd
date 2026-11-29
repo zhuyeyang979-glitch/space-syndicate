@@ -2754,7 +2754,7 @@ func _public_roster(viewer_id: String) -> Array:
 	var result: Array = []
 	for index in range(_player_ids.size()):
 		var player_id := _player_ids[index]
-		result.append({
+		var public_row := {
 			"player_id": player_id,
 			"display_name": "指挥官" if player_id == _local_player_id \
 				else "AI %d" % index,
@@ -2765,7 +2765,10 @@ func _public_roster(viewer_id: String) -> Array:
 			"submission_lock_public_state": "locked" \
 				if bool(_locked_by_player.get(player_id, false)) else "unlocked",
 			"facility_count": _facility_count_for(player_id),
-		})
+		}
+		if player_id == _local_player_id:
+			public_row["display_name_origin"] = "generated_commander"
+		result.append(public_row)
 	return result
 
 

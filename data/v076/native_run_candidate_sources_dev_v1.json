@@ -137,7 +137,7 @@
   },
   {
     "path": "scripts/ui/v073/v073_sample_game_screen.gd",
-    "sha256": "6853a6e34b35de0bd8ca8ef99ef42ba0402f5b9fa9ef98f41e20c8eeff2e3f21"
+    "sha256": "a9e59644db6d2784d189f6f951cff4e1235b690d62c40846ece6b0e1b7a2c9dd"
   },
   {
     "path": "scripts/ui/v074/v074_asset_pip_group.gd",
@@ -237,7 +237,7 @@
   },
   {
     "path": "scripts/v073_runtime/v073_sample_runtime_owner.gd",
-    "sha256": "cdd69a640be7c8d6b1c9a62da69bab70939ae869ecef12729dad7443754c9aa5"
+    "sha256": "4468adcc3e4e0a66cb943f8c21af6a506922d8d246662ad7e7aac70be871dfef"
   },
   {
     "path": "scripts/v074/ai/v074_dynamic_map_ai_observation_adapter.gd",

@@ -147,6 +147,7 @@ var _commodity_card_art_count := 0
 var _last_public_ui_surface := "table"
 var _last_settlement_id := ""
 var _settlement_winner_name := ""
+var _settlement_winner_player_id := ""
 var _settlement_viewer_rank := 0
 var _local_stance_intents: Dictionary = {}
 var _pending_track_event: Dictionary = {}
@@ -306,6 +307,7 @@ func present_final_settlement(settlement: Dictionary) -> void:
 	_settlement_overlay.visible = true
 	_last_settlement_id = str(settlement.get("settlement_id", "settlement"))
 	_settlement_winner_name = _final_settlement_public_winner_name(settlement)
+	_settlement_winner_player_id = str(settlement.get("winner_player_id", ""))
 	_settlement_viewer_rank = 0
 	var local_id := str(_snapshot.get("local_player_id", "")).strip_edges()
 	_clear_children(_settlement_standings)
@@ -325,6 +327,7 @@ func present_final_settlement(settlement: Dictionary) -> void:
 		label.set_meta("standard_standing", {
 			"rank": rank,
 			"public_name": _final_settlement_public_name(row),
+			"player_id": str(row.get("player_id", "")),
 			"seat_index": int(row.get("public_order_index", -1)),
 			"facilities": int(row.get("facility_count", 0)),
 			"assets": int(row.get("asset_total", 0)),
@@ -340,7 +343,7 @@ func present_final_settlement(settlement: Dictionary) -> void:
 func _refresh_standard_settlement_copy() -> void:
 	if not is_instance_valid(_settlement_overlay) or not _settlement_overlay.visible:
 		return
-	_settlement_title.text = _standard_result_title(_settlement_winner_name)
+	_settlement_title.text = _standard_result_title(_standard_result_display_alias(_settlement_winner_player_id, _settlement_winner_name))
 	_settlement_local_rank.visible = _settlement_viewer_rank > 0
 	_settlement_local_rank.text = tr("本席 · 第 %d 名", &"standard_result") % _settlement_viewer_rank if _settlement_viewer_rank > 0 else ""
 	for child in _settlement_standings.get_children():
@@ -348,13 +351,32 @@ func _refresh_standard_settlement_copy() -> void:
 		if label == null or not label.has_meta("standard_standing"):
 			continue
 		var row := label.get_meta("standard_standing") as Dictionary
-		var public_name := str(row["public_name"])
+		var public_name := _standard_result_display_alias(str(row["player_id"]), str(row["public_name"]))
 		if public_name.is_empty():
 			var seat_index := int(row["seat_index"])
 			public_name = tr("座位 %d", &"standard_result") % (seat_index + 1) if seat_index >= 0 else tr("参赛者", &"standard_result")
 		label.text = tr("%d   %s   设施 %d   资产 %d", &"standard_result") % [
 			row["rank"], public_name, row["facilities"], row["assets"],
 		]
+
+
+func _standard_result_display_alias(player_id: String, public_name: String) -> String:
+	if public_name != "指挥官" or player_id.is_empty():
+		return public_name
+	var final_view := _snapshot.get("final_settlement", {}) as Dictionary
+	if _last_settlement_id.is_empty() or final_view.get("settlement_id", "") != _last_settlement_id:
+		return public_name
+	for seat: Dictionary in _snapshot.get("roster", []) as Array:
+		if seat.get("player_id") == player_id and seat.get("display_name") == public_name:
+			return _standard_roster_display_alias(seat)
+	return public_name
+
+
+func _standard_roster_display_alias(seat: Dictionary) -> String:
+	var alias := str(seat.get("display_name", ""))
+	if seat.get("display_name_origin") == "generated_commander" and alias == "指挥官":
+		return tr("指挥官", &"standard_result")
+	return alias
 
 
 func _standard_result_title(public_name: String) -> String:
@@ -757,7 +779,7 @@ func _refresh_roster() -> void:
 		var label := Label.new()
 		label.text = "%s
 %s · 设施 %d" % [
-			str(row.get("display_name", "")),
+			_standard_roster_display_alias(row),
 			"AI" if bool(row.get("is_ai", false)) else "LOCAL",
 			int(row.get("facility_count", 0)),
 		]
@@ -766,6 +788,8 @@ func _refresh_roster() -> void:
 		label.add_theme_font_size_override("font_size", 11)
 		panel.add_child(label)
 		_roster_grid.add_child(panel)
+	if _settlement_overlay.visible and not _last_settlement_id.is_empty():
+		_refresh_standard_settlement_copy()
 
 
 func _refresh_track() -> void:

@@ -4167,3 +4167,7 @@ msgstr "This card can't be played here. Choose a highlighted region."
 
 msgid "这张牌不能放在%s。请选择高亮地区。"
 msgstr "This card can't be played in %s. Choose a highlighted region."
+
+msgctxt "standard_result"
+msgid "指挥官"
+msgstr "Commander"
