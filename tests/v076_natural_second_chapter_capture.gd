@@ -363,7 +363,7 @@ func _chapter_drive_goal(_attempt: int) -> bool:
 		_chapter_record("second_nonempty_submission_before_full_batch")
 		var lock := _visible_button("LockButton")
 		var receipt_start := _loop_receipts.size()
-		if lock == null or not await _loop_click(lock, "normal_second_nonempty_submission_lock") or not await _loop_wait_receipt(receipt_start, "submission.lock") or not await _loop_set_speed("Speed4xButton", 4) or not await _loop_wait_batch_resolved(batch):
+		if lock == null or not await _loop_click(lock, "normal_second_nonempty_submission_lock") or not await _loop_wait_receipt(receipt_start, "submission.lock") or not await _loop_set_speed("PauseButton", 1) or not await _loop_wait_batch_resolved(batch):
 			_fail("normal second Lock/resume/full resolution failed")
 			return false
 		_second_batches += 1

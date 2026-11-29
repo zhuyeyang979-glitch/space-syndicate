@@ -106,38 +106,12 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 4
 
-[node name="PacingLabel" type="Label" parent="RootMargin/Shell/Header/HeaderMargin/HeaderRows/HeaderUtilityRow/V075PacingControls"]
-layout_mode = 2
-text = "速度"
-vertical_alignment = 1
-
-[node name="Speed1xButton" type="Button" parent="RootMargin/Shell/Header/HeaderMargin/HeaderRows/HeaderUtilityRow/V075PacingControls"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(42, 28)
-layout_mode = 2
-tooltip_text = "正常速度"
-text = "1×"
-
-[node name="Speed2xButton" type="Button" parent="RootMargin/Shell/Header/HeaderMargin/HeaderRows/HeaderUtilityRow/V075PacingControls"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(42, 28)
-layout_mode = 2
-tooltip_text = "双倍速度"
-text = "2×"
-
-[node name="Speed4xButton" type="Button" parent="RootMargin/Shell/Header/HeaderMargin/HeaderRows/HeaderUtilityRow/V075PacingControls"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(42, 28)
-layout_mode = 2
-tooltip_text = "四倍真人等待速度；权威 Tick 仍为 20 Hz"
-text = "4×"
-
 [node name="PauseButton" type="Button" parent="RootMargin/Shell/Header/HeaderMargin/HeaderRows/HeaderUtilityRow/V075PacingControls"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(58, 28)
 layout_mode = 2
-tooltip_text = "暂停世界有效时间；权威 Tick 频率保持 20 Hz"
-text = "PAUSE"
+toggle_mode = true
+text = "Pause"
 
 [node name="CentralPublicActionArrangement" parent="RootMargin/Shell/TableArea/PlanetBoard/PlanetRows/PlanetStageViewport" instance=ExtResource("4_public_arrangement")]
 unique_name_in_owner = true

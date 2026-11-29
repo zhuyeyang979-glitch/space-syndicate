@@ -348,9 +348,6 @@ const COMBAT_MAP_DEFAULT_COLOR := Color("#74d9c6")
 @onready var _current_action_cancel_button: Button = (
 	%CurrentActionCancelButton
 )
-@onready var _speed_1x_button: Button = %Speed1xButton
-@onready var _speed_2x_button: Button = %Speed2xButton
-@onready var _speed_4x_button: Button = %Speed4xButton
 @onready var _pause_button: Button = %PauseButton
 @onready var _general_hand_tab_button: Button = %GeneralHandTabButton
 @onready var _commodity_hand_tab_button: Button = %CommodityHandTabButton
@@ -814,10 +811,7 @@ func _ready() -> void:
 	_commodity_hand_tab_button.pressed.connect(
 		_set_hand_category.bind("commodity")
 	)
-	_pause_button.pressed.connect(_request_pacing_multiplier.bind(0))
-	_speed_1x_button.pressed.connect(_request_pacing_multiplier.bind(1))
-	_speed_2x_button.pressed.connect(_request_pacing_multiplier.bind(2))
-	_speed_4x_button.pressed.connect(_request_pacing_multiplier.bind(4))
+	_pause_button.pressed.connect(_toggle_player_pause)
 	get_viewport().size_changed.connect(_on_combat_viewport_size_changed)
 	get_viewport().size_changed.connect(_layout_bottom_countdown)
 	_header_utility_spacer.item_rect_changed.connect(_layout_bottom_countdown)
@@ -4267,49 +4261,23 @@ func _apply_pacing_state(state: Dictionary) -> void:
 		# Fail closed if an out-of-band presentation update reports a running pace
 		# while Coach is active; the existing typed pace request will reassert 0x.
 		call_deferred("_reconcile_coach_pacing_gate")
-	for entry in [
-		{"button": _pause_button, "multiplier": 0},
-		{"button": _speed_1x_button, "multiplier": 1},
-		{"button": _speed_2x_button, "multiplier": 2},
-		{"button": _speed_4x_button, "multiplier": 4},
-	]:
-		var button := entry.get("button") as Button
-		if button == null:
-			continue
-		var selected := int(entry.get("multiplier", 0)) == _pacing_multiplier
-		if _coach_pacing_gate_active:
-			selected = int(entry.get("multiplier", 0)) == 0
-		button.button_pressed = selected
-		button.tooltip_text = (
-			"教学进行中 · 完成后恢复 %d×" % _coach_pacing_restore_multiplier
-			if _coach_pacing_gate_active and int(entry.get("multiplier", 0)) != 0
-			else tr("当前为 %d 倍世界有效时间", &"player_table") % _pacing_multiplier
-			if selected
-			else "%d 倍世界有效时间" % int(entry.get("multiplier", 1))
-		)
+	var paused := _pacing_multiplier == 0
+	_pause_button.disabled = _coach_pacing_gate_active
+	_pause_button.set_pressed_no_signal(paused)
+	_pause_button.text = tr("Resume") if paused and not _coach_pacing_gate_active else tr("Pause")
+	_pause_button.tooltip_text = tr("教学暂停", &"phase_clock") if _coach_pacing_gate_active else _pause_button.text
 	_fast_forward_request_pending = false
 	_update_fast_forward_button_state()
 	_sync_bottom_countdown()
 
 
-func _request_pacing_multiplier(multiplier: int) -> void:
-	if _coach_pacing_gate_active and multiplier != 0:
-		if multiplier in [1, 2, 4]:
-			# Keep coach time frozen, but remember the user's requested post-coach
-			# speed.  This is presentation intent only until the lifecycle edge
-			# restores it through the existing pacing owner.
-			_coach_pacing_restore_multiplier = multiplier
-			_update_pacing_button_state()
-			_show_toast(tr("教学结束后恢复 %d×") % _coach_pacing_restore_multiplier, true)
-		else:
-			_show_toast("速度切换被拒绝", false)
+func _toggle_player_pause() -> void:
+	if _coach_pacing_gate_active:
 		return
-	if not _coach_pacing_gate_active and _coach_pacing_saved:
-		# A player choice after Coach closes supersedes its automatic restore.
-		_coach_pacing_saved = false
-		_coach_pacing_request_pending = false
-		_coach_pacing_request_target = -1
-	_emit_intent("ui.pacing.set", {"multiplier": multiplier})
+	_coach_pacing_saved = false
+	_coach_pacing_request_pending = false
+	_coach_pacing_request_target = -1
+	_emit_intent("ui.pacing.set", {"multiplier": 1 if _pacing_multiplier == 0 else 0})
 
 
 func _on_coach_activity_changed(active: bool, _reason_code: String) -> void:
@@ -4321,9 +4289,7 @@ func _on_coach_activity_changed(active: bool, _reason_code: String) -> void:
 		_coach_close_fence_release_scheduled = false
 		_coach_restore_fence_passed = false
 		if not _coach_pacing_gate_active:
-			_coach_pacing_saved_multiplier = _valid_coach_multiplier(
-				_pacing_multiplier
-			)
+			_coach_pacing_saved_multiplier = 1
 			_coach_pacing_restore_multiplier = _coach_pacing_saved_multiplier
 			_coach_pacing_saved = true
 		_coach_pacing_gate_active = true
@@ -4363,10 +4329,6 @@ func _release_coach_close_fence(generation: int) -> void:
 	call_deferred("_update_acceptance_state")
 
 
-func _valid_coach_multiplier(value: int) -> int:
-	return value if value in [1, 2, 4] else 1
-
-
 func _reconcile_coach_pacing_gate() -> void:
 	if not is_instance_valid(_v075_flow):
 		return
@@ -4383,9 +4345,7 @@ func _reconcile_coach_pacing_gate() -> void:
 		_coach_restore_fence_passed = true
 		call_deferred("_restore_coach_pacing_after_frame")
 		return
-	var target := 0 if _coach_pacing_gate_active else _valid_coach_multiplier(
-		_coach_pacing_restore_multiplier
-	)
+	var target := 0 if _coach_pacing_gate_active else 1
 	if (
 		_coach_pacing_request_pending
 		and _coach_pacing_request_target == target
@@ -7789,13 +7749,6 @@ func _set_v075_chrome() -> void:
 	%SpecialLabel.visible = false
 	%Subtitle.text = "星际商业与战斗"
 	%PersistenceNotice.text = "本局仅支持新游戏；暂不支持中途保存"
-	for button in [
-		_pause_button,
-		_speed_1x_button,
-		_speed_2x_button,
-		_speed_4x_button,
-	]:
-		button.toggle_mode = true
 	var dock_title := (
 		$RootMargin/Shell/DockPanel/DockMargin/DockRows/DockHeader/DockTitle
 		as Label
@@ -9082,6 +9035,10 @@ func _refresh_queue() -> void:
 
 
 func _emit_intent(intent_kind: String, parameters: Dictionary = {}) -> void:
+	if intent_kind in ["sample.accelerate", "ui.pacing.fast_forward_next_decision"]:
+		return
+	if intent_kind == "ui.pacing.set" and parameters.get("multiplier") not in [0, 1]:
+		return
 	if intent_kind == "queue.remove":
 		_keyboard_withdraw_return.clear()
 		if _withdraw_accept_button_id != 0 and is_instance_valid(_flow):

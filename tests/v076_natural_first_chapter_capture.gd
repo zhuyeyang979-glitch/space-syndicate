@@ -376,8 +376,8 @@ func _chapter_drive_goal(attempt: int) -> bool:
 		if lock == null or not await _loop_click(lock, "normal_chapter_submission_lock") or not await _loop_wait_receipt(receipt_start, "submission.lock"):
 			_fail("normal lesson Lock did not commit the submission")
 			return false
-		if not await _loop_set_speed("Speed4xButton", 4):
-			_fail("normal 4x pacing resume was not accepted")
+		if not await _loop_set_speed("PauseButton", 1):
+			_fail("normal Resume did not restore fixed timing")
 			return false
 		# The inherited native projection dump hook is overridden below. This
 		# waits for full production resolution and writes no large capture file.

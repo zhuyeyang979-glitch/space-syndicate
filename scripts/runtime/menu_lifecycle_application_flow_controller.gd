@@ -1064,7 +1064,7 @@ func _pause_v075_pacing() -> void:
 		return
 	if _v075_pause_depth == 0 and flow.has_method("pacing_snapshot"):
 		_v075_saved_pace_multiplier = int((flow.call("pacing_snapshot") as Dictionary).get("effective_multiplier", 1))
-		if _v075_saved_pace_multiplier not in [0, 1, 2, 4]:
+		if _v075_saved_pace_multiplier not in [0, 1]:
 			_v075_saved_pace_multiplier = 1
 	var intent := flow.call("issue_intent", "ui.pacing.set", {"multiplier": 0}) as Dictionary
 	flow.call("submit_intent", intent)

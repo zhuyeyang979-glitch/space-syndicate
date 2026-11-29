@@ -148,8 +148,8 @@ func _run() -> void:
 		if lock == null or not await _loop_click(lock, "human_submission_lock") or not await _loop_wait_receipt(receipt_start, "submission.lock"):
 			_fail("normal visible Lock did not commit the player's submission")
 			break
-		if not await _loop_set_speed("Speed1xButton", _loop_required_speed):
-			_fail("normal visible 1x resume did not commit")
+		if not await _loop_set_speed("PauseButton", _loop_required_speed):
+			_fail("normal Resume did not restore fixed timing")
 			break
 		if not await _loop_wait_batch_resolved(batch):
 			break
@@ -1180,7 +1180,7 @@ func _loop_set_first_pause(multiplier: int) -> bool:
 
 
 func _loop_set_speed(name: String, multiplier: int) -> bool:
-	if name == "PauseButton" and _loop_first_pause_pending:
+	if name == "PauseButton" and multiplier == 0 and _loop_first_pause_pending:
 		return await _loop_set_first_pause(multiplier)
 	var pace := _screen.get("_pacing_state") as Dictionary
 	if int(pace.get("effective_multiplier", -1)) == multiplier:
