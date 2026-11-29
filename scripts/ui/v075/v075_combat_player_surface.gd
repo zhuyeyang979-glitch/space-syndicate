@@ -696,17 +696,7 @@ func pop_out_combat_observatory_window(
 			popup.size.y = popup.min_size.y
 			position = _automatic_combat_popup_position(popup, popup.position, false, {}, true)
 			if position == null and bool(record.get("animation_pending", false)) and _opens_short_combat_window(record):
-				# Prefer a live battle to old automatic summaries when the spare flank is occupied.
-				var movable := _untouched_combat_summaries(popup)
-				if not movable.is_empty():
-					position = _automatic_combat_popup_position(popup, popup.position, false, movable, true)
-					if position != null:
-						popup.position = position as Vector2i
-						var frame := _combat_popup_frame(popup).grow(4.0)
-						for other: Window in movable:
-							if frame.intersects(_combat_popup_frame(other)):
-								# Reflow against the newly visible Window after this receipt is attached.
-								call_deferred("_sync_combat_observatory_popup_geometry", movable[other])
+				position = _fit_live_battle_around_results(popup)
 			if position == null:
 				_set_compact_battle_layout(record, false)
 		if position == null:
@@ -907,7 +897,7 @@ func _place_first_expanded_result(popup: Window) -> bool:
 		popup.position = position as Vector2i
 		return true
 	# A player's chosen result takes priority over untouched automatic summaries.
-	var movable := _untouched_combat_summaries(popup)
+	var movable := _movable_combat_results(popup, false)
 	if movable.is_empty():
 		return false
 	position = _automatic_combat_popup_position(popup, popup.position, false, movable)
@@ -921,18 +911,52 @@ func _place_first_expanded_result(popup: Window) -> bool:
 	return true
 
 
-func _untouched_combat_summaries(popup: Window) -> Dictionary:
+func _fit_live_battle_around_results(popup: Window) -> Variant:
+	if _hand_gesture_owns_main_input() or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		return null
+	# Move folded results first. Only yield an expanded result if both live
+	# battles cannot otherwise use separate columns.
+	for include_expanded: bool in [false, true]:
+		var movable := _movable_combat_results(popup, include_expanded)
+		if movable.is_empty():
+			continue
+		var position: Variant = _automatic_combat_popup_position(popup, popup.position, false, movable, true)
+		if position == null:
+			continue
+		popup.position = position as Vector2i
+		var frame := _combat_popup_frame(popup).grow(4.0)
+		for other: Window in movable:
+			var receipt_id: String = movable[other]
+			var record := _combat_observatory_windows[receipt_id] as Dictionary
+			var occupied := _combat_popup_frame(other)
+			# Expanded stages reserve their column including space above and below.
+			if record.get("expanded", true):
+				if frame.position.x < occupied.end.x and occupied.position.x < frame.end.x:
+					call_deferred("_collapse_completed_automatic_attack_window", receipt_id, true)
+			elif frame.intersects(occupied):
+				call_deferred("_sync_combat_observatory_popup_geometry", receipt_id)
+		return position
+	return null
+
+
+func _movable_combat_results(popup: Window, include_expanded: bool) -> Dictionary:
 	var movable := {}
 	for entry: Dictionary in _combat_observatory_windows.values():
 		var other := entry.get("popup_window") as Window
 		if not is_instance_valid(other) or other == popup or not other.visible or not other.is_embedded():
 			continue
-		if entry.get("automatic_summary_collapsed", false) and not entry.get("expanded", true) \
-				and not entry.get("animation_pending", false) and not entry.get("pinned", false) \
-				and not entry.get("manual_expansion_requested", false) and not entry.get("user_presentation_choice", false) \
-				and entry.get("last_automatic_popup_bounds") == Rect2i(other.position, other.size) \
-				and not ObservatoryFocusPolicy.focused_popup_owns_selection(entry):
-			movable[other] = entry["receipt_id"]
+		if entry.get("animation_pending", false) or entry.get("pinned", false) or entry.get("hidden", false) \
+				or entry.get("manual_expansion_requested", false) or entry.get("user_presentation_choice", false) \
+				or entry.get("last_automatic_popup_bounds") != Rect2i(other.position, other.size) \
+				or ObservatoryFocusPolicy.focused_popup_owns_selection(entry):
+			continue
+		if entry.get("expanded", true):
+			if not include_expanded or not entry.get("auto_popout_for_visibility", false) \
+					or entry["receipt_id"] == _active_combat_observatory_receipt_id:
+				continue
+		elif not entry.get("automatic_summary_collapsed", false):
+			continue
+		movable[other] = entry["receipt_id"]
 	return movable
 
 

@@ -164,7 +164,8 @@ func _run() -> void:
 	await _settle_frames(6)
 	var screen_before := screen.call("combat_debug_snapshot") as Dictionary
 	var skip_mode := OS.get_environment("V076_SELECTED_BATTLE_FIXTURE")
-	if skip_mode == "flanks":
+	var planet_table := skip_mode in ["flanks", "history", "pinned"]
+	if planet_table:
 		# This isolated screen starts in setup. Use its real controls to present
 		# the planet table before publishing the two synthetic public receipts.
 		var setup_close := screen.get_node("%StartOverlayClose") as Button
@@ -173,7 +174,7 @@ func _run() -> void:
 		var table := screen.get_node("PlanetFirstLayout")
 		table.call("open_player_table")
 		await _settle_frames(6)
-	if bool(screen_before.get("overlay_collapsed", true)) == (skip_mode != "flanks"):
+	if bool(screen_before.get("overlay_collapsed", true)) == (not planet_table):
 		screen.call("_toggle_combat_surface")
 	await _settle_frames(5)
 
@@ -230,8 +231,11 @@ func _run() -> void:
 			"live map anchor resolves for %s" % region_id
 		)
 
-	if skip_mode in ["watch", "skip", "flanks"]:
-		await _check_selected_battle(screen, surface, flow, skip_mode)
+	if planet_table or skip_mode in ["watch", "skip"]:
+		if skip_mode in ["history", "pinned"]:
+			await _check_previous_monster_result(screen, surface, flow, skip_mode == "pinned")
+		else:
+			await _check_selected_battle(screen, surface, flow, skip_mode)
 		await _cleanup(screen, flow)
 		_restore_viewport(original_size, original_scale_size)
 		_finish()
@@ -819,6 +823,70 @@ func _check_selected_battle(screen: Node, surface: Control, flow: FixtureFlow, m
 		_expect(bool(chosen.expanded) and not bool(chosen.hidden) and (chosen.attack_stage as Control).is_visible_in_tree(), "selected public result stays open")
 	_expect(bool(surface.call("select_combat_observatory_window", ids[0])), "player can select the peer after both results")
 	print("SELECTED_BATTLE_FIXTURE|skip=%s|results=%s" % [skip, JSON.stringify(results)])
+
+
+# A resolved monster report can remain expanded as two fresh public skills arrive.
+func _check_previous_monster_result(screen: Node, surface: Control, flow: FixtureFlow, pinned: bool) -> void:
+	var intent_count := flow.issued.size()
+	var previous := _v2({
+		"combat_receipt_id": "phase5.fixture.previous-monster",
+		"event_kind": "monster_basic_attack",
+		"target_region_id": "region.07", "damage_amount": 2,
+	}, 0)
+	var previous_id := str(previous.presentation_receipt_id)
+	screen.call("apply_combat_receipt", previous)
+	var deadline := Time.get_ticks_msec() + 6000
+	while not _finish_evidence_by_receipt.has(previous_id) and Time.get_ticks_msec() < deadline:
+		await process_frame
+	var records := surface.get("_combat_observatory_windows") as Dictionary
+	var old: Dictionary = records.get(previous_id, {})
+	_expect(old.get("expanded", false) and old.get("popped_out", false) and not old.get("animation_pending", true), "prior public monster result is expanded on a flank")
+	if not _failures.is_empty():
+		return
+	var old_evidence: Dictionary = _finish_evidence_by_receipt[previous_id].duplicate(true)
+	var old_window := old.popup_window as Window
+	var old_bounds := Rect2i(old_window.position, old_window.size)
+	if pinned:
+		(old.pin_button as Button).button_pressed = true
+		_expect(bool(old.pinned), "the existing result was pinned through its control")
+	var ids: Array[String] = []
+	for index in range(2):
+		var skill := _v2({
+			"combat_receipt_id": "phase5.fixture.following-skill.%d" % index,
+			"event_kind": "monster_private_skill_resolved",
+			"public_effect_id": "combat.effect.single_facility_damage",
+			"target_region_id": ["region.07", "region.14"][index],
+			"damage_amount": [2, 0][index],
+		}, index + 1)
+		ids.append(str(skill.presentation_receipt_id))
+		var accepted := screen.call("apply_combat_receipt", skill) as Dictionary
+		_expect(accepted.get("applied", false), "separate public skill receipt is accepted")
+	var tweens := surface.get("_combat_observatory_tweens") as Dictionary
+	for frame in range(30):
+		if tweens.has(ids[0]) and tweens.has(ids[1]):
+			break
+		await process_frame
+	_expect(tweens.has(ids[0]) and tweens.has(ids[1]), "both public skills play concurrently")
+	var first: Rect2 = surface.call("_combat_observatory_visible_control_rect", records[ids[0]].attack_stage)
+	var second: Rect2 = surface.call("_combat_observatory_visible_control_rect", records[ids[1]].attack_stage)
+	if pinned:
+		_expect(old.pinned and old.expanded and old_window.visible and Rect2i(old_window.position, old_window.size) == old_bounds, "a pinned result retains its exact expanded window")
+		_expect(first.has_area() or second.has_area(), "one live skill has a reachable flank beside the pinned result")
+	else:
+		_expect(first.has_area() and second.has_area() and (first.end.x <= second.position.x or second.end.x <= first.position.x), "two live skills use separate flanks ahead of an untouched finished monster result")
+		_expect(not old.expanded and old.get("automatic_summary_collapsed", false), "the previous result yields its flank and remains in history")
+	print("BATTLE_HISTORY_FLANKS|pinned=%s|previous_expanded=%s|first=%s|second=%s" % [pinned, old.expanded, first, second])
+	deadline = Time.get_ticks_msec() + 6000
+	while _finish_signal_count < 3 and Time.get_ticks_msec() < deadline:
+		await process_frame
+	for id in [previous_id, ids[0], ids[1]]:
+		_expect(_finish_signal_counts.get(id, 0) == 1, "public battle completes once: %s" % id)
+	_expect(records.has(previous_id) and _finish_evidence_by_receipt[previous_id] == old_evidence, "prior receipt retains its original settled outcome")
+	_expect(flow.issued.size() == intent_count, "yielding a flank issues no game intent")
+	_final_window_count = records.size()
+	var director := screen.find_child("V076PresentationAnimationDirector", true, false)
+	_final_director_queue_count = int((director.call("animation_debug_snapshot") as Dictionary).get("queued_cue_count", -1))
+	_expect(_final_director_queue_count == 0, "director drains all three public receipts")
 
 
 func _v2(raw_receipt: Dictionary, sequence: int) -> Dictionary:
