@@ -2962,11 +2962,18 @@ func _planet_center_guard_rect() -> Rect2:
 
 
 func _input(event: InputEvent) -> void:
-	if not _popout_expanded:
+	if not _popout_expanded or not is_visible_in_tree():
 		return
 	if event is InputEventKey:
 		var key_event := event as InputEventKey
 		if key_event.pressed and not key_event.echo and key_event.keycode == KEY_ESCAPE:
+			# A focused overlay above the table handles its own return key.
+			var focused := get_viewport().gui_get_focus_owner()
+			if focused != null:
+				var focus_layer := focused.get_canvas_layer_node()
+				var drawer_layer := get_canvas_layer_node()
+				if focus_layer != null and focus_layer.layer > (drawer_layer.layer if drawer_layer != null else 0):
+					return
 			if _submission_overlap_mounted() and _submission_overlap_panel.visible:
 				_submission_overlap_collapsed_batch_id = _resolution_batch_id
 				_update_submission_overlap_visibility()
