@@ -9051,6 +9051,8 @@ func _emit_intent(intent_kind: String, parameters: Dictionary = {}) -> void:
 		return
 	if intent_kind == "ui.pacing.set" and parameters.get("multiplier") not in [0, 1]:
 		return
+	if not _opening_play.is_empty() and _opening_standard_batch(_v075_snapshot, 2):
+		_opening_play["next_player_intent"] = true
 	if intent_kind == "queue.remove":
 		_keyboard_withdraw_return.clear()
 		if _withdraw_accept_button_id != 0 and is_instance_valid(_flow):
@@ -10173,11 +10175,14 @@ func _refresh_opening_feedback() -> void:
 			_action_status.text = ""
 		_opening_status_text = ""
 		return
-	# A new selection, skill, purchase or other feedback takes priority. Only
-	# replace the previous upkeep receipt or our own still-visible summary.
+	# The publication queue can temporarily disable controls and clear our
+	# notice. Restore the opening result until this player starts a new action.
+	var previous_queue: bool = not _opening_play.is_empty() and not _opening_play.get("next_player_intent", false) \
+			and (_v075_snapshot.get("queued_actions", []) as Array).is_empty() \
+			and _action_status.text in ["", PlayerActionFeedback.text_for_reason("", true, "card.queue")]
 	var waiting := PlayerActionFeedback.text_for_reason("maintenance_already_finished", true, "maintenance.finish")
 	if _current_action_mode != "idle" or _action_submission_pending or not _selected_card_id.is_empty() \
-			or (_action_status.text != waiting and (_opening_status_text.is_empty() or _action_status.text != _opening_status_text)):
+			or (not previous_queue and _action_status.text != waiting and (_opening_status_text.is_empty() or _action_status.text != _opening_status_text)):
 		return
 	var message := tr("请选择下一项行动。", &"opening_resolution")
 	if not _opening_play.is_empty() and not _opening_play.ambiguous and _opening_play.viewer == _viewer_player_id \

@@ -16,6 +16,9 @@ func _init() -> void:
 
 
 func _run() -> void:
+	# The isolated fixture does not run the normal lobby language bootstrap.
+	if TranslationServer.get_locale().get_slice("_", 0) not in ["en", "zh"]:
+		TranslationServer.set_locale("en")
 	_expect(Feedback.text_for_reason("submission_locked_with_full_asset_reservation", true, "submission.lock") == "行动已锁定，等待结算。", "lock success explains waiting instead of exposing the reservation reason")
 	_expect(Feedback.text_for_reason("card_action_prebound", true, "card.queue") == "行动已入队，待本批锁定。" and Feedback.text_for_reason("v075_combat_card_action_prebound", true, "card.queue") == "行动已入队，待本批锁定。", "accepted normal card queue receipts explain that the batch still needs to lock")
 	_expect(Feedback.text_for_reason("submission_already_locked", true, "submission.lock") == "行动已锁定，等待结算。", "repeated lock retains its existing state explanation")
@@ -690,8 +693,9 @@ func _test_purchase_click_flow(screen: Control) -> void:
 	face.call("_gui_input", click)
 	_expect(_intents.size() == 2 and not bool(screen.get("_action_submission_pending")), "displayed cash shortage blocks acquisition without creating a request")
 	var hint := screen.get("_current_action_reason") as Label
+	var expected_price := "Price 1 cash · You have 0 · Need 1 more" if TranslationServer.get_locale().get_slice("_", 0) == "en" else "需要¥1｜现有¥0｜还差¥1"
 	_expect(
-		hint.text == "需要¥1｜现有¥0｜还差¥1",
+		hint.text == expected_price,
 		"purchase tray displays the authoritative price, current cash and shortfall"
 	)
 	screen.call("apply_snapshot", _purchase_snapshot(item, true, 2))
