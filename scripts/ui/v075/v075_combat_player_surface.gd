@@ -641,6 +641,14 @@ func pop_out_combat_observatory_window(
 	if automatic_for_visibility:
 		var automatic_summary := bool(record.get("automatic_summary_collapsed", false)) and not bool(record.get("expanded", true)) and not bool(record.get("pinned", false)) and not bool(record.get("user_presentation_choice", false)) and not bool(record.get("manual_expansion_requested", false))
 		var position: Variant = _automatic_combat_popup_position(popup, popup.position, automatic_summary)
+		if position == null and creates_popup and bool(record.get("expanded", true)):
+			# Keep the live stage and put the public description one click away.
+			_set_compact_battle_layout(record, true)
+			popup.min_size.y = ceili(panel.get_combined_minimum_size().y)
+			popup.size.y = popup.min_size.y
+			position = _automatic_combat_popup_position(popup, popup.position, false, {}, true)
+			if position == null:
+				_set_compact_battle_layout(record, false)
 		if position == null:
 			if creates_popup:
 				popup.free()
@@ -732,7 +740,7 @@ static func _combat_popout_initial_position(viewport_size: Vector2, popup_size: 
 	)
 
 
-func _automatic_combat_popup_position(popup: Window, preferred: Vector2i, compact_summary := false, movable_summaries: Dictionary = {}) -> Variant:
+func _automatic_combat_popup_position(popup: Window, preferred: Vector2i, compact_summary := false, movable_summaries: Dictionary = {}, short_stage := false) -> Variant:
 	var shell: Control
 	var ancestor := get_parent()
 	while is_instance_valid(ancestor):
@@ -794,6 +802,14 @@ func _automatic_combat_popup_position(popup: Window, preferred: Vector2i, compac
 	var left_edge := maxf(viewport.position.x, track.end.x) if side_track else viewport.position.x
 	var left := ceili(left_edge + maxf(12.0, resize_margin))
 	var right := floori(viewport.end.x - popup.size.x - maxf(16.0, resize_margin))
+	if short_stage:
+		var navigation := ancestor.find_child("InformationPanelDock", true, false) as Control
+		var navigation_rect := _combat_observatory_visible_control_rect(navigation)
+		var target_rect := _combat_observatory_visible_control_rect(shell.get_node_or_null("TargetPanel") as Control)
+		if navigation_rect.has_area():
+			top = maxi(top, ceili(navigation_rect.end.y + title_margin))
+		if target_rect.has_area():
+			bottom = mini(bottom, floori(target_rect.position.y - popup.size.y - resize_margin))
 	if top > bottom or left > right:
 		return null
 	var preferred_x := clampi(preferred.x, left, right)
@@ -951,6 +967,11 @@ func set_combat_observatory_window_expanded(
 	record["expanded"] = expanded
 	expand_button.set_pressed_no_signal(expanded)
 	body.visible = expanded
+	if record.get("compact_battle_layout", false):
+		var details := record.get("details_button") as Button
+		details.visible = expanded
+		details.set_pressed_no_signal(false)
+		_show_compact_battle_details(record, false)
 	panel.custom_minimum_size = Vector2(
 		COMBAT_OBSERVATORY_WINDOW_SIZE.x,
 		COMBAT_OBSERVATORY_WINDOW_SIZE.y if expanded else 48.0
@@ -1048,8 +1069,10 @@ func _sync_combat_observatory_popup_geometry(receipt_id: String) -> void:
 	var minimum := panel.get_combined_minimum_size()
 	if bool(record.get("expanded", true)):
 		var retained_size: Vector2i = record.get("expanded_popup_size", popup.size)
-		popup.min_size = Vector2i(320, 300)
-		popup.size = Vector2i(maxi(retained_size.x, int(ceilf(minimum.x))), maxi(380, maxi(retained_size.y, int(ceilf(minimum.y)))))
+		var short_stage := bool(record.get("compact_battle_layout", false))
+		var height_floor := ceili(minimum.y) if short_stage else 380
+		popup.min_size = Vector2i(320, height_floor if short_stage else 300)
+		popup.size = Vector2i(maxi(retained_size.x, ceili(minimum.x)), maxi(height_floor, maxi(retained_size.y, ceili(minimum.y))))
 		if record.has("expanded_popup_position"):
 			popup.position = record.get("expanded_popup_position")
 		elif bool(record.get("automatic_summary_collapsed", false)) and bool(record.get("manual_expansion_requested", false)):
@@ -1210,7 +1233,17 @@ func _create_combat_observatory_window(
 	select_button.pressed.connect(
 		_on_combat_observatory_window_selected.bind(receipt_id)
 	)
-	rows.add_child(select_button)
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 4)
+	rows.add_child(title_row)
+	title_row.add_child(select_button)
+	var details := Button.new()
+	details.name = "BattleDetails"
+	details.text = "战斗详情"
+	details.toggle_mode = true
+	details.hide()
+	title_row.add_child(details)
+	details.toggled.connect(_on_compact_battle_details.bind(receipt_id))
 	rows.add_child(header)
 	var pin_button := Button.new()
 	pin_button.name = "PinWindow"
@@ -1297,6 +1330,8 @@ func _create_combat_observatory_window(
 		"panel": panel,
 		"body": body,
 		"select_button": select_button,
+		"details_button": details,
+		"window_controls": header,
 		"pin_button": pin_button,
 		"expand_button": expand_button,
 		"progress": progress,
@@ -1319,6 +1354,39 @@ func _create_combat_observatory_window(
 	_combat_observatory_window_create_count += 1
 	_apply_combat_observatory_window_style(receipt_id)
 	return panel
+
+
+func _set_compact_battle_layout(record: Dictionary, compact: bool) -> void:
+	record["compact_battle_layout"] = compact
+	var details := record.get("details_button") as Button
+	details.visible = compact and bool(record.get("expanded", true))
+	details.set_pressed_no_signal(false)
+	var title_row := details.get_parent() as HBoxContainer
+	var rows := title_row.get_parent() as VBoxContainer
+	var margin := rows.get_parent() as MarginContainer
+	rows.add_theme_constant_override("separation", 0 if compact else 5)
+	margin.add_theme_constant_override("margin_top", 0 if compact else 6)
+	margin.add_theme_constant_override("margin_bottom", 0 if compact else 6)
+	_show_compact_battle_details(record, false)
+
+
+func _on_compact_battle_details(show_details: bool, receipt_id: String) -> void:
+	var record := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
+	if not record.get("compact_battle_layout", false):
+		return
+	select_combat_observatory_window(receipt_id)
+	_show_compact_battle_details(record, show_details)
+
+
+func _show_compact_battle_details(record: Dictionary, show_details: bool) -> void:
+	var body := record.get("body") as VBoxContainer
+	var compact := bool(record.get("compact_battle_layout", false))
+	(body.get_node("PublicSummary") as Label).visible = not compact or show_details
+	(body.get_node("PublicTarget") as Label).visible = not compact or show_details
+	(record.get("attack_stage") as Control).visible = not show_details
+	(record.get("progress") as Control).visible = not compact
+	(record.get("window_controls") as Control).visible = not compact or show_details or not bool(record.get("expanded", true))
+	(record.get("details_button") as Button).text = "返回" if show_details else "战斗详情"
 
 
 func _evict_oldest_unpinned_combat_observatory_window() -> void:

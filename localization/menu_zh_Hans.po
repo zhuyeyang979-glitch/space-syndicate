@@ -16,3 +16,6 @@ msgstr "屏幕震动"
 
 msgid "设置 SETTINGS"
 msgstr "设置"
+
+msgid "战斗详情"
+msgstr "战斗详情"

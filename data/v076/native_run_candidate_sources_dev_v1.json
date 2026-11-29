@@ -17,7 +17,7 @@
   },
   {
     "path": "scenes/ui/PlanetBoard.tscn",
-    "sha256": "f187ef008cf4fd60130261f92a008781cad73ed189fa134c81ed42f91b3b4273"
+    "sha256": "541191b60e657eceac77d9acf796728206e97811687983ee3891186ec71e9b90"
   },
   {
     "path": "scenes/ui/PlanetMapView.tscn",
@@ -153,7 +153,7 @@
   },
   {
     "path": "scripts/ui/v075/v075_combat_player_surface.gd",
-    "sha256": "a1bcdf08dd28fc77b047556bdfad14758b9703629f8b267c8bc5cd2cc7ddbe18"
+    "sha256": "df8ef675d62305d7d316acc919b0406fddee8445259516b89142f3d115b6e413"
   },
   {
     "path": "scripts/ui/v075/v075_interactive_card_face.gd",
