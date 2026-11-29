@@ -4146,3 +4146,12 @@ msgstr "Skip"
 
 msgid "立即显示这场战斗的结果。"
 msgstr "Show the result of this battle now."
+
+msgid "怪兽释放技能 · 公开效果已结算"
+msgstr "Monster skill resolved"
+
+msgid "目标设施"
+msgstr "Target facility"
+
+msgid "界面正在同步，请稍候"
+msgstr "Updating…"

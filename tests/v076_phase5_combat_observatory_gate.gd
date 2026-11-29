@@ -870,6 +870,19 @@ func _check_previous_monster_result(screen: Node, surface: Control, flow: Fixtur
 			break
 		await process_frame
 	_expect(tweens.has(ids[0]) and tweens.has(ids[1]), "both public skills play concurrently")
+	var language := TranslationServer.get_locale().get_slice("_", 0)
+	if language in ["en", "zh"]:
+		var entry := records[ids[0]] as Dictionary
+		var summary := (entry.body as Control).get_node("PublicSummary") as Label
+		var target := (entry.attack_stage as Control).get_node("%TargetName") as Label
+		var english := language == "en"
+		var public_summary := "Monster skill resolved" if english else "怪兽释放技能 · 公开效果已结算"
+		var facility := "Target facility" if english else "目标设施"
+		var wait_reason := "Updating…" if english else "界面正在同步，请稍候"
+		_expect(str(summary.tr(summary.text)) == public_summary, "the skill panel resolves its public result sentence in the player's language")
+		_expect(target.text.ends_with(facility), "the composed skill target uses a localized facility name")
+		_expect(str(screen.tr("界面正在同步，请稍候")) == wait_reason, "the hand's sync reason has a localized entry")
+		print("BATTLE_SKILL_COPY|locale=%s|summary=%s|target=%s|sync=%s" % [language, summary.tr(summary.text), target.text, screen.tr("界面正在同步，请稍候")])
 	var first: Rect2 = surface.call("_combat_observatory_visible_control_rect", records[ids[0]].attack_stage)
 	var second: Rect2 = surface.call("_combat_observatory_visible_control_rect", records[ids[1]].attack_stage)
 	if pinned:
