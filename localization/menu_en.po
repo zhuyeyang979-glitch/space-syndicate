@@ -4068,3 +4068,54 @@ msgstr "Opposing facilities · %d hit, %d destroyed.\nYour unit paid its resourc
 
 msgid "本次攻击的设施战果未能核实。"
 msgstr "The facility damage could not be verified."
+
+msgid "在不同区域保有两座亲手建成的设施，并让一只购入、抽回、支付资源部署的活跃怪兽与其中一座设施同色。"
+msgstr "Keep two facilities you built in different regions. Buy, draw and deploy a monster that matches one facility's color."
+
+msgid "在两区分别建造设施，其中一座要与怪兽同色。购入并抽回一只 I 阶怪兽，支付 2 点同色资源，在任一合法区域部署。"
+msgstr "Build in two regions. Match one facility to your monster's color. Buy and draw a tier I monster, then spend 2 matching resources to deploy it in any legal region."
+
+msgid "找一张与设施同色的 I 阶怪兽。"
+msgstr "Look for a tier I monster that matches a facility's color."
+
+msgid "已购入怪兽。准备 2 点同色资源，等待抽回。"
+msgstr "Monster bought. Save 2 matching resources while you wait to draw it."
+
+msgid "选购入的怪兽，再选任一合法区域部署。"
+msgstr "Select the monster you bought, then choose any legal region to deploy it."
+
+msgid "保有两区设施，其中一座与活跃怪兽同色。"
+msgstr "Keep facilities in two regions. Match one to your active monster's color."
+
+msgid "本人建造且仍在：%d 座设施，分布在 %d/2 个目标区域。"
+msgstr "Your builds still in play: %d facilities across %d/2 required regions."
+
+msgid "怪兽：购入 %d · 抽回 %d · 活跃 %d。"
+msgstr "Monsters: %d bought · %d drawn · %d active."
+
+msgid "同色目标已就绪。部署后等待整批结算。"
+msgstr "Color match ready. Finish the batch to check the objective."
+
+msgid "仍需同色配对。怪兽可部署到任一合法区域。"
+msgstr "A color match is still needed. The monster can deploy in any legal region."
+
+msgid "区域 %d/2 · 活跃怪兽 %d"
+msgstr "Regions %d/2 · Active monsters %d"
+
+msgid "18 区复杂群岛地图；陆地与海域都可建造，日照影响同色设施的资源供给。"
+msgstr "18 island regions. Build on land or sea. Sunlight affects the resources supplied by matching facilities."
+
+msgid "在两个不同区域各保有一座亲手建成的设施（起始牌或普通牌均可），其中一座与怪兽卡主色相同。"
+msgstr "Keep a facility you built in each of two different regions. Starter and normal facilities count. One must match the monster's main color."
+
+msgid "在统一卡牌轨用现金购入 I 阶怪兽卡。卡先进入弃牌堆，正常洗牌抽回手后，支付该卡主色的 2 点资产部署。"
+msgstr "Buy a tier I monster from the shared supply with cash. It goes to your discard pile. Draw it after reshuffling, then spend 2 resources of its main color to deploy it."
+
+msgid "本章怪兽容量为 1，倒地仍占位。"
+msgstr "You have one monster slot. A downed monster still occupies it."
+
+msgid "目标在整批结束检查；经济进度不会提前结束练习，标准模式保持原终局。"
+msgstr "The objective is checked at the end of a full batch. Economic progress alone does not end this chapter."
+
+msgid "两处本人设施仍在，一只同色怪兽已支付费用并保持活跃；完整批次已结算。"
+msgstr "Two facilities you built remain in different regions. Your paid monster is active and matches a facility's color. The full batch has resolved."

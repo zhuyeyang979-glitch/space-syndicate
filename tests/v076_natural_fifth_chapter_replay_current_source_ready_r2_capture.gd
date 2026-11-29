@@ -542,7 +542,7 @@ func _chapter_drive_goal(attempt: int) -> bool:
 			return false
 		var receipt_start := _loop_receipts.size()
 		var lock := _visible_button("LockButton")
-		if lock == null or not await _loop_click(lock, "normal_fifth_nonempty_submission_lock") or not await _loop_wait_receipt(receipt_start, "submission.lock") or not await _loop_set_speed("Speed4xButton", 4) or not await _loop_wait_batch_resolved(batch):
+		if lock == null or not await _loop_click(lock, "normal_fifth_nonempty_submission_lock") or not await _loop_wait_receipt(receipt_start, "submission.lock") or not await _loop_set_speed("PauseButton", 1) or not await _loop_wait_batch_resolved(batch):
 			_fail("fifth normal lock/full batch failed")
 			return false
 		count += 1
@@ -646,7 +646,7 @@ func _fifth_verify_post_goal_public_step() -> bool:
 		return false
 	var receipt_start := _loop_receipts.size()
 	var lock := _visible_button("LockButton")
-	if lock == null or not await _loop_click(lock, "normal_fifth_post_goal_nonempty_lock") or not await _loop_wait_receipt(receipt_start, "submission.lock") or not await _loop_set_speed("Speed4xButton", 4) or not await _loop_wait_batch_resolved(batch):
+	if lock == null or not await _loop_click(lock, "normal_fifth_post_goal_nonempty_lock") or not await _loop_wait_receipt(receipt_start, "submission.lock") or not await _loop_set_speed("PauseButton", 1) or not await _loop_wait_batch_resolved(batch):
 		return false
 	_fifth_batch_count += 1
 	if not _chapter_expect(str(_runtime.call("phase")) != "failed" and (_chapter_snapshot().get("progress", {}) as Dictionary) == progress_before and progress_before == _chapter_first_progress, "post-goal full batch preserves exact fifth result and saved revision") or not _chapter_check_saved_progress("fifth_post_goal_public_batch_disk_unchanged"):

@@ -210,6 +210,9 @@ func _initialize_objective() -> void:
 	elif _active_id in [Catalog.THIRD_CHAPTER_ID, Catalog.FOURTH_CHAPTER_ID]:
 		opening_prompt = str(Catalog.definition(_active_id).get("description", ""))
 		supply_hint = "找不同家族的 I 阶怪兽，准备对应主色资源。" if _active_id == Catalog.THIRD_CHAPTER_ID else "找一张 I 阶军队牌，准备 2 点同色资源。"
+	elif _active_id == Catalog.FIFTH_CHAPTER_ID:
+		opening_prompt = "在两区分别建造设施，其中一座要与怪兽同色。购入并抽回一只 I 阶怪兽，支付 2 点同色资源，在任一合法区域部署。"
+		supply_hint = "找一张与设施同色的 I 阶怪兽。"
 	_screen.call("set_chapter_table", true, opening_prompt, supply_hint)
 	var table := _screen.get_node_or_null("PlanetFirstLayout")
 	if is_instance_valid(table) and table.has_method("open_player_table"):
@@ -719,14 +722,26 @@ func _refresh_goal_text() -> void:
 		if is_instance_valid(_goal_readable_layout):
 			_goal_readable_layout.call("set_compact_progress", tr("购牌 %d · 付费建成 %d/%d") % [bought, built, required])
 	elif _active_id == Catalog.FIFTH_CHAPTER_ID:
-		lines.append("已保有设施：%d · 异区 %d/2 · 怪兽 购%d 抽%d 活%d" % [
-			int(state.get("owned_confirmed_facility_count", 0)), mini(int(state.get("owned_facility_region_count", 0)), 2),
-			int(state.get("acquired_monster_count", 0)), int(state.get("drawn_monster_count", 0)),
-			int(state.get("active_monster_count", 0)),
-		])
-		lines.append(FIFTH_CHAPTER_MONSTER_GUIDANCE)
-		lines.append("其中一座设施须与怪兽卡主色相同；同色配对%s。怪兽可部署到任一合法区域。" % ("已就绪" if bool(state.get("same_color_spatial_combination_ready", false)) else "尚未完成"))
-		lines.append("容量 1，倒地仍占位；部署后等待整批结算。")
+		var facilities := int(state.get("owned_confirmed_facility_count", 0))
+		var regions := mini(int(state.get("owned_facility_region_count", 0)), 2)
+		var bought := int(state.get("acquired_monster_count", 0))
+		var drawn := int(state.get("drawn_monster_count", 0))
+		var monsters := int(state.get("active_monster_count", 0))
+		var paired := bool(state.get("same_color_spatial_combination_ready", false))
+		var hint := "找一张与设施同色的 I 阶怪兽。"
+		if monsters > 0:
+			hint = "保有两区设施，其中一座与活跃怪兽同色。"
+		elif drawn > 0:
+			hint = "选购入的怪兽，再选任一合法区域部署。"
+		elif bought > 0:
+			hint = "已购入怪兽。准备 2 点同色资源，等待抽回。"
+		_screen.call("set_chapter_supply_hint", hint)
+		lines = [tr(str(chapter.get("title", ""))), tr(str(chapter.get("description", ""))),
+			tr("本人建造且仍在：%d 座设施，分布在 %d/2 个目标区域。") % [facilities, regions], tr("怪兽：购入 %d · 抽回 %d · 活跃 %d。") % [bought, drawn, monsters],
+			tr("同色目标已就绪。部署后等待整批结算。") if paired else tr("仍需同色配对。怪兽可部署到任一合法区域。"),
+			tr("本章怪兽容量为 1，倒地仍占位。")]
+		if is_instance_valid(_goal_readable_layout):
+			_goal_readable_layout.call("set_compact_progress", tr("区域 %d/2 · 活跃怪兽 %d") % [regions, monsters])
 	elif _active_id == Catalog.FOURTH_CHAPTER_ID:
 		var observed := acquisition_observation_snapshot()
 		var bought := int(observed.get("acquired_military_count", 0))
