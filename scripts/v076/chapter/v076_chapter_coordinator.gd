@@ -200,13 +200,17 @@ func _initialize_objective() -> void:
 	_last_acquisition_reason = ""
 	_status = "playing"
 	var opening_prompt := ""
+	var supply_hint := ""
 	if _active_id == Catalog.SECOND_CHAPTER_ID:
 		opening_prompt = "从供给轨领取同一商品的生产牌和需求牌，分配到对应的工厂和市场。出售商品取得资源，再付费建造购入的设施。"
+		supply_hint = "查看同款商品的生产和需求。"
 		if _active_variant_id == "warehouse_pressure_v1":
+			supply_hint = "先看同款商品的生产，再看需求。"
 			opening_prompt = "先保留同款商品并增加生产，再安装需求，观察余货如何变化。"
-	elif _active_id == Catalog.THIRD_CHAPTER_ID:
+	elif _active_id in [Catalog.THIRD_CHAPTER_ID, Catalog.FOURTH_CHAPTER_ID]:
 		opening_prompt = str(Catalog.definition(_active_id).get("description", ""))
-	_screen.call("set_chapter_table", true, opening_prompt)
+		supply_hint = "找不同家族的 I 阶怪兽，准备对应主色资源。" if _active_id == Catalog.THIRD_CHAPTER_ID else "找一张 I 阶军队牌，准备 2 点同色资源。"
+	_screen.call("set_chapter_table", true, opening_prompt, supply_hint)
 	var table := _screen.get_node_or_null("PlanetFirstLayout")
 	if is_instance_valid(table) and table.has_method("open_player_table"):
 		table.call("open_player_table")
@@ -725,12 +729,22 @@ func _refresh_goal_text() -> void:
 		lines.append("容量 1，倒地仍占位；部署后等待整批结算。")
 	elif _active_id == Catalog.FOURTH_CHAPTER_ID:
 		var observed := acquisition_observation_snapshot()
-		lines.append("购入：%d 张 I 阶军队；抽回：%d 张。" % [int(observed.get("acquired_military_count", 0)), int(observed.get("drawn_military_count", 0))])
-		lines.append("发展对应主色资产 2，选择对手有设施的区域。")
-		lines.append("军队独立出手；实际损伤并撤退后完成，不占公共行动槽。")
+		var bought := int(observed.get("acquired_military_count", 0))
+		var drawn := int(observed.get("drawn_military_count", 0))
+		if bought > 0:
+			var hint := "已购入军队。准备 2 点同色资源，等待抽回。" if drawn == 0 else "军队抽回后，选一处有对手设施的区域攻击。"
+			_screen.call("set_chapter_supply_hint", hint)
+		lines = [tr(str(chapter.get("title", ""))), tr(str(chapter.get("description", ""))),
+			tr("购入：%d 张 I 阶军队；抽回：%d 张。") % [bought, drawn],
+			tr("发展对应主色资产 2，选择对手有设施的区域。"),
+			tr("军队独立出手；实际损伤并撤退后完成，不占公共行动槽。")]
+		if is_instance_valid(_goal_readable_layout):
+			_goal_readable_layout.call("set_compact_progress", tr("购入 %d · 抽回 %d") % [bought, drawn])
 	elif _active_id == Catalog.THIRD_CHAPTER_ID:
 		var bought := int(acquisition_observation_snapshot().get("acquired_monster_count", 0))
 		var families := int(state.get("distinct_family_count", 0))
+		if bought > 0:
+			_screen.call("set_chapter_supply_hint", "为买到的怪兽准备同色资源，抽回后部署。两只活跃怪兽须来自不同家族。")
 		lines = [tr(str(chapter.get("title", ""))), tr(str(chapter.get("description", ""))),
 			tr("能力：怪兽容量 2；倒地仍占位。"),
 			tr("购牌：已确认 %d 张怪兽卡。") % bought,

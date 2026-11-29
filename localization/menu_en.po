@@ -4014,3 +4014,51 @@ msgstr "Bought %d · Active families %d/2"
 
 msgid "购入并抽回一张 I 阶军队牌，支付主色 2 资产，对对手设施造成实际伤害并完成撤退。"
 msgstr "Buy and draw a tier I military card. Spend 2 resources of its color, damage an opposing facility and complete the withdrawal."
+
+msgid "本课下一步"
+msgstr "Next step"
+
+msgid "查看同款商品的生产和需求。"
+msgstr "Look for production and demand for the same product."
+
+msgid "先看同款商品的生产，再看需求。"
+msgstr "Look for production first, then demand for the same product."
+
+msgid "找不同家族的 I 阶怪兽，准备对应主色资源。"
+msgstr "Look for tier I monsters from different families. Build up resources in their colors."
+
+msgid "找一张 I 阶军队牌，准备 2 点同色资源。"
+msgstr "Look for a tier I military card. Build up 2 resources of its color."
+
+msgid "购入：%d 张 I 阶军队；抽回：%d 张。"
+msgstr "Tier I military cards bought: %d. Drawn into hand: %d."
+
+msgid "发展对应主色资产 2，选择对手有设施的区域。"
+msgstr "Build up 2 resources of the card’s color and choose a region with an opposing facility."
+
+msgid "军队独立出手；实际损伤并撤退后完成，不占公共行动槽。"
+msgstr "Military attacks use no public action slot. Damage the facility and finish the withdrawal to complete the lesson."
+
+msgid "购入 %d · 抽回 %d"
+msgstr "Bought %d · Drawn %d"
+
+msgid "本章无额外角色能力，怪兽容量 1。军队为独立即时行动，不占公共行动槽。"
+msgstr "You can control one monster. Military attacks act independently and use no public action slot."
+
+msgid "可选 I 阶空优战机（工业）或潜艇舰队（能量）；购入现金与出手主色 2 资产分别支付。"
+msgstr "Look for a tier I Air Superiority Fighter (Industry) or Submarine Fleet (Energy). Buy with cash, then spend 2 resources of its color to attack."
+
+msgid "购入进入弃牌堆，正常抽回后才能出手；攻击对手有设施的区域，撤退后卡牌回弃牌堆。"
+msgstr "Bought cards enter your discard pile. Draw the card, attack a region with an opposing facility, and the card returns to your discard pile after withdrawal."
+
+msgid "本章攻防目标替代经济结束，标准自由模式保持原终局。"
+msgstr "This lesson ends when you complete its military objective."
+
+msgid "已购入军队。准备 2 点同色资源，等待抽回。"
+msgstr "Your military card is in the discard pile. Build up 2 resources of its color while you wait to draw it."
+
+msgid "军队抽回后，选一处有对手设施的区域攻击。"
+msgstr "After drawing the military card, choose a region with an opposing facility to attack."
+
+msgid "为买到的怪兽准备同色资源，抽回后部署。两只活跃怪兽须来自不同家族。"
+msgstr "Build up resources in your monsters’ colors. Draw and deploy monsters from two different families."

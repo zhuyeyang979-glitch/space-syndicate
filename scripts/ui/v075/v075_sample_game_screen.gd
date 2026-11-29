@@ -553,6 +553,7 @@ var _manual_drag_last_drop_card_id := ""
 var _manual_drag_last_drop_msec := -1
 var _local_feedback_sequence := 0
 var _chapter_table := false
+var _chapter_supply_hint := ""
 var _pacing_multiplier := 1
 var _pacing_state: Dictionary = {}
 var _fast_forward_button: Button = null
@@ -7729,10 +7730,19 @@ func _projection_for_phase(
 	return quiescent
 
 
-func set_chapter_table(active: bool, opening_prompt: String = "") -> void:
+func set_chapter_table(active: bool, opening_prompt: String = "", supply_hint: String = "") -> void:
 	_chapter_table = active
+	_chapter_supply_hint = supply_hint if active else ""
 	_coach_marks.call("set_opening_prompt", opening_prompt)
 	_ruleset_label.text = tr("教学章节") if active else tr("标准局")
+	_update_current_action_panel()
+
+
+func set_chapter_supply_hint(hint: String) -> void:
+	if not _chapter_table or _chapter_supply_hint == hint:
+		return
+	_chapter_supply_hint = hint
+	_update_current_action_panel()
 
 
 func _set_v075_chrome() -> void:
@@ -13941,7 +13951,10 @@ func _update_current_action_panel() -> void:
 			_current_action_title.text = "当前行动 · 请选择卡牌"
 			var hand_help := tr("在牌轨按 H 到手牌，Shift+F10 看全文。") if _active_hand_category == "general" else tr("按 Tab 浏览牌桌。")
 			var opening_help := _opening_build_prompt()
-			if opening_help.is_empty():
+			if not _chapter_supply_hint.is_empty() and _active_hand_category == "general" and _v075_snapshot.get("phase") == "submission" and int(_v075_snapshot.get("batch_number", 0)) == 1 and _live_owned_card_queue_feedback().is_empty():
+				_current_action_title.text = tr("本课下一步")
+				_current_action_details.text = tr(_chapter_supply_hint)
+			elif opening_help.is_empty():
 				_current_action_details.text = hand_help + "\n" + tr("点击手牌选择行动。") + " " + tr(HAND_DRAG_HELP)
 			else:
 				_current_action_title.text = tr("在星球上建造")
