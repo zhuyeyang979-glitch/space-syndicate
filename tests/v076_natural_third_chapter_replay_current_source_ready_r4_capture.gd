@@ -516,6 +516,66 @@ func _third_support_score(color: String) -> int:
 	return score
 
 
+func _third_reveal_offer(batch: int, id: String, definition_id: String) -> String:
+	for gesture in range(48):
+		if _loop_batch() != batch:
+			return "batch_changed"
+		var rail := _screen.find_child("TrackRail", true, false) as Control
+		if not is_instance_valid(rail):
+			return "rail_missing"
+		# The vertical layout reparents TrackRail inside a content wrapper.
+		var scroll := rail.find_parent("TrackScroll") as ScrollContainer
+		if not is_instance_valid(scroll) or not scroll.is_visible_in_tree():
+			return "scroll_unavailable"
+		var offer: Control
+		for node in rail.get_children():
+			if not node is Control or not node.has_method("payload"):
+				continue
+			var payload: Dictionary = node.call("payload")
+			if str(payload.get("instance_id", "")) != id:
+				continue
+			if str(payload.get("card_definition_id", payload.get("definition_id", ""))) != definition_id or not bool(payload.get("claimable", false)):
+				return "offer_changed"
+			offer = node as Control
+			break
+		if not is_instance_valid(offer):
+			return "offer_rotated"
+		if _loop_control_live(offer):
+			return "visible"
+		var clip := scroll.get_global_rect().intersection(root.get_visible_rect())
+		var target := offer.get_global_rect()
+		if not clip.has_area() or target.size.y > clip.size.y:
+			return "insufficient_visible_height"
+		if target.position.y >= clip.position.y and target.end.y <= clip.end.y:
+			return "other_clip_or_input_condition"
+		var point := clip.get_center()
+		var direction := MOUSE_BUTTON_WHEEL_UP if target.position.y < clip.position.y else MOUSE_BUTTON_WHEEL_DOWN
+		_push_mouse_motion(point, Vector2.ZERO)
+		await process_frame
+		var hovered := root.gui_get_hovered_control()
+		if not is_instance_valid(scroll) or not is_instance_valid(hovered) or not (hovered == scroll or scroll.is_ancestor_of(hovered)):
+			return "wheel_point_covered"
+		var before := scroll.scroll_vertical
+		var press := InputEventMouseButton.new()
+		press.button_index = direction
+		press.factor = 1.0
+		press.position = point
+		press.global_position = point
+		press.pressed = true
+		Input.parse_input_event(press)
+		await process_frame
+		var release := press.duplicate() as InputEventMouseButton
+		release.pressed = false
+		Input.parse_input_event(release)
+		await _frames(2)
+		if not is_instance_valid(scroll):
+			return "rail_replaced_during_gesture"
+		_input_trace.append({"purpose": "third_reveal_public_offer", "route": "normal_Input.parse_input_event_wheel_not_OS", "card_id": id, "wheel_index": direction, "wheel_pressed": 1, "wheel_released": 1, "actual_scroll_before": before, "actual_scroll_after": scroll.scroll_vertical, "actual_gesture_index": gesture, "ok": before != scroll.scroll_vertical, "wall_msec": Time.get_ticks_msec() - _started_msec})
+		if before == scroll.scroll_vertical:
+			return "wheel_did_not_move_rail"
+	return "gesture_limit"
+
+
 func _loop_try_purchase(batch: int) -> bool:
 	_third_restore_holds()
 	if _third_purchases.size() >= 2:
@@ -530,6 +590,7 @@ func _loop_try_purchase(batch: int) -> bool:
 	var selected := ""
 	var selected_family := ""
 	var best_score := -1
+	var offscreen: Dictionary = {}
 	var alternatives: Array[Dictionary] = []
 	for value in rail.get_children():
 		var control := value as Control
@@ -543,10 +604,23 @@ func _loop_try_purchase(batch: int) -> bool:
 		var score := _third_support_score(str(definition.get("primary_color", "")))
 		var eligible := not family.is_empty() and family not in families and int(definition.get("level", -1)) == 1 and int(definition.get("primary_asset_cost", -1)) == 2
 		alternatives.append({"track_id": payload.get("instance_id"), "definition_id": definition.get("definition_id"), "family_id": family, "eligible_distinct_family": eligible, "claimable": payload.get("claimable"), "primary_color": definition.get("primary_color"), "asset_cost": definition.get("primary_asset_cost"), "support_score": score})
-		if eligible and _loop_control_live(control) and bool(payload.get("claimable", false)) and int(_loop_attempts.get(key, 0)) < 2 and score > best_score:
+		if not eligible or not bool(payload.get("claimable", false)) or int(_loop_attempts.get(key, 0)) >= 2:
+			continue
+		if not _loop_control_live(control):
+			if offscreen.is_empty() or score > int(offscreen.score):
+				offscreen = {"id": str(payload.get("instance_id", "")), "definition": str(definition.get("definition_id", "")), "family": family, "score": score}
+			continue
+		if score > best_score:
 			selected = key
 			selected_family = family
 			best_score = score
+	if selected.is_empty() and not offscreen.is_empty():
+		var reveal := await _third_reveal_offer(batch, str(offscreen.id), str(offscreen.definition))
+		print("V076_THIRD_OFFER_REVEAL|batch=%d|offer=%s|result=%s" % [batch, str(offscreen.id), reveal])
+		_third_decisions.append({"attempt": _third_current_attempt, "batch": batch, "decision": "scroll_public_offer", "card_id": offscreen.id, "definition_id": offscreen.definition, "reason": reveal})
+		if reveal == "visible":
+			selected = "%d:%s" % [batch, offscreen.id]
+			selected_family = str(offscreen.family)
 	_third_decisions.append({"attempt": _third_current_attempt, "batch": batch, "decision": "early_distinct_monster_purchase", "alternatives": alternatives, "selected_key": selected, "policy": "first two distinct rank1 monster families only; prefer real Starter/GDP colors; no normal facility or military fillers"})
 	if selected.is_empty():
 		return false
@@ -731,7 +805,7 @@ func _chapter_drive_goal(attempt: int) -> bool:
 			return false
 		var lock := _visible_button("LockButton")
 		var receipt_start := _loop_receipts.size()
-		if lock == null or not await _loop_click(lock, "normal_third_nonempty_submission_lock") or not await _loop_wait_receipt(receipt_start, "submission.lock") or not await _loop_set_speed("Speed4xButton", 4) or not await _loop_wait_batch_resolved(batch):
+		if lock == null or not await _loop_click(lock, "normal_third_nonempty_submission_lock") or not await _loop_wait_receipt(receipt_start, "submission.lock") or not await _loop_set_speed("PauseButton", 1) or not await _loop_wait_batch_resolved(batch):
 			_fail("third normal lock/full batch failed")
 			return false
 		count += 1
