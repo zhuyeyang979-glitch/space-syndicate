@@ -1516,6 +1516,7 @@ func _v076_cpu_body_update_sceneized_projection_nodes_immediate() -> void:
 	elif not _sceneized_selection_nodes.is_empty():
 		_queue_sceneized_sync()
 		return
+	_update_public_impact_positions()
 	_sync_weather_overlay_layout()
 	_projection_update_count += 1
 
@@ -2844,6 +2845,19 @@ func _terrain_display_label(terrain_id: String) -> String:
 	}.get(terrain_id.to_lower(), terrain_id))
 
 
+# Impact positions are cached in control coordinates by their draw nodes.
+# Reproject them with the camera without restarting their presentation timers.
+func _update_public_impact_positions() -> void:
+	for node in _sceneized_map_event_effect_nodes:
+		if not is_instance_valid(node) or not node.has_meta("public_impact_world_position"):
+			continue
+		var projection := _map_event_screen_position(node.get_meta("public_impact_world_position"))
+		node.call("update_projection", {
+			"screen_position": projection.position,
+			"visible": projection.visible,
+		})
+
+
 func _sync_map_event_effects() -> void:
 	_sceneized_map_event_effect_nodes.clear()
 	if effect_layer == null:
@@ -2853,7 +2867,10 @@ func _sync_map_event_effects() -> void:
 		if not (effect_variant is Dictionary):
 			continue
 		var effect: Dictionary = (effect_variant as Dictionary).duplicate(true)
-		var payload := _sceneized_map_event_effect_payload(effect, effect_index)
+		var tracks_target := effect.has("position") and str(effect.get("motion_family", "")) in [
+			"monster_trample", "military_region_assault", "military_monster_assault",
+		]
+		var payload := _sceneized_map_event_effect_payload(effect, effect_index, tracks_target)
 		if payload.is_empty():
 			continue
 		var node := PlanetMapEventEffectScene.instantiate() as Control
@@ -2864,6 +2881,9 @@ func _sync_map_event_effects() -> void:
 		effect_layer.add_child(node)
 		_apply_motion_policy_to_sceneized_node(node)
 		node.call("configure", payload)
+		if tracks_target:
+			node.set_meta("public_impact_world_position", _as_vector2(effect.position))
+			node.visible = bool(payload.target_visible)
 		_sceneized_map_event_effect_nodes.append(node)
 		effect_index += 1
 
@@ -3135,7 +3155,7 @@ func _sceneized_route_segment(from_world: Vector2, to_world: Vector2, require_bo
 	}
 
 
-func _sceneized_map_event_effect_payload(effect: Dictionary, effect_index: int) -> Dictionary:
+func _sceneized_map_event_effect_payload(effect: Dictionary, effect_index: int, keep_hidden_target := false) -> Dictionary:
 	var fallback_position := _as_vector2(effect.get("position", Vector2.ZERO))
 	var kind := str(effect.get("kind", "impact"))
 	var from_world := _as_vector2(effect.get("from", fallback_position))
@@ -3146,13 +3166,14 @@ func _sceneized_map_event_effect_payload(effect: Dictionary, effect_index: int) 
 	var attack_effect := kind == "laser" or kind == "beam" or kind == "melee"
 	if attack_effect and not bool(from_projected.get("visible", true)) and not bool(to_projected.get("visible", true)):
 		return {}
-	if not attack_effect and not bool(center_projected.get("visible", true)):
+	if not attack_effect and not keep_hidden_target and not bool(center_projected.get("visible", true)):
 		return {}
 	return {
 		"kind": kind,
 		"from_position": from_projected.get("position", Vector2.ZERO),
 		"to_position": to_projected.get("position", center_projected.get("position", Vector2.ZERO)),
 		"screen_position": center_projected.get("position", to_projected.get("position", Vector2.ZERO)),
+		"target_visible": bool(center_projected.get("visible", true)),
 		"label": str(effect.get("label", "")),
 		"life": float(effect.get("life", effect.get("duration", 1.0))),
 		"duration": float(effect.get("duration", 1.0)),
