@@ -370,6 +370,7 @@ const COMBAT_MAP_DEFAULT_COLOR := Color("#74d9c6")
 )
 
 var _v075_flow: Node
+var _submission_clock_reader: Callable
 # Independent default-OFF render continuation; actual Flow owns its sequence.
 var _v076_screen_steps_input: Dictionary = {}
 var _v076_screen_steps_cursor: int = -1
@@ -2155,24 +2156,7 @@ func _process(delta: float) -> void:
 	if _v076_ui_process_cpu_profile_enabled:
 		_record_v076_projection_section("frame_screen_publication_target_gate", Time.get_ticks_usec() - process_section_started_usec)
 		process_section_started_usec = Time.get_ticks_usec()
-	if str(_snapshot.get("phase", "")) == "submission":
-		# This is presentation interpolation only. The Runtime Owner remains the
-		# sole clock authority; the Screen mirrors its effective pace and is
-		# corrected by every authoritative snapshot.
-		var effective_multiplier := maxi(
-			0,
-			int(_pacing_state.get(
-				"effective_multiplier",
-				_pacing_multiplier
-			))
-		)
-		_submission_remaining = maxf(
-			0.0,
-			_submission_remaining - delta * float(effective_multiplier)
-		)
-		_timer_label.text = "%02d s" % int(ceil(_submission_remaining))
-		_timer_progress.value = _submission_remaining
-	_sync_bottom_countdown()
+	_sync_bottom_countdown(delta)
 	if _v076_ui_process_cpu_profile_enabled:
 		_record_v076_projection_section("frame_screen_countdown", Time.get_ticks_usec() - process_section_started_usec)
 		process_section_started_usec = Time.get_ticks_usec()
@@ -2265,7 +2249,7 @@ func _layout_bottom_countdown() -> void:
 	_bottom_countdown_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-func _sync_bottom_countdown() -> void:
+func _sync_bottom_countdown(delta: float = 0.0) -> void:
 	if not is_instance_valid(_bottom_countdown_bar):
 		return
 	var phase := str(_snapshot.get("phase", "idle"))
@@ -2278,11 +2262,19 @@ func _sync_bottom_countdown() -> void:
 		# never manufacture a replacement gameplay window duration.
 		_bottom_countdown_bar.call("set_state", {"visible": false})
 		return
-	var remaining := clampf(_submission_remaining, 0.0, total)
 	var effective_multiplier := maxi(
 		0,
 		int(_pacing_state.get("effective_multiplier", _pacing_multiplier))
 	)
+	if _submission_clock_reader.is_valid():
+		_submission_remaining = float(_submission_clock_reader.call(
+			str(_snapshot.get("match_id", "")), int(_snapshot.get("batch_number", -1))
+		))
+	else:
+		_submission_remaining = maxf(0.0, _submission_remaining - delta * float(effective_multiplier))
+	var remaining := clampf(_submission_remaining, 0.0, total)
+	_timer_label.text = "%02d s" % ceili(remaining)
+	_timer_progress.value = remaining
 	var coach_paused := _coach_pacing_gate_active
 	var paused := coach_paused or effective_multiplier == 0
 	var prefix := "规划行动"
@@ -2314,6 +2306,7 @@ func bind_application_flow(
 		_standard_supply_advance.clear()
 	_release_track_presentation_source()
 	_v075_flow = flow
+	_submission_clock_reader = Callable(flow, "submission_seconds_for_window") if is_instance_valid(flow) and flow.has_method("submission_seconds_for_window") else Callable()
 	_v075_identity = identity.duplicate(true)
 	_v075_capabilities = capabilities.duplicate(true)
 	var viewer := _resolve_viewer_player_id(identity, flow)

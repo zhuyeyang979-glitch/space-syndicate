@@ -1701,6 +1701,15 @@ func _consume_v076_committed_tick_body(tick: int, pending_lane: bool = false, re
 	return {"accepted": bool(acknowledged.get("accepted", false)), "consumer_pending": false}
 
 
+func submission_seconds_for_window(match_id: String, batch_number: int) -> float:
+	# Only the clock for the already published player window is observable.
+	if _v076_last_published_snapshot.get("phase") != "submission" \
+		or _v076_last_published_snapshot.get("match_id") != match_id \
+		or _v076_last_published_snapshot.get("batch_number") != batch_number:
+		return 0.0
+	return float(_runtime_owner.call("submission_seconds_for_window", match_id, batch_number))
+
+
 func runtime_phase() -> String:
 	## A read-only terminal/idle phase for application navigation, even when
 	## no local player projection exists yet.

@@ -1001,6 +1001,12 @@ func consume_v076_committed_tick(tick: int) -> Dictionary:
 	return consumed
 
 
+func submission_seconds_for_window(match_id: String, batch_number: int) -> float:
+	if match_id != _match_id or batch_number != _batch_number:
+		return 0.0
+	return submission_seconds_remaining()
+
+
 func _v076_clock_phase() -> Dictionary:
 	if not is_instance_valid(_v076_time_kernel):
 		return {}
