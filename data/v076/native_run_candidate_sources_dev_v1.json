@@ -153,7 +153,7 @@
   },
   {
     "path": "scripts/ui/v075/v075_combat_player_surface.gd",
-    "sha256": "d15f57d74438a912f836cc3c1837e76bde0717423d8f8124e36640fd2712a7ac"
+    "sha256": "9b5c1341a5a4b19cf0e076774341162803642a0183d3d3d02e5be9231b067f67"
   },
   {
     "path": "scripts/ui/v075/v075_interactive_card_face.gd",
@@ -189,7 +189,7 @@
   },
   {
     "path": "scripts/ui/v076/v076_expanded_playfield_layout.gd",
-    "sha256": "de717da58b9b506b563021963d4397e8d272b7dee0ae200952507ebe891471d9"
+    "sha256": "aa86731f55b10fe339144f71d36cb95c47438b1e6cf1bf99e14bd842e72f96b6"
   },
   {
     "path": "scripts/ui/v076/v076_monster_confirm_edge_observer.gd",

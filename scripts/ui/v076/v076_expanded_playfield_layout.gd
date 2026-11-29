@@ -58,6 +58,9 @@ var _last_snapshot: Dictionary = {}
 var _last_error := ""
 var _toolbar: HBoxContainer
 var _toolbar_spacer: Control
+var _battle_actions: HBoxContainer
+var _battle_actions_parent: Control
+var _battle_actions_index := 0
 var _toolbar_focus_links: Array[Dictionary] = []
 var _supply_bottom_id: int = 0
 var _supply_header_id: int = 0
@@ -107,6 +110,10 @@ func bind_screen(screen: Control) -> bool:
 			_nodes.clear()
 			return false
 		_nodes[key] = node
+	_battle_actions = screen.get_node_or_null("%WindowControls") as HBoxContainer
+	if is_instance_valid(_battle_actions):
+		_battle_actions_parent = _battle_actions.get_parent() as Control
+		_battle_actions_index = _battle_actions.get_index()
 	_region_center = screen.get_node_or_null("OverlayLayer/RegionPopup/Center") as CenterContainer
 	_region_dim = screen.get_node_or_null("OverlayLayer/RegionPopup/Dim") as ColorRect
 	if not screen.resized.is_connected(request_layout):
@@ -159,6 +166,7 @@ func set_candidate_enabled(enabled: bool) -> void:
 		request_layout()
 	else:
 		_enabled = false
+		_sync_battle_actions()
 		_temporary_public_drop = false
 		_focus = false
 		_drag_panel = ""
@@ -405,6 +413,7 @@ func _apply_requested_layout() -> void:
 	var hand_height := maxf(198.0, hand.get_combined_minimum_size().y)
 	var target_height := maxf(34.0, target.get_combined_minimum_size().y) if target.visible else 0.0
 	var header_rect := Rect2(safe.position, Vector2(safe.size.x, header_height))
+	_sync_battle_actions()
 	var toolbar_minimum := _toolbar.get_combined_minimum_size()
 	var asset_minimum := assets.get_combined_minimum_size()
 	var show_wallet := not _player_table or _wallet_open
@@ -520,6 +529,23 @@ func _apply_requested_layout() -> void:
 	}
 	_applying = false
 	layout_applied.emit(layout_snapshot())
+
+
+# Embedded battle windows render above the main canvas. Keep the actual
+# navigation buttons beside Combat & Skills while the player uses that panel.
+func _sync_battle_actions() -> void:
+	if not is_instance_valid(_battle_actions) or not is_instance_valid(_battle_actions_parent):
+		return
+	var in_toolbar := _enabled and _player_table and bool(_opened["combat"])
+	var parent: Control = _toolbar if in_toolbar else _battle_actions_parent
+	if _battle_actions.get_parent() == parent:
+		return
+	_unlink_toolbar_focus()
+	_battle_actions.reparent(parent, false)
+	var index := _toolbar_spacer.get_index() if in_toolbar else _battle_actions_index
+	parent.move_child(_battle_actions, mini(index, parent.get_child_count() - 1))
+	if _enabled:
+		_link_toolbar_focus()
 
 
 func _toolbar_resource_rect(toolbar_rect: Rect2) -> Rect2:
@@ -883,6 +909,10 @@ func _link_toolbar_focus() -> void:
 	var order: Array[Control] = [header]
 	for panel in PANEL_COPY:
 		order.append(_panel_buttons[panel] as Button)
+	if is_instance_valid(_battle_actions) and _battle_actions.get_parent() == _toolbar:
+		for control in _battle_actions.get_children():
+			if control is Button:
+				order.append(control)
 	order.append(_wallet_button if _player_table else _toolbar.get_node("RestoreOriginalLayoutButton") as Button)
 	order.append(hand_tab)
 	_connect_tab_order(order)

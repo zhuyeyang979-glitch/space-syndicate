@@ -681,6 +681,8 @@ func pop_out_combat_observatory_window(
 			var controls := ancestor.get_node_or_null(
 				"RootMargin/Shell/TableArea/V075RightSidebar/V075CombatStackHost/V075CombatOverlay/Margin/Rows/WindowControls"
 			) as Control
+			if not is_instance_valid(controls) and is_instance_valid(_observatory_shell_next_button):
+				controls = _observatory_shell_next_button.get_parent() as Control
 			if is_instance_valid(controls) and controls.get_viewport() == get_viewport():
 				header_bottom = maxf(header_bottom, controls.get_global_rect().end.y)
 			if is_instance_valid(header) and is_instance_valid(controls):
@@ -719,7 +721,13 @@ func pop_out_combat_observatory_window(
 		popout_button.text = "收回"
 		_set_observatory_tooltip(popout_button, "将同一战斗窗口收回侧栏；保留当前演出")
 	_combat_observatory_windows[receipt_id] = record
-	if not bool(record.get("expanded", true)):
+	# A retained docked panel can be expanded while its old Window still has
+	# the size of a folded result. Refit only when the open contents are clipped.
+	var minimum := panel.get_combined_minimum_size()
+	var needs_expanded_size := not creates_popup and not automatic_for_visibility and (
+		popup.size.x < ceili(minimum.x) or popup.size.y < ceili(minimum.y)
+	)
+	if not bool(record.get("expanded", true)) or needs_expanded_size:
 		call_deferred("_sync_combat_observatory_popup_geometry", receipt_id)
 	if automatic_for_visibility:
 		_combat_observatory_auto_popout_count += 1
@@ -811,6 +819,8 @@ func _automatic_combat_popup_position(popup: Window, preferred: Vector2i, compac
 	var controls := shell.get_node_or_null(
 		"TableArea/V075RightSidebar/V075CombatStackHost/V075CombatOverlay/Margin/Rows/WindowControls"
 	) as Control
+	if not is_instance_valid(controls) and is_instance_valid(_observatory_shell_next_button):
+		controls = _observatory_shell_next_button.get_parent() as Control
 	var window_controls := _combat_observatory_visible_control_rect(controls)
 	var public_history := Rect2()
 	var planet := Rect2()
