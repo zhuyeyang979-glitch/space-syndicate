@@ -625,6 +625,8 @@ func presentation_authority_guard_snapshot() -> Dictionary:
 
 var _v076_time_kernel: Node = null
 var _v076_boundary_leaf_profile_enabled: bool = OS.get_environment("SPACE_SYNDICATE_DIAGNOSTIC_BOUNDARY_PROFILE") == "1"
+# Optional bounded timing trace attached only by the rollover diagnostic.
+var _v076_boundary_hand_spans: Variant = null
 var _v076_world_time_enabled := false
 var _v076_last_committed_tick := 0
 var _v076_ai_pending_state: Dictionary = {}
@@ -4019,12 +4021,14 @@ func _v075_submission_asset_plan_with_available(
 	available: Dictionary,
 	preview_cards_by_instance: Variant = null
 ) -> Dictionary:
-	# A Dictionary is supplied only by the synchronous advisory preview below.
-	# Commits, AI queues and deadline checks keep the live three-argument path.
+	# Advisory callers may supply their own index. A live plan can read its
+	# native actor once while checking multiple cards in this synchronous call.
 	if not _v075_complete_asset_projection(available):
 		return {"accepted": false, "reason_code": "submission_asset_authority_invalid"}
 	var actions: Array = []
 	var known_card_ids := {}
+	var read_live_cards := preview_cards_by_instance == null and pending.size() > 1 \
+			and _phase == "submission" and _v075_can_share_native_hand_projection(actor_id)
 	for index in range(pending.size()):
 		if not pending[index] is Dictionary:
 			return {"accepted": false, "reason_code": "submission_card_identity_invalid"}
@@ -4048,6 +4052,10 @@ func _v075_submission_asset_plan_with_available(
 			actions.append(goods_action)
 			continue
 		var v076_leaf_started_ai_available_plan_card_lookup := Time.get_ticks_usec()
+		if read_live_cards:
+			var facts := _dbg_projection(actor_id).get("facts", {}) as Dictionary
+			preview_cards_by_instance = _v075_submission_preview_cards_by_instance(facts)
+			read_live_cards = false
 		var card := (
 			((preview_cards_by_instance as Dictionary).get(
 				card_id,
@@ -4110,6 +4118,13 @@ func _v075_submission_asset_plan_with_available(
 	}
 
 
+func _v075_can_share_native_hand_projection(actor_id: String) -> bool:
+	var native_dbg := _dbg_by_player.get(actor_id) as RefCounted
+	return not _v076_ai_available_read_scope_enabled \
+			and Thread.is_main_thread() and get_script() == (V075RuntimeOwner as Script) \
+			and is_instance_valid(native_dbg) and native_dbg.get_script() == DBG_CORE
+
+
 func _auto_action_affordable(actor_id: String, option: Dictionary, queue: Array) -> bool:
 	var card_id := str(option.get("card_instance_id", ""))
 	var queue_ids: Array = []
@@ -4122,10 +4137,7 @@ func _auto_action_affordable(actor_id: String, option: Dictionary, queue: Array)
 		var cached_affordable := bool(_v075_ai_submission_asset_preview_cache.get(cache_key, false))
 		_record_combat_projection_performance("ai_available_affordable_cache_hit", Time.get_ticks_usec() - v076_leaf_started_hit)
 		return cached_affordable
-	var native_dbg := _dbg_by_player.get(actor_id) as RefCounted
-	var share_facts: bool = not _v076_ai_available_read_scope_enabled \
-			and Thread.is_main_thread() and get_script() == (V075RuntimeOwner as Script) \
-			and is_instance_valid(native_dbg) and native_dbg.get_script() == DBG_CORE
+	var share_facts := _v075_can_share_native_hand_projection(actor_id)
 	var available: Dictionary = {}
 	var facts: Variant = null
 	if share_facts:
@@ -8489,6 +8501,11 @@ func _record_v076_batch_boundary_performance(section: String, elapsed_usec: int)
 
 
 func _record_combat_projection_performance(section: String, elapsed_usec: int) -> void:
+	if _v076_boundary_leaf_profile_enabled and _v076_boundary_hand_spans != null:
+		if section == "diagnostic_owner_hand_and_escrow_projection" or section.begins_with("ai_"):
+			var trace: Array = _v076_boundary_hand_spans
+			if trace.size() < 32768:
+				trace.append([section, Time.get_ticks_usec(), elapsed_usec])
 	var row := _combat_projection_performance[section] as Dictionary
 	row["count"] = int(row["count"]) + 1
 	row["total_usec"] = int(row["total_usec"]) + elapsed_usec
