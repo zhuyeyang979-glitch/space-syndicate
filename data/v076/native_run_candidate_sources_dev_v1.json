@@ -129,7 +129,7 @@
   },
   {
     "path": "scripts/ui/planet_map_view.gd",
-    "sha256": "55cc559f934c305d52aba58f296f8f3a219c40668395f107fb43134c6f7ac572"
+    "sha256": "8c71cc19e20623614ae08f77664fe598657d94fffec4c7fc234c462ee9677622"
   },
   {
     "path": "scripts/ui/v073/v073_playtest_questionnaire.gd",
@@ -169,7 +169,7 @@
   },
   {
     "path": "scripts/ui/v075/v075_sample_game_screen.gd",
-    "sha256": "941f6aee73c543e3f49bb6bf37854dc521274dbc2296a8ba0044e9a2d2bf3f70"
+    "sha256": "6d7dd78876101954c627aa03dfd5787989092fa8cefed33d3ab015bffbaa6555"
   },
   {
     "path": "scripts/ui/v076/v076_chapter_goal_readable_layout.gd",

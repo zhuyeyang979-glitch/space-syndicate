@@ -15188,6 +15188,7 @@ func _append_combat_cue_layers(
 	var accent := _combat_map_cue_color(event_kind, payload)
 	var target_region_id := _combat_cue_target_region(payload)
 	var itinerary := ""
+	var ground_visits: Array = []
 	var suppress_military_impact: bool = event_kind in ["military_region_assault", "military_monster_assault"] and (
 		payload.get("outcome") == "fizzled" or V075CombatPresentationConsumer.observed_damage(payload) <= 0
 	)
@@ -15197,6 +15198,8 @@ func _append_combat_cue_layers(
 		# Flight follows the published route. Teleportation reveals arrival only.
 		if profile not in ["ground_trample", "flying_no_trample"]:
 			path = []
+		if profile == "ground_trample" and payload.get("distance_milli_arc", -1) != 0:
+			ground_visits = path
 		if path.size() >= 2:
 			itinerary = _combat_region_itinerary(path)
 		for index in range(maxi(0, path.size() - 1)):
@@ -15219,6 +15222,8 @@ func _append_combat_cue_layers(
 				"source_region_id": from_region_id,
 				"target_region_id": to_region_id,
 			})
+			if profile == "ground_trample":
+				trails.back()["visits_only"] = true
 	elif event_kind == "monster_trample_resolved":
 		if payload.has("facility_damage_receipt_ids"):
 			var regions: Dictionary = cue.get("map_damage_by_region", {})
@@ -15289,7 +15294,7 @@ func _append_combat_cue_layers(
 	var summary := _combat_map_cue_summary(event_kind, payload)
 	if summary.is_empty():
 		return
-	callouts.append({
+	var callout := {
 		"v075_combat_presentation": true,
 		"title": summary if suppress_military_impact or not itinerary.is_empty() else _combat_map_cue_title(event_kind),
 		"detail": "" if suppress_military_impact else (itinerary if not itinerary.is_empty() else summary),
@@ -15299,7 +15304,11 @@ func _append_combat_cue_layers(
 		"color": accent,
 		"event_kind": event_kind,
 		"region_id": target_region_id,
-	})
+	}
+	if not ground_visits.is_empty():
+		callout["ground_region_visits"] = ground_visits.duplicate()
+		callout["movement_id"] = str(payload.get("movement_id", cue.get("source_receipt_id", "")))
+	callouts.append(callout)
 
 
 func _combat_region_itinerary(path: Array) -> String:

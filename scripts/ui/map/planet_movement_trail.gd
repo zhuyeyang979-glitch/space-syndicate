@@ -10,6 +10,10 @@ var _style := "movement"
 var _life := 1.0
 var _duration := 1.0
 var _trail_index := -1
+var visit_region := ""
+var visit_world_position := Vector2.ZERO
+var _visit_steps: Array[int] = []
+var _movement_id := ""
 
 
 func _ready() -> void:
@@ -32,12 +36,59 @@ func configure(data: Dictionary) -> void:
 	queue_redraw()
 
 
+func configure_ground_visit(region: String, steps: Array, movement: String, world: Vector2, callout: Dictionary) -> void:
+	_style = "ground_visit"
+	visit_region = region
+	visit_world_position = world
+	_visit_steps.assign(steps)
+	_movement_id = movement
+	_duration = maxf(0.01, float(callout.get("duration", 1.0)))
+	_life = clampf(float(callout.get("life", _duration)), 0.0, _duration)
+	_label = str(_visit_steps[0])
+	if _visit_steps.size() == 2:
+		_label = "%d,%d" % [_visit_steps[0], _visit_steps[1]]
+	elif _visit_steps.size() > 2:
+		_label += "+"
+	set_process(not Engine.is_editor_hint())
+
+
+func project_ground_visit(projection: Dictionary) -> void:
+	_to_position = projection.position
+	visible = projection.visible and _life > 0.0
+	queue_redraw()
+
+
+func _draw_ground_visit(alpha: float) -> void:
+	var font := get_theme_default_font()
+	var font_size := get_theme_default_font_size()
+	var ink := Color("#17232b")
+	var paper := Color("#fff1cd")
+	ink.a = minf(1.0, alpha * 6.0)
+	paper.a = ink.a
+	var text_width := ceilf(font.get_string_size(_label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x)
+	var rect := Rect2(_to_position + Vector2(4.0, -25.0), Vector2(20.0 + text_width, 23.0))
+	rect.position = rect.position.clamp(Vector2.ZERO, (size - rect.size).max(Vector2.ZERO))
+	draw_line(_to_position, _to_position.clamp(rect.position, rect.end), paper, 2.0, true)
+	draw_rect(rect, ink)
+	var paw := rect.position + Vector2(8.5, 12.0)
+	draw_circle(paw + Vector2(0, 2), 3.3, paper)
+	draw_circle(paw + Vector2(-3, -2.8), 1.5, paper)
+	draw_circle(paw + Vector2(0, -4.0), 1.7, paper)
+	draw_circle(paw + Vector2(3, -2.8), 1.5, paper)
+	draw_string(font, Vector2(rect.position.x + 16.0, rect.get_center().y + (font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5), _label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, paper)
+
+
 func debug_snapshot() -> Dictionary:
 	return {
 		"kind": "movement_trail",
 		"label": _label,
 		"style": _style,
 		"trail_index": _trail_index,
+		"screen_position": _to_position,
+		"visit_region": visit_region,
+		"visit_steps": _visit_steps.duplicate(),
+		"movement_id": _movement_id,
+		"life": _life,
 	}
 
 
@@ -51,10 +102,13 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	if _from_position.distance_to(_to_position) <= 1.0:
-		return
 	var alpha := clampf(_life / maxf(0.01, _duration), 0.0, 1.0)
 	if alpha <= 0.0:
+		return
+	if _style == "ground_visit":
+		_draw_ground_visit(alpha)
+		return
+	if _from_position.distance_to(_to_position) <= 1.0:
 		return
 	var card_ingress := _style == "card_ingress"
 	var color := _accent

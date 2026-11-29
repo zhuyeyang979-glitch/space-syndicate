@@ -1517,6 +1517,7 @@ func _v076_cpu_body_update_sceneized_projection_nodes_immediate() -> void:
 		_queue_sceneized_sync()
 		return
 	_update_public_impact_positions()
+	_update_ground_visit_positions()
 	_sync_weather_overlay_layout()
 	_projection_update_count += 1
 
@@ -2784,6 +2785,9 @@ func _sync_movement_trails() -> void:
 		if not (trail_variant is Dictionary):
 			continue
 		var trail: Dictionary = (trail_variant as Dictionary).duplicate(true)
+		# Ground receipts disclose visited districts, not a polyline on this board.
+		if trail.get("visits_only", false):
+			continue
 		var segment := _sceneized_route_segment(
 			_as_vector2(trail.get("from", Vector2.ZERO)), _as_vector2(trail.get("to", Vector2.ZERO)),
 			bool(trail.get("v075_combat_presentation", false))
@@ -2808,6 +2812,43 @@ func _sync_movement_trails() -> void:
 		})
 		_sceneized_movement_trail_nodes.append(node)
 		trail_index += 1
+	_sync_ground_visits()
+
+
+func _sync_ground_visits() -> void:
+	if effect_layer == null:
+		return
+	for item in action_callouts:
+		if not item is Dictionary:
+			continue
+		var callout := item as Dictionary
+		var path: Variant = callout.get("ground_region_visits")
+		if not path is Array or path.is_empty():
+			continue
+		var steps_by_region := {}
+		for index in path.size():
+			var region := str(path[index])
+			if not steps_by_region.has(region):
+				steps_by_region[region] = []
+			steps_by_region[region].append(index + 1)
+		for region: String in steps_by_region:
+			var center: Variant = _region_center_for_public_id(region)
+			if not center is Vector2:
+				continue
+			var visit := PlanetMovementTrailScene.instantiate() as SpaceSyndicatePlanetMovementTrail
+			effect_layer.add_child(visit)
+			visit.set_meta("sceneized_planet_map_child", true)
+			visit.set_meta("sceneized_planet_map_kind", "movement_trail")
+			visit.configure_ground_visit(region, steps_by_region[region], str(callout.get("movement_id", "")), center, callout)
+			visit.project_ground_visit(_map_event_screen_position(center))
+			_sceneized_movement_trail_nodes.append(visit)
+
+
+func _update_ground_visit_positions() -> void:
+	for node in _sceneized_movement_trail_nodes:
+		var visit := node as SpaceSyndicatePlanetMovementTrail
+		if is_instance_valid(visit) and not visit.visit_region.is_empty():
+			visit.project_ground_visit(_map_event_screen_position(visit.visit_world_position))
 
 
 func _sync_selection_marker() -> void:
