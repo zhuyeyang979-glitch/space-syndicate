@@ -3109,7 +3109,7 @@ func _apply_resolution_presentation(
 		"from_position": from_local,
 		"to_position": target_local,
 		"screen_position": target_local,
-		"label": "结算失败" if fizzle else "牌 → %s" % _region_label(region_id),
+		"label": "",
 		"life": 2.4,
 		"duration": 2.4,
 		"radius_px": 32.0,
@@ -3123,7 +3123,7 @@ func _apply_resolution_presentation(
 		"from_position": target_local,
 		"to_position": target_local,
 		"screen_position": target_local,
-		"label": "目标地区" if not fizzle else "目标无效",
+		"label": tr("未生效", &"public_action_feed") if fizzle else _facility_public_target_name(region_id),
 		"life": 2.0,
 		"duration": 2.0,
 		"radius_px": 38.0,
@@ -11256,6 +11256,11 @@ func _feed_term(source: String, fallback := "公开效果") -> String:
 
 
 func _feed_region_text(value: String) -> String:
+	var number := _public_region_number(_public_map_region_name(value))
+	return _feed_term("区域 %s") % number if not number.is_empty() else ""
+
+
+func _public_map_region_name(value: String) -> String:
 	# Region IDs are zero-based internal keys. Use the public map's own name
 	# so the displayed number agrees with the planet and target selector.
 	if value.begins_with("region."):
@@ -11263,12 +11268,16 @@ func _feed_region_text(value: String) -> String:
 		if projection.is_empty():
 			projection = _v075_snapshot.get("map_player_projection", {}) as Dictionary
 		var popup := (projection.get("region_popup_by_id", {}) as Dictionary).get(value, {}) as Dictionary
-		value = str(popup.get("display_name", ""))
+		return str(popup.get("display_name", ""))
+	return value
+
+
+func _public_region_number(value: String) -> String:
 	for prefix: String in ["Region ", "区域 "]:
 		if value.begins_with(prefix):
 			var suffix := value.trim_prefix(prefix)
 			if suffix.length() <= 4 and suffix.is_valid_int() and suffix.to_int() > 0:
-				return _feed_term("区域 %s") % suffix
+				return suffix
 	return ""
 
 
@@ -15178,12 +15187,15 @@ func _append_combat_cue_layers(
 	var payload := cue.get("public_payload", {}) as Dictionary
 	var accent := _combat_map_cue_color(event_kind, payload)
 	var target_region_id := _combat_cue_target_region(payload)
+	var itinerary := ""
 	if event_kind == "monster_moved":
 		var profile := str(payload.get("movement_profile", ""))
 		var path := payload.get("ordered_region_path", []) as Array
 		# Flight follows the published route. Teleportation reveals arrival only.
 		if profile not in ["ground_trample", "flying_no_trample"]:
 			path = []
+		if path.size() >= 2:
+			itinerary = _combat_region_itinerary(path)
 		for index in range(maxi(0, path.size() - 1)):
 			var from_region_id := str(path[index])
 			var to_region_id := str(path[index + 1])
@@ -15276,14 +15288,26 @@ func _append_combat_cue_layers(
 		return
 	callouts.append({
 		"v075_combat_presentation": true,
-		"title": _combat_map_cue_title(event_kind),
-		"detail": summary,
+		"title": summary if not itinerary.is_empty() else _combat_map_cue_title(event_kind),
+		"detail": itinerary if not itinerary.is_empty() else summary,
+		"show_itinerary": not itinerary.is_empty(),
 		"life": 8.0,
 		"duration": 8.0,
 		"color": accent,
 		"event_kind": event_kind,
 		"region_id": target_region_id,
 	})
+
+
+func _combat_region_itinerary(path: Array) -> String:
+	var names := PackedStringArray()
+	for region_id: String in path:
+		var display_name := _public_map_region_name(region_id)
+		if not V074VirtualizedTargetRail.safe_public_name(display_name):
+			return ""
+		var number := _public_region_number(display_name)
+		names.append(display_name if number.is_empty() else number)
+	return " → ".join(names)
 
 
 func _trample_map_impact(region: String, center: Vector2, amount: int, accent: Color) -> Dictionary:
@@ -15330,6 +15354,8 @@ func _combat_cue_target_region(payload: Dictionary) -> String:
 
 
 func _combat_map_cue_title(event_kind: String) -> String:
+	if event_kind == "monster_deployed":
+		return tr("怪兽已部署", &"public_action_feed")
 	if event_kind.begins_with("military_"):
 		return "军队"
 	if event_kind == "facility_combat_damaged":
@@ -15345,7 +15371,7 @@ func _combat_map_cue_summary(
 ) -> String:
 	match event_kind:
 		"monster_deployed":
-			return "怪兽部署至 %s" % _combat_cue_target_region(payload)
+			return _facility_public_target_name(_combat_cue_target_region(payload))
 		"monster_refreshed":
 			return "同族牌恢复 %d%% 最大生命" % int(
 				payload.get("refresh_percent", 0)

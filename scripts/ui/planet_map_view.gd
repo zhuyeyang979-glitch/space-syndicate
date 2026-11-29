@@ -2877,10 +2877,10 @@ func _sync_action_callouts() -> void:
 	var overview_compact := _sceneized_overview_compact()
 	var panel_width: float = minf(196.0, size.x * 0.34) if overview_compact else minf(390.0, size.x * 0.52)
 	var row_height := 32.0 if overview_compact else 52.0
-	var panel_x: float = maxf(12.0, size.x - panel_width - 14.0)
 	var visible_callout_count := 2 if overview_compact else 4
 	var first_index: int = max(0, action_callouts.size() - visible_callout_count)
-	var row := 0
+	# Leave the planet's camera buttons clear even when a notice occupies two lines.
+	var panel_top := 56.0
 	for i in range(action_callouts.size() - 1, first_index - 1, -1):
 		var callout_variant: Variant = action_callouts[i]
 		if not (callout_variant is Dictionary):
@@ -2894,18 +2894,22 @@ func _sync_action_callouts() -> void:
 		node.set_meta("sceneized_planet_map_child", true)
 		node.set_meta("sceneized_planet_map_kind", "action_callout")
 		callout_layer.add_child(node)
+		var width := panel_width
+		if overview_compact and callout.get("show_itinerary", false):
+			width = minf(248.0, size.x * 0.4)
 		node.call("configure", {
 			"title": _action_callout_title(callout),
 			"detail": str(callout.get("detail", "")),
 			"accent": _color_to_hex(callout.get("color", callout.get("accent", Color("#facc15")))),
 			"alpha": alpha,
-			"panel_position": Vector2(panel_x, 38.0 + float(row) * (row_height + 6.0)),
-			"panel_size": Vector2(panel_width, row_height),
+			"panel_position": Vector2(maxf(12.0, size.x - width - 14.0), panel_top),
+			"show_itinerary": callout.get("show_itinerary", false),
+			"panel_size": Vector2(width, row_height),
 			"callout_index": i,
 			"compact": overview_compact,
 		})
 		_sceneized_action_callout_nodes.append(node)
-		row += 1
+		panel_top += maxf(node.size.y, node.get_combined_minimum_size().y) + 6.0
 
 
 func _clear_sceneized_map_children(retained_nodes: Array[Node] = []) -> void:

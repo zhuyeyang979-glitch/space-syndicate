@@ -28,12 +28,28 @@ func configure(data: Dictionary) -> void:
 	if title_label != null:
 		title_label.text = _short_text(str(data.get("title", "行动提示")), 22 if _compact_mode else 38)
 		title_label.add_theme_color_override("font_color", _with_alpha(_accent, 0.95 * _alpha))
+	var itinerary := bool(data.get("show_itinerary", false))
 	if detail_label != null:
-		detail_label.text = _short_text(str(data.get("detail", "")), 56)
-		detail_label.visible = not _compact_mode
+		var detail := str(data.get("detail", ""))
+		detail_label.custom_minimum_size.y = 0.0
+		detail_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if itinerary else TextServer.AUTOWRAP_OFF
+		detail_label.text = detail if itinerary else _short_text(detail, 56)
+		detail_label.visible = itinerary or not _compact_mode
 		detail_label.add_theme_color_override("font_color", Color("#e2e8f0", 0.88 * _alpha))
 	tooltip_text = "%s｜%s" % [str(data.get("title", "行动提示")), str(data.get("detail", ""))]
 	_refresh_style()
+	if itinerary:
+		# Measure at the final width; a newly created wrapped label still starts one pixel wide.
+		# Reserve the height of the actual shaped text before positioning the next notice.
+		var margin := $ActionCalloutMargin as MarginContainer
+		var padding := get_theme_stylebox("panel").get_minimum_size().x
+		padding += margin.get_theme_constant("margin_left") + margin.get_theme_constant("margin_right")
+		var font := detail_label.get_theme_font("font")
+		var font_size := detail_label.get_theme_font_size("font_size")
+		var width := maxf(1.0, custom_minimum_size.x - padding)
+		var text_size := font.get_multiline_string_size(detail_label.text, HORIZONTAL_ALIGNMENT_LEFT, width, font_size)
+		detail_label.custom_minimum_size.y = ceilf(text_size.y)
+	reset_size()
 
 
 func debug_snapshot() -> Dictionary:
