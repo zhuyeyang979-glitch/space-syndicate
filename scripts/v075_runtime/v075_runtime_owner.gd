@@ -48,6 +48,8 @@ const CapabilityCatalog := preload(
 const MonsterAutonomyCore := preload(
 	"res://scripts/v075/monster/v075_monster_autonomy_core.gd"
 )
+const MonsterArcMetric := preload("res://scripts/v076/monster/v076_integer_geodesic_metric_v1.gd")
+const MonsterL1Codec := preload("res://scripts/v076/monster/v076_monster_l1_authority_codec_v1.gd")
 const MonsterSourceCore := preload(
 	"res://scripts/v075/monster/v075_monster_source_core.gd"
 )
@@ -4781,6 +4783,56 @@ func v076_monster_production_receipt_status(movement_id: String) -> Dictionary:
 	}
 
 
+static func _committed_monster_region_path(
+	state: Dictionary, movement: Dictionary, sequence: int, region_ids: Array
+) -> Array[String]:
+	var profile := str(movement.get("movement_profile", ""))
+	if profile not in ["ground_trample", "flying_no_trample"] or sequence <= 0:
+		return []
+	var source_id := str(movement.get("source_instance_id", ""))
+	var actor: Dictionary = (state.get("monsters", {}) as Dictionary).get(source_id, {})
+	if (actor.get("production_cutover") != true or actor.get("status") not in ["ARRIVED", "MAX_DISTANCE"]
+		or actor.get("monster_id") != source_id or actor.get("source_generation") != movement.get("source_generation")
+		or actor.get("production_movement_id") != movement.get("movement_id") or actor.get("last_move_authority_sequence") != sequence
+		or actor.get("movement_class") != ("GROUND" if profile == "ground_trample" else "FLYING")):
+		return []
+	var route: Dictionary = actor.get("route", {})
+	var faces: Array = route.get("face_path", [])
+	var index := int(actor.get("route_segment_index", -1))
+	var progress := int(actor.get("segment_progress_mu", -1))
+	if index < 0 or index >= faces.size() or progress < 0:
+		return []
+	var travelled := int(movement.get("distance_milli_arc", -1))
+	var before := MonsterArcMetric.distance_before_segment(route, index)
+	if before < 0 or before + progress != travelled or actor.get("travelled_distance_mu") != travelled:
+		return []
+	# On a partially travelled edge, the reducer changes physical face exactly at the integer midpoint.
+	var last_face_index := index
+	if progress > 0:
+		var length := MonsterArcMetric.segment_distance_at(route, index)
+		if index + 1 >= faces.size() or progress >= length:
+			return []
+		if progress >= MonsterArcMetric.segment_midpoint_mu(length):
+			last_face_index += 1
+	if faces[last_face_index] != actor.get("current_face_id"):
+		return []
+	var owners: Array = state.get("owner_by_face", [])
+	var regions: Array[String] = []
+	for i in range(last_face_index + 1):
+		var face: int = faces[i]
+		if face < 0 or face >= owners.size():
+			return []
+		var owner: int = owners[face]
+		if owner < 0 or owner >= region_ids.size():
+			return []
+		var region: String = region_ids[owner]
+		if regions.is_empty() or regions.back() != region:
+			regions.append(region)
+	if regions.front() != movement.get("start_region_id") or regions.back() != movement.get("destination_region_id"):
+		return []
+	return regions
+
+
 func consume_v076_monster_production_result(result: Dictionary) -> Dictionary:
 	var plan_entry: Dictionary = _v076_monster_result_plan.call("consume_entry", {"result": result}) as Dictionary
 	if bool(plan_entry.get("active", false)) and not bool(plan_entry.get("owned", false)):
@@ -4890,9 +4942,17 @@ func consume_v076_monster_production_result(result: Dictionary) -> Dictionary:
 		str(operation.get("operation_id", ""))
 	)
 	var authority_sequence := int(result.get("kernel_authority_sequence", -1))
+	# The rules receipt keeps its original fingerprint. Only the public cue uses the committed travel order.
+	var public_movement := movement_payload.duplicate()
+	public_movement["ordered_region_path"] = []
+	if is_instance_valid(_v076_time_kernel) and movement_payload.get("movement_profile") in ["ground_trample", "flying_no_trample"]:
+		var monster_state: Dictionary = _v076_time_kernel.call("domain_state", MonsterL1Codec.DOMAIN_ID)
+		public_movement["ordered_region_path"] = _committed_monster_region_path(
+			monster_state, movement_payload, authority_sequence, _runtime_region_ids()
+		)
 	_publish_combat_event(
 		"monster_moved",
-		movement_payload,
+		public_movement,
 		movement_id,
 		movement_id,
 		str(movement_payload.get("movement_receipt_fingerprint", "")),
