@@ -637,11 +637,12 @@ func pop_out_combat_observatory_window(
 	var panel := record.get("panel", null) as PanelContainer
 	if not is_instance_valid(panel):
 		return false
-	if bool(record.get("popped_out", false)):
-		if automatic_for_visibility and _hand_gesture_owns_main_input():
-			return true # This automatic cue owns no new input on an existing view.
-		return select_combat_observatory_window(receipt_id, automatic_for_visibility)
 	var popup := record.get("popup_window", null) as Window
+	if bool(record.get("popped_out", false)):
+		# A repeated passive request does not select the already visible receipt.
+		if automatic_for_visibility:
+			return is_instance_valid(popup) and popup.visible and not bool(record.get("hidden", false))
+		return select_combat_observatory_window(receipt_id)
 	var creates_popup := not is_instance_valid(popup)
 	if automatic_for_visibility and not creates_popup and bool(record.get("user_presentation_choice", false)):
 		return false
@@ -694,6 +695,18 @@ func pop_out_combat_observatory_window(
 			popup.min_size.y = ceili(panel.get_combined_minimum_size().y)
 			popup.size.y = popup.min_size.y
 			position = _automatic_combat_popup_position(popup, popup.position, false, {}, true)
+			if position == null and bool(record.get("animation_pending", false)) and _opens_short_combat_window(record):
+				# Prefer a live battle to old automatic summaries when the spare flank is occupied.
+				var movable := _untouched_combat_summaries(popup)
+				if not movable.is_empty():
+					position = _automatic_combat_popup_position(popup, popup.position, false, movable, true)
+					if position != null:
+						popup.position = position as Vector2i
+						var frame := _combat_popup_frame(popup).grow(4.0)
+						for other: Window in movable:
+							if frame.intersects(_combat_popup_frame(other)):
+								# Reflow against the newly visible Window after this receipt is attached.
+								call_deferred("_sync_combat_observatory_popup_geometry", movable[other])
 			if position == null:
 				_set_compact_battle_layout(record, false)
 		if position == null:
@@ -894,17 +907,7 @@ func _place_first_expanded_result(popup: Window) -> bool:
 		popup.position = position as Vector2i
 		return true
 	# A player's chosen result takes priority over untouched automatic summaries.
-	var movable := {}
-	for entry: Dictionary in _combat_observatory_windows.values():
-		var other := entry.get("popup_window") as Window
-		if not is_instance_valid(other) or other == popup or not other.visible or not other.is_embedded():
-			continue
-		if entry.get("automatic_summary_collapsed", false) and not entry.get("expanded", true) \
-				and not entry.get("animation_pending", false) and not entry.get("pinned", false) \
-				and not entry.get("manual_expansion_requested", false) and not entry.get("user_presentation_choice", false) \
-				and entry.get("last_automatic_popup_bounds") == Rect2i(other.position, other.size) \
-				and not ObservatoryFocusPolicy.focused_popup_owns_selection(entry):
-			movable[other] = entry["receipt_id"]
+	var movable := _untouched_combat_summaries(popup)
 	if movable.is_empty():
 		return false
 	position = _automatic_combat_popup_position(popup, popup.position, false, movable)
@@ -916,6 +919,21 @@ func _place_first_expanded_result(popup: Window) -> bool:
 		if expanded_frame.intersects(_combat_popup_frame(other)):
 			_sync_combat_observatory_popup_geometry(movable[other])
 	return true
+
+
+func _untouched_combat_summaries(popup: Window) -> Dictionary:
+	var movable := {}
+	for entry: Dictionary in _combat_observatory_windows.values():
+		var other := entry.get("popup_window") as Window
+		if not is_instance_valid(other) or other == popup or not other.visible or not other.is_embedded():
+			continue
+		if entry.get("automatic_summary_collapsed", false) and not entry.get("expanded", true) \
+				and not entry.get("animation_pending", false) and not entry.get("pinned", false) \
+				and not entry.get("manual_expansion_requested", false) and not entry.get("user_presentation_choice", false) \
+				and entry.get("last_automatic_popup_bounds") == Rect2i(other.position, other.size) \
+				and not ObservatoryFocusPolicy.focused_popup_owns_selection(entry):
+			movable[other] = entry["receipt_id"]
+	return movable
 
 
 func _toggle_combat_observatory_popout(receipt_id: String) -> void:
@@ -1509,7 +1527,7 @@ func _start_combat_observatory_animation(receipt_id: String) -> void:
 		return
 	# Relocate before any attempt/evidence/start count or Tween is created.
 	# Reparent the same stage, then allow its Window layout to settle once.
-	if _auto_pop_out_clipped_active_attack(receipt_id):
+	if _auto_pop_out_clipped_attack(receipt_id):
 		call_deferred("_start_combat_observatory_animation", receipt_id)
 		return
 	var panel_rect := _combat_observatory_control_rect(panel)
@@ -1806,13 +1824,16 @@ func _combat_observatory_anchor_rect(value: Variant) -> Rect2:
 	return Rect2()
 
 
-# This changes only the view for the current selected attack receipt.
-# Background receipts, manually hidden/collapsed views, and existing pop-outs
-# retain their state; no receipt is replayed and no gameplay mutation occurs.
-func _auto_pop_out_clipped_active_attack(receipt_id: String) -> bool:
-	if receipt_id != _active_combat_observatory_receipt_id:
-		return false
+# A second live attack can use the other side of the board without taking
+# selection or focus from the current battle.
+func _auto_pop_out_clipped_attack(receipt_id: String) -> bool:
 	var record := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
+	if receipt_id != _active_combat_observatory_receipt_id:
+		var selected := _combat_observatory_windows.get(_active_combat_observatory_receipt_id, {}) as Dictionary
+		if not selected.get("animation_pending", false) or not _opens_short_combat_window(selected):
+			return false
+		if record.get("user_presentation_choice", false) or _hand_gesture_owns_main_input():
+			return false
 	if (
 		not _opens_short_combat_window(record)
 		or _combat_observatory_application_modal_visible

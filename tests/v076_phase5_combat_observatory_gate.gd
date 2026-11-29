@@ -163,7 +163,17 @@ func _run() -> void:
 	})
 	await _settle_frames(6)
 	var screen_before := screen.call("combat_debug_snapshot") as Dictionary
-	if bool(screen_before.get("overlay_collapsed", true)):
+	var skip_mode := OS.get_environment("V076_SELECTED_BATTLE_FIXTURE")
+	if skip_mode == "flanks":
+		# This isolated screen starts in setup. Use its real controls to present
+		# the planet table before publishing the two synthetic public receipts.
+		var setup_close := screen.get_node("%StartOverlayClose") as Button
+		if setup_close.is_visible_in_tree():
+			setup_close.pressed.emit()
+		var table := screen.get_node("PlanetFirstLayout")
+		table.call("open_player_table")
+		await _settle_frames(6)
+	if bool(screen_before.get("overlay_collapsed", true)) == (skip_mode != "flanks"):
 		screen.call("_toggle_combat_surface")
 	await _settle_frames(5)
 
@@ -220,9 +230,8 @@ func _run() -> void:
 			"live map anchor resolves for %s" % region_id
 		)
 
-	var skip_mode := OS.get_environment("V076_SELECTED_BATTLE_FIXTURE")
-	if skip_mode in ["watch", "skip"]:
-		await _check_selected_battle(screen, surface, flow, skip_mode == "skip")
+	if skip_mode in ["watch", "skip", "flanks"]:
+		await _check_selected_battle(screen, surface, flow, skip_mode)
 		await _cleanup(screen, flow)
 		_restore_viewport(original_size, original_scale_size)
 		_finish()
@@ -744,7 +753,8 @@ func _test_static_unique_composition() -> void:
 
 # The older three-window fixture also observes movement and trample. This pair
 # uses two independently identified assaults and the normal public receipt chain.
-func _check_selected_battle(screen: Node, surface: Control, flow: FixtureFlow, skip: bool) -> void:
+func _check_selected_battle(screen: Node, surface: Control, flow: FixtureFlow, mode: String) -> void:
+	var skip := mode != "watch"
 	var initial_intents := flow.issued.size()
 	var ids: Array[String] = []
 	for index in range(2):
@@ -769,6 +779,13 @@ func _check_selected_battle(screen: Node, surface: Control, flow: FixtureFlow, s
 	if not _failures.is_empty():
 		return
 	var records := surface.get("_combat_observatory_windows") as Dictionary
+	_final_window_count = records.size()
+	if mode == "flanks":
+		_expect(not bool(surface.get("_combat_observatory_application_modal_visible")), "ordinary planet table is exposed before checking flank placement")
+		var first: Rect2 = surface.call("_combat_observatory_visible_control_rect", records[ids[0]].attack_stage)
+		var second: Rect2 = surface.call("_combat_observatory_visible_control_rect", records[ids[1]].attack_stage)
+		_expect(first.has_area() and second.has_area() and (first.end.x <= second.position.x or second.end.x <= first.position.x), "two concurrent attack stages must appear on separate sides of the player table")
+		print("SELECTED_BATTLE_FLANKS|first=%s|second=%s|modal=%s" % [first, second, surface.get("_combat_observatory_application_modal_visible")])
 	var chosen := records[ids[1]] as Dictionary
 	var peer_tween := tweens.get(ids[0]) as Tween
 	var duplicate_before := int(surface.get("_combat_observatory_finish_duplicate_count"))
@@ -794,6 +811,9 @@ func _check_selected_battle(screen: Node, surface: Control, flow: FixtureFlow, s
 		_expect(stage_result.get("receipt_id") == id and bool(stage_result.get("finished")) and not str(stage_result.get("outcome_label", "")).is_empty(), "retained stage has the matching settled outcome")
 		results.append({"id": id, "reason": evidence.get("completion_reason"), "outcome": stage_result.get("outcome_label"), "hp": stage_result.get("hp_transition")})
 	_expect(int(surface.get("_combat_observatory_finish_duplicate_count")) == duplicate_before and _finish_signal_count == 2, "repeat skip cannot finish either receipt twice")
+	var director := screen.find_child("V076PresentationAnimationDirector", true, false)
+	_final_director_queue_count = int((director.call("animation_debug_snapshot") as Dictionary).get("queued_cue_count", -1))
+	_expect(_final_director_queue_count == 0, "both receipts leave the director queue")
 	_expect(flow.issued.size() == initial_intents, "no game intent emitted by watching or skipping")
 	if skip:
 		_expect(bool(chosen.expanded) and not bool(chosen.hidden) and (chosen.attack_stage as Control).is_visible_in_tree(), "selected public result stays open")
