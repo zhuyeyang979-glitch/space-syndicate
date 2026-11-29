@@ -5221,7 +5221,8 @@ func _start_final_settlement_presentation_surface(
 	var target_rect := panel.get_global_rect()
 	panel.pivot_offset = panel.size * 0.5
 	panel.scale = Vector2(0.92, 0.92)
-	overlay.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	# The confirmation is already live on the first frame.
+	overlay.modulate = Color.WHITE
 	var start_rect := panel.get_global_rect()
 	if not begin_card_table_presentation_surface(
 		receipt_id,
@@ -5249,15 +5250,8 @@ func _start_final_settlement_presentation_surface(
 	_final_settlement_active_receipt_id = receipt_id
 	_final_settlement_active_consumer_class = consumer_class
 	_final_settlement_presentation_tween = create_tween()
-	_final_settlement_presentation_tween.set_parallel(true)
 	_final_settlement_presentation_tween.set_trans(Tween.TRANS_CUBIC)
 	_final_settlement_presentation_tween.set_ease(Tween.EASE_OUT)
-	_final_settlement_presentation_tween.tween_property(
-		overlay,
-		"modulate",
-		Color.WHITE,
-		duration
-	)
 	_final_settlement_presentation_tween.tween_property(
 		panel,
 		"scale",

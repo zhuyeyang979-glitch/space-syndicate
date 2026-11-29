@@ -1079,8 +1079,9 @@ func _assert_ranking_player_information() -> void:
 		var fingerprint := PresentationIdentity.canonical_sha256(settlement)
 		var queued := screen.present_final_settlement_fixture(settlement, fixture_id)
 		_expect(bool(queued.get("accepted", false)), context + " uses the explicit real settlement presentation fixture")
-		await process_frame
 		var overlay := screen.get_node("OverlayLayer/SettlementOverlay") as Control
+		_expect(overlay.is_visible_in_tree() and is_equal_approx(overlay.modulate.a, 1.0), context + " shows readable standings immediately when confirmation becomes available")
+		await process_frame
 		var panel := screen.get_node("OverlayLayer/SettlementOverlay/Center/Panel") as Control
 		var standings := screen.get_node("%SettlementStandings") as VBoxContainer
 		var title := screen.get_node("%SettlementTitle") as Label
