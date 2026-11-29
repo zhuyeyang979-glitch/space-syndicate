@@ -138,6 +138,16 @@ func _chapter_check_selector(stage: String) -> bool:
 func _chapter_start_selected() -> bool:
 	var selector := _chapter_coordinator.call("selection_panel") as Control
 	var start := selector.call("get_chapter_start_button", SECOND_ID) as Button
+	var locale := TranslationServer.get_locale()
+	var practice := selector.call("get_chapter_variant_start_button", SECOND_ID, "warehouse_pressure_v1") as Button
+	if not _chapter_expect(is_instance_valid(practice) and not practice.disabled, "unlocked lesson offers optional warehouse practice"):
+		return false
+	var practice_title := practice.text
+	var practice_details := practice.tooltip_text
+	if locale.begins_with("en") and not _chapter_expect(practice_title.contains("Warehouse") and practice_details.contains("does not count toward chapter completion"), "English practice states its purpose and progress policy"):
+		return false
+	if locale.begins_with("zh") and not _chapter_expect(practice_title.contains("仓储") and practice_details.contains("不记录章节完成"), "Chinese practice states its purpose and progress policy"):
+		return false
 	var receipt_start := _loop_receipts.size()
 	if start == null or not await _loop_click(start, "normal_second_chapter_start") or not await _loop_wait_receipt(receipt_start, "new_game.start"):
 		_fail("normal second start did not receive an accepted production start receipt")
@@ -150,6 +160,20 @@ func _chapter_start_selected() -> bool:
 	if not _chapter_expect(str(_chapter_snapshot().get("active_chapter_id", "")) == SECOND_ID and str(_chapter_snapshot().get("status", "")) == "playing" and _loop_phase() == "submission", "normal second chapter enters production submission"):
 		return false
 	var coach := _visible_button("CoachSkipAll")
+	var guide_body := ""
+	if coach != null:
+		var body := _screen.find_child("CoachBody", true, false) as Label
+		if not _chapter_expect(is_instance_valid(body) and body.is_visible_in_tree(), "opening guide has a visible instruction"):
+			return false
+		guide_body = body.text
+		if locale.begins_with("en") and not _chapter_expect(guide_body.contains("same product") and guide_body.contains("facility you bought"), "English guide teaches the paid facility objective"):
+			return false
+		if locale.begins_with("zh") and not _chapter_expect(guide_body.contains("同一商品") and guide_body.contains("付费建造"), "Chinese guide teaches the paid facility objective"):
+			return false
+	_write_json_evidence(_capture_root.path_join("chapter-opening-guide.json"), {
+		"locale": locale, "practice_title": practice_title, "practice_details": practice_details,
+		"guide_visible": coach != null, "guide_body": guide_body,
+	})
 	if coach != null and not await _loop_click(coach, "normal_second_optional_coach_skip"):
 		_fail("legacy coach prevents the second normal path")
 		return false

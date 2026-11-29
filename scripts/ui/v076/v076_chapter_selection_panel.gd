@@ -276,7 +276,8 @@ func _add_chapter_card(row: Dictionary) -> void:
 	button.pressed.connect(_request_start.bind(chapter_id, button))
 	for value in row.get("variants", []) as Array:
 		var variant := value as Dictionary
-		_add_text(stack, str(variant["description"]), 16, Color("#cbd5e1"))
+		var description := tr(str(variant["description"]))
+		_add_text(stack, description, 16, Color("#cbd5e1"))
 		var variant_row := HBoxContainer.new()
 		stack.add_child(variant_row)
 		var variant_spacer := Control.new()
@@ -285,8 +286,8 @@ func _add_chapter_card(row: Dictionary) -> void:
 		var variant_button := Button.new()
 		variant_button.name = "WarehousePressureStartButton"
 		variant_button.custom_minimum_size = Vector2(180.0, 44.0)
-		variant_button.text = str(variant["title"]) + "（候选）"
-		variant_button.tooltip_text = "候选练习，不代表正式平衡。" + str(variant["description"]) if bool(row["unlocked"]) else str(row["lock_reason"])
+		variant_button.text = tr("%s（可选练习）") % tr(str(variant["title"]))
+		variant_button.tooltip_text = description if bool(row["unlocked"]) else tr(str(row["lock_reason"]))
 		_style_button(variant_button, ACCENT)
 		variant_row.add_child(variant_button)
 		var variant_id := str(variant["variant_id"])
@@ -439,7 +440,7 @@ func _request_variant_start(chapter_id: String, variant_id: String, source_butto
 	_focus_chapter_id = chapter_id
 	_focus_variant_id = variant_id
 	_pending_id = chapter_id
-	_status.text = "正在开始：错峰仓储练习"
+	_status.text = tr("正在开始：%s") % tr("错峰仓储练习")
 	_refresh_button_states()
 	_close_button.grab_focus()
 	chapter_variant_start_requested.emit(chapter_id, variant_id)

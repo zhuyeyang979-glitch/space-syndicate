@@ -3978,3 +3978,18 @@ msgstr "Your supply"
 msgctxt "supply_rotation"
 msgid "下位玩家"
 msgstr "Next player"
+
+msgid "从供给轨领取同一商品的生产牌和需求牌，分配到对应的工厂和市场。出售商品取得资源，再付费建造购入的设施。"
+msgstr "Take production and demand cards for the same product from the supply. Assign them to a matching factory and market. Sell the goods to fund the facility you bought."
+
+msgid "先保留同款商品并增加生产，再安装需求，观察余货如何变化。"
+msgstr "Keep goods of one kind and add production first. Install demand later and watch how the surplus changes."
+
+msgid "%s（可选练习）"
+msgstr "%s (optional)"
+
+msgid "错峰仓储练习"
+msgstr "Warehouse timing practice"
+
+msgid "固定供牌练习：可先保留同款商品，增加生产，再延后安装需求。仓库按策略选择；练习不记录章节完成。"
+msgstr "Practice with a fixed supply. Keep goods of one kind, add production, then install demand later. Warehouses are optional. This practice does not count toward chapter completion."

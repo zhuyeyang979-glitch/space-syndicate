@@ -7729,13 +7729,14 @@ func _projection_for_phase(
 	return quiescent
 
 
-func set_chapter_table(active: bool) -> void:
+func set_chapter_table(active: bool, opening_prompt: String = "") -> void:
 	_chapter_table = active
+	_coach_marks.call("set_opening_prompt", opening_prompt)
 	_ruleset_label.text = tr("教学章节") if active else tr("标准局")
 
 
 func _set_v075_chrome() -> void:
-	set_chapter_table(_chapter_table)
+	_ruleset_label.text = tr("教学章节") if _chapter_table else tr("标准局")
 	# The production surface has one visible countdown owner. The inherited
 	# header values remain available to the compatibility base, but are hidden
 	# so they cannot disagree with the reused BottomCountdownBar.

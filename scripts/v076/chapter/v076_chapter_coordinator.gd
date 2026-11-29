@@ -199,7 +199,12 @@ func _initialize_objective() -> void:
 	_observing = false
 	_last_acquisition_reason = ""
 	_status = "playing"
-	_screen.call("set_chapter_table", true)
+	var opening_prompt := ""
+	if _active_id == Catalog.SECOND_CHAPTER_ID:
+		opening_prompt = "从供给轨领取同一商品的生产牌和需求牌，分配到对应的工厂和市场。出售商品取得资源，再付费建造购入的设施。"
+		if _active_variant_id == "warehouse_pressure_v1":
+			opening_prompt = "先保留同款商品并增加生产，再安装需求，观察余货如何变化。"
+	_screen.call("set_chapter_table", true, opening_prompt)
 	var table := _screen.get_node_or_null("PlanetFirstLayout")
 	if is_instance_valid(table) and table.has_method("open_player_table"):
 		table.call("open_player_table")

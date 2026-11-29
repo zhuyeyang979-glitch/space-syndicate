@@ -38,6 +38,7 @@ const MARKS := [
 @onready var _close_button: Button = %CoachClose
 
 var _anchors: Dictionary = {}
+var _opening_prompt := ""
 var _index := -1
 var _active := false
 var _completed := false
@@ -88,6 +89,14 @@ func _notification(what: int) -> void:
 func bind_anchors(anchors: Dictionary) -> void:
 	_anchors = anchors.duplicate()
 	_invalidate_placement()
+
+
+func set_opening_prompt(prompt: String) -> void:
+	if _opening_prompt == prompt:
+		return
+	_opening_prompt = prompt
+	if _active and _index == 0:
+		_position_callout("chapter")
 
 
 func apply_public_context(context: Dictionary) -> void:
@@ -298,7 +307,10 @@ func _show_current() -> void:
 
 
 func _mark_body(mark: Dictionary, available: bool) -> String:
-	var body := tr(str(mark.get("text", "")))
+	var text := str(mark.get("text", ""))
+	if _index == 0 and not _opening_prompt.is_empty():
+		text = _opening_prompt
+	var body := tr(text)
 	if not available:
 		body += "\n" + tr("目标暂不可用，可跳过或关闭。")
 	return body
