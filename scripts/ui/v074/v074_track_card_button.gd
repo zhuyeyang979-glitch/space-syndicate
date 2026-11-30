@@ -150,7 +150,9 @@ func refresh_supply_copy(title_text: String) -> void:
 
 
 func _fit_visible_supply_title() -> void:
-	if not _supply_rail_badge or _title.size.x <= 0.0:
+	# The vertical supply layout wraps names at its own font size. Re-fitting
+	# those labels at handoff would collapse rows after the last tween frame.
+	if not _supply_rail_badge or _title.size.x <= 0.0 or _title.autowrap_mode != TextServer.AUTOWRAP_OFF:
 		return
 	var available := floorf(_title.size.x - _title.get_theme_stylebox(&"normal").get_minimum_size().x)
 	if available <= 0.0:

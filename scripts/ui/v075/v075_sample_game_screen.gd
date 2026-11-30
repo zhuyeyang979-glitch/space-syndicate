@@ -14920,8 +14920,26 @@ func _card_type_label(definition_id: String) -> String:
 	return super._card_type_label(definition_id)
 
 
+func _visible_supply_title(item: Dictionary) -> String:
+	if item.get("card_kind") == "commodity_card":
+		var id := str(item.get("card_definition_id", ""))
+		var definition: Dictionary = CARD_RUNTIME_CATALOG_V06.card_snapshot(id)
+		var machine: Dictionary = definition.get("machine", {})
+		var player: Dictionary = definition.get("player", {})
+		if machine.get("category_id") == "commodity" and machine.get("rank") == item.get("level") \
+				and machine.get("industry_id") == item.get("primary_color"):
+			var name_text := tr(str(player.get("name", "")), &"deck_zones")
+			var industry := tr(_combat_color_label(str(machine.industry_id)), &"public_action_feed")
+			return "%s %s · %s" % [name_text, player.get("rank", ""), industry]
+	return super._visible_supply_title(item)
+
+
 func _card_art(item: Dictionary) -> Texture2D:
 	var definition_id := str(item.get("card_definition_id", ""))
+	if item.get("card_kind") == "commodity_card":
+		var key := CARD_ILLUSTRATION_CATALOG.presentation_key_for_card(definition_id)
+		if not key.is_empty():
+			return CARD_ILLUSTRATION_CATALOG.texture_for_key(key)
 	var domain := _v075_card_domain(definition_id)
 	if domain in ["monster", "military"]:
 		# Known combat definitions fail closed when their typed presentation
