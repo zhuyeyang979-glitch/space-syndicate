@@ -128,11 +128,71 @@ func _run() -> void:
 	var local_state: Dictionary = embedded_snapshot.get("local_state", {}) if embedded_snapshot.get("local_state", {}) is Dictionary else {}
 	_expect(bool(local_state.get("saved_with_economy", true)) == false and bool(local_state.get("affects_ai", true)) == false, "local visibility state is excluded from economy save and AI")
 
+	_check_settled_catalog_filter()
 	embedded.queue_free()
 	fullscreen.queue_free()
 	toolbar.queue_free()
 	await process_frame
 	_finish()
+
+
+func _check_settled_catalog_filter() -> void:
+	var support := preload("res://tests/support/commodity_flow_v06_test_support.gd")
+	var source_id := "region.a"
+	var consumer_id := "region.b"
+	var product := "钛壳贝"
+	var factory := support.facility("factory.source", source_id, "factory", 0, "industry")
+	var regions := [support.region(source_id, [consumer_id]), support.region(consumer_id, [source_id])]
+	var fixture := support.create_fixture(self, regions, [factory], [], {product: 1000})
+	var flow: Node = fixture.flow
+	var installation := support.install(flow, factory, product, "production")
+	var advance := support.advance(flow, fixture.bridge, 60.0, 60.0)
+	_expect(installation.get("finalized", false) and advance.ambient_consumed_milliunits == 2000, "authored SKU produces two settled ambient units in the two-region fixture")
+	var cross_receipts := 0
+	for receipt: Dictionary in fixture.bridge.committed_receipts:
+		if receipt.get("trade_kind") == "ambient_adjacent_land_consumption":
+			cross_receipts += 1
+			_expect(receipt.get("commodity_id") == product and receipt.get("source_region_id") == source_id and receipt.get("consuming_region_id") == consumer_id and receipt.get("units") == 1, "one-hop settlement names the selected catalog product and destination")
+	_expect(cross_receipts == 1, "exactly one settled unit crossed the region boundary")
+	var public_rows: Dictionary = flow.call("public_actual_flow_snapshot")
+	var board := preload("res://scenes/ui/PlanetBoard.tscn").instantiate() as SpaceSyndicatePlanetBoard
+	root.add_child(board)
+	board.enable_goods_flow_menu()
+	var maps := [board.get_embedded_map_view(), board.fullscreen_map_view]
+	for view: Control in maps:
+		view.call("set_map", _districts(), 1400.0, 950.0, -1, [Color.WHITE])
+		view.call("set_optional_route_public_snapshot", public_rows)
+		_expect(_visible_route_count(view) == 0, "settled routes stay hidden until requested")
+	var popup := (board.get_node("%GoodsFlowMenu") as MenuButton).get_popup()
+	var chosen := -1
+	var other := -1
+	for index in range(2, popup.item_count):
+		match str(popup.get_item_metadata(index)):
+			"commodity.titanium_shell_clam.rank_1": chosen = index
+			"commodity.gravity_ceramic.rank_1": other = index
+	_expect(chosen >= 2 and other >= 2, "board offers the two distinct industrial goods")
+	var before := var_to_bytes(flow.call("to_save_data"))
+	if chosen >= 2 and other >= 2:
+		popup.index_pressed.emit(1)
+		for view: Control in maps:
+			var markers: Array = view.get("trade_route_markers")
+			_expect(markers.size() == 1 and markers[0].product == product and markers[0].from_region_id == source_id and markers[0].to_region_id == consumer_id, "panorama draws just the settled cross-region unit on either map")
+		popup.index_pressed.emit(other)
+		for view: Control in maps:
+			_expect(_visible_route_count(view) == 0, "a different industrial good has no settled transfer")
+		popup.index_pressed.emit(chosen)
+		for view: Control in maps:
+			_expect(_visible_route_count(view) == 1, "choosing the acquired card retains its real catalog settlement")
+			view.call("set_optional_route_public_snapshot", flow.call("public_actual_flow_snapshot", product))
+			_expect(_visible_route_count(view) == 1, "a public snapshot narrowed by the producer matches the same selection")
+			view.call("set_optional_route_public_snapshot", flow.call("public_actual_flow_snapshot", "重力陶瓷"))
+			_expect(_visible_route_count(view) == 0, "a producer snapshot for another good cannot satisfy this selection")
+		popup.index_pressed.emit(0)
+		for view: Control in maps:
+			_expect(_visible_route_count(view) == 0, "closing removes the settled marker on both maps")
+	_expect(var_to_bytes(flow.call("to_save_data")) == before, "map operations preserve the complete settled state")
+	board.queue_free()
+	support.free_fixture(fixture)
 
 
 func _public_flow_snapshot() -> Dictionary:

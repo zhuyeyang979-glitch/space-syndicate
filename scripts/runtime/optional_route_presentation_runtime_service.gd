@@ -4,6 +4,8 @@ class_name OptionalRoutePresentationRuntimeService
 
 signal presentation_state_changed(snapshot: Dictionary)
 
+const ACQUISITION_CONTENT := preload("res://resources/content/alpha01/alpha01_content_manifest.tres")
+
 const FLOW_KIND_MARKET_SALE := "market_sale"
 const FLOW_KIND_WAREHOUSE_INBOUND := "warehouse_inbound"
 const FLOW_KIND_WAREHOUSE_OUTBOUND := "warehouse_outbound"
@@ -69,6 +71,7 @@ const FORBIDDEN_PUBLIC_KEYS := [
 
 var route_view_enabled := false
 var selected_trade_product_id := ""
+var _selected_catalog_product_id := ""
 var _state_revision := 0
 var _compose_count := 0
 var _last_input_count := 0
@@ -99,6 +102,7 @@ func _show_products(normalized: String) -> bool:
 		return true
 	route_view_enabled = true
 	selected_trade_product_id = normalized
+	_selected_catalog_product_id = _catalog_product_for_card(normalized)
 	_state_revision += 1
 	presentation_state_changed.emit(local_state_snapshot())
 	return true
@@ -109,8 +113,26 @@ func hide_routes() -> void:
 		return
 	route_view_enabled = false
 	selected_trade_product_id = ""
+	_selected_catalog_product_id = ""
 	_state_revision += 1
 	presentation_state_changed.emit(local_state_snapshot())
+
+
+# A board selection uses the acquisition card ID. Settled flows use the
+# product ID from that card's machine payload, independent of localization.
+func _catalog_product_for_card(card_id: String) -> String:
+	if not card_id.begins_with("commodity.") or not card_id.ends_with(".rank_1"):
+		return ""
+	if not ACQUISITION_CONTENT.card_family_ids.has(card_id.trim_suffix(".rank_1")):
+		return ""
+	var card: Dictionary = ACQUISITION_CONTENT.card_catalog.card_snapshot(card_id)
+	var machine: Dictionary = card.get("machine", {})
+	var effect: Dictionary = machine.get("effect_payload", {})
+	return str(effect.get("product_id", ""))
+
+
+func _matches_selected_product(product_id: String) -> bool:
+	return product_id == selected_trade_product_id or (not _selected_catalog_product_id.is_empty() and product_id == _selected_catalog_product_id)
 
 
 func compose_visible_snapshot(public_flow_snapshot: Dictionary, _world_effective_seconds := -1.0) -> Array:
@@ -128,7 +150,7 @@ func compose_visible_snapshot(public_flow_snapshot: Dictionary, _world_effective
 	_last_snapshot_available = bool(public_flow_snapshot.get("available", false))
 	_last_public_revision = int(public_flow_snapshot.get("public_revision", -1))
 	var snapshot_product := str(public_flow_snapshot.get("selected_commodity_id", "")).strip_edges()
-	if not snapshot_product.is_empty() and snapshot_product != selected_trade_product_id:
+	if not snapshot_product.is_empty() and not _matches_selected_product(snapshot_product):
 		return []
 	var public_flow_summaries: Array = public_flow_snapshot.get("rows", [])
 	_last_input_count = public_flow_summaries.size()
@@ -141,7 +163,7 @@ func compose_visible_snapshot(public_flow_snapshot: Dictionary, _world_effective
 		if not _public_flow_summary_valid(summary, _last_public_revision):
 			_last_rejected_count += 1
 			continue
-		if not selected_trade_product_id.is_empty() and str(summary.get("commodity_id", "")) != selected_trade_product_id:
+		if not selected_trade_product_id.is_empty() and not _matches_selected_product(str(summary.get("commodity_id", ""))):
 			continue
 		visible.append(_to_map_marker(summary))
 	visible.sort_custom(_visible_flow_precedes)
