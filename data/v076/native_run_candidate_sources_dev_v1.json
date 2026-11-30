@@ -125,11 +125,11 @@
   },
   {
     "path": "scripts/ui/planet_board.gd",
-    "sha256": "a1024683a9c212bc3f80a3fb97a6f5ac00d7db74cb0afe076e9419c3cae4fab6"
+    "sha256": "7a8055f67b7d0088e9fac2ae37c50cfd494530373842bf43c036c5faa96e3539"
   },
   {
     "path": "scripts/ui/planet_map_view.gd",
-    "sha256": "8468a4efda335ccdf07bb9a451eb448224fc34edc602842f8d5133813381dede"
+    "sha256": "836553c434917fc9ffaf0a3ead52f2b2ede1874019aa15ea9abea415e7d02a53"
   },
   {
     "path": "scripts/ui/v073/v073_playtest_questionnaire.gd",

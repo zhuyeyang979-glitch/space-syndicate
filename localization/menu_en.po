@@ -4150,6 +4150,12 @@ msgstr "All goods"
 msgid "查看地图上已公开的商品流向。"
 msgstr "Show published goods flows on the map."
 
+msgid "%s · 无流向数据"
+msgstr "%s · No flow report"
+
+msgid "当前视图没有已公开的运输报告。"
+msgstr "No transfer report has been published for this view."
+
 msgid "%s · 暂无公开流向"
 msgstr "%s · No public flows"
 

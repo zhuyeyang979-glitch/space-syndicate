@@ -129,11 +129,40 @@ func _run() -> void:
 	_expect(bool(local_state.get("saved_with_economy", true)) == false and bool(local_state.get("affects_ai", true)) == false, "local visibility state is excluded from economy save and AI")
 
 	_check_settled_catalog_filter()
+	_check_goods_report_availability()
 	embedded.queue_free()
 	fullscreen.queue_free()
 	toolbar.queue_free()
 	await process_frame
 	_finish()
+
+
+func _check_goods_report_availability() -> void:
+	var board := preload("res://scenes/ui/PlanetBoard.tscn").instantiate() as SpaceSyndicatePlanetBoard
+	root.add_child(board)
+	board.enable_goods_flow_menu()
+	var table := board.get_node("%GoodsFlowMenu") as MenuButton
+	var full := board.get_node("%FullscreenGoodsFlowMenu") as MenuButton
+	table.get_popup().index_pressed.emit(1)
+	var selected := board.tr("全部商品")
+	var missing := board.tr("%s · 无流向数据") % selected
+	var empty := board.tr("%s · 暂无公开流向") % selected
+	_expect(table.text == missing and full.text == missing, "an unreported board cannot assert zero transfers")
+	var report := {"available":true,"public_revision":2,"selected_commodity_id":"","rows":[]}
+	var map := board.get_embedded_map_view()
+	map.call("set_optional_route_public_snapshot", report)
+	_expect(table.text == empty and full.text == missing, "a valid empty report refreshes only its own map even at zero markers")
+	var unrelated := report.duplicate(true)
+	unrelated.selected_commodity_id = "钛壳贝"
+	map.call("set_optional_route_public_snapshot", unrelated)
+	_expect(table.text == missing, "a narrowed report cannot describe the whole-board panorama")
+	board.fullscreen_map_view.call("set_optional_route_public_snapshot", report)
+	_expect(full.text == empty and table.text == missing, "fullscreen coverage is independent of the embedded source")
+	board.fullscreen_map_view.call("clear_optional_route_public_snapshot")
+	_expect(full.text == missing, "withdrawing the report restores the unavailable state immediately")
+	table.get_popup().index_pressed.emit(0)
+	_expect(table.text == board.tr("商品流") and full.text == table.text, "closing resets both goods menus")
+	board.queue_free()
 
 
 func _check_settled_catalog_filter() -> void:

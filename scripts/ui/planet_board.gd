@@ -181,6 +181,11 @@ func _update_goods_button(count: int, button: MenuButton) -> void:
 		return
 	var key := _goods_name_keys[_goods_mode]
 	var selected := tr(key, "deck_zones") if _goods_mode >= 2 else tr(key)
+	var view := (get_embedded_map_view() if button == _goods_buttons[0] else fullscreen_map_view) as SpaceSyndicatePlanetMapView
+	if count == 0 and (view == null or not view.has_goods_flow_report()):
+		button.text = tr("%s · 无流向数据") % selected
+		button.tooltip_text = tr("当前视图没有已公开的运输报告。")
+		return
 	button.text = tr("%s · 暂无公开流向") % selected if count == 0 else tr("%s · %d 条流向") % [selected, count]
 	button.tooltip_text = tr("仅显示已公开的实际流量。可按图鉴商品筛选。")
 

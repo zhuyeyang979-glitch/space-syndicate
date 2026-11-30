@@ -147,11 +147,11 @@ func compose_visible_snapshot(public_flow_snapshot: Dictionary, _world_effective
 	if not _public_flow_snapshot_valid(public_flow_snapshot):
 		_last_rejected_count = 1
 		return []
-	_last_snapshot_available = bool(public_flow_snapshot.get("available", false))
 	_last_public_revision = int(public_flow_snapshot.get("public_revision", -1))
 	var snapshot_product := str(public_flow_snapshot.get("selected_commodity_id", "")).strip_edges()
 	if not snapshot_product.is_empty() and not _matches_selected_product(snapshot_product):
 		return []
+	_last_snapshot_available = true
 	var public_flow_summaries: Array = public_flow_snapshot.get("rows", [])
 	_last_input_count = public_flow_summaries.size()
 	var visible: Array = []
@@ -182,6 +182,10 @@ func compose_visible_routes(public_flow_summaries: Array, world_effective_second
 		"selected_commodity_id": "",
 		"rows": public_flow_summaries,
 	}, world_effective_seconds)
+
+
+func has_selected_flow_report() -> bool:
+	return _last_snapshot_available
 
 
 func local_state_snapshot() -> Dictionary:

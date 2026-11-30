@@ -37,7 +37,7 @@ const PlanetMapRenderModelScript := preload("res://scripts/ui/map/planet_map_ren
 @onready var focus_range_overlay: Control = get_node_or_null("SelectionLayer/PlanetFocusRangeOverlay") as Control
 @onready var scale_hint: Control = get_node_or_null("DebugOverlayLayer/PlanetMapScaleHint") as Control
 @onready var solar_camera_controller: Control = get_node_or_null("PlanetSolarCameraController") as Control
-@onready var optional_route_presentation_service: Node = get_node_or_null("%OptionalRoutePresentationRuntimeService")
+@onready var optional_route_presentation_service := get_node_or_null("%OptionalRoutePresentationRuntimeService") as OptionalRoutePresentationRuntimeService
 
 const PERFORMANCE_SAMPLE_LIMIT := 600
 const V074_GLOBE_RADIUS_MIN_RATIO := 0.43
@@ -861,16 +861,21 @@ func optional_route_presentation_snapshot() -> Dictionary:
 	}
 
 
+func has_goods_flow_report() -> bool:
+	return optional_route_presentation_service != null and optional_route_presentation_service.has_selected_flow_report()
+
+
 func _compose_optional_route_markers(district_source: Array = districts) -> Array:
 	if optional_route_presentation_service == null or not optional_route_presentation_service.has_method("compose_visible_snapshot"):
 		return []
+	var had_report := has_goods_flow_report()
 	var value: Variant = optional_route_presentation_service.call(
 		"compose_visible_snapshot",
 		_optional_route_public_snapshot,
 		_optional_route_world_effective_seconds
 	)
 	var markers := _materialize_optional_route_geometry((value as Array).duplicate(true), district_source) if value is Array else []
-	if markers.size() != trade_route_markers.size():
+	if markers.size() != trade_route_markers.size() or had_report != has_goods_flow_report():
 		goods_flow_count_changed.emit(markers.size())
 	return markers
 
