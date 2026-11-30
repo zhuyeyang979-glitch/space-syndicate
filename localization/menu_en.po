@@ -4267,3 +4267,11 @@ msgstr "Choose a target"
 msgctxt "owned_goods"
 msgid "仅查看"
 msgstr "View only"
+
+msgctxt "facility_work"
+msgid "产能上限 %s 单位/分"
+msgstr "Production capacity %s/min"
+
+msgctxt "facility_work"
+msgid "需求上限 %s 单位/分"
+msgstr "Demand capacity %s/min"

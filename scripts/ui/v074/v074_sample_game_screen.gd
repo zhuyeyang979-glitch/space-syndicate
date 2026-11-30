@@ -3,6 +3,7 @@ class_name V074SampleGameScreen
 
 signal track_handoff_animation_finished(evidence: Dictionary)
 
+const FacilityWork := preload("res://scripts/v076/economy/v076_commodity_native_source_adapter.gd")
 const V074_RULESET_ID := "v0.7.4"
 const ResponsiveLayoutV074 := preload(
 	"res://scripts/ui/v074/v074_responsive_table_layout.gd"
@@ -49,6 +50,7 @@ var _open_target_list_button: Button
 var _region_display_id := ""
 var _region_display_body := ""
 var _region_display_fingerprint := ""
+var _region_display_work_bps := -1
 var _rail_inspection_region_id := ""
 @onready var _virtual_target_rail_float: Control = (
 	$PlaytestUtilityLayer/PlaytestSafeArea/V074TargetRailFloat
@@ -2209,7 +2211,17 @@ func _region_owner_text(facility: Dictionary) -> String:
 	return tr("玩家 %d", &"target_rail") % (index + 1) if index >= 0 else tr("公开所有者", &"target_rail")
 
 
+func _standard_work_region(region_id: String) -> Dictionary:
+	if not (_snapshot.get("commodity_economy", {}) as Dictionary).is_empty():
+		return {}
+	for row: Dictionary in _snapshot.get("region_solar", []):
+		if row.get("region_id") == region_id:
+			return row
+	return {}
+
+
 func _set_public_region_copy(dto: Dictionary) -> void:
+	var work_region := _standard_work_region(str(dto.get("region_id", "")))
 	_region_popup_title.text = V074VirtualizedTargetRail.region_name(str(dto.get("display_name", "")))
 	var lines: Array[String] = [
 		"[b]%s[/b]  %s" % [tr("地形", &"target_rail"), V074VirtualizedTargetRail.terrain_name(str(dto.get("terrain_class", "")))],
@@ -2229,7 +2241,14 @@ func _set_public_region_copy(dto: Dictionary) -> void:
 				int(facility.get("capacity_units", 0)), int(facility.get("ingress_throughput_units", 0)), int(facility.get("egress_throughput_units", 0)),
 				tr("损坏", &"target_rail") if facility.get("damage_state") == "damaged" else tr("正常", &"target_rail"),
 			]
+		elif kind in ["factory", "market"]:
+			var work := FacilityWork.standard_facility_work_terms(facility, work_region)
+			if not work.is_empty():
+				var limit_text := ("%.3f" % (float(work.effective_milliunits_per_minute) / 1000.0)).rstrip("0").rstrip(".")
+				var caption := tr("产能上限 %s 单位/分", &"facility_work") if kind == "factory" else tr("需求上限 %s 单位/分", &"facility_work")
+				line += " · " + caption % limit_text
 		lines.append(line)
+	_region_display_work_bps = FacilityWork.standard_work_multiplier_bps(work_region)
 	_region_popup_body.text = "\n".join(lines)
 	_region_display_id = str(dto.get("region_id", ""))
 	_region_display_body = _region_popup_body.text
@@ -2278,7 +2297,8 @@ func _sync_open_region_inspector(source_bound: bool) -> void:
 	if current.is_empty():
 		_region_popup.hide()
 		return
-	if current.get("dto_fingerprint") != _region_display_fingerprint:
+	var work_bps := FacilityWork.standard_work_multiplier_bps(_standard_work_region(_region_display_id))
+	if current.get("dto_fingerprint") != _region_display_fingerprint or work_bps != _region_display_work_bps:
 		var scroll := _region_popup_body.get_v_scroll_bar()
 		var position := scroll.value
 		_set_public_region_copy(current)

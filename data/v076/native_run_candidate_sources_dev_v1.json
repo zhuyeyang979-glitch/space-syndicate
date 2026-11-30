@@ -145,7 +145,7 @@
   },
   {
     "path": "scripts/ui/v074/v074_sample_game_screen.gd",
-    "sha256": "ec2812f863284841612a2ad3afcd897069dc3d24c5a388721909fab903daea7b"
+    "sha256": "145d64416181b936544f4c5cc497a7e978777dbe05c9c93432cc4739088b3a7a"
   },
   {
     "path": "scripts/ui/v074/v074_track_card_button.gd",
@@ -377,7 +377,7 @@
   },
   {
     "path": "scripts/v076/economy/v076_commodity_native_source_adapter.gd",
-    "sha256": "5d13a17ba93d87073bfa2a0e33a0a915bab9110aa6043f17a6f130edb9f68809"
+    "sha256": "f0b59abaf5de0c88ecf0dc1fdbb4a42208cc95c574b10faa04242b6f4debffa7"
   },
   {
     "path": "scripts/v076/economy/v076_commodity_runtime_config.gd",

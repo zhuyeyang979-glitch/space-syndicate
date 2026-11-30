@@ -52,6 +52,49 @@ static func standard_installation_terms(commodity_id: String, level: int, indust
 		"units_per_minute": int(rate), "ranked_card_id": ranked_id}
 
 
+# A facility's work limit is a rate. Storage, installed quantity and completed
+# deliveries are separate facts and do not enter this read.
+static func standard_work_multiplier_bps(region: Dictionary) -> int:
+	if region.get("region_integrity_status") != "known":
+		return -1
+	var solar: Variant = region.get("solar_efficiency_multiplier_bps")
+	var integrity: Variant = region.get("region_integrity_basis_points")
+	var effective: Variant = region.get("facility_efficiency_multiplier_bps")
+	if typeof(solar) != TYPE_INT or solar not in [10000, 20000] or not WIRE.integer(integrity, 0, 10000):
+		return -1
+	if not WIRE.integer(effective, 0, 20000) or effective != int(solar) * int(integrity) / 10000:
+		return -1
+	return int(effective)
+
+
+static func standard_facility_work_terms(slot: Dictionary, region: Dictionary) -> Dictionary:
+	var kind: Variant = slot.get("facility_type")
+	var rank: Variant = slot.get("rank")
+	if slot.get("occupancy") != "occupied" or kind not in ["factory", "market"] or not WIRE.integer(rank, 1, 4):
+		return {}
+	if not WIRE.identifier(slot.get("facility_id")) or slot.facility_id in ["facility.public", "facility.unoccupied"] \
+			or not WIRE.identifier(slot.get("region_id")) or slot.region_id != region.get("region_id"):
+		return {}
+	var multiplier := standard_work_multiplier_bps(region)
+	var family := "facility.%s.%s" % [kind, slot.get("industry_id", "")]
+	if multiplier < 0 or not STANDARD_CONTENT.card_family_ids.has(family):
+		return {}
+	var definition_id := "%s.rank_%d" % [family, rank]
+	var card: Dictionary = STANDARD_CONTENT.card_catalog.call("card_snapshot", definition_id)
+	var machine: Dictionary = card.get("machine", {})
+	var effect: Dictionary = machine.get("effect_payload", {})
+	if machine.get("card_id") != definition_id or machine.get("family_id") != family or machine.get("rank") != rank \
+			or machine.get("effect_kind") != "build_upgrade_or_repair_facility" or effect.get("facility_kind") != kind \
+			or effect.get("card_rank") != rank or effect.get("industry_id") != slot.get("industry_id"):
+		return {}
+	var field := "production_capacity_units_per_minute" if kind == "factory" else "demand_capacity_units_per_minute"
+	var base: Variant = effect.get(field)
+	if typeof(base) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(base)) or float(base) <= 0 or float(base) != floorf(float(base)):
+		return {}
+	return {"ranked_card_id": definition_id, "base_units_per_minute": int(base),
+		"effective_milliunits_per_minute": int(base) * multiplier / 10}
+
+
 static func native_commodity_rows(viewer_id: String, native_cards: Array) -> Dictionary:
 	if not WIRE.identifier(viewer_id) or native_cards.size() > 5:
 		return WIRE.outcome(false, "invalid_commodity_source_viewer")
