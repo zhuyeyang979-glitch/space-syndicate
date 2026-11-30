@@ -390,6 +390,11 @@ func _refresh_track() -> void:
 		existing_vacancies.erase(vacancy_identity)
 		if vacancy == null:
 			vacancy = _build_track_vacancy_slot(slot_index, vacancy_identity)
+			if next_sequence == previous_sequence and _v076_vertical_supply_axis():
+				# Buying replaces this physical row. Keep its laid-out height, including wrapped text.
+				var former_card := existing_cards.get(previous_slots.find_key(slot_index)) as Control
+				if former_card != null:
+					vacancy.set_meta("vertical_supply_row_height", former_card.size.y)
 			_track_rail.add_child(vacancy)
 		# A physical vacancy may move during an authoritative handoff. Preserve
 		# its explicit identity, but update its slot and accessibility description.

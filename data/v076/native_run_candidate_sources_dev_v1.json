@@ -145,7 +145,7 @@
   },
   {
     "path": "scripts/ui/v074/v074_sample_game_screen.gd",
-    "sha256": "c7bf3eb70910cbc51fb852660467b4acdda474a2d378c949e01ebd925b5caede"
+    "sha256": "ec2812f863284841612a2ad3afcd897069dc3d24c5a388721909fab903daea7b"
   },
   {
     "path": "scripts/ui/v074/v074_track_card_button.gd",
@@ -209,7 +209,7 @@
   },
   {
     "path": "scripts/ui/v076/v076_vertical_supply_rail_layout.gd",
-    "sha256": "0c6c5ec0e1b87b042b3e73cb428beab0122c38c6b356fb73204bfe9ac520158a"
+    "sha256": "f44ee8381322f7b14e838bf77675fcf9db4e4f311b10822f77bd459185a53016"
   },
   {
     "path": "scripts/ui/v076/v076_warehouse_practice_readonly_overlay.gd",

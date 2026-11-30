@@ -331,6 +331,11 @@ func _reconcile_card_widths() -> void:
 				_width_saved[control_id] = record
 			var width_limit := _card_width if control == card else maxf(0.0, _card_width - 16.0)
 			control.custom_minimum_size.x = minf(control.custom_minimum_size.x, width_limit)
+			if control == card and card.has_meta("vertical_supply_row_height"):
+				control.custom_minimum_size.y = maxf(
+					(_width_saved[control_id]["custom_minimum_size"] as Vector2).y,
+					float(card.get_meta("vertical_supply_row_height"))
+				)
 			if control is Label:
 				# Keep names, price and restrictions visible by growing rows;
 				# do not trim their text or replace the original card payload.
