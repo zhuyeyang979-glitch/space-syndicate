@@ -4197,3 +4197,67 @@ msgstr "You"
 msgctxt "player_roster"
 msgid "%s · 设施 %d"
 msgstr "%s · Facilities %d"
+
+msgctxt "owned_goods"
+msgid "商品库存"
+msgstr "Goods inventory"
+
+msgctxt "owned_goods"
+msgid "本局商品可保留或免费合成。工厂和市场未启用商品配置。"
+msgstr "You can keep or merge goods for free in this match. Factory and market installations are unavailable."
+
+msgctxt "owned_goods"
+msgid "安装后的牌面基础速率：%d 单位/分。"
+msgstr "Card reference: %d units/min when installed."
+
+msgctxt "owned_goods"
+msgid "当前没有规则允许的商品合成组合"
+msgstr "No matching pair is available to merge."
+
+msgctxt "owned_goods"
+msgid "已锁定本轮；等待维护阶段或下一轮"
+msgstr "Your actions are locked. You can merge during upkeep or next round."
+
+msgctxt "owned_goods"
+msgid "已完成本轮维护；等待下一轮"
+msgstr "Upkeep is complete. You can merge next round."
+
+msgctxt "owned_goods"
+msgid "合成在提交或维护阶段进行"
+msgstr "You can merge during planning or upkeep."
+
+msgctxt "owned_goods"
+msgid "可合成商品已加入行动队列；请先撤回对应配置"
+msgstr "A matching good is queued. Withdraw its installation to merge."
+
+msgctxt "owned_goods"
+msgid "合成 %s商品 · L%d + L%d"
+msgstr "Merge %s goods · L%d + L%d"
+
+msgctxt "owned_goods"
+msgid "库存 · %s · %d级"
+msgstr "Inventory · %s · L%d"
+
+msgctxt "owned_goods"
+msgid "选择生产或需求，并选择己方同色设施；零资产费，占1个普通行动槽。"
+msgstr "Choose production or demand at a matching facility you own. This uses one action and costs no assets."
+
+msgctxt "owned_goods"
+msgid "商品单独存放，可免费合成。"
+msgstr "Goods use separate inventory slots and merge for free."
+
+msgctxt "owned_goods"
+msgid "请选择弹窗中的用途和目标，或免费合成组合"
+msgstr "Choose an installation or a matching pair in the goods panel."
+
+msgctxt "owned_goods"
+msgid "关闭商品面板即可回到桌面。"
+msgstr "Close the goods panel to return to the board."
+
+msgctxt "owned_goods"
+msgid "先选择目标"
+msgstr "Choose a target"
+
+msgctxt "owned_goods"
+msgid "仅查看"
+msgstr "View only"

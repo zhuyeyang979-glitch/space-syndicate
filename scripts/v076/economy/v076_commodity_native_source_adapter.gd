@@ -2,6 +2,7 @@ extends RefCounted
 
 ## Pure adaptation of already-authorized native data. This module does not fetch
 ## arbitrary viewers, call DBG debug_snapshot, or derive economics from v06 fees.
+const STANDARD_CONTENT := preload("res://resources/content/alpha01/alpha01_content_manifest.tres")
 const WIRE = preload("v076_commodity_wire.gd")
 const INVENTORY = preload("v076_commodity_inventory_transaction.gd")
 const FACILITY_NATIVE_FIELDS := [
@@ -23,6 +24,32 @@ const WAREHOUSE_FIELDS := [
 # Explicit candidate unit conversion only: units/minute at 20 world ticks/sec.
 const WAREHOUSE_RATE_DENOMINATOR := 1200
 const ROUTE_FIELDS := ["route_id", "source_facility_id", "demand_facility_id", "product_id", "capacity_quanta_per_tick", "source_ref"]
+
+
+# Resolve the standard card's unit rate from the same published selection that
+# supplies the track. A native SKU identifies a family across its three levels.
+static func standard_installation_terms(commodity_id: String, level: int, industry_id: String) -> Dictionary:
+	if not commodity_id.begins_with("commodity.") or not commodity_id.ends_with(".rank_1") or level < 1 or level > 3:
+		return {}
+	var family := commodity_id.trim_suffix(".rank_1")
+	if not STANDARD_CONTENT.card_family_ids.has(family):
+		return {}
+	var ranked_id := "%s.rank_%d" % [family, level]
+	var card: Dictionary = STANDARD_CONTENT.card_catalog.call("card_snapshot", ranked_id)
+	var machine: Dictionary = card.get("machine", {})
+	var effect: Dictionary = machine.get("effect_payload", {})
+	if machine.get("card_id") != ranked_id or machine.get("family_id") != family or machine.get("rank") != level \
+			or machine.get("category_id") != "commodity" or machine.get("effect_kind") != "install_commodity_rate" \
+			or machine.get("target_kind") != "same_industry_factory_or_market" or machine.get("industry_id") != industry_id:
+		return {}
+	var product := str(effect.get("product_id", ""))
+	var rate: Variant = effect.get("rate_per_minute")
+	if product.is_empty() or effect.get("industry_id") != industry_id or STANDARD_CONTENT.product_catalog.call("industry_for_product", product) != industry_id \
+			or effect.get("valid_facility_kinds") != ["factory", "market"] or effect.get("persistence") != "until_facility_destroyed" \
+			or typeof(rate) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(rate)) or float(rate) <= 0 or float(rate) != floorf(float(rate)):
+		return {}
+	return {"commodity_id": commodity_id, "product_id": product, "primary_color": industry_id, "level": level,
+		"units_per_minute": int(rate), "ranked_card_id": ranked_id}
 
 
 static func native_commodity_rows(viewer_id: String, native_cards: Array) -> Dictionary:

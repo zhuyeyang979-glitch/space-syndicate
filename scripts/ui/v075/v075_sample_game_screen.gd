@@ -20,6 +20,7 @@ const CurrentCardPlayerText := preload("res://scripts/ui/v076/v076_current_card_
 const PUBLIC_FEED_ENGLISH: Translation = preload("res://localization/menu_en.po")
 const PlayerActionFeedback := preload("res://scripts/ui/v076/v076_player_action_feedback.gd")
 const CandidateCommodityPlayerText := preload("res://scripts/ui/v076/v076_candidate_commodity_player_text.gd")
+const GoodsSource := preload("res://scripts/v076/economy/v076_commodity_native_source_adapter.gd")
 const StandardCommodityProfile := preload("res://scripts/v076/economy/v076_commodity_chain_candidate_profile.gd")
 const STANDARD_ECONOMIC_LEGACY := "legacy"
 const STANDARD_ECONOMIC_SETUP_META := &"space_syndicate_pending_standard_economic_mode"
@@ -9653,7 +9654,7 @@ func _commodity_target_label(option: Dictionary) -> String:
 
 func _render_commodity_action_popup() -> void:
 	_region_popup.visible = true
-	_region_popup_title.text = "商品配置 · 选择用途与设施" if _commodity_candidate_enabled() else "商品库存 · 免费合成"
+	_region_popup_title.text = "商品配置 · 选择用途与设施" if _commodity_candidate_enabled() else tr("商品库存", &"owned_goods")
 	_region_popup_body.text = (
 		"[indent]%s商品 · L%d\n生产配置到己方同色工厂；需求配置到己方同色市场。\n"
 		+ "试行费用：零资产，占1个普通行动槽。确认只加入队列，锁定后按普通批次结算。[/indent]"
@@ -9665,7 +9666,13 @@ func _render_commodity_action_popup() -> void:
 	if not warehouse_status.is_empty():
 		_region_popup_body.text += "\n" + warehouse_status + "\n仓库只缓冲己方同色同区余货；搬运不计GDP，实际售出才计GDP。"
 	if not _commodity_candidate_enabled():
-		_region_popup_body.text = "本局商品使用既有规则，保存在独立五槽库存；可免费合成。生产与需求配置试行只在第一、二教学关开放。"
+		_region_popup_body.text = tr("本局商品可保留或免费合成。工厂和市场未启用商品配置。", &"owned_goods")
+		var terms := GoodsSource.standard_installation_terms(
+			str(_selected_commodity_item.get("commodity_id", "")), int(_selected_commodity_item.get("level", 0)),
+			str(_selected_commodity_item.get("primary_color", ""))
+		)
+		if not terms.is_empty():
+			_region_popup_body.text += "\n" + tr("安装后的牌面基础速率：%d 单位/分。", &"owned_goods") % int(terms.units_per_minute)
 	_clear_children(_region_popup_choices)
 	var card_id := str(_selected_commodity_item.get("instance_id", ""))
 	_sync_commodity_install_rows(card_id)
@@ -9673,6 +9680,8 @@ func _render_commodity_action_popup() -> void:
 
 
 func _sync_commodity_install_rows(card_id: String) -> void:
+	if not _commodity_candidate_enabled():
+		return
 	var all_options := _commodity_install_options(card_id)
 	for index in range(COMMODITY_INSTALL_MODES.size()):
 		var mode: String = COMMODITY_INSTALL_MODES[index]
@@ -9815,11 +9824,11 @@ func _merge_input_blocked(publication_pending: bool) -> bool:
 
 
 func _sync_commodity_merge_choices(card_id: String, blocked: bool) -> void:
-	# The inventory builds its two install rows first. Dedicated Merge has no install prefix.
-	var title_index := 0 if card_id.is_empty() else COMMODITY_INSTALL_MODES.size()
+	# Only an install-enabled inventory has controls above its merge choices.
+	var title_index := COMMODITY_INSTALL_MODES.size() if not card_id.is_empty() and _commodity_candidate_enabled() else 0
 	if _region_popup_choices.get_child_count() == title_index:
 		var title := Label.new()
-		title.text = "免费商品合成 · 由现有规则给出的合法组合"
+		title.text = tr("商品合成", &"owned_goods")
 		if card_id.is_empty():
 			title.set_meta("commodity_merge_popup_title", true)
 		_region_popup_choices.add_child(title)
@@ -9856,7 +9865,7 @@ func _sync_commodity_merge_choices(card_id: String, blocked: bool) -> void:
 			unavailable = Label.new()
 			unavailable.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			_region_popup_choices.add_child(unavailable)
-		unavailable.text = reason
+		unavailable.text = tr(reason, &"owned_goods")
 	else:
 		for pair_index in range(pairs.size()):
 			var pair := pairs[pair_index]
@@ -9869,8 +9878,8 @@ func _sync_commodity_merge_choices(card_id: String, blocked: bool) -> void:
 				_region_popup_choices.add_child(button)
 			var left := _commodity_card_by_id(str(pair["left_instance_id"]))
 			var right := _commodity_card_by_id(str(pair["right_instance_id"]))
-			button.text = "合成 %s商品 · L%d + L%d" % [
-				_combat_color_label(str(left.get("primary_color", ""))),
+			button.text = tr("合成 %s商品 · L%d + L%d", &"owned_goods") % [
+				tr(_combat_color_label(str(left.get("primary_color", ""))), &"public_action_feed"),
 				int(left.get("level", 1)), int(right.get("level", 1)),
 			]
 			button.disabled = blocked
@@ -13925,18 +13934,21 @@ func _update_current_action_panel() -> void:
 				or _action_submission_pending
 			)
 		"commodity_info":
-			_current_action_title.text = "商品库存 · %s商品 L%d" % [
-				_combat_color_label(str(_selected_commodity_item.get("primary_color", ""))),
+			_current_action_title.text = tr("库存 · %s · %d级", &"owned_goods") % [
+				tr(_combat_color_label(str(_selected_commodity_item.get("primary_color", ""))), &"public_action_feed"),
 				int(_selected_commodity_item.get("level", 1)),
 			]
 			_current_action_details.text = (
-				"选择生产或需求，并选择己方同色设施；零资产费，占1个普通行动槽。"
+				tr("选择生产或需求，并选择己方同色设施；零资产费，占1个普通行动槽。", &"owned_goods")
 				if _commodity_candidate_enabled()
-				else "独立商品库存：不占普通手牌；可按现有规则免费合成。"
+				else tr("商品单独存放，可免费合成。", &"owned_goods")
 			)
-			_current_action_reason.text = "请选择弹窗中的用途和目标，或免费合成组合"
+			_current_action_reason.text = (
+				tr("请选择弹窗中的用途和目标，或免费合成组合", &"owned_goods") if _commodity_candidate_enabled()
+				else tr("关闭商品面板即可回到桌面。", &"owned_goods")
+			)
 			_current_action_reason.visible = true
-			_current_action_confirm_button.text = "先选择目标"
+			_current_action_confirm_button.text = tr("先选择目标" if _commodity_candidate_enabled() else "仅查看", &"owned_goods")
 			_current_action_confirm_button.disabled = true
 		"commodity_install":
 			var current := _current_commodity_install_option(_pending_confirm_binding)
