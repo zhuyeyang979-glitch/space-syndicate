@@ -99,6 +99,8 @@ const DEFAULT_PRESENTATION_SETTINGS := {
 	"tooltip_delay_ms": 420,
 }
 const COMMODITY_INSTALL_MODES := ["production", "demand"]
+const BOUND_TARGET_READY_TEXT := "目标已选 · 请在固定行动区确认或取消"
+const BOUND_TARGET_UPDATING_TEXT := "已记录目标，正在同步已结算行动"
 const FACILITY_ACTION_VERBS := {"BUILD_NEW": "建造", "UPGRADE_OWN": "升级", "REPAIR_OWN": "修复"}
 const HAND_DRAG_HELP := "拖牌时，在「拖到这里出牌」处松手。"
 const FINAL_SETTLEMENT_DRAIN_LABEL := "正在展示终局"
@@ -12926,7 +12928,7 @@ func _queue_target_binding(
 	if source_surface == "planet_map":
 		_map_target_binding_count += 1
 	_region_popup.visible = false
-	_action_status.text = "目标已选 · 请在固定行动区确认或取消"
+	_action_status.text = BOUND_TARGET_READY_TEXT
 	_emit_playtest_event("target_bound", {
 		"region_id": str(binding.get("target_region_id", "")),
 		"source_surface": source_surface,
@@ -13852,7 +13854,7 @@ func _update_current_action_panel() -> void:
 					detail_card_id = _selected_card_id
 					detail_region = bound_region
 			_current_action_reason.text = (
-				"已记录目标，正在同步已结算行动"
+				BOUND_TARGET_UPDATING_TEXT
 				if facility_sync_pending
 				else _submission_asset_rejection_text(str(asset_affordability.get("reason_code", "")), _selected_card_id)
 				if not assets_affordable
@@ -13871,6 +13873,17 @@ func _update_current_action_panel() -> void:
 				or _pending_confirm_binding.is_empty()
 				or _action_submission_pending
 			)
+			# Refresh only feedback owned by the current target selection.
+			if domain == "facility" and not _pending_confirm_binding.is_empty() \
+					and _action_status.text in [BOUND_TARGET_READY_TEXT, BOUND_TARGET_UPDATING_TEXT]:
+				if facility_sync_pending:
+					_action_status.text = BOUND_TARGET_UPDATING_TEXT
+				elif not _current_action_confirm_button.disabled:
+					_action_status.text = BOUND_TARGET_READY_TEXT
+				elif not assets_affordable:
+					_action_status.text = _current_action_reason.text
+				else:
+					_action_status.text = tr("等待")
 		"military":
 			var card := _selected_hand_card()
 			var color_id := str(card.get("primary_color", _selected_card_color))
