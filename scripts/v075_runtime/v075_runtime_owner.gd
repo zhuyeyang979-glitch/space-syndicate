@@ -4126,9 +4126,12 @@ func _v075_submission_asset_plan_with_available(
 
 
 func _v075_can_share_native_hand_projection(actor_id: String) -> bool:
+	return not _v076_ai_available_read_scope_enabled and _v075_has_native_hand_source(actor_id)
+
+
+func _v075_has_native_hand_source(actor_id: String) -> bool:
 	var native_dbg := _dbg_by_player.get(actor_id) as RefCounted
-	return not _v076_ai_available_read_scope_enabled \
-			and Thread.is_main_thread() and get_script() == (V075RuntimeOwner as Script) \
+	return Thread.is_main_thread() and get_script() == (V075RuntimeOwner as Script) \
 			and is_instance_valid(native_dbg) and native_dbg.get_script() == DBG_CORE
 
 
@@ -13841,7 +13844,7 @@ func _auto_available_actions(
 	legal: Array
 ) -> Array:
 	_v075_ai_submission_asset_preview_cache = {}
-	if _phase != "submission" or not _v075_can_share_native_hand_projection(actor_id):
+	if _phase != "submission" or not _v075_has_native_hand_source(actor_id):
 		return _v075_filter_available_actions(actor_id, queue, legal)
 	# Only these synchronous advisory lookups may share this actor's original
 	# projection. Replacing either the owner or the scan cache invalidates it.
@@ -13852,6 +13855,10 @@ func _auto_available_actions(
 	_v075_filter_hand_reader = func(viewer: String) -> Variant:
 		if viewer != actor_id or not is_same(scan_cache, _v075_ai_submission_asset_preview_cache) \
 				or not is_same(deck_owner, _dbg_by_player.get(viewer)):
+			return null
+		# The regular launcher also opens a scoped filter. Reuse only this
+		# call's own hand read while that same actor's filter is on the stack.
+		if _v076_ai_available_read_scope_enabled and not _v076_ai_available_scope_matches(viewer):
 			return null
 		if hand.is_empty():
 			hand.append(_dbg_projection(viewer).get("facts", {}) as Dictionary)
