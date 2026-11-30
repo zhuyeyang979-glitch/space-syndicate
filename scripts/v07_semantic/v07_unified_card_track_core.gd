@@ -3892,19 +3892,17 @@ func _state_error(value: Dictionary) -> String:
 		if not _exact_fields(supply, DEFINITION_SUPPLY_FIELDS) \
 			or str(supply.get("stream_id", "")) != expected_stream \
 			or str(supply.get("card_kind", "")) != expected_kind \
-			or not _supply_cursor_valid(supply, []):
+			or not _supply_cursor_fields_valid(supply):
+			return "%s_invalid" % field_name
+		var bag_counts := _stable_id_counts(supply.get("bag", []) as Array)
+		if bag_counts.is_empty():
 			return "%s_invalid" % field_name
 		var templates := supply.get("templates", []) as Array
 		if templates.is_empty():
 			return "%s_templates_empty" % field_name
-		var template_counts := {}
-		for template_id in templates:
-			if not (template_id is String):
-				return "%s_template_invalid" % field_name
-			var count := int(template_counts.get(template_id, 0))
-			if count == 0 and not _is_stable_id(template_id):
-				return "%s_template_invalid" % field_name
-			template_counts[template_id] = count + 1
+		var template_counts := _stable_id_counts(templates)
+		if template_counts.is_empty():
+			return "%s_template_invalid" % field_name
 		if field_name == "normal_supply_state" and not spawn_definition_ids_ready:
 			spawn_definition_ids = definition_registry.track_spawn_definition_ids()
 			spawn_definition_ids_ready = true
@@ -3913,8 +3911,7 @@ func _state_error(value: Dictionary) -> String:
 					spawn_definition_ids
 				):
 			return "normal_supply_templates_not_canonical"
-		if template_counts \
-			!= _array_counts(supply.get("bag", []) as Array):
+		if template_counts != bag_counts:
 			return "%s_bag_not_template_permutation" % field_name
 
 	var color_cycle := value.get("color_cycle_state", {}) as Dictionary
@@ -4210,7 +4207,7 @@ static func _revision_lineage_error(
 	return ""
 
 
-static func _supply_cursor_valid(supply: Dictionary, allowed_bag_values: Array) -> bool:
+static func _supply_cursor_fields_valid(supply: Dictionary) -> bool:
 	if not (supply.get("bag") is Array) \
 		or not _is_nonnegative_integer(supply.get("cursor")) \
 		or not _is_positive_integer(supply.get("bag_cycle")) \
@@ -4218,8 +4215,13 @@ static func _supply_cursor_valid(supply: Dictionary, allowed_bag_values: Array) 
 		or not _is_nonnegative_integer(supply.get("rng_draw_count")):
 		return false
 	var bag := supply.get("bag", []) as Array
-	if bag.is_empty() or int(supply.get("cursor", -1)) > bag.size():
+	return not bag.is_empty() and int(supply.get("cursor", -1)) <= bag.size()
+
+
+static func _supply_cursor_valid(supply: Dictionary, allowed_bag_values: Array) -> bool:
+	if not _supply_cursor_fields_valid(supply):
 		return false
+	var bag := supply.get("bag", []) as Array
 	for item in bag:
 		if not (item is String):
 			return false
@@ -4228,6 +4230,18 @@ static func _supply_cursor_valid(supply: Dictionary, allowed_bag_values: Array) 
 		if allowed_bag_values.is_empty() and not _is_stable_id(item):
 			return false
 	return true
+
+
+static func _stable_id_counts(values: Array) -> Dictionary:
+	var counts := {}
+	for value in values:
+		if not (value is String):
+			return {}
+		var count := int(counts.get(value, 0))
+		if count == 0 and not _is_stable_id(value):
+			return {}
+		counts[value] = count + 1
+	return counts
 
 
 static func _save_state_error(value: Dictionary) -> String:
