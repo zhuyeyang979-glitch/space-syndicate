@@ -63,8 +63,10 @@ func begin(session_id: String, event_sequence: int, snapshot_generation: int, vi
 	_context_packet = var_to_bytes(input[4]).duplicate()
 	_context_witness = _context_packet.duplicate()
 	if not tail_inputs.is_empty():
-		var captured := FrozenContext.detached_read_only({"snapshot": snapshot, "tail": tail_inputs})
-		if captured.is_empty():
+		# This synchronous main-thread read ends at serialization. Only independent
+		# byte buffers cross the worker boundary or survive as witnesses.
+		var captured := {"snapshot": snapshot, "tail": tail_inputs}
+		if not FrozenContext.is_detachable_data(captured):
 			return _fallback("tail_input_requires_original_synchronous_path")
 		_tail_packet = var_to_bytes(captured)
 		if _tail_packet.is_empty() or _tail_packet.size() > MAX_TAIL_PACKET_BYTES:
