@@ -157,7 +157,7 @@
   },
   {
     "path": "scripts/ui/v075/v075_interactive_card_face.gd",
-    "sha256": "96759bd1636b9c3caff6ef7bbb6f8417e323c58e34cbf93c1a3a2e5d1a3a48dc"
+    "sha256": "748ebe620ab57eed727deaa2e98a02d429c7fb4abb454fa2d2f4def1ea01eb2e"
   },
   {
     "path": "scripts/ui/v075/v075_new_game_loading_overlay.gd",

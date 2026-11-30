@@ -21,11 +21,27 @@ func set_card_data(data: Dictionary) -> void:
 	set_meta("card_face_visual_contract", _card_face_visual_contract())
 
 
+func _get_tooltip(_at_position: Vector2) -> String:
+	var host := get_parent()
+	if readable_profile_enabled() and is_instance_valid(host) and host.has_method("hand_hover_tooltip"):
+		return str(host.call("hand_hover_tooltip", tooltip_text))
+	return tooltip_text
+
+
 func _make_custom_tooltip(for_text: String) -> Object:
-	if readable_profile_enabled() and not for_text.is_empty():
+	if for_text.is_empty():
+		return null
+	if readable_profile_enabled():
 		var hint := Label.new()
 		hint.theme_type_variation = &"TooltipLabel"
 		hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var backing := StyleBoxFlat.new()
+		backing.bg_color = Color("#101824")
+		backing.content_margin_left = 6.0
+		backing.content_margin_right = 6.0
+		backing.content_margin_top = 3.0
+		backing.content_margin_bottom = 3.0
+		hint.add_theme_stylebox_override(&"normal", backing)
 		hint.text = tr("右键或 Shift+F10 查看卡牌详情", &"player_table")
 		return hint
 	var host := get_parent()

@@ -188,6 +188,16 @@ func cancel_authorized_selection_presentation(
 	return true
 
 
+func hand_hover_tooltip(authored_text: String) -> String:
+	if _selected and _hand_keyboard_inspectable() and is_instance_valid(_face) and _face.readable_profile_enabled():
+		return ""
+	return authored_text
+
+
+func _get_tooltip(_at_position: Vector2) -> String:
+	return hand_hover_tooltip(tooltip_text)
+
+
 func card_face() -> SpaceSyndicateCardFace:
 	return _face
 
