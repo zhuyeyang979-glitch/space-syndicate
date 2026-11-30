@@ -39,6 +39,15 @@ func _run() -> void:
 	if not _owner.has_method("_v076_ai_available_open_read_scope"):
 		await _finish()
 		return
+	# The fixture pauses Flow. Finish publishing the new game before its first
+	# typed action, as the normal input route does.
+	var initial_authority := _authority_bytes()
+	var ready := await _drain_publication()
+	_expect(ready, "initial new-game publication drains before the queue check")
+	_expect(_authority_bytes() == initial_authority, "initial publication preserves the new-game authority")
+	if not ready:
+		await _finish()
+		return
 	_report["source_binding"] = {}
 	for path: String in ["res://scripts/v075_runtime/v075_runtime_owner.gd", "res://scripts/v074_runtime/v074_runtime_owner.gd", "res://scripts/v073_runtime/v073_sample_runtime_owner.gd", "res://scripts/v07_semantic/v07_dbg_deck_core.gd", "res://scripts/v07_semantic/v07_asset_batch_core.gd", "res://scripts/presentation/v076_frozen_native_read_context.gd"]:
 		(_report["source_binding"] as Dictionary)[path] = FileAccess.get_sha256(path)
@@ -131,13 +140,17 @@ func _run() -> void:
 	_report["native_leaf_counters"] = _owner.call("combat_projection_performance_snapshot")
 	_intent("ui.pacing.set", {"multiplier": 0})
 	var before_drain: PackedByteArray = _authority_bytes()
+	_expect(await _drain_publication(), "original full publication FIFO drains")
+	_expect(_authority_bytes() == before_drain, "paused publication drain preserves full post-commit authority")
+	await _finish()
+
+func _drain_publication() -> bool:
 	var deadline: int = Time.get_ticks_msec() + 30000
 	while bool((_flow.call("projection_publication_snapshot") as Dictionary).get("pending", false)) and Time.get_ticks_msec() < deadline:
 		_flow.call("_process", 0.0)
 		await process_frame
-	_expect(not bool((_flow.call("projection_publication_snapshot") as Dictionary).get("pending", false)), "original full publication FIFO drains")
-	_expect(_authority_bytes() == before_drain, "paused publication drain preserves full post-commit authority")
-	await _finish()
+	return not bool((_flow.call("projection_publication_snapshot") as Dictionary).get("pending", false))
+
 
 func _plan_cases(actor: String) -> Array:
 	var projection: Dictionary = _owner.call("_dbg_projection", actor) as Dictionary

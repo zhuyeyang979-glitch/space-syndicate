@@ -3984,6 +3984,16 @@ func _v076_ai_available_asset_view(actor_id: String) -> Dictionary:
 	return actual
 
 
+func _v076_ai_available_store_deck_projection(actual: Dictionary) -> bool:
+	if not FrozenNativeContext.is_detachable_data(actual):
+		return false
+	var frozen := FrozenNativeContext.detached_read_only(actual)
+	var cards := _v075_submission_preview_cards_by_instance(frozen.get("facts", {}) as Dictionary)
+	_v076_ai_available_read_record["dbg_projection"] = frozen
+	_v076_ai_available_read_record["queued_cards"] = FrozenNativeContext.detached_read_only(cards)
+	return true
+
+
 func _v076_ai_available_queued_card(actor_id: String, card_id: String) -> Dictionary:
 	if not _v076_ai_available_scope_matches(actor_id):
 		return _card_for_queued_action(actor_id, card_id)
@@ -3995,12 +4005,8 @@ func _v076_ai_available_queued_card(actor_id: String, card_id: String) -> Dictio
 		var started_usec := Time.get_ticks_usec()
 		var actual := _dbg_projection(actor_id)
 		_record_combat_projection_performance("ai_available_scope_dbg_native", Time.get_ticks_usec() - started_usec)
-		if not FrozenNativeContext.is_detachable_data(actual):
+		if not _v076_ai_available_store_deck_projection(actual):
 			return _card_for_queued_action(actor_id, card_id)
-		var frozen := FrozenNativeContext.detached_read_only(actual)
-		var cards := _v075_submission_preview_cards_by_instance(frozen.get("facts", {}) as Dictionary)
-		_v076_ai_available_read_record["dbg_projection"] = frozen
-		_v076_ai_available_read_record["queued_cards"] = FrozenNativeContext.detached_read_only(cards)
 		cards_variant = _v076_ai_available_read_record["queued_cards"]
 	else:
 		_record_combat_projection_performance("ai_available_scope_dbg_hit", 0)
@@ -13863,7 +13869,12 @@ func _auto_available_actions(
 		if _v076_ai_available_read_scope_enabled and not _v076_ai_available_scope_matches(viewer):
 			return null
 		if hand.is_empty():
-			hand.append(_dbg_projection(viewer).get("facts", {}) as Dictionary)
+			var projection := _dbg_projection(viewer)
+			# This native filter checks the hand before pricing its queued cards.
+			# Preserve both zone orders from the same synchronous deck read.
+			if _v076_ai_available_scope_matches(viewer) and not _v076_ai_available_read_record.has("dbg_projection"):
+				_v076_ai_available_store_deck_projection(projection)
+			hand.append(projection.get("facts", {}) as Dictionary)
 		return hand[0]
 	var result := _v075_filter_available_actions(actor_id, queue, legal)
 	_v075_filter_hand_reader = previous_reader
