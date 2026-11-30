@@ -12927,6 +12927,11 @@ func _queue_target_binding(
 	}
 	if source_surface == "planet_map":
 		_map_target_binding_count += 1
+	elif source_surface == "target_rail" and _v075_card_domain(_selected_card_definition_id) == "facility":
+		var region := str(binding.get("target_region_id", ""))
+		if not region.is_empty() and region != _selected_region_id:
+			_selected_region_id = region
+			_refresh_planet_presentation()
 	_region_popup.visible = false
 	_action_status.text = BOUND_TARGET_READY_TEXT
 	_emit_playtest_event("target_bound", {
