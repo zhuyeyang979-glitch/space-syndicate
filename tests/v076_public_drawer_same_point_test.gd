@@ -42,6 +42,12 @@ func _check_drawer() -> String:
 		return "embedded map or drawer controls missing"
 	if drawer.call("_submission_overlap_mounted") or drawer.get("_resolution_window_active") or _screen.get("_current_action_mode") != "idle":
 		return "ordinary drawer unavailable"
+	var toolbar := _visible_button("PublicPanelToggle")
+	var toolbar_layout := is_instance_valid(toolbar)
+	if not drawer.is_visible_in_tree():
+		if not toolbar_layout or not await _loop_click(toolbar, "open_public_history"):
+			return "public queue toolbar"
+		await _frames(3)
 	if not panel.is_visible_in_tree() and not await _loop_click(handle, "expand_drawer"):
 		return "expand drawer"
 	await _frames(3)
@@ -49,10 +55,10 @@ func _check_drawer() -> String:
 		return "expanded panel unavailable"
 	var ids := _screen.call("_active_region_ids") as Array
 	var old_id := str(_screen.get("_selected_region_id"))
-	var point := await _covered_rim_point(map_view, panel, ids, old_id)
+	var point := await _covered_map_point(map_view, panel, ids, old_id)
 	var index := _district_under(map_view, point)
 	if index < 0 or index >= ids.size():
-		return "no covered district on the passive drawer rim"
+		return "no covered district inside the displayed public drawer, panel=%s map=%s" % [panel.get_global_rect(), map_view.get_global_rect()]
 	var camera := _drawer_camera(map_view)
 	var selected: Array[int] = []
 	map_view.district_selected.connect(func(hit: int) -> void: selected.append(hit))
@@ -62,11 +68,14 @@ func _check_drawer() -> String:
 		return "covered click did not reach the drawer"
 	if not selected.is_empty() or _screen.get("_map_region_selection_count") != count or _screen.get("_selected_region_id") != old_id:
 		return "covered click selected a region"
-	if not panel.is_visible_in_tree() or not await _loop_click(toggle, "collapse_drawer"):
+	if toolbar_layout:
+		if not toolbar.button_pressed or not await _loop_click(toolbar, "close_public_history"):
+			return "public queue toolbar close"
+	elif not await _loop_click(toggle, "collapse_drawer") or not handle.is_visible_in_tree():
 		return "collapse toggle"
 	_push_mouse_motion(point, Vector2.ZERO)
 	await _frames(3)
-	if panel.is_visible_in_tree() or not handle.is_visible_in_tree() or root.gui_get_hovered_control() != map_view:
+	if panel.is_visible_in_tree() or root.gui_get_hovered_control() != map_view:
 		return "collapsed drawer did not expose the same point"
 	if not selected.is_empty() or _screen.get("_map_region_selection_count") != count or _screen.get("_selected_region_id") != old_id:
 		return "collapse selected a region before the map click"
@@ -88,22 +97,34 @@ func _drawer_camera(map_view: SpaceSyndicatePlanetMapView) -> Array:
 		debug.view_zoom, debug.target_view_zoom, debug.globe_radius, debug.map_fingerprint]
 
 
-func _covered_rim_point(map_view: SpaceSyndicatePlanetMapView, panel: PanelContainer, ids: Array, old_id: String) -> Vector2:
+func _covered_map_point(map_view: SpaceSyndicatePlanetMapView, panel: PanelContainer, ids: Array, old_id: String) -> Vector2:
 	var overlap := panel.get_global_rect().intersection(map_view.get_global_rect()).intersection(root.get_visible_rect())
-	var middle := roundi(map_view.get_global_rect().get_center().y)
-	for row in range(0, ceili(overlap.size.y), 5):
-		for y in [middle - row, middle + row]:
-			var point := Vector2(roundf(overlap.position.x + 3.0), float(y))
-			if not overlap.grow(-2.0).has_point(point):
-				continue
+	# The nested panel can be wider than the visible public window. Only pixels
+	# inside every clipping ancestor can receive its passive background.
+	var ancestor := panel.get_parent()
+	while ancestor is Control:
+		var control := ancestor as Control
+		if control.clip_contents:
+			overlap = overlap.intersection(control.get_global_rect())
+		ancestor = ancestor.get_parent()
+	var middle := roundi(overlap.get_center().y)
+	for y in range(middle - floori(overlap.size.y * 0.4), middle + floori(overlap.size.y * 0.4) + 1, 12):
+		for x in range(floori(overlap.end.x - 3.0), ceili(overlap.position.x + 2.0), -8):
+			var point := Vector2(x, y)
 			var index := _district_under(map_view, point)
 			if index < 0 or index >= ids.size() or str(ids[index]).is_empty() or str(ids[index]) == old_id:
 				continue
+			var map_point := map_view.get_global_transform_with_canvas().affine_inverse() * point
+			if map_view._district_for_click_position(map_point) != index:
+				continue
 			_push_mouse_motion(point, Vector2.ZERO)
 			await process_frame
-			var hover := root.gui_get_hovered_control()
-			if hover == panel or (hover is MarginContainer and hover.get_parent() == panel):
-				return point
+			var receiver := root.gui_get_hovered_control()
+			if receiver == null or (receiver != panel and not panel.is_ancestor_of(receiver)):
+				continue
+			if receiver is BaseButton or receiver is Range or receiver is LineEdit:
+				continue
+			return point
 	return Vector2(-1, -1)
 
 

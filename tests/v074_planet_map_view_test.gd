@@ -70,6 +70,8 @@ func _run() -> void:
 	Support.add_failure(failures, applied, "authoritative payload did not apply")
 	checks += 1
 	Support.add_failure(failures, int(view.get("districts").size()) == 16, "view district count mismatch")
+	checks += 1
+	Support.add_failure(failures, _displaced_badge_selects_its_region(view), "visible displaced badge lost its named district or altered sphere geometry")
 	var layout_failures := await _validate_test_host_layouts(host, view)
 	failures.append_array(layout_failures)
 	print(
@@ -186,6 +188,27 @@ func _run() -> void:
 	host.queue_free()
 	await process_frame
 	Support.print_result("V074_PLANET_MAP_VIEW_TEST", checks, failures, self)
+
+
+# Isolate the same visual condition seen in the compact Main: the badge is
+# inside the map control, but there is no sphere district underneath its text.
+func _displaced_badge_selects_its_region(view: Control) -> bool:
+	var labels := view.get("_sceneized_district_nodes") as Array
+	for index in labels.size():
+		var badge := labels[index] as Control
+		if not is_instance_valid(badge) or not badge.is_visible_in_tree():
+			continue
+		var original := badge.position
+		var corner := Vector2(12.0, view.size.y - badge.size.y - 8.0)
+		var point := corner + badge.size * 0.5
+		if int(view.call("_district_for_click_position", point)) != -1:
+			continue
+		badge.position = corner
+		var hit := int(view.call("_district_for_click_position", point))
+		var ground := int(view.call("get_district_at_control_position", point))
+		badge.position = original
+		return hit == index and ground == -1 and int(view.call("_district_for_click_position", point)) == -1
+	return false
 
 
 func _validate_test_host_layouts(host: Control, view: Control) -> Array:

@@ -633,6 +633,21 @@ func v074_planet_debug_snapshot() -> Dictionary:
 	}
 
 
+func _district_for_click_position(control_position: Vector2) -> int:
+	if Rect2(Vector2.ZERO, size).has_point(control_position):
+		var point := get_global_transform() * control_position
+		# A label may sit outside its polygon. Read the visible badges in draw order.
+		var count := mini(districts.size(), _sceneized_district_nodes.size())
+		for index in range(count - 1, -1, -1):
+			var label := _sceneized_district_nodes[index] as Control
+			if not is_instance_valid(label) or not label.is_visible_in_tree():
+				continue
+			var local_point := label.get_global_transform().affine_inverse() * point
+			if Rect2(Vector2.ZERO, label.size).has_point(local_point):
+				return index
+	return super._district_for_click_position(control_position)
+
+
 func get_district_at_control_position(control_position: Vector2) -> int:
 	if not _v074_authoritative_surface.is_empty():
 		return _v074_authoritative_district_at_control_position(control_position)
@@ -1842,6 +1857,9 @@ func _sceneized_nonselected_labels_compact() -> bool:
 func _district_label_positions(compact_nonselected: bool, city_positions: Dictionary, city_compact: bool) -> Dictionary:
 	var result := {}
 	var occupied: Array[Rect2] = []
+	if is_instance_valid(scale_hint) and scale_hint.is_visible_in_tree():
+		var hint_to_map := get_global_transform().affine_inverse() * scale_hint.get_global_transform()
+		occupied.append(hint_to_map * Rect2(Vector2.ZERO, scale_hint.size))
 	# Keep built facilities legible during camera movement and in the settled view.
 	# Labels already search for the nearest free space around their own region.
 	var marker_size := SpaceSyndicatePlanetCityMarker.COMPACT_SIZE if city_compact else SpaceSyndicatePlanetCityMarker.DETAIL_SIZE
