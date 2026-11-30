@@ -8793,7 +8793,8 @@ func _begin_v076_captured_projection_job(sequence: int, record: Dictionary) -> b
 	var admitted: Dictionary = job.call(
 		"begin", record["session_id"], sequence, record["generation"],
 		record["viewer_id"], initial_inputs["map_receipt"],
-		initial_inputs["public_facilities"], initial_inputs["legal_actions"], record["snapshot"], record["tail_inputs"]
+		initial_inputs["public_facilities"], initial_inputs["legal_actions"], record["snapshot"], record["tail_inputs"],
+		_player_map_adapters.get(record["viewer_id"]) as RefCounted
 	) as Dictionary
 	if str(admitted.get("status", "")) == "pending":
 		record["input_witness"] = job.call("admitted_input_witness") as PackedByteArray

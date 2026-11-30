@@ -7,6 +7,30 @@ const MapSource := preload("res://scripts/v074/player/v074_player_map_projection
 const SnapshotTail := preload("res://scripts/presentation/v076_player_snapshot_tail.gd")
 const FrozenContext := preload("res://scripts/presentation/v076_frozen_native_read_context.gd")
 const MAX_TAIL_PACKET_BYTES := 32 * 1024 * 1024
+const JOINED_MAP_META := &"v076_joined_map_memo"
+
+# This proof belongs to one actually joined producer. A later job has to name
+# that same live adapter and present the exact next publication token and input.
+# The active adapter owns the proof; the proof retains no adapter or scene.
+class JoinedMapMemo:
+	extends RefCounted
+	var _scope: PackedByteArray
+	var _input: PackedByteArray
+	var _model: PackedByteArray
+
+	func _init(session_id: String, viewer_id: String, sequence: int, adapter: RefCounted, input: PackedByteArray) -> void:
+		_scope = var_to_bytes([session_id, viewer_id, sequence, adapter.get_instance_id()])
+		_input = input.duplicate()
+		_model = (adapter.get("_read_model_verified_packet") as PackedByteArray).duplicate()
+
+	func copy_for(session_id: String, viewer_id: String, next_sequence: int, adapter: RefCounted, input: PackedByteArray) -> PackedByteArray:
+		if _scope != var_to_bytes([session_id, viewer_id, next_sequence - 1, adapter.get_instance_id()]) \
+				or input != _input or input != adapter.get("_read_memo_input_bytes") \
+				or not adapter.call("_read_model_packet_intact") or _model.is_empty() \
+				or _model != adapter.get("_read_memo_output_bytes") or _model != adapter.get("_read_model_packet"):
+			return PackedByteArray()
+		return _model.duplicate()
+
 var _tail_packet := PackedByteArray()
 var _tail_witness := PackedByteArray()
 var _completed_snapshot_packet := PackedByteArray()
@@ -29,9 +53,11 @@ var _lease_taken: bool = false
 var _finished_adapter: RefCounted
 var _finished_outcome: Dictionary = {}
 var _admission_usec: int = 0
+var _previous_map_offered := false
+var _previous_map_reused := false
 
 
-func begin(session_id: String, event_sequence: int, snapshot_generation: int, viewer_id: String, map_receipt: Dictionary, public_facilities: Array, legal_actions: Array, snapshot: Dictionary = {}, tail_inputs: Dictionary = {}) -> Dictionary:
+func begin(session_id: String, event_sequence: int, snapshot_generation: int, viewer_id: String, map_receipt: Dictionary, public_facilities: Array, legal_actions: Array, snapshot: Dictionary = {}, tail_inputs: Dictionary = {}, published_adapter: RefCounted = null) -> Dictionary:
 	if _begun:
 		return _fallback("job_already_begun")
 	_begun = true
@@ -74,10 +100,16 @@ func begin(session_id: String, event_sequence: int, snapshot_generation: int, vi
 		_tail_witness = _tail_packet.duplicate()
 	elif not snapshot.is_empty():
 		return _fallback("tail_input_registration_missing")
+	var previous_model := PackedByteArray()
+	if published_adapter != null and published_adapter.get_script() == MapSource and published_adapter.has_meta(JOINED_MAP_META):
+		var memo := published_adapter.get_meta(JOINED_MAP_META) as JoinedMapMemo
+		if memo != null:
+			previous_model = memo.copy_for(session_id, viewer_id, event_sequence, published_adapter, packet)
+	_previous_map_offered = not previous_model.is_empty()
 	_thread = Thread.new()
 	# Bound packet is independent from each main-thread witness. Worker returns
 	# through Thread only, never writing a result field polled by the main thread.
-	var error: int = _thread.start(_build_worker.bind(packet.duplicate(), _tail_packet.duplicate()))
+	var error: int = _thread.start(_build_worker.bind(packet.duplicate(), _tail_packet.duplicate(), previous_model))
 	if error != OK:
 		_thread = null
 		return _fallback("worker_start_failed")
@@ -107,7 +139,8 @@ func finish(expected_session_id: String, expected_event_sequence: int, expected_
 	var current_context := _current_context_bytes()
 	if current_context.is_empty() or current_context != _context_witness:
 		return _fallback("validator_context_changed")
-	if not (returned is Array) or (returned as Array).size() != (7 if _tail_packet.is_empty() else 10):
+	var expected_fields := (7 if _tail_packet.is_empty() else 10) + int(_previous_map_offered)
+	if not (returned is Array) or (returned as Array).size() != expected_fields:
 		return _fallback("worker_return_shape_invalid")
 	var output: Array = returned as Array
 	var adapter: RefCounted = output[0] as RefCounted
@@ -149,6 +182,10 @@ func finish(expected_session_id: String, expected_event_sequence: int, expected_
 			return _fallback("worker_tail_output_budget_invalid")
 		_completed_snapshot_witness = _completed_snapshot_packet.duplicate()
 		worker_tail_usec = int(output[9])
+	if _previous_map_offered:
+		if not (output.back() is bool):
+			return _fallback("worker_return_shape_invalid")
+		_previous_map_reused = output.back()
 	_finished_adapter = adapter
 	_finished_outcome = {"status": "ready", "fallback_required": false, "session_id": _session_id, "event_sequence": _event_sequence, "snapshot_generation": _snapshot_generation, "viewer_id": _viewer_id, "projection": projection.duplicate(true), "read_model_identity": identity.duplicate(true), "full_worker_validation": worker_report.duplicate(true), "admission_usec": _admission_usec, "worker_usec": int(output[5]), "worker_full_validation_usec": int(output[6]), "join_and_proof_usec": Time.get_ticks_usec() - joined_at, "input_bytes": _input_witness.size(), "exact_input_witness_verified": true, "context_bytes": _context_witness.size(), "exact_context_witness_verified": true}
 	if not _tail_packet.is_empty():
@@ -169,6 +206,7 @@ func take_finished_adapter() -> RefCounted:
 	_lease_taken = true
 	var adapter := _finished_adapter
 	_finished_adapter = null
+	adapter.set_meta(JOINED_MAP_META, JoinedMapMemo.new(_session_id, _viewer_id, _event_sequence, adapter, _input_witness))
 	return adapter
 
 
@@ -226,7 +264,7 @@ static func _current_context_bytes() -> PackedByteArray:
 	return var_to_bytes(context)
 
 
-static func _build_worker(packet: PackedByteArray, tail_packet: PackedByteArray = PackedByteArray()) -> Array:
+static func _build_worker(packet: PackedByteArray, tail_packet: PackedByteArray = PackedByteArray(), previous_model: PackedByteArray = PackedByteArray()) -> Array:
 	var began := Time.get_ticks_usec()
 	# Objects remain disabled by the one-argument bytes_to_var API. Only the
 	# bound packet admitted by the main thread reaches this one-shot worker.
@@ -251,10 +289,27 @@ static func _build_worker(packet: PackedByteArray, tail_packet: PackedByteArray 
 			return []
 		completed_snapshot = completed["snapshot"]
 		tail_usec = int(completed["worker_tail_usec"])
-	var adapter: RefCounted = MapSource.new()
-	# Preserve fresh original input AND output gates; this initial vertical
-	# does not skip duplicate worker admission for an opaque trusted boolean.
-	var projection: Dictionary = adapter.call("adapt", input[0], input[1], input[2], input[3]) as Dictionary
+	var adapter := MapSource.new()
+	var restored := false
+	if not previous_model.is_empty():
+		var previous: Variant = bytes_to_var(previous_model)
+		if previous is Array and previous.size() == 3 and previous[0] is Dictionary and previous[1] is Dictionary and previous[2] is Array:
+			# Re-run the adapter's normal output type/size gate. Only bytes from the
+			# just-published, input-matched producer reach this private worker call.
+			var installed := adapter._install_read_model(previous)
+			if not installed.is_empty() and installed == previous_model:
+				adapter._read_memo_input_bytes = packet.duplicate()
+				adapter._read_memo_output_bytes = installed.duplicate()
+				restored = true
+		if not restored:
+			adapter = MapSource.new()
+	var projection := adapter.adapt(input[0], input[1], input[2], input[3])
+	if restored and (projection.is_empty() or adapter._read_model_generation != 1):
+		# The fresh input gate declined the memo. Use an ordinary first-generation
+		# producer so even the published generation matches a cold start.
+		adapter = MapSource.new()
+		projection = adapter.adapt(input[0], input[1], input[2], input[3])
+		restored = false
 	var validation_began := Time.get_ticks_usec()
 	var full_report: Dictionary = MapSource.validation_report(projection)
 	var validation_usec := Time.get_ticks_usec() - validation_began
@@ -265,6 +320,8 @@ static func _build_worker(packet: PackedByteArray, tail_packet: PackedByteArray 
 		result.append(completed_snapshot)
 		result.append(tail_packet.duplicate())
 		result.append(tail_usec)
+	if not previous_model.is_empty():
+		result.append(restored)
 	return result
 
 
