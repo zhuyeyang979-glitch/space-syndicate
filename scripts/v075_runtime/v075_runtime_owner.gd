@@ -3613,6 +3613,10 @@ func legal_card_actions(actor_id: String) -> Array:
 	if not _combat_initialized or _phase != "submission" or not _player_ids.has(actor_id):
 		return super.legal_card_actions(actor_id)
 	var facts := _dbg_projection(actor_id).get("facts", {}) as Dictionary
+	return _v075_build_legal_card_actions(actor_id, facts)
+
+
+func _v075_build_legal_card_actions(actor_id: String, facts: Dictionary) -> Array:
 	var result := _facility_actions_for_projected_hand(actor_id, facts)
 	for card_variant in facts.get("hand", []) as Array:
 		var card := card_variant as Dictionary
@@ -7596,9 +7600,36 @@ func _combat_timed_player_snapshot_body(viewer_id: String, capture_map: bool = f
 	return snapshot
 
 
+func _fill_ai_canonical_card_sources(
+	actor_id: String, legal_action_source: Dictionary, own_card_source: Dictionary
+) -> void:
+	if not _combat_initialized or _phase != "submission" or not _player_ids.has(actor_id) \
+			or _v075_submission_legal_actions_cache.has(actor_id) \
+			or not _v075_can_share_native_hand_projection(actor_id) \
+			or not is_instance_valid(_combat_owner) or _combat_owner.get_script() != V075CombatRuntimeOwner:
+		super._fill_ai_canonical_card_sources(actor_id, legal_action_source, own_card_source)
+		return
+	# Both adapter inputs describe this actor's hand during one synchronous read.
+	var started := Time.get_ticks_usec()
+	var facts := _dbg_projection(actor_id).get("facts", {}) as Dictionary
+	if facts.is_empty():
+		super._fill_ai_canonical_card_sources(actor_id, legal_action_source, own_card_source)
+		return
+	var options := _v075_build_legal_card_actions(actor_id, facts)
+	legal_action_source["authorized_legal_actions"] = _v075_ai_facility_action_rows(options)
+	_record_ai_observation_source_performance("ai_canonical_legal_actions", Time.get_ticks_usec() - started)
+	started = Time.get_ticks_usec()
+	own_card_source["own_cards"] = _v075_ai_facility_card_rows(facts)
+	_record_ai_observation_source_performance("ai_canonical_own_cards", Time.get_ticks_usec() - started)
+
+
 func _ai_legal_actions(actor_id: String) -> Array:
+	return _v075_ai_facility_action_rows(legal_card_actions(actor_id))
+
+
+func _v075_ai_facility_action_rows(options: Array) -> Array:
 	var result: Array = []
-	for option_variant in legal_card_actions(actor_id):
+	for option_variant in options:
 		var option := option_variant as Dictionary
 		if str(option.get("action_domain", "facility")) in [
 			"monster",
@@ -7622,6 +7653,10 @@ func _ai_legal_actions(actor_id: String) -> Array:
 
 func _ai_own_cards(actor_id: String) -> Array:
 	var facts := _dbg_projection(actor_id).get("facts", {}) as Dictionary
+	return _v075_ai_facility_card_rows(facts)
+
+
+func _v075_ai_facility_card_rows(facts: Dictionary) -> Array:
 	var result: Array = []
 	for card_variant in facts.get("hand", []) as Array:
 		var card := card_variant as Dictionary

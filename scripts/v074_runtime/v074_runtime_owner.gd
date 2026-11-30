@@ -1330,17 +1330,12 @@ func _canonical_ai_observation(actor_id: String) -> Dictionary:
 		"schema_version": 1,
 		"source_revision": maxi(1, _batch_number),
 	}
-	observation_source_started_usec = Time.get_ticks_usec()
-	legal_action_source["authorized_legal_actions"] = _ai_legal_actions(actor_id)
-	_record_ai_observation_source_performance("ai_canonical_legal_actions", Time.get_ticks_usec() - observation_source_started_usec)
 	var own_card_source := {
 		"schema_version": 1,
 		"source_revision": maxi(1, _batch_number),
 		"viewer_id": actor_id,
 	}
-	observation_source_started_usec = Time.get_ticks_usec()
-	own_card_source["own_cards"] = _ai_own_cards(actor_id)
-	_record_ai_observation_source_performance("ai_canonical_own_cards", Time.get_ticks_usec() - observation_source_started_usec)
+	_fill_ai_canonical_card_sources(actor_id, legal_action_source, own_card_source)
 	observation_source_started_usec = Time.get_ticks_usec()
 	var observation := adapter.call(
 		"adapt",
@@ -1356,6 +1351,18 @@ func _canonical_ai_observation(actor_id: String) -> Dictionary:
 		return {}
 	_canonical_ai_observation_count += 1
 	return observation
+
+func _fill_ai_canonical_card_sources(
+	actor_id: String, legal_action_source: Dictionary, own_card_source: Dictionary
+) -> void:
+	var observation_source_started_usec := Time.get_ticks_usec()
+	legal_action_source["authorized_legal_actions"] = _ai_legal_actions(actor_id)
+	_record_ai_observation_source_performance("ai_canonical_legal_actions", Time.get_ticks_usec() - observation_source_started_usec)
+	own_card_source["source_revision"] = maxi(1, _batch_number)
+	observation_source_started_usec = Time.get_ticks_usec()
+	own_card_source["own_cards"] = _ai_own_cards(actor_id)
+	_record_ai_observation_source_performance("ai_canonical_own_cards", Time.get_ticks_usec() - observation_source_started_usec)
+
 
 func _public_facility_slots() -> Array:
 	if _facility_state.is_empty():

@@ -27,7 +27,9 @@ class RuntimeHarness extends V075RuntimeOwner:
 		return {}
 
 	func configure_assets(actor_id: String, assets: Dictionary) -> void:
-		_asset_state = {"players": {actor_id: {"assets": assets.duplicate(true)}}}
+		_asset_state = AssetCore.create_state(
+			"batch.ai.policy", [actor_id], [actor_id], {actor_id: assets}
+		)
 
 	func canonical_facility_actions(actor_id: String) -> Array:
 		return _ai_legal_actions(actor_id)
@@ -100,7 +102,33 @@ func _init() -> void:
 	call_deferred("_run")
 
 
+class ChangingSource extends V075RuntimeOwner:
+	var calls: Array[String] = []
+
+	func _ai_legal_actions(actor: String) -> Array:
+		calls.append("legal/" + actor)
+		_batch_number += 1
+		return [{"source":"custom legal"}]
+
+	func _ai_own_cards(actor: String) -> Array:
+		calls.append("own/" + actor)
+		return [{"source":"custom hand"}]
+
+
+func _test_custom_canonical_card_sources() -> void:
+	var inherited := ChangingSource.new()
+	var legal := {"schema_version":1,"source_revision":1}
+	var own := {"schema_version":1,"source_revision":1,"viewer_id":ACTOR_ID}
+	inherited.set("_batch_number", 7)
+	inherited.call("_fill_ai_canonical_card_sources", ACTOR_ID, legal, own)
+	_expect(inherited.calls == ["legal/" + ACTOR_ID, "own/" + ACTOR_ID], "custom dispatch retains original actor and read order")
+	_expect(legal["authorized_legal_actions"] == [{"source":"custom legal"}], "custom legal source is retained")
+	_expect(own["own_cards"] == [{"source":"custom hand"}] and own["source_revision"] == 8, "custom card source keeps the revision after the legal read")
+	inherited.free()
+
+
 func _run() -> void:
+	_test_custom_canonical_card_sources()
 	var runtime := RuntimeHarness.new()
 	root.add_child(runtime)
 	_test_zero_asset_projection_is_present(runtime)
@@ -113,6 +141,7 @@ func _run() -> void:
 		runtime.initial_combat_slot_open(ACTOR_ID),
 		"first visible combat opportunity opens before settlement pacing closes"
 	)
+	runtime.free()
 	_finish()
 
 
@@ -240,12 +269,14 @@ func _test_owned_combat_card_reserves_its_action_assets(
 	assets["commerce"] = 2
 	var facility_card := {
 		"instance_id": "dbg.player.ai.1.000010",
+		"definition_id": "facility.factory.commerce.rank_1",
 		"card_type": "factory",
 		"primary_color": "commerce",
 		"primary_asset_cost": 1,
 	}
 	var military_card := {
 		"instance_id": "dbg.player.ai.1.000011",
+		"definition_id": "military.planetary_defense_force.commerce.rank_1",
 		"card_type": "military.planetary_defense_force",
 		"primary_color": "commerce",
 		"primary_asset_cost": 2,
@@ -255,6 +286,10 @@ func _test_owned_combat_card_reserves_its_action_assets(
 		"discard": [],
 	}
 	runtime.configure_assets(ACTOR_ID, assets)
+	var state: Dictionary = runtime.get("_asset_state")
+	var available_before := AssetCore.monster_skill_available_asset_view(state, ACTOR_ID)
+	_expect(available_before.get("own_available_assets") == assets, "fixture exposes six funded asset colors for its actor")
+	_expect(AssetCore.monster_skill_available_asset_view({"players": {ACTOR_ID: {"assets": assets}}}, ACTOR_ID).is_empty(), "partial asset states remain invalid")
 	var facility_option := {
 		"option_id": "option.facility",
 		"card_instance_id": facility_card.get("instance_id"),
@@ -281,7 +316,7 @@ func _test_owned_combat_card_reserves_its_action_assets(
 		"AI preserves the owned combat card cost and can queue that combat action"
 	)
 	_expect(
-		int(assets.get("commerce", -1)) == 2,
+		AssetCore.monster_skill_available_asset_view(state, ACTOR_ID) == available_before,
 		"combat asset reservation policy does not mutate production assets"
 	)
 
@@ -439,6 +474,7 @@ func _test_rank_one_owner_pursues_one_natural_upgrade(
 	runtime.configure_assets(actor_id, reserve_assets)
 	var facility_card := {
 		"instance_id": "dbg.player.ai.2.facility.life",
+		"definition_id": "facility.factory.life.rank_1",
 		"card_type": "factory",
 		"primary_color": "life",
 		"primary_asset_cost": 1,
