@@ -23,11 +23,20 @@ func _run() -> void:
 
 
 func _verify_local_and_adjacent_only() -> void:
+	var missing := SUPPORT.region("region.missing", ["region.source"])
+	missing.erase("terrain_id")
+	var null_terrain := SUPPORT.region("region.null", ["region.source"])
+	null_terrain["terrain_id"] = null
 	var regions := [
 		SUPPORT.region("region.source", ["region.adjacent"], "land"),
 		SUPPORT.region("region.adjacent", ["region.source", "region.second"], "land"),
 		SUPPORT.region("region.second", ["region.adjacent"], "land"),
 		SUPPORT.region("region.sea", ["region.source"], "sea"),
+		SUPPORT.region("region.unknown", ["region.source"], "unknown"),
+		SUPPORT.region("region.blank", ["region.source"], ""),
+		SUPPORT.region("region.coast", ["region.source"], "coast"),
+		missing,
+		null_terrain,
 	]
 	var factory := SUPPORT.facility("factory.source", "region.source", "factory", 0)
 	var fixture := SUPPORT.create_fixture(self, regions, [factory], [])
@@ -52,6 +61,8 @@ func _verify_local_and_adjacent_only() -> void:
 	_expect(trade_kinds.has("ambient_local_consumption") and trade_kinds.has("ambient_adjacent_land_consumption"), "both ambient receipt kinds are committed")
 	_expect(consuming_regions.has("region.source") and consuming_regions.has("region.adjacent") and not consuming_regions.has("region.second") and not consuming_regions.has("region.sea"), "GDP belongs only to eligible consuming regions")
 	var save: Dictionary = flow.call("to_save_data")
+	for id in ["region.unknown", "region.blank", "region.coast", "region.missing", "region.null"]:
+		_expect(not consuming_regions.has(id), "adjacent consumer without confirmed land receives no unit or GDP: " + str(id))
 	var ambient_remainders: Dictionary = save.get("ambient_rate_remainders", {})
 	_expect(ambient_remainders.size() >= 46 * regions.size(), "every active commodity has an ambient fixed-point claim in every live region")
 	_expect(not JSON.stringify(save).contains("ambient_backlog"), "ambient unmet demand is never persisted as backlog")

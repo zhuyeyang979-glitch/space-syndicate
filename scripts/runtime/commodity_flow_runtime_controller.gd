@@ -1953,8 +1953,9 @@ func _region_is_live(region: Dictionary) -> bool:
 
 
 func _region_is_land(region: Dictionary) -> bool:
-	var terrain_id := str(region.get("terrain_id", "")).to_lower()
-	return not (terrain_id.contains("water") or terrain_id.contains("ocean") or terrain_id.contains("sea"))
+	# The world plan publishes land or ocean. Missing terrain cannot authorize a cross-region consumer.
+	var terrain: Variant = region.get("terrain_id")
+	return terrain is String and (terrain as String).strip_edges().to_lower() == "land"
 
 
 func _proportional_cap_by_key(requested_by_key: Dictionary, capacity: int) -> Dictionary:
