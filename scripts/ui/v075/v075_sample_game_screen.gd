@@ -8111,10 +8111,10 @@ func _refresh_hand() -> void:
 		facts.get("commodity_inventory_count", (facts.get("commodity_inventory", []) as Array).size())
 	)
 	if _active_hand_category == "commodity":
-		dock_title.text = "商品库存 %d/5 · %s" % [
-			commodity_count,
-			"配置占普通行动槽" if _commodity_candidate_enabled() else "独立库存",
-		]
+		var inventory_title := tr("商品库存 %d/5 · 独立库存", &"owned_goods")
+		if _commodity_candidate_enabled():
+			inventory_title = tr("商品库存 %d/5 · 配置占普通行动槽", &"owned_goods")
+		dock_title.text = inventory_title % commodity_count
 	else:
 		dock_title.text = tr("你的手牌 · %d", &"player_table") % hand_count
 	if _active_hand_category == "commodity":
@@ -10207,7 +10207,7 @@ func _refresh_phase() -> void:
 	var merge_blocked := _merge_input_blocked(publication_pending)
 	if _active_hand_category == "commodity":
 		_merge_button.disabled = not _commodity_merge_phase_reason().is_empty() or merge_blocked
-		_merge_button.text = "商品合成"
+		_merge_button.text = tr("商品合成", &"owned_goods")
 	else:
 		if not _v075_snapshot.is_empty():
 			_merge_button.disabled = not _normal_merge_available() or merge_blocked

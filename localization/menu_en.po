@@ -2718,6 +2718,18 @@ msgid "轨迹墨水"
 msgstr "Trajectory Ink"
 
 msgctxt "owned_goods"
+msgid "商品库存 %d/5 · 独立库存"
+msgstr "Goods inventory %d/5 · Separate slots"
+
+msgctxt "owned_goods"
+msgid "商品库存 %d/5 · 配置占普通行动槽"
+msgstr "Goods inventory %d/5 · Installing uses an action slot"
+
+msgctxt "owned_goods"
+msgid "商品合成"
+msgstr "Merge goods"
+
+msgctxt "owned_goods"
 msgid "库存"
 msgstr "Inventory"
 
