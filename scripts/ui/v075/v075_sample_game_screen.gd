@@ -573,6 +573,7 @@ var _military_pending_id := ""
 var _v076_buffered_action_context_by_intent: Dictionary = {}
 # Unconfirmed facility choice; never an authority command.
 var _v076_facility_target_context: Dictionary = {}
+var _keyboard_target_focus: Dictionary = {}
 var _v076_facility_target_generation := 0
 var _v076_facility_target_resume_scheduled := false
 var _starter_target_card_id := ""
@@ -2153,6 +2154,8 @@ func _process(delta: float) -> void:
 		elif _current_action_mode in ["purchase", "commodity_merge"]:
 			_update_current_action_panel()
 	_poll_v076_facility_target_context()
+	if not _keyboard_target_focus.is_empty():
+		_update_keyboard_target_focus()
 	if _v076_ui_process_cpu_profile_enabled:
 		_record_v076_projection_section("frame_screen_publication_target_gate", Time.get_ticks_usec() - process_section_started_usec)
 		process_section_started_usec = Time.get_ticks_usec()
@@ -10706,6 +10709,8 @@ func _shortcut_input(event: InputEvent) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if not _keyboard_target_focus.is_empty() and event.is_pressed() and not event.is_echo():
+		_keyboard_target_focus.clear()
 	if not _keyboard_withdraw_return.is_empty() and event.is_pressed() and not event.is_echo():
 		_keyboard_withdraw_return.clear()
 	_withdraw_accept_button_id = 0
@@ -12854,22 +12859,41 @@ func _queue_option_binding(
 
 
 func _on_virtual_target_binding_requested(binding: Dictionary) -> void:
+	# A search field submits on Enter even if the last pointer click hid its focus ring.
+	var source := get_viewport().gui_get_focus_owner()
+	var from_keyboard := source != null and _virtual_target_rail.is_ancestor_of(source) and (source is LineEdit or source.has_focus(true))
+	_keyboard_target_focus = {}
 	super._on_virtual_target_binding_requested(binding)
-	var focused := get_viewport().gui_get_focus_owner()
-	if focused != null and focused.has_focus(true) and _virtual_target_rail.is_ancestor_of(focused):
-		# Finish handling the target-selection key before the confirm button gains focus.
-		_finish_keyboard_target_choice.call_deferred(focused.get_instance_id(), binding)
+	if from_keyboard and not binding.is_empty() and _current_action_source_surface == "target_rail" and _pending_confirm_binding == binding:
+		_keyboard_target_focus = {
+			"source": source.get_instance_id(), "binding": binding.duplicate(true),
+			"match": _v075_snapshot.get("match_id"), "batch": _v075_snapshot.get("batch_number"),
+		}
+		_update_keyboard_target_focus.call_deferred()
 
 
-func _finish_keyboard_target_choice(source_id: int, binding: Dictionary) -> void:
-	var focused := get_viewport().gui_get_focus_owner()
-	if focused == null or focused.get_instance_id() != source_id or not focused.has_focus(true):
+func _update_keyboard_target_focus() -> void:
+	if _keyboard_target_focus.is_empty():
 		return
-	if not _virtual_target_rail.is_visible_in_tree() or binding.is_empty() \
-			or _current_action_mode != "card_play" or _current_action_source_surface != "target_rail" \
-			or _pending_confirm_binding != binding or _current_action_confirm_button.disabled \
-			or not _current_action_confirm_button.is_visible_in_tree():
+	var source := get_viewport().gui_get_focus_owner()
+	var original: Dictionary = _keyboard_target_focus["binding"]
+	if source == null or source.get_instance_id() != int(_keyboard_target_focus["source"]) \
+			or not _table_keyboard_shortcuts_allowed() or not _virtual_target_rail.is_visible_in_tree() or _virtual_target_rail.call("is_collapsed") \
+			or _v075_snapshot.get("match_id") != _keyboard_target_focus["match"] or _v075_snapshot.get("batch_number") != _keyboard_target_focus["batch"] \
+			or _v075_snapshot.get("phase") != "submission" or _current_action_mode != "card_play" or _current_action_source_surface != "target_rail" \
+			or _selected_card_id != str(original.get("card_instance_id", "")) or _action_submission_pending:
+		_keyboard_target_focus = {}
 		return
+	if original != _pending_confirm_binding and (_v075_card_domain(_selected_card_definition_id) != "facility" or not _same_v076_facility_target_commitment(original, _pending_confirm_binding)):
+		_keyboard_target_focus = {}
+		return
+	if not _current_action_confirm_button.is_visible_in_tree() or _current_action_confirm_button.disabled:
+		# The publication fence can clear one frame before the button refreshes.
+		return
+	# Keep the target-selection press and its release on the original control.
+	if Input.is_action_pressed("ui_accept"):
+		return
+	_keyboard_target_focus = {}
 	_virtual_target_rail.call("set_collapsed", true)
 	_current_action_confirm_button.grab_focus()
 
