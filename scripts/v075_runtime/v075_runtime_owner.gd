@@ -4035,7 +4035,8 @@ func _v075_submission_asset_plan_with_available(
 	var actions: Array = []
 	var known_card_ids := {}
 	var read_live_cards := preview_cards_by_instance == null and pending.size() > 1 \
-			and _phase == "submission" and _v075_can_share_native_hand_projection(actor_id)
+			and _phase == "submission" and _v076_ai_available_read_scope.is_empty() \
+			and _v076_ai_available_read_record.is_empty() and _v075_has_native_hand_source(actor_id)
 	for index in range(pending.size()):
 		if not pending[index] is Dictionary:
 			return {"accepted": false, "reason_code": "submission_card_identity_invalid"}

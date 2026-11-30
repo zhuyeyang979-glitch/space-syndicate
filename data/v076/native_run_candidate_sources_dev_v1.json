@@ -265,7 +265,7 @@
   },
   {
     "path": "scripts/v075_runtime/v075_runtime_owner.gd",
-    "sha256": "3cd2e253fe1b2b2514bc507bea591d7cb3e2d0681b7c12cb45a499ea28bd9512"
+    "sha256": "49545fe59016660fc5cadc3e7c0504ea926f564e04682d179bfe4be3db64dc6c"
   },
   {
     "path": "scripts/v075/ai/v075_combat_ai_adapter.gd",
