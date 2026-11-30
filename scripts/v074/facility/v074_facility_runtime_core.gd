@@ -226,6 +226,23 @@ static func validation_report_with_context(state: Variant, read_context: Diction
 	return {"valid": reason.is_empty(), "reason_code": "none" if reason.is_empty() else reason}
 
 
+# Every slot is validated against the same optional read context. Keep the
+# context check local to this call, including for mutable or foreign inputs.
+static func locked_target_slots_valid(targets: Dictionary, current_slots: Dictionary, read_context: Variant = null) -> bool:
+	var warehouse_context: Variant = null
+	if read_context != null:
+		if not _read_context_valid(read_context):
+			return false
+		warehouse_context = (read_context as Dictionary)["warehouse_context"]
+	for key: Variant in targets:
+		var slot: Variant = targets[key]
+		if not (slot is Dictionary) or not _slot_error(slot as Dictionary, warehouse_context).is_empty():
+			return false
+		if not current_slots.has((slot as Dictionary)["slot_id"]):
+			return false
+	return true
+
+
 static func slot_validation_report_with_context(slot: Variant, read_context: Dictionary) -> Dictionary:
 	if not _read_context_valid(read_context):
 		return {"valid": false, "reason_code": "facility_read_context_invalid"}

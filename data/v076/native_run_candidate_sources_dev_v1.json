@@ -245,7 +245,7 @@
   },
   {
     "path": "scripts/v074/facility/v074_facility_runtime_core.gd",
-    "sha256": "30a5bf10275113db848f71acb9c7407d1a0fc56809a1fae82c74cd65790a031f"
+    "sha256": "4c5c5fd0b534e3cefeeeb48addd101501fc64399438d98956b5e56b545bb5930"
   },
   {
     "path": "scripts/v074/track/v074_shared_sushi_track_core.gd",
@@ -293,7 +293,7 @@
   },
   {
     "path": "scripts/v075/runtime/v075_public_action_batch_core.gd",
-    "sha256": "bb75f1eec3d5f5f0af6f22e916f6ee92d0ebb2489cc7085163a2428730a5e994"
+    "sha256": "e12452fd4d5c312415e1e00ec5e4e33d414ea4160f1011a25ce50ec716e2cafc"
   },
   {
     "path": "scripts/v076/chapter/v076_chapter_catalog.gd",

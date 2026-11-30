@@ -799,22 +799,9 @@ static func validation_report(value: Variant, read_context: Variant = null) -> D
 			var current_slots := (
 				state.get("facility_substate", {}) as Dictionary
 			).get("facility_slots", {}) as Dictionary
-			for action_id_variant in target_slots.keys():
-				var action_id := str(action_id_variant)
-				var slot_variant: Variant = target_slots.get(action_id_variant)
-				if (
-					not (slot_variant is Dictionary)
-					or not bool(_facility_slot_report_for_read(slot_variant, read_context).get(
-						"valid",
-						false
-					))
-					or not current_slots.has(str((slot_variant as Dictionary).get(
-						"slot_id",
-						""
-					)))
-				):
-					errors.append("facility_target_slot_invalid")
-					break
+			var facility_context: Variant = null if read_context == null else (read_context as Dictionary)["facility_context"]
+			if not FacilityCore.locked_target_slots_valid(target_slots, current_slots, facility_context):
+				errors.append("facility_target_slot_invalid")
 		var commodity_error: String = _commodity_batch_binding_error(state)
 		if not commodity_error.is_empty():
 			errors.append(commodity_error)
