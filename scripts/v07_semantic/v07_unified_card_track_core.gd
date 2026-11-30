@@ -3897,18 +3897,23 @@ func _state_error(value: Dictionary) -> String:
 		var templates := supply.get("templates", []) as Array
 		if templates.is_empty():
 			return "%s_templates_empty" % field_name
+		var template_counts := {}
 		for template_id in templates:
-			if not _is_stable_id(template_id):
+			if not (template_id is String):
 				return "%s_template_invalid" % field_name
+			var count := int(template_counts.get(template_id, 0))
+			if count == 0 and not _is_stable_id(template_id):
+				return "%s_template_invalid" % field_name
+			template_counts[template_id] = count + 1
 		if field_name == "normal_supply_state" and not spawn_definition_ids_ready:
 			spawn_definition_ids = definition_registry.track_spawn_definition_ids()
 			spawn_definition_ids_ready = true
 		if field_name == "normal_supply_state" \
-				and _array_counts(templates) != _array_counts(
+				and template_counts != _array_counts(
 					spawn_definition_ids
 				):
 			return "normal_supply_templates_not_canonical"
-		if _array_counts(templates) \
+		if template_counts \
 			!= _array_counts(supply.get("bag", []) as Array):
 			return "%s_bag_not_template_permutation" % field_name
 
