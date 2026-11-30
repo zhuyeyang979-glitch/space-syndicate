@@ -1,9 +1,7 @@
 extends RefCounted
 
-## E-only integration candidate: no Main connection, no asset/cash writer, no timer.
-## Owner captures immutable queue bindings, then calls reserve_bound_install at lock.
-## Native ports below are deliberately NEW narrow contracts, not existing DBG APIs.
-## Missing ports reject. An accepted isolated Core result is never native proof.
+## The runtime owner binds native goods inventory to the selected installation authority.
+## A queued action keeps its original target until batch settlement.
 const WIRE = preload("v076_commodity_wire.gd")
 const INVENTORY = preload("v076_commodity_inventory_transaction.gd")
 const SOURCE = preload("v076_commodity_native_source_adapter.gd")
@@ -287,3 +285,123 @@ func _accepted(out: Dictionary) -> bool:
 
 func _native_operation_id(kind: String, reservation_id: String) -> String:
 	return "commodity.native." + WIRE.fingerprint([_session_id, kind, reservation_id])
+
+# Facility placement uses native inventory transactions and the existing joint
+# rollback bridge. Standard play has no dependency on the trial economy clock.
+class StandardPlacements:
+	extends RefCounted
+
+	var inventory := INVENTORY.new()
+	var session := ""
+	var lookup_site: Callable
+	var requests: Dictionary = {}
+	var issued: Dictionary = {}
+
+	func begin(id: String, match_id: String, owners: Array, lookup: Callable) -> Dictionary:
+		if not session.is_empty() or not lookup.is_valid():
+			return WIRE.outcome(false, "standard_placement_registration_invalid")
+		var started: Dictionary = inventory.begin_session(id, match_id, owners)
+		if started.accepted:
+			session = id
+			lookup_site = lookup
+		return started
+
+	func private_snapshot(id: String, viewer: String) -> Dictionary:
+		var view := inventory.private_snapshot(id, viewer)
+		if not view.accepted:
+			return view
+		return WIRE.outcome(true, "standard_placement_inventory", {"owner_id":viewer, "inventory":view})
+
+	func sync_inventory(id: String, actor: String, batch: int, revision: int, cards: Array) -> Dictionary:
+		var adapted := SOURCE.native_commodity_rows(actor, cards)
+		if not adapted.accepted:
+			return adapted
+		return inventory.sync_owner(id, actor, batch, revision, adapted.cards)
+
+	func reserve_install(id: String, request: String, actor: String, card_id: String, facility_id: String, mode: String) -> Dictionary:
+		if id != session or session.is_empty():
+			return WIRE.outcome(false, "invalid_session_identity")
+		var prior: Dictionary = requests.get(request, {})
+		if not prior.is_empty():
+			var target: Dictionary = prior.target
+			if target.owner_id != actor or target.card_instance_id != card_id or target.facility.facility_id != facility_id or target.mode != mode:
+				return WIRE.outcome(false, "install_request_id_binding_collision")
+			var replay := inventory.reserve(id, request, actor, card_id)
+			if replay.accepted:
+				replay["target_binding"] = target.duplicate(true)
+			return replay
+		var card := inventory.card_for_owner(id, actor, card_id)
+		var site: Dictionary = lookup_site.call(facility_id)
+		if card.is_empty() or site.is_empty() or site.owner_id != actor or site.industry_id != card.primary_color:
+			return WIRE.outcome(false, "install_requires_owned_same_color_factory_or_market")
+		var expected := "production" if site.facility_type == "factory" else "demand"
+		if site.facility_type not in ["factory","market"] or expected != mode:
+			return WIRE.outcome(false, "commodity_install_mode_invalid")
+		var terms := SOURCE.standard_installation_terms(card.commodity_id, card.level, card.primary_color)
+		if terms.is_empty():
+			return WIRE.outcome(false, "standard_commodity_card_terms_missing")
+		var reserved := inventory.reserve(id, request, actor, card_id)
+		if reserved.accepted:
+			var target := {"owner_id":actor,"card_instance_id":card_id,"facility":site.duplicate(true),"mode":mode}
+			requests[request] = {"target":target,"reservation_id":reserved.reservation_id,"terms":terms}
+			reserved["target_binding"] = target.duplicate(true)
+		return reserved
+
+	func commit_install(id: String, reservation_id: String) -> Dictionary:
+		var record := inventory.reservation(id, reservation_id)
+		if record.is_empty() or not requests.has(record.request_id):
+			return WIRE.outcome(false, "unknown_commodity_reservation")
+		var original: Dictionary = requests[record.request_id].target.facility
+		if record.status == "reserved" and lookup_site.call(original.facility_id) != original:
+			var released := inventory.release(id, reservation_id)
+			return WIRE.outcome(false, "bound_install_target_changed_card_released", {"release_receipt":released})
+		var committed := inventory.commit(id, reservation_id)
+		if committed.accepted:
+			committed["installation_id"] = "commodity.install." + reservation_id
+		return committed
+
+	func release_install(id: String, reservation_id: String) -> Dictionary:
+		return inventory.release(id, reservation_id)
+
+	func player_projection(actor: String) -> Dictionary:
+		var placements: Array = []
+		var outcomes: Array = []
+		for request_id: String in requests:
+			var item: Dictionary = requests[request_id]
+			var target: Dictionary = item.target
+			if target.owner_id != actor:
+				continue
+			var status: String = inventory.reservation(session, item.reservation_id).get("status", "")
+			if status not in ["committed", "released"]:
+				continue
+			var original: Dictionary = target.facility
+			outcomes.append({"action_id":request_id,"status":status,"region_id":original.region_id,
+				"product_id":item.terms.product_id})
+			if status != "committed":
+				continue
+			var site: Dictionary = lookup_site.call(original.facility_id)
+			# Installed card terms last until this facility is destroyed. Damage,
+			# repairs and upgrades revise the same facility and keep its identity.
+			if site.get("facility_id") != original.facility_id or site.get("owner_id") != actor \
+					or site.get("slot_id") != original.slot_id or site.get("facility_type") != original.facility_type \
+					or site.get("industry_id") != original.industry_id:
+				continue
+			placements.append({"slot_id":original.slot_id,"region_id":original.region_id,"mode":target.mode,
+				"commodity_id":item.terms.commodity_id,"product_id":item.terms.product_id,"level":item.terms.level,
+				"units_per_minute":item.terms.units_per_minute})
+		return {"placements":placements,"outcomes":outcomes}
+
+	func capture_checkpoint(id: String) -> Dictionary:
+		if session.is_empty() or id != session:
+			return WIRE.outcome(false, "invalid_session_identity")
+		var packet := {"session_id":id,"inventory":inventory.capture_state(),"requests":requests.duplicate(true)}
+		issued[WIRE.fingerprint(packet)] = true
+		return WIRE.outcome(true, "standard_placement_checkpoint", {"checkpoint":packet})
+
+	func restore_checkpoint(id: String, packet: Dictionary) -> Dictionary:
+		if session.is_empty() or id != session or packet.get("session_id") != id or not issued.has(WIRE.fingerprint(packet)):
+			return WIRE.outcome(false, "checkpoint_not_issued_by_this_session_instance")
+		var restored := inventory.restore_state(packet.inventory)
+		if restored.accepted:
+			requests = packet.requests.duplicate(true)
+		return restored

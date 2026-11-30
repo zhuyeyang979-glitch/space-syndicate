@@ -4050,7 +4050,7 @@ func _v075_submission_asset_plan_with_available(
 		var card_id := str(binding.get("card_instance_id", ""))
 		if str(binding.get("action_domain", "")) == "commodity":
 			var goods: Dictionary = binding.get("commodity_install_binding", {})
-			if not _v076_commodity_enabled() or not CommodityWire.closed(goods, ["owner_id", "card", "facility", "mode"]) \
+			if not _v076_installation_enabled() or not CommodityWire.closed(goods, ["owner_id", "card", "facility", "mode"]) \
 					or goods.owner_id != actor_id or not (goods.card is Dictionary) or not (goods.facility is Dictionary) \
 					or goods.mode not in ["production", "demand"] or known_card_ids.has(card_id) \
 					or not bool(CommoditySourceAdapter.native_commodity_rows(actor_id, [goods.card]).get("accepted", false)) \
@@ -4308,7 +4308,7 @@ func reorder_queued_action(
 
 
 func remove_queued_action(actor_id: String, action_id: String) -> Dictionary:
-	if _v076_commodity_enabled():
+	if _v076_installation_enabled():
 		var commodity_receipt := _v076_remove_queued_commodity_action(actor_id, action_id)
 		if not commodity_receipt.is_empty():
 			return commodity_receipt
@@ -6651,12 +6651,12 @@ func resolve_next_action() -> Dictionary:
 	var source_authority_sequence := int(
 		_facility_state.get("resolution_cursor", -1)
 	)
+	var pending_public_action := _pending_facility_action(_facility_state)
 	var commodity_resolution_checkpoint: Dictionary = {}
-	if _v076_commodity_enabled():
+	if _v076_commodity_enabled() or pending_public_action.get("action_domain") == "commodity":
 		commodity_resolution_checkpoint = _v076_commodity_capture_owner_checkpoint()
 		if commodity_resolution_checkpoint.is_empty():
 			return _fail("commodity_resolution_checkpoint_unavailable", {})
-	var pending_public_action := _pending_facility_action(_facility_state)
 	_record_combat_projection_performance("resolve_preflight", Time.get_ticks_usec() - resolution_segment_started_usec)
 	resolution_segment_started_usec = Time.get_ticks_usec()
 	var public_outcome := PublicActionBatchCore.resolve_next_authority_owned(
@@ -7303,7 +7303,7 @@ func _combat_timed_player_snapshot_body(viewer_id: String, capture_map: bool = f
 			"ai_observation_counts": _v075_ai_observation_count_by_actor.duplicate(true),
 			"pending_public_card_instance_ids": _v075_pending_public_card_ids(viewer_id),
 			"track_handoff_sequence": int((snapshot["unified_track"].get("public_facts", {}) as Dictionary).get("scroll_sequence", 0)),
-			"commodity_enabled": _v076_commodity_enabled(),
+			"commodity_enabled": _v076_installation_enabled(),
 			"commodity_zero_cost": _v076_commodity_zero_cost(),
 		}, true)
 		snapshot["v076_public_action_arrangement"] = {}
@@ -8146,6 +8146,14 @@ func _refresh_v075_player_snapshot_fields(snapshot: Dictionary) -> void:
 				snapshot["commodity_install_actions"] = commodity_install_actions(viewer)
 				snapshot["commodity_install_disabled_reasons_by_card"] = _v076_commodity_disabled_reasons(viewer, snapshot.commodity_install_actions)
 				snapshot["commodity_queued_card_ids"] = _v076_commodity_queued_ids(viewer).keys()
+	elif _v076_commodity_core is CommodityInstallBridge.StandardPlacements and snapshot.get("viewer_id") == _local_player_id:
+		var viewer := _local_player_id
+		var placed: Dictionary = _v076_commodity_core.player_projection(viewer)
+		snapshot["standard_goods_placements"] = placed.placements
+		snapshot["standard_goods_results"] = placed.outcomes
+		var owned: Array = snapshot.get("personal_dbg", {}).get("facts", {}).get("commodity_inventory", [])
+		snapshot["commodity_install_actions"] = commodity_install_actions(viewer) if not owned.is_empty() else []
+		snapshot["commodity_queued_card_ids"] = _v076_commodity_queued_ids(viewer).keys()
 	snapshot["submission_seconds_total"] = float(SUBMISSION_WINDOW_MSEC) / 1000.0
 	snapshot["submission_window_id"] = _submission_window_id()
 	snapshot["submission_started_clock_msec"] = _opened_at_msec
@@ -14911,6 +14919,17 @@ func _v076_commodity_enabled() -> bool:
 		and is_instance_valid(_v076_commodity_core) and is_instance_valid(_v076_commodity_bridge)
 
 
+func _v076_installation_enabled() -> bool:
+	return is_instance_valid(_v076_commodity_bridge) and is_instance_valid(_v076_commodity_core)
+
+
+func _standard_goods_site(facility_id: String) -> Dictionary:
+	for slot: Dictionary in _facility_slots:
+		if slot.get("facility_id") == facility_id and slot.get("occupancy") == "occupied" and slot.get("facility_type") in ["factory","market"]:
+			return CommoditySourceAdapter.installation_binding(slot)
+	return {}
+
+
 func _v076_commodity_setup_reason(setup: Dictionary, chapter: Dictionary) -> String:
 	if setup.is_empty():
 		return ""
@@ -14937,7 +14956,14 @@ static func _v076_commodity_catalog_rank_one(value: Variant) -> int:
 
 func _v076_commodity_prepare_session(token: String) -> Dictionary:
 	if _v076_commodity_requested_setup.is_empty():
-		return {"accepted": true, "reason_code": "legacy_economy_preserved"}
+		if not _v076_chapter_start_contract.is_empty():
+			return {"accepted": true, "reason_code": "legacy_economy_preserved"}
+		var placement := CommodityInstallBridge.StandardPlacements.new()
+		var session := "standard.placement." + token
+		var ready := placement.begin(session, _match_id, _player_ids, _standard_goods_site)
+		if not ready.accepted:
+			return ready
+		return _bind_commodity_participants(session, placement)
 	var definitions: Array = []
 	for definition_id in _alpha01_commodity_track_definition_ids():
 		var row: Dictionary = DBG_CORE.CARD_RUNTIME_CATALOG_V06.card_snapshot(str(definition_id))
@@ -14956,6 +14982,15 @@ func _v076_commodity_prepare_session(token: String) -> Dictionary:
 	var begun := core.begin_session(session, _match_id, _player_ids, profile.config, 0)
 	if not bool(begun.get("accepted", false)):
 		return begun
+	var attached := _bind_commodity_participants(session, core)
+	if not attached.accepted:
+		return attached
+	_v076_commodity_policy = CommodityCandidateProfile.PROFILE_ID
+	_v076_commodity_facts_dirty = true
+	return _v076_commodity_join_dirty_facts()
+
+
+func _bind_commodity_participants(session: String, core: RefCounted) -> Dictionary:
 	for actor_id in _player_ids:
 		var native: Variant = _dbg_by_player.get(actor_id)
 		if not (native is Object) or not is_instance_valid(native) or not native.has_method("commodity_install_bind_session"):
@@ -14971,13 +15006,11 @@ func _v076_commodity_prepare_session(token: String) -> Dictionary:
 	var bridged := bridge.bind_session(core, facade, session, _player_ids)
 	if not bool(bridged.get("accepted", false)):
 		return bridged
-	_v076_commodity_policy = CommodityCandidateProfile.PROFILE_ID
 	_v076_commodity_session = session
 	_v076_commodity_core = core
 	_v076_commodity_bridge = bridge
 	_v076_commodity_facade = facade
-	_v076_commodity_facts_dirty = true
-	return _v076_commodity_join_dirty_facts()
+	return bridged
 
 
 func _v076_commodity_advance_committed_world(tick: int, clock: Dictionary) -> Dictionary:
@@ -15180,7 +15213,7 @@ func _v076_commodity_queued_ids(actor_id: String) -> Dictionary:
 
 
 func commodity_install_actions(actor_id: String) -> Array:
-	if not _v076_commodity_enabled() or not _player_ids.has(actor_id) or _phase != "submission" \
+	if not _v076_installation_enabled() or not _player_ids.has(actor_id) or _phase != "submission" \
 			or bool(_locked_by_player.get(actor_id, false)) or (_queued_by_player.get(actor_id, []) as Array).size() >= MAX_ACTIONS_PER_PLAYER:
 		return []
 	var native: Dictionary = _v076_commodity_facade.call("commodity_install_authority_view", _v076_commodity_session, actor_id)
@@ -15255,7 +15288,7 @@ func _v076_commodity_zero_cost() -> Dictionary:
 
 
 func _v076_build_commodity_bound_actions(actor_id: String, binding: Dictionary, local_index: int) -> Dictionary:
-	if not _v076_commodity_enabled():
+	if not _v076_installation_enabled():
 		return {}
 	var action_id := str(binding.get("action_id", ""))
 	var reservation_id := str(_v076_commodity_reservations.get(action_id, ""))
@@ -15272,10 +15305,12 @@ func _v076_build_commodity_bound_actions(actor_id: String, binding: Dictionary, 
 
 
 func _v076_commodity_prepare_lock(actor_id: String) -> Dictionary:
-	if not _v076_commodity_enabled() or bool(_locked_by_player.get(actor_id, false)):
+	if not _v076_installation_enabled() or bool(_locked_by_player.get(actor_id, false)):
 		return {"accepted": true, "reason_code": "commodity_lock_not_required", "enabled": false}
 	if not _player_ids.has(actor_id) or _phase != "submission":
 		return _reject_action("submission_window_not_open")
+	if _v076_commodity_core is CommodityInstallBridge.StandardPlacements and _v076_commodity_queued_ids(actor_id).is_empty():
+		return {"accepted":true,"enabled":false}
 	var synced: Dictionary = _v076_commodity_bridge.call("sync_native_owner", actor_id)
 	if not bool(synced.get("accepted", false)):
 		return synced
@@ -15311,6 +15346,8 @@ func _v076_commodity_prepare_lock(actor_id: String) -> Dictionary:
 			var undone := _v076_commodity_finish_lock(actor_id, context, false)
 			return reserved if bool(undone.get("accepted", false)) else undone
 		_v076_commodity_reservations[action.action_id] = reserved.reservation_id
+	if _v076_commodity_core is CommodityInstallBridge.StandardPlacements:
+		return context
 	var frozen: Dictionary = _v076_commodity_core.call("lock_gdp", _v076_commodity_session, _batch_id(), actor_id)
 	if not bool(frozen.get("accepted", false)):
 		var undone := _v076_commodity_finish_lock(actor_id, context, false)
@@ -15379,7 +15416,7 @@ func _v076_commodity_resolve_install(pending: Dictionary) -> Dictionary:
 
 
 func _v076_commodity_disabled_reason(actor_id: String, card_id: String, mode: String, authorized_native: Dictionary = {}) -> String:
-	if not _v076_commodity_enabled():
+	if not _v076_installation_enabled():
 		return "commodity_economy_not_enabled"
 	if not _player_ids.has(actor_id):
 		return "commodity_actor_not_registered"

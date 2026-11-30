@@ -398,6 +398,7 @@ var _v075_capabilities: Dictionary = {}
 var _v075_identity: Dictionary = {}
 var _v075_snapshot: Dictionary = {}
 var _opening_play: Dictionary = {}
+var _reported_goods_results: Dictionary = {}
 var _opening_status_text := ""
 var _combat_projection: Dictionary = {}
 var _projection_adapter: RefCounted = ProjectionAdapter.new()
@@ -2341,6 +2342,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	var incoming_ruleset := str(incoming.get("ruleset_id", ""))
 	if incoming.get("match_id") != _v075_snapshot.get("match_id") or incoming.get("viewer_id") != _v075_snapshot.get("viewer_id"):
 		_clear_opening_feedback()
+		_reported_goods_results.clear()
 		_standard_supply_advance.clear()
 	_refresh_public_end_progress(incoming)
 	_refresh_track_cash_heading(incoming if incoming_ruleset in ["", V075_RULESET_ID] else {})
@@ -8113,7 +8115,7 @@ func _refresh_hand() -> void:
 	)
 	if _active_hand_category == "commodity":
 		var inventory_title := tr("商品库存 %d/5 · 独立库存", &"owned_goods")
-		if _commodity_candidate_enabled():
+		if _goods_installation_enabled():
 			inventory_title = tr("商品库存 %d/5 · 配置占普通行动槽", &"owned_goods")
 		dock_title.text = inventory_title % commodity_count
 	else:
@@ -8404,6 +8406,9 @@ func _owned_commodity_face_data(commodity: Dictionary, presentation_mode: String
 					details = tr("配置到你的一座同色设施。零资产费，占一个普通行动。", &"owned_goods")
 					details += "\n" + tr("工厂基础生产 %s 单位/分；市场基础需求 %s 单位/分。", &"owned_goods") % [made, used]
 					details += "\n" + tr("实际产销取决于吞吐、容量和匹配需求。只有售出才计入 GDP。", &"owned_goods")
+			elif _standard_goods_placement_visible():
+				summary = tr("安装到同色设施", &"standard_install") if level == 3 else tr("安装或合成", &"standard_install")
+				details = tr("选择你的一座同色工厂或市场。安装占本轮一个行动，免费。", &"standard_install")
 			elif level == 3:
 				summary = tr("等级已满", &"owned_goods")
 				details = tr("已到最高等级（3）。保存在你的五格商品库存中。", &"owned_goods")
@@ -9473,6 +9478,26 @@ func _on_commodity_inventory_activated(payload: Dictionary) -> void:
 	_refresh_hand()
 
 
+func _standard_goods_placement_visible() -> bool:
+	return _v075_snapshot.get("standard_goods_placements") is Array and not _viewer_player_id.is_empty() and _v075_snapshot.get("viewer_id") == _viewer_player_id
+
+
+func _goods_installation_enabled() -> bool:
+	return _commodity_candidate_enabled() or _standard_goods_placement_visible()
+
+
+func _set_public_region_copy(dto: Dictionary) -> void:
+	super._set_public_region_copy(dto)
+	if not _standard_goods_placement_visible():
+		return
+	for placed: Dictionary in _v075_snapshot.standard_goods_placements:
+		if placed.get("region_id") == dto.get("region_id"):
+			var name_text := tr(str(placed.product_id), &"deck_zones")
+			var caption := tr("已安装于工厂：%s · L%d · 基础 %d 单位/分", &"standard_install") if placed.mode == "production" else tr("已安装于市场：%s · L%d · 基础 %d 单位/分", &"standard_install")
+			_region_popup_body.text += "\n" + caption % [name_text, placed.level, placed.units_per_minute]
+	_region_display_body = _region_popup_body.text
+
+
 func _commodity_candidate_enabled() -> bool:
 	var economy := _v075_snapshot.get("commodity_economy", {}) as Dictionary
 	return (
@@ -9536,7 +9561,7 @@ func _commodity_card_by_id(card_id: String) -> Dictionary:
 
 func _commodity_install_options(card_id: String, mode: String = "") -> Array[Dictionary]:
 	var options: Array[Dictionary] = []
-	if not _commodity_candidate_enabled() or _commodity_card_by_id(card_id).is_empty():
+	if not _goods_installation_enabled() or _commodity_card_by_id(card_id).is_empty():
 		return options
 	for option_variant in _v075_snapshot.get("commodity_install_actions", []) as Array:
 		if not (option_variant is Dictionary):
@@ -9602,7 +9627,7 @@ func _commodity_unavailable_text(mode: String) -> String:
 	var reason := str((reasons.get(card_id, {}) as Dictionary).get(mode, ""))
 	if not reason.is_empty():
 		return _commodity_reason_text(reason)
-	if not _commodity_candidate_enabled():
+	if not _goods_installation_enabled():
 		return "本局使用标准规则；商品配置试行只在第一、二教学关开放"
 	if str(_v075_snapshot.get("phase", "")) != "submission":
 		return "商品配置只能在提交阶段加入行动"
@@ -9610,7 +9635,7 @@ func _commodity_unavailable_text(mode: String) -> String:
 		return "你已锁定本轮行动，请等待下一轮"
 	if bool(_selected_commodity_item.get("locked", false)):
 		return "这张商品已被预留，请先撤回对应行动"
-	return "需要己方同色工厂作为生产目标" if mode == "production" else "需要己方同色市场作为需求目标"
+	return tr("需要己方同色工厂作为生产目标", &"standard_install") if mode == "production" else tr("需要己方同色市场作为需求目标", &"standard_install")
 
 
 func _commodity_reason_text(reason: String) -> String:
@@ -9636,7 +9661,7 @@ func _commodity_receipt_message(receipt: Dictionary, intent_kind: String) -> Str
 	if not authored.is_empty():
 		# Owner authors this finite player-language field; never display the raw
 		# reason_code fallback inherited from generic application receipts.
-		return authored
+		return tr(authored, &"standard_install")
 	if bool(receipt.get("accepted", false)):
 		return (
 			"商品配置已加入本轮行动：零资产费，占1个行动；请锁定后等待结算"
@@ -9647,14 +9672,14 @@ func _commodity_receipt_message(receipt: Dictionary, intent_kind: String) -> Str
 
 func _commodity_target_label(option: Dictionary) -> String:
 	return "%s · %s" % [
-		_region_label(str(option.get("target_region_id", ""))),
-		"己方同色工厂" if str(option.get("commodity_mode", "")) == "production" else "己方同色市场",
+		_facility_public_target_name(str(option.get("target_region_id", ""))),
+		tr("己方同色工厂", &"standard_install") if str(option.get("commodity_mode", "")) == "production" else tr("己方同色市场", &"standard_install"),
 	]
 
 
 func _render_commodity_action_popup() -> void:
 	_region_popup.visible = true
-	_region_popup_title.text = "商品配置 · 选择用途与设施" if _commodity_candidate_enabled() else tr("商品库存", &"owned_goods")
+	_region_popup_title.text = tr("安装商品", &"standard_install") if _goods_installation_enabled() else tr("商品库存", &"owned_goods")
 	_region_popup_body.text = (
 		"[indent]%s商品 · L%d\n生产配置到己方同色工厂；需求配置到己方同色市场。\n"
 		+ "试行费用：零资产，占1个普通行动槽。确认只加入队列，锁定后按普通批次结算。[/indent]"
@@ -9667,6 +9692,8 @@ func _render_commodity_action_popup() -> void:
 		_region_popup_body.text += "\n" + warehouse_status + "\n仓库只缓冲己方同色同区余货；搬运不计GDP，实际售出才计GDP。"
 	if not _commodity_candidate_enabled():
 		_region_popup_body.text = tr("本局商品可保留或免费合成。工厂和市场未启用商品配置。", &"owned_goods")
+		if _standard_goods_placement_visible():
+			_region_popup_body.text = tr("选择你的一座同色工厂或市场。安装占本轮一个行动，免费。", &"standard_install")
 		var terms := GoodsSource.standard_installation_terms(
 			str(_selected_commodity_item.get("commodity_id", "")), int(_selected_commodity_item.get("level", 0)),
 			str(_selected_commodity_item.get("primary_color", ""))
@@ -9680,7 +9707,7 @@ func _render_commodity_action_popup() -> void:
 
 
 func _sync_commodity_install_rows(card_id: String) -> void:
-	if not _commodity_candidate_enabled():
+	if not _goods_installation_enabled():
 		return
 	var all_options := _commodity_install_options(card_id)
 	for index in range(COMMODITY_INSTALL_MODES.size()):
@@ -9694,7 +9721,7 @@ func _sync_commodity_install_rows(card_id: String) -> void:
 
 
 func _sync_commodity_install_row(index: int, mode: String, options: Array[Dictionary], previous: Control) -> void:
-	var mode_label := "生产" if mode == "production" else "需求"
+	var mode_label := tr("生产", &"standard_install") if mode == "production" else tr("需求", &"standard_install")
 	var same_mode: bool = previous != null and previous.get_meta("commodity_install_mode", "") == mode
 	var old_menu := previous.get_child(0) as OptionButton if same_mode and previous is HBoxContainer else null
 	var old_choose := previous.get_child(1) as Button if old_menu != null else null
@@ -9737,7 +9764,7 @@ func _sync_commodity_install_row(index: int, mode: String, options: Array[Dictio
 		target_menu.select(maxi(0, selected_index))
 		var choose_button := Button.new()
 		choose_button.custom_minimum_size = Vector2(118.0, 42.0)
-		choose_button.text = "选择%s" % mode_label
+		choose_button.text = tr("选择工厂", &"standard_install") if mode == "production" else tr("选择市场", &"standard_install")
 		choose_button.pressed.connect(_choose_commodity_from_menu.bind(target_menu))
 		choice_row.add_child(target_menu)
 		choice_row.add_child(choose_button)
@@ -9825,7 +9852,7 @@ func _merge_input_blocked(publication_pending: bool) -> bool:
 
 func _sync_commodity_merge_choices(card_id: String, blocked: bool) -> void:
 	# Only an install-enabled inventory has controls above its merge choices.
-	var title_index := COMMODITY_INSTALL_MODES.size() if not card_id.is_empty() and _commodity_candidate_enabled() else 0
+	var title_index := COMMODITY_INSTALL_MODES.size() if not card_id.is_empty() and _goods_installation_enabled() else 0
 	if _region_popup_choices.get_child_count() == title_index:
 		var title := Label.new()
 		title.text = tr("商品合成", &"owned_goods")
@@ -10173,9 +10200,23 @@ func _opening_submission_open() -> bool:
 		and _v075_snapshot.get("submission_locked") == false and is_instance_valid(_lock_button) and not _lock_button.disabled
 
 
+func _refresh_standard_goods_feedback() -> void:
+	if not _standard_goods_placement_visible() or _v075_snapshot.get("phase") != "submission":
+		return
+	for result: Dictionary in _v075_snapshot.get("standard_goods_results", []):
+		if _reported_goods_results.has(result.action_id):
+			continue
+		_reported_goods_results[result.action_id] = true
+		var product := tr(str(result.product_id), &"deck_zones")
+		var region := _facility_public_target_name(str(result.region_id))
+		var message := tr("%s已安装于%s。", &"standard_install") if result.status == "committed" else tr("%s的目标%s已变化，商品已退回库存。", &"standard_install")
+		_action_status.text = message % [product, region]
+
+
 func _refresh_opening_feedback() -> void:
 	if not is_instance_valid(_action_status):
 		return
+	_refresh_standard_goods_feedback()
 	if not _opening_submission_open():
 		if not _opening_status_text.is_empty() and _action_status.text == _opening_status_text:
 			_action_status.text = ""
@@ -10941,6 +10982,10 @@ func _refresh_facility_queue_row(index: int, row: Node, action: Dictionary) -> v
 	if not row is HBoxContainer or row.get_meta(&"queue_action_id", "") != action.get("action_id"):
 		return
 	var definition_id := str(action.get("card_definition_id", ""))
+	if str(action.get("action_domain", "")) == "commodity" or definition_id.begins_with("commodity."):
+		var label := row.get_child(QueueRowColumn.LABEL) as Label
+		label.text = tr("%d · 安装商品 → %s", &"standard_install") % [index + 1, _facility_public_target_name(str(action.get("target_region_id", "")))]
+		return
 	if _v075_card_domain(definition_id) != "facility":
 		return
 	var label := row.get_child(QueueRowColumn.LABEL) as Label
@@ -13940,31 +13985,29 @@ func _update_current_action_panel() -> void:
 			]
 			_current_action_details.text = (
 				tr("选择生产或需求，并选择己方同色设施；零资产费，占1个普通行动槽。", &"owned_goods")
-				if _commodity_candidate_enabled()
+				if _goods_installation_enabled()
 				else tr("商品单独存放，可免费合成。", &"owned_goods")
 			)
 			_current_action_reason.text = (
-				tr("请选择弹窗中的用途和目标，或免费合成组合", &"owned_goods") if _commodity_candidate_enabled()
+				tr("请选择弹窗中的用途和目标，或免费合成组合", &"owned_goods") if _goods_installation_enabled()
 				else tr("关闭商品面板即可回到桌面。", &"owned_goods")
 			)
 			_current_action_reason.visible = true
-			_current_action_confirm_button.text = tr("先选择目标" if _commodity_candidate_enabled() else "仅查看", &"owned_goods")
+			_current_action_confirm_button.text = tr("先选择目标" if _goods_installation_enabled() else "仅查看", &"owned_goods")
 			_current_action_confirm_button.disabled = true
 		"commodity_install":
 			var current := _current_commodity_install_option(_pending_confirm_binding)
-			_current_action_title.text = "商品配置 · %s" % (
-				"生产" if str(_pending_confirm_binding.get("commodity_mode", "")) == "production" else "需求"
-			)
-			_current_action_details.text = "费用：零资产｜普通行动槽：1个\n目标：%s" % _commodity_target_label(_pending_confirm_binding)
+			_current_action_title.text = tr("安装到工厂", &"standard_install") if current.get("commodity_mode") == "production" else tr("安装到市场", &"standard_install")
+			_current_action_details.text = tr("免费 · 一个行动 · %s", &"standard_install") % _commodity_target_label(_pending_confirm_binding)
 			_current_action_reason.text = (
 				"正在加入本轮队列"
 				if _action_submission_pending
-				else "商品或设施授权已变化；请取消后重新选择"
+				else tr("目标已变化，请重新选择。", &"standard_install")
 				if current.is_empty()
-				else "确认只加入队列；锁定后结算。原目标失效时退回商品，本次行动不补回。"
+				else tr("本轮结算时安装。若目标失效，商品退回库存。", &"standard_install")
 			)
 			_current_action_reason.visible = true
-			_current_action_confirm_button.text = "确认配置"
+			_current_action_confirm_button.text = tr("确认安装", &"standard_install")
 			_current_action_confirm_button.disabled = current.is_empty() or _action_submission_pending
 		"commodity_merge":
 			var pair := _current_commodity_merge_pair(_pending_confirm_binding)

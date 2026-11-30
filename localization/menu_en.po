@@ -4275,3 +4275,99 @@ msgstr "Production capacity %s/min"
 msgctxt "facility_work"
 msgid "需求上限 %s 单位/分"
 msgstr "Demand capacity %s/min"
+
+msgctxt "standard_install"
+msgid "安装商品"
+msgstr "Install goods"
+
+msgctxt "standard_install"
+msgid "选择你的一座同色工厂或市场。安装占本轮一个行动，免费。"
+msgstr "Choose your factory or market of the same industry. Installation uses one action and costs no assets."
+
+msgctxt "standard_install"
+msgid "己方同色工厂"
+msgstr "Your factory"
+
+msgctxt "standard_install"
+msgid "己方同色市场"
+msgstr "Your market"
+
+msgctxt "standard_install"
+msgid "生产"
+msgstr "Production"
+
+msgctxt "standard_install"
+msgid "需求"
+msgstr "Demand"
+
+msgctxt "standard_install"
+msgid "选择工厂"
+msgstr "Choose factory"
+
+msgctxt "standard_install"
+msgid "选择市场"
+msgstr "Choose market"
+
+msgctxt "standard_install"
+msgid "需要己方同色工厂作为生产目标"
+msgstr "Requires your factory of the same industry"
+
+msgctxt "standard_install"
+msgid "需要己方同色市场作为需求目标"
+msgstr "Requires your market of the same industry"
+
+msgctxt "standard_install"
+msgid "安装到工厂"
+msgstr "Install in factory"
+
+msgctxt "standard_install"
+msgid "安装到市场"
+msgstr "Install in market"
+
+msgctxt "standard_install"
+msgid "免费 · 一个行动 · %s"
+msgstr "Free · 1 action · %s"
+
+msgctxt "standard_install"
+msgid "目标已变化，请重新选择。"
+msgstr "Target changed. Choose again."
+
+msgctxt "standard_install"
+msgid "本轮结算时安装。若目标失效，商品退回库存。"
+msgstr "Installs when this round resolves. If the site changes, the goods return to your inventory."
+
+msgctxt "standard_install"
+msgid "确认安装"
+msgstr "Confirm install"
+
+msgctxt "standard_install"
+msgid "商品安装已加入本轮行动（零资产费，占1个行动）"
+msgstr "Installation queued for this round."
+
+msgctxt "standard_install"
+msgid "已安装于工厂：%s · L%d · 基础 %d 单位/分"
+msgstr "Installed in factory: %s · L%d · base %d/min"
+
+msgctxt "standard_install"
+msgid "已安装于市场：%s · L%d · 基础 %d 单位/分"
+msgstr "Installed in market: %s · L%d · base %d/min"
+
+msgctxt "standard_install"
+msgid "安装或合成"
+msgstr "Install or merge"
+
+msgctxt "standard_install"
+msgid "安装到同色设施"
+msgstr "Install in a matching facility"
+
+msgctxt "standard_install"
+msgid "%s已安装于%s。"
+msgstr "%s installed in %s."
+
+msgctxt "standard_install"
+msgid "%s的目标%s已变化，商品已退回库存。"
+msgstr "%s returned to inventory. The target in %s changed."
+
+msgctxt "standard_install"
+msgid "%d · 安装商品 → %s"
+msgstr "%d · Install goods → %s"
