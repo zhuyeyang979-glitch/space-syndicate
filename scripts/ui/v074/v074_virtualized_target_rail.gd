@@ -59,6 +59,8 @@ func _ready() -> void:
 	_toggle_button.pressed.connect(func() -> void:
 		set_collapsed(not _collapsed)
 	)
+	# A guarded target request can leave focus in this field for a second Return.
+	_search_input.keep_editing_on_text_submit = true
 	_search_input.text_changed.connect(func(_value: String) -> void:
 		_apply_filter()
 	)

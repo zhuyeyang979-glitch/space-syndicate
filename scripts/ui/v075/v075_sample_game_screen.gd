@@ -2376,11 +2376,8 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		and incoming_phase == "submission"
 		and incoming_sequence > previous_sequence
 	):
-		# The authority has already committed the new track phase.  Update the
-		# visible rail and action header synchronously, then let the normal full
-		# projection refresh (roster/assets/hand) arrive on a short follow-up edge.
-		# This keeps a real handoff responsive without introducing a second owner or
-		# dropping any state from the authoritative snapshot.
+		# Publish the new planning controls together. The hand reads legal targets
+		# and affordability from this same viewer snapshot before accepting input.
 		_v075_snapshot = incoming
 		_pending_public_card_instance_ids = {}
 		for pending_variant in incoming.get("pending_public_card_instance_ids", []) as Array:
@@ -2402,6 +2399,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 			_update_current_action_panel()
 		_sync_bottom_countdown()
 		_refresh_track()
+		_refresh_hand()
 		_refresh_central_public_action_arrangement()
 		_sync_terminal_phase(incoming_phase)
 		# The authority edge is already committed. Defer the diagnostic-only
@@ -10245,7 +10243,10 @@ func _gate_v076_publication_controls(pending: bool) -> void:
 	_sync_track_acquisition_controls(pending)
 	if _planet_first_candidate_enabled():
 		_planet_first_layout.call("refresh_supply_command_focus")
+	var publication_changed := _v076_publication_controls_pending != pending
 	_v076_publication_controls_pending = pending
+	if publication_changed and _current_action_mode == "card_play" and _v075_card_domain(_selected_card_definition_id) == "facility":
+		_update_current_action_panel()
 
 
 func _refresh_history() -> void:
@@ -12889,6 +12890,8 @@ func _update_keyboard_target_focus() -> void:
 	if original != _pending_confirm_binding and (_v075_card_domain(_selected_card_definition_id) != "facility" or not _same_v076_facility_target_commitment(original, _pending_confirm_binding)):
 		_keyboard_target_focus = {}
 		return
+	if _v075_card_domain(_selected_card_definition_id) == "facility" and (_v076_screen_steps_blocks_input() or _v076_facility_publication_busy()):
+		return
 	if not _current_action_confirm_button.is_visible_in_tree() or _current_action_confirm_button.disabled:
 		# The publication fence can clear one frame before the button refreshes.
 		return
@@ -12905,6 +12908,9 @@ func _queue_target_binding(
 	source_surface: String
 ) -> void:
 	if _v076_screen_steps_blocks_input():
+		if source_surface == "target_rail" and not binding.is_empty():
+			_current_action_reason.text = tr("正在同步已结算行动，请稍候再操作。")
+			_current_action_reason.visible = true
 		return
 	if binding.is_empty():
 		_current_action_reason.text = "目标授权已失效，请重新选择"
