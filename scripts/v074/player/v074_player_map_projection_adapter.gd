@@ -105,13 +105,20 @@ func adapt(
 	var regions := _build_regions(map_receipt, region_ids, safe_facilities)
 	if regions.size() != region_count:
 		return _reject_projection("region_projection_incomplete")
+	var facilities_by_region := {}
+	for facility: Dictionary in safe_facilities:
+		var region_id: String = facility["region_id"]
+		if not facilities_by_region.has(region_id):
+			facilities_by_region[region_id] = []
+		facilities_by_region[region_id].append(facility)
 	var region_popups: Dictionary = {}
 	for region_variant in regions:
 		var region := region_variant as Dictionary
-		var popup := PopupDto.build(region, safe_facilities, map_fingerprint)
+		var region_id := str(region.get("region_id", ""))
+		var popup := PopupDto.build(region, facilities_by_region.get(region_id, []), map_fingerprint)
 		if popup.is_empty():
 			return _reject_projection("region_popup_invalid")
-		region_popups[str(region.get("region_id", ""))] = popup
+		region_popups[region_id] = popup
 	var safe_legal_actions := _safe_legal_actions(legal_actions, region_ids)
 	var bindings_by_card := _bindings_by_card(safe_legal_actions, "target_rail")
 	var region_entries := _region_entries(regions)
