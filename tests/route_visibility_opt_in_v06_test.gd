@@ -131,11 +131,48 @@ func _run() -> void:
 
 	_check_settled_catalog_filter()
 	_check_goods_report_availability()
+	await _check_rotating_deliveries(embedded as SpaceSyndicatePlanetMapView)
 	embedded.queue_free()
 	fullscreen.queue_free()
 	toolbar.queue_free()
 	await process_frame
 	_finish()
+
+
+func _check_rotating_deliveries(view: SpaceSyndicatePlanetMapView) -> void:
+	var districts := []
+	for x: int in [350, 375, 1020, 1040, 695]:
+		districts.append({"region_id": "region.%d" % x, "name": str(x), "center": Vector2(x, 475)})
+	var sale := _flow("west", "sku.a", "west-route", "region.350", "region.375", "low", "market_sale", 6.0, 1, "current_tick")
+	var second := _flow("east", "sku.a", "east-route", "region.1020", "region.1040", "low", "market_sale", 6.0, 1, "current_tick")
+	view.set_programmatic_focus_animation_enabled(false)
+	view.set_map(districts, 1400, 950, -1, [])
+	view.set_optional_route_public_geometry({
+		"west-route": [districts[0].center, districts[1].center],
+		"east-route": [districts[2].center, districts[3].center],
+	})
+	view.set_optional_route_public_snapshot({"available": true, "public_revision": 1, "selected_commodity_id": "", "rows": [sale, second]}, 6.0)
+	view.set_optional_route_panorama()
+	for focus: int in [0, 4, 3]:
+		view.focus_district(focus)
+		await process_frame
+		await process_frame
+		var labels := _shown_delivery_labels(view)
+		var expected := "sku.a ×2" if focus == 4 else "sku.a"
+		_expect(labels == [expected], "rotating to district %d counts only deliveries on the visible surface" % focus)
+		_expect(view.trade_route_markers.size() == 2, "rotating keeps both committed events available")
+	view.zoom_to_local_projection()
+	await process_frame
+	await process_frame
+	_expect(_shown_delivery_labels(view) == ["sku.a", "sku.a"], "local projection separates two goods labels after leaving the globe")
+
+
+func _shown_delivery_labels(view: SpaceSyndicatePlanetMapView) -> Array[String]:
+	var captions: Array[String] = []
+	for node: Label in view.find_children("RouteMarkerProductLabel", "Label", true, false):
+		if node.is_visible_in_tree():
+			captions.append(node.text)
+	return captions
 
 
 func _check_goods_report_availability() -> void:

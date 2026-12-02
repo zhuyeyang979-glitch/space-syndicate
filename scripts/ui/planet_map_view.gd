@@ -79,6 +79,7 @@ var _sceneized_city_marker_nodes: Array[Node] = []
 var _sceneized_city_marker_nodes_by_id: Dictionary = {}
 var _sceneized_monster_token_nodes: Array[Node] = []
 var _sceneized_route_marker_nodes: Array[Node] = []
+var _route_markers_compact := false
 var _sceneized_selection_nodes: Array[Node] = []
 var _sceneized_map_event_effect_nodes: Array[Node] = []
 var _sceneized_action_callout_nodes: Array[Node] = []
@@ -1557,6 +1558,7 @@ func _v076_cpu_body_update_sceneized_projection_nodes_immediate() -> void:
 	elif not _sceneized_selection_nodes.is_empty():
 		_queue_sceneized_sync()
 		return
+	_update_trade_route_projection()
 	_update_public_impact_positions()
 	_update_ground_visit_positions()
 	_sync_weather_overlay_layout()
@@ -1603,6 +1605,7 @@ func _v076_cpu_body_sync_sceneized_map_children() -> void:
 	_sync_route_segments()
 	_sync_movement_trails()
 	_sync_route_markers()
+	_update_trade_route_projection()
 	if reuse_static_districts:
 		_sync_district_nodes(district_pool)
 	else:
@@ -2735,7 +2738,8 @@ func _sync_route_segments() -> void:
 	if route_layer == null:
 		return
 	var segment_index := 0
-	for route_variant in trade_route_markers:
+	for route_index in range(trade_route_markers.size()):
+		var route_variant: Variant = trade_route_markers[route_index]
 		if not (route_variant is Dictionary):
 			continue
 		var route: Dictionary = (route_variant as Dictionary).duplicate(true)
@@ -2743,18 +2747,16 @@ func _sync_route_segments() -> void:
 		if points.size() < 2:
 			continue
 		for i in range(points.size() - 1):
-			var segment := _sceneized_route_segment(points[i], points[i + 1])
-			if segment.is_empty():
-				continue
-			var node := PlanetRouteSegmentScene.instantiate() as Control
+			var node := PlanetRouteSegmentScene.instantiate() as SpaceSyndicatePlanetRouteSegment
 			if node == null:
 				continue
+			node.route_index = route_index
+			node.world_from = points[i]
+			node.world_to = points[i + 1]
 			node.set_meta("sceneized_planet_map_child", true)
 			node.set_meta("sceneized_planet_map_kind", "route_segment")
 			route_layer.add_child(node)
 			node.call("configure", {
-				"from_position": segment.get("from_position", Vector2.ZERO),
-				"to_position": segment.get("to_position", Vector2.ZERO),
 				"product": str(route.get("product", trade_product)),
 				"disrupted": bool(route.get("disrupted", false)),
 				"flow_kind": str(route.get("flow_kind", "market_sale")),
@@ -2774,37 +2776,67 @@ func _sync_route_markers() -> void:
 	_sceneized_route_marker_nodes.clear()
 	if route_layer == null:
 		return
-	var overview_compact := _sceneized_overview_compact()
-	var overview_group_counts := {}
-	if overview_compact:
-		for route_variant in trade_route_markers:
-			if not (route_variant is Dictionary):
-				continue
-			var route := route_variant as Dictionary
-			if not bool(route.get("show_marker", true)):
-				continue
-			var group_key := _overview_route_group_key(route)
-			overview_group_counts[group_key] = int(overview_group_counts.get(group_key, 0)) + 1
-	var emitted_overview_groups := {}
-	for route_variant in trade_route_markers:
-		if not (route_variant is Dictionary):
+	var groups := {}
+	_route_markers_compact = _sceneized_overview_compact()
+	for route_index in range(trade_route_markers.size()):
+		if not (trade_route_markers[route_index] is Dictionary):
 			continue
-		var route: Dictionary = (route_variant as Dictionary).duplicate(true)
+		var route: Dictionary = trade_route_markers[route_index]
 		if not bool(route.get("show_marker", true)):
 			continue
-		var overview_group_key := _overview_route_group_key(route)
-		if overview_compact and emitted_overview_groups.has(overview_group_key):
-			continue
-		emitted_overview_groups[overview_group_key] = true
-		var points := _route_points(route.get("points", []))
+		var key := _overview_route_group_key(route) if _route_markers_compact else str(route_index)
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(route_index)
+	for members: Array in groups.values():
 		var node := PlanetRouteMarkerScene.instantiate() as Control
-		if node == null:
-			continue
 		node.set_meta("sceneized_planet_map_child", true)
 		node.set_meta("sceneized_planet_map_kind", "route")
+		node.set_meta("route_indices", members)
 		route_layer.add_child(node)
-		node.call("configure", {
-			"screen_position": _sceneized_route_midpoint(points),
+		_sceneized_route_marker_nodes.append(node)
+
+
+func _update_trade_route_projection() -> void:
+	if _sceneized_route_segment_nodes.is_empty() and _sceneized_route_marker_nodes.is_empty():
+		return
+	if _route_markers_compact != _sceneized_overview_compact():
+		_clear_sceneized_node_list(_sceneized_route_marker_nodes)
+		_sync_route_markers()
+	var anchors := {}
+	var longest := {}
+	for node: SpaceSyndicatePlanetRouteSegment in _sceneized_route_segment_nodes:
+		var leg := _sceneized_route_segment(node.world_from, node.world_to, false, true)
+		node.visible = not leg.is_empty()
+		if not node.visible:
+			continue
+		var start: Vector2 = leg.from_position
+		var finish: Vector2 = leg.to_position
+		node.set_screen_endpoints(start, finish)
+		var length_squared := start.distance_squared_to(finish)
+		if length_squared > float(longest.get(node.route_index, -1.0)):
+			longest[node.route_index] = length_squared
+			anchors[node.route_index] = (start + finish) * 0.5
+	for marker: Control in _sceneized_route_marker_nodes:
+		var first := -1
+		var count := 0
+		for route_index: int in marker.get_meta("route_indices"):
+			if anchors.has(route_index):
+				count += 1
+				if first < 0:
+					first = route_index
+		marker.visible = first >= 0
+		if not marker.visible:
+			continue
+		var anchor: Vector2 = anchors[first]
+		if first == int(marker.get_meta("representative", -1)) and count == int(marker.get_meta("visible_route_count", 0)):
+			marker.position = anchor - marker.size * 0.5
+			continue
+		marker.set_meta("representative", first)
+		marker.set_meta("visible_route_count", count)
+		var route: Dictionary = trade_route_markers[first]
+		marker.call("configure", {
+			"screen_position": anchor,
 			"product": _route_product_display(route),
 			"disrupted": bool(route.get("disrupted", false)),
 			"flow_kind": str(route.get("flow_kind", "market_sale")),
@@ -2812,12 +2844,11 @@ func _sync_route_markers() -> void:
 			"capacity_limited": bool(route.get("capacity_limited", false)),
 			"congested": bool(route.get("congested", false)),
 			"transport_modes": route.get("transport_modes", []),
-			"point_count": points.size(),
+			"point_count": _route_points(route.get("points", [])).size(),
 			"accent": _route_accent_hex(_route_product_display(route)),
-			"compact": overview_compact,
-			"route_count": int(overview_group_counts.get(overview_group_key, 1)),
+			"compact": _route_markers_compact,
+			"route_count": count,
 		})
-		_sceneized_route_marker_nodes.append(node)
 
 
 func _sync_movement_trails() -> void:
@@ -3201,15 +3232,6 @@ func _sceneized_world_to_control(value: Variant) -> Vector2:
 	return projection.get("position", _world_to_screen(world_position))
 
 
-func _sceneized_route_midpoint(points: Array[Vector2]) -> Vector2:
-	if points.is_empty():
-		return size * 0.5
-	var total := Vector2.ZERO
-	for point in points:
-		total += _sceneized_world_to_control(point)
-	return total / float(points.size())
-
-
 func _compact_monster_token_position(base_position: Vector2, token_index: int) -> Vector2:
 	var center := size * 0.5
 	if has_method("_globe_center"):
@@ -3222,7 +3244,7 @@ func _compact_monster_token_position(base_position: Vector2, token_index: int) -
 	return base_position + radial * 34.0 + tangent * lane * 20.0
 
 
-func _sceneized_route_segment(from_world: Vector2, to_world: Vector2, require_both_visible := false) -> Dictionary:
+func _sceneized_route_segment(from_world: Vector2, to_world: Vector2, require_both_visible := false, clip_at_limb := false) -> Dictionary:
 	if _is_globe_mode():
 		var from_projected := _project_globe(from_world)
 		var to_projected := _project_globe(to_world)
@@ -3230,10 +3252,22 @@ func _sceneized_route_segment(from_world: Vector2, to_world: Vector2, require_bo
 		var to_visible := bool(to_projected.get("visible", true))
 		if (not from_visible and not to_visible) or (require_both_visible and not (from_visible and to_visible)):
 			return {}
-		return {
-			"from_position": from_projected.get("position", Vector2.ZERO),
-			"to_position": to_projected.get("position", Vector2.ZERO),
-		}
+		var start: Vector2 = from_projected.position
+		var finish: Vector2 = to_projected.position
+		if clip_at_limb and from_visible != to_visible:
+			# The chord and its great-circle arc cross the camera plane in the same radial direction.
+			var from_z: float = from_projected.z
+			var to_z: float = to_projected.z
+			var center := _globe_center()
+			var radial := start.lerp(finish, clampf(from_z / (from_z - to_z), 0.0, 1.0)) - center
+			if radial.is_zero_approx():
+				return {}
+			var limb := center + radial.normalized() * _globe_radius()
+			if from_visible:
+				finish = limb
+			else:
+				start = limb
+		return {"from_position": start, "to_position": finish}
 	return {
 		"from_position": _world_to_screen(from_world),
 		"to_position": _world_to_screen(to_world),

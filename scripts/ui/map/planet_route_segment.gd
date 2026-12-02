@@ -2,6 +2,10 @@
 extends Control
 class_name SpaceSyndicatePlanetRouteSegment
 
+var route_index := -1
+var world_from := Vector2.ZERO
+var world_to := Vector2.ZERO
+
 var _from_position := Vector2.ZERO
 var _to_position := Vector2.ZERO
 var _accent := Color("#38bdf8")
@@ -36,6 +40,14 @@ func configure(data: Dictionary) -> void:
 	_congested = bool(data.get("congested", false))
 	_transport_modes = (data.get("transport_modes", []) as Array).duplicate(true) if data.get("transport_modes", []) is Array else []
 	name = "PlanetRouteSegment_%s_%02d" % [_product, max(0, _segment_index)]
+	queue_redraw()
+
+
+func set_screen_endpoints(start: Vector2, finish: Vector2) -> void:
+	if _from_position == start and _to_position == finish:
+		return
+	_from_position = start
+	_to_position = finish
 	queue_redraw()
 
 
