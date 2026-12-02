@@ -1605,7 +1605,6 @@ func _v076_cpu_body_sync_sceneized_map_children() -> void:
 	_sync_route_segments()
 	_sync_movement_trails()
 	_sync_route_markers()
-	_update_trade_route_projection()
 	if reuse_static_districts:
 		_sync_district_nodes(district_pool)
 	else:
@@ -1613,6 +1612,7 @@ func _v076_cpu_body_sync_sceneized_map_children() -> void:
 	_sync_city_markers()
 	_sync_monster_tokens()
 	_sync_selection_marker()
+	_update_trade_route_projection()
 	_sync_map_event_effects()
 	_sync_action_callouts()
 	_sceneized_projection_signature = _current_sceneized_projection_signature()
@@ -1895,31 +1895,59 @@ func _district_label_positions(compact_nonselected: bool, city_positions: Dictio
 			# Reserve the actual projected hit target before laying out labels.
 			occupied.append(Rect2(base - Vector2(44, 44), Vector2(88, 88)))
 		var label_size := _district_label_size(index, compact_nonselected)
-		var radial := (base - globe_center).normalized()
-		if radial.length_squared() < 0.01:
-			radial = Vector2.UP
-		var tangent := Vector2(-radial.y, radial.x)
-		var chosen := _clamp_overview_label_center(base, label_size)
-		var chosen_rect := Rect2(chosen - label_size * 0.5, label_size).grow(4.0)
-		var best_overlap_area := INF
-		for offset in _district_label_candidate_offsets(radial, tangent, label_size):
-			var candidate := _clamp_overview_label_center(base + offset, label_size)
-			var candidate_rect := Rect2(candidate - label_size * 0.5, label_size).grow(4.0)
-			var overlap_area := 0.0
-			for occupied_rect in occupied:
-				if not candidate_rect.intersects(occupied_rect):
-					continue
-				var overlap := candidate_rect.intersection(occupied_rect)
-				overlap_area += overlap.size.x * overlap.size.y
-			if overlap_area < best_overlap_area:
-				best_overlap_area = overlap_area
-				chosen = candidate
-				chosen_rect = candidate_rect
-			if overlap_area <= 0.01:
-				break
+		var chosen := _choose_map_label_center(base, label_size, globe_center, occupied)
 		result[index] = chosen
-		occupied.append(chosen_rect)
+		occupied.append(Rect2(chosen - label_size * 0.5, label_size).grow(4.0))
 	return result
+
+
+func _choose_map_label_center(base: Vector2, label_size: Vector2, globe_center: Vector2, occupied: Array[Rect2], prefer_near_edges := false) -> Vector2:
+	var radial := (base - globe_center).normalized()
+	if radial.length_squared() < 0.01:
+		radial = Vector2.UP
+	var tangent := Vector2(-radial.y, radial.x)
+	var chosen := _clamp_overview_label_center(base, label_size)
+	var best_overlap_area := INF
+	var offsets: Array[Vector2] = []
+	if prefer_near_edges:
+		offsets = _route_caption_edge_offsets(base, label_size, occupied)
+		if offsets.is_empty():
+			return chosen
+	offsets.append_array(_district_label_candidate_offsets(radial, tangent, label_size))
+	for offset in offsets:
+		var candidate := _clamp_overview_label_center(base + offset, label_size)
+		var candidate_rect := Rect2(candidate - label_size * 0.5, label_size).grow(4.0)
+		var overlap_area := 0.0
+		for occupied_rect in occupied:
+			if not candidate_rect.intersects(occupied_rect):
+				continue
+			var overlap := candidate_rect.intersection(occupied_rect)
+			overlap_area += overlap.size.x * overlap.size.y
+		if overlap_area < best_overlap_area:
+			best_overlap_area = overlap_area
+			chosen = candidate
+		if overlap_area <= 0.01:
+			break
+	return chosen
+
+
+func _route_caption_edge_offsets(base: Vector2, label_size: Vector2, occupied: Array[Rect2]) -> Array[Vector2]:
+	var near: Array[Vector2] = []
+	var half := label_size * 0.5
+	var preferred := Rect2(_clamp_overview_label_center(base, label_size) - half, label_size)
+	for obstacle in occupied:
+		var clearance := obstacle.grow(5.0)
+		if preferred.intersects(clearance):
+			near.append(Vector2(clearance.position.x - half.x - base.x, 0))
+			near.append(Vector2(clearance.end.x + half.x - base.x, 0))
+			near.append(Vector2(0, clearance.position.y - half.y - base.y))
+			near.append(Vector2(0, clearance.end.y + half.y - base.y))
+	near.sort_custom(func(a: Vector2, b: Vector2) -> bool:
+		if a.length_squared() == b.length_squared():
+			return a < b
+		return a.length_squared() < b.length_squared()
+	)
+	return near
 
 
 func _district_label_size(index: int, compact_nonselected: bool) -> Vector2:
@@ -2817,7 +2845,12 @@ func _update_trade_route_projection() -> void:
 		if length_squared > float(longest.get(node.route_index, -1.0)):
 			longest[node.route_index] = length_squared
 			anchors[node.route_index] = (start + finish) * 0.5
-	for marker: Control in _sceneized_route_marker_nodes:
+	if anchors.is_empty():
+		for node: Control in _sceneized_route_marker_nodes:
+			node.hide()
+		return
+	var occupied := _route_caption_obstacles()
+	for marker: SpaceSyndicatePlanetRouteMarker in _sceneized_route_marker_nodes:
 		var first := -1
 		var count := 0
 		for route_index: int in marker.get_meta("route_indices"):
@@ -2829,26 +2862,39 @@ func _update_trade_route_projection() -> void:
 		if not marker.visible:
 			continue
 		var anchor: Vector2 = anchors[first]
-		if first == int(marker.get_meta("representative", -1)) and count == int(marker.get_meta("visible_route_count", 0)):
-			marker.position = anchor - marker.size * 0.5
-			continue
-		marker.set_meta("representative", first)
-		marker.set_meta("visible_route_count", count)
-		var route: Dictionary = trade_route_markers[first]
-		marker.call("configure", {
-			"screen_position": anchor,
-			"product": _route_product_display(route),
-			"disrupted": bool(route.get("disrupted", false)),
-			"flow_kind": str(route.get("flow_kind", "market_sale")),
-			"strength": str(route.get("strength", "weak")),
-			"capacity_limited": bool(route.get("capacity_limited", false)),
-			"congested": bool(route.get("congested", false)),
-			"transport_modes": route.get("transport_modes", []),
-			"point_count": _route_points(route.get("points", [])).size(),
-			"accent": _route_accent_hex(_route_product_display(route)),
-			"compact": _route_markers_compact,
-			"route_count": count,
-		})
+		if first != int(marker.get_meta("representative", -1)) or count != int(marker.get_meta("visible_route_count", 0)):
+			marker.set_meta("representative", first)
+			marker.set_meta("visible_route_count", count)
+			var route: Dictionary = trade_route_markers[first]
+			marker.call("configure", {
+				"screen_position": anchor,
+				"product": _route_product_display(route),
+				"disrupted": bool(route.get("disrupted", false)),
+				"flow_kind": str(route.get("flow_kind", "market_sale")),
+				"strength": str(route.get("strength", "weak")),
+				"capacity_limited": bool(route.get("capacity_limited", false)),
+				"congested": bool(route.get("congested", false)),
+				"transport_modes": route.get("transport_modes", []),
+				"point_count": _route_points(route.get("points", [])).size(),
+				"accent": _route_accent_hex(_route_product_display(route)),
+				"compact": _route_markers_compact,
+				"route_count": count,
+			})
+		var center := _choose_map_label_center(anchor, marker.size, _globe_center(), occupied, true)
+		marker.place_caption(anchor, center)
+		occupied.append(marker.get_rect().grow(4.0))
+
+
+func _route_caption_obstacles() -> Array[Rect2]:
+	var occupied: Array[Rect2] = []
+	var to_map := get_global_transform().affine_inverse()
+	for nodes: Array in [_sceneized_district_nodes, _sceneized_city_marker_nodes, _sceneized_selection_nodes]:
+		for node: Control in nodes:
+			if node.is_visible_in_tree():
+				occupied.append(to_map * node.get_global_transform() * Rect2(Vector2.ZERO, node.size))
+	if is_instance_valid(scale_hint) and scale_hint.is_visible_in_tree():
+		occupied.append(to_map * scale_hint.get_global_transform() * Rect2(Vector2.ZERO, scale_hint.size))
+	return occupied
 
 
 func _sync_movement_trails() -> void:

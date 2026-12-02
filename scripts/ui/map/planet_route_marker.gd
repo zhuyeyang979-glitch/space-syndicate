@@ -7,6 +7,7 @@ class_name SpaceSyndicatePlanetRouteMarker
 @onready var length_label: Label = %RouteMarkerLengthLabel
 
 var _compact_mode := false
+var _anchor_local := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -41,12 +42,31 @@ func configure(data: Dictionary) -> void:
 	update_minimum_size()
 	reset_size()
 	size = target_size
-	position = _as_vector2(data.get("screen_position", Vector2.ZERO)) - size * 0.5
+	var anchor := _as_vector2(data.get("screen_position", Vector2.ZERO))
+	place_caption(anchor, anchor)
+
+
+func place_caption(anchor: Vector2, center: Vector2) -> void:
+	position = center - size * 0.5
+	var anchor_local := anchor - position
+	if anchor_local != _anchor_local:
+		_anchor_local = anchor_local
+		queue_redraw()
+
+
+func _draw() -> void:
+	if Rect2(Vector2.ZERO, size).has_point(_anchor_local):
+		return
+	var edge := _anchor_local.clamp(Vector2.ZERO, size)
+	if not edge.is_equal_approx(_anchor_local):
+		draw_line(_anchor_local, edge, get_theme_color("font_color", "Label").darkened(0.25), 1.0, true)
 
 
 func debug_snapshot() -> Dictionary:
 	return {
 		"kind": "route",
+		"route_anchor": position + _anchor_local,
+		"leader_visible": not Rect2(Vector2.ZERO, size).has_point(_anchor_local),
 		"product": product_label.text if product_label != null else "",
 		"compact": _compact_mode,
 	}

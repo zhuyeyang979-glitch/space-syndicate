@@ -1650,7 +1650,8 @@ func apply_save_data(data: Dictionary) -> Dictionary:
 
 
 func restore_new_session_checkpoint(checkpoint: Dictionary) -> Dictionary:
-	if not (checkpoint.get("product_market", {}) is Dictionary):
+	if not checkpoint.has_all(["product_market", "business_cycle_count", "market_timer", "futures_position_sequence"]) \
+			or not (checkpoint.get("product_market") is Dictionary):
 		return {"restored": false, "reason_code": "product_market_new_session_checkpoint_invalid"}
 	var transaction_preflight := ai_business_market_pressure_save_preflight()
 	if not bool(transaction_preflight.get("accepted", false)):

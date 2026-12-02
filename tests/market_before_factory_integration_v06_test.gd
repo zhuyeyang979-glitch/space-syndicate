@@ -81,6 +81,13 @@ func _run() -> void:
 	bridge.call("set_controller", flow)
 	var unopened_market := ProductMarketRuntimeController.new()
 	bridge.set_runtime_dependencies(infrastructure, unopened_market, route_network)
+	var initial_checkpoint := unopened_market.to_save_data()
+	for field: String in initial_checkpoint:
+		var partial := initial_checkpoint.duplicate(true)
+		partial.erase(field)
+		var rejected := unopened_market.restore_new_session_checkpoint(partial)
+		_expect(not rejected.restored and unopened_market.to_save_data() == initial_checkpoint, "missing %s leaves the market unchanged" % field)
+	_expect(unopened_market.restore_new_session_checkpoint(initial_checkpoint).restored, "an authentic empty market checkpoint remains restorable")
 	var unpublished := unopened_market.public_market_snapshot()
 	_expect(bridge.capture_flow_facts().price_cents_by_commodity.is_empty() and unopened_market.public_market_snapshot() == unpublished, "reading an unopened market must leave its catalog untouched and publish no price")
 	bridge.set_runtime_dependencies(infrastructure, product_market, route_network)

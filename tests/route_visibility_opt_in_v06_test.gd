@@ -161,6 +161,20 @@ func _check_rotating_deliveries(view: SpaceSyndicatePlanetMapView) -> void:
 		var expected := "sku.a ×2" if focus == 4 else "sku.a"
 		_expect(labels == [expected], "rotating to district %d counts only deliveries on the visible surface" % focus)
 		_expect(view.trade_route_markers.size() == 2, "rotating keeps both committed events available")
+		var chips: Array = view.get("_sceneized_route_marker_nodes")
+		for chip: SpaceSyndicatePlanetRouteMarker in chips:
+			if not chip.is_visible_in_tree():
+				continue
+			var anchored := false
+			for leg: SpaceSyndicatePlanetRouteSegment in view.get("_sceneized_route_segment_nodes"):
+				if leg.visible:
+					var midpoint: Vector2 = (leg.get("_from_position") + leg.get("_to_position")) * 0.5
+					anchored = anchored or midpoint.distance_to(chip.debug_snapshot().route_anchor) <= 1.0
+			_expect(anchored, "caption stays attached to a visible delivered leg after camera motion")
+			for badge: Control in view.get("_sceneized_district_nodes"):
+				if badge.visible:
+					_expect(not chip.get_rect().intersects(badge.get_rect()), "shipment caption leaves the district name readable")
+
 	view.zoom_to_local_projection()
 	await process_frame
 	await process_frame
