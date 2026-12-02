@@ -60,6 +60,7 @@ func _run() -> void:
 	var screen := ScreenScene.instantiate() as V075SampleGameScreen
 	root.add_child(screen)
 	await process_frame
+	_assert_bound_facility_map_hint(screen)
 	var flow := FakeFlow.new()
 	flow.set_meta("v075_isolated_preview_flow", true)
 	root.add_child(flow)
@@ -668,12 +669,14 @@ func _run() -> void:
 			"region_id": "region.10",
 			"distance_milli_arc": 170,
 			"region_damage_budget": 6,
+			"allocated_damage": 2,
 		},
 		{
 			"combat_receipt_id": "wrapper.receipt.003",
 			"event_kind": "military_region_assault",
 			"target_region_id": "region.14",
 			"region_damage_budget": 12,
+			"allocated_damage": 5,
 			"military_tier": 2,
 		},
 		{
@@ -690,20 +693,32 @@ func _run() -> void:
 	await process_frame
 	var after_sequence := screen.combat_debug_snapshot()
 	var sequence_surface := after_sequence.get("surface", {}) as Dictionary
-	var presentation_history := JSON.stringify(
-		sequence_surface.get("presentation_history", [])
-	)
+	var presentation_history: Array = sequence_surface.get("presentation_history", [])
 	_expect(
-		int(after_sequence.get("combat_map_effect_count", 0)) >= 2
+		int(after_sequence.get("combat_map_effect_count", 0)) == 2
 		and int(after_sequence.get("combat_map_callout_count", 0)) >= 4,
 		"trample, military attack and withdrawal remain visible in map layers"
 	)
 	_expect(
 		int(sequence_surface.get("presentation_history_count", 0)) == 4
-		and "军队完成地区攻击" in presentation_history
-		and "已撤离并弃置" in presentation_history,
+		and presentation_history.size() == 4
+		and presentation_history[0] == "军队任务完成 · 已撤离并弃置"
+		and presentation_history[1] == screen.tr("地区突击 · 共 %d 伤害", &"battle_window") % 5,
 		"withdrawal appends to receipt history without erasing the attack cue"
 	)
+
+	# The public budget alone cannot supply a hit. A confirmed zero must also remain visible as a miss.
+	for unconfirmed: Dictionary in [
+		{"combat_receipt_id": "wrapper.receipt.005", "event_kind": "monster_trample_resolved", "region_id": "region.10", "region_damage_budget": 6},
+		{"combat_receipt_id": "wrapper.receipt.006", "event_kind": "military_region_assault", "target_region_id": "region.14", "region_damage_budget": 12, "allocated_damage": 0},
+	]:
+		screen.apply_combat_receipt(_v2(unconfirmed, presentation_sequence))
+		presentation_sequence += 1
+	await process_frame
+	var no_impact := screen.combat_debug_snapshot()
+	var no_impact_history: Array = no_impact.surface.presentation_history
+	_expect(int(no_impact.combat_map_effect_count) == int(after_sequence.combat_map_effect_count), "Budget-only trample and explicit zero assault add no map impacts")
+	_expect(no_impact_history.size() >= 2 and no_impact_history[0] == screen.tr("未造成伤害") and no_impact_history[1] == screen.tr("已通过", &"player_table"), "No-damage and budget-only receipts keep distinct public outcomes")
 
 	screen.apply_snapshot({
 		"ruleset_id": "v0.7.5",
@@ -867,6 +882,25 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	_finish()
+
+
+func _assert_bound_facility_map_hint(screen: V075SampleGameScreen) -> void:
+	var previous: Dictionary = screen.get("_v075_snapshot")
+	var pending: bool = screen.get("_action_submission_pending")
+	screen.set("_v075_snapshot", {"phase":"submission"})
+	screen.set("_action_submission_pending", false)
+	var region := "Region 01"
+	var wait: String = screen.tr("等待")
+	var held: String = screen.call("_facility_planet_hint", "Market", 1, true, true, region)
+	_expect(held.contains(region) and held != screen.call("_facility_planet_hint", "Market", 1, true, false, region), "A held target keeps its public region and differs from the ready prompt")
+	_expect(screen.call("_facility_planet_hint", "Market", 1, true, true, "") == wait, "A refresh without a bound region has no target to announce")
+	screen.set("_action_submission_pending", true)
+	_expect(screen.call("_facility_planet_hint", "Market", 1, true, true, region) == wait, "An already submitted action does not offer confirmation")
+	screen.set("_action_submission_pending", false)
+	screen.set("_v075_snapshot", {"phase":"submission", "submission_locked":true})
+	_expect(screen.call("_facility_planet_hint", "Market", 1, true, true, region) == "", "An already locked submission clears the selection prompt")
+	screen.set("_v075_snapshot", previous)
+	screen.set("_action_submission_pending", pending)
 
 
 func _assert_owned_monster_switch() -> void:

@@ -2239,6 +2239,9 @@ msgstr "Eligible targets: %d. Select one, then confirm your play."
 msgid "已选 %s · 请选择地区目标"
 msgstr "%s selected. Choose a region."
 
+msgid "已选%s，请稍候。"
+msgstr "%s selected. Please wait."
+
 msgid "已选%s，可确认或取消。"
 msgstr "%s selected. Confirm or cancel."
 

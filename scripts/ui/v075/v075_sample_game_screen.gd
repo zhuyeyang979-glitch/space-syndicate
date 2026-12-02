@@ -14176,8 +14176,10 @@ func _current_facility_hint_region() -> String:
 func _facility_planet_hint(role_name: String, legal_count: int, affordable: bool, syncing: bool, bound_region: String) -> String:
 	if _v075_snapshot.get("phase") != "submission" or _v075_snapshot.get("submission_locked") == true:
 		return ""
-	if _action_submission_pending or syncing or _v076_screen_steps_blocks_input():
+	if _action_submission_pending:
 		return tr("等待")
+	if syncing or _v076_screen_steps_blocks_input():
+		return tr("已选%s，请稍候。") % bound_region if not bound_region.is_empty() else tr("等待")
 	if not affordable:
 		return tr("资产不足")
 	if legal_count == 0:
