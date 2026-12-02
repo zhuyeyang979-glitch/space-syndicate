@@ -4375,3 +4375,11 @@ msgstr "%d · Install goods → %s"
 msgctxt "standard_install"
 msgid "当地速率 %s 单位/分"
 msgstr "Local rate %s/min"
+
+msgctxt "standard_install"
+msgid "累计可供 %d 件"
+msgstr "Units offered: %d"
+
+msgctxt "standard_install"
+msgid "累计需求 %d 件"
+msgstr "Units requested: %d"

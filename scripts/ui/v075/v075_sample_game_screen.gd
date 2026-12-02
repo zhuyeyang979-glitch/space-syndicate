@@ -2179,6 +2179,7 @@ func _process(delta: float) -> void:
 		process_section_started_usec = Time.get_ticks_usec()
 	if _acceptance_refresh_elapsed >= ACCEPTANCE_REFRESH_SECONDS:
 		_acceptance_refresh_elapsed = 0.0
+		_refresh_open_region_work()
 		_refresh_live_commodity_economy_projection()
 	if _v076_ui_process_cpu_profile_enabled:
 		_record_v076_projection_section("frame_screen_commodity_interval", Time.get_ticks_usec() - process_section_started_usec)
@@ -9490,9 +9491,42 @@ func _goods_installation_enabled() -> bool:
 func _standard_goods_at(region_id: String) -> Array:
 	if not _standard_goods_placement_visible():
 		return []
-	return (_v075_snapshot.standard_goods_placements as Array).filter(
-		func(row: Dictionary) -> bool: return row.get("region_id") == region_id
-	)
+	var visible := []
+	for row: Dictionary in _v075_snapshot.standard_goods_placements:
+		if row.region_id == region_id:
+			var entry := row.duplicate()
+			# Refresh an open inspector only when the displayed whole-unit total changes.
+			if entry.has("work_total_milliunits"):
+				entry["work_total_units"] = int(entry.work_total_milliunits) / 1000
+				entry.erase("work_total_milliunits")
+			visible.append(entry)
+	return visible
+
+
+func _refresh_open_region_work() -> void:
+	if _shown_standard_goods.is_empty() or _region_display_id.is_empty() or not _region_popup.is_visible_in_tree() \
+			or _region_popup_body.text != _region_display_body or not _standard_goods_placement_visible() \
+			or _v075_snapshot.get("phase") != "submission" or not is_instance_valid(_v075_flow) or not _v075_flow.has_method("local_region_work_totals"):
+		return
+	var ids := []
+	for shown: Dictionary in _shown_standard_goods:
+		ids.append(shown.installation_id)
+	var totals: Dictionary = _v075_flow.call("local_region_work_totals", _viewer_player_id, _v075_snapshot.match_id, _v075_snapshot.batch_id, _region_display_id, ids)
+	var placements: Array = _v075_snapshot.standard_goods_placements
+	var updated: Array = []
+	for index in placements.size():
+		var row: Dictionary = placements[index]
+		var total: Variant = totals.get(row.installation_id)
+		if typeof(total) == TYPE_INT and int(total) / 1000 != int(row.get("work_total_milliunits", 0)) / 1000:
+			if updated.is_empty():
+				updated = placements.duplicate()
+			var fresh := row.duplicate()
+			fresh["work_total_milliunits"] = total
+			updated[index] = fresh
+	if not updated.is_empty():
+		_v075_snapshot = _v075_snapshot.duplicate()
+		_v075_snapshot["standard_goods_placements"] = updated
+		_sync_open_region_inspector(true)
 
 
 func _sync_open_region_inspector(source_bound: bool) -> void:
@@ -9513,6 +9547,9 @@ func _set_public_region_copy(dto: Dictionary) -> void:
 		if typeof(rate) == TYPE_INT:
 			var units := ("%.3f" % (float(rate) / 1000.0)).rstrip("0").rstrip(".")
 			line += " · " + tr("当地速率 %s 单位/分", &"standard_install") % units
+		if placed.has("work_total_units"):
+			var total_copy := tr("累计可供 %d 件", &"standard_install") if placed.mode == "production" else tr("累计需求 %d 件", &"standard_install")
+			line += " · " + total_copy % placed.work_total_units
 		_region_popup_body.text += "\n" + line
 	_region_display_body = _region_popup_body.text
 

@@ -972,6 +972,11 @@ func consume_v076_committed_tick(tick: int) -> Dictionary:
 		var economic_tick := _v076_commodity_advance_committed_world(tick, clock)
 		if not bool(economic_tick.get("accepted", false)):
 			return _fail("commodity_authoritative_world_tick_failed", economic_tick)
+	elif _v076_commodity_core is CommodityInstallBridge.StandardPlacements:
+		if not _v076_commodity_core.advance_standard_work(_v076_commodity_session, tick, clock.world_tick,
+				_facility_slots, _current_sun_direction, _facility_damage_bridge_state, _region_solar_projection):
+			return _fail("standard_commodity_work_clock_invalid", {"tick":tick, "world_tick":clock.world_tick})
+		_v076_commodity_world_tick = clock.world_tick
 	var consume_phase_started_usec := Time.get_ticks_usec()
 	match _phase:
 		"submission":
@@ -7086,6 +7091,13 @@ func _combat_timed_canonical_player_projection_body(viewer_id: String) -> Dictio
 		"card_batch": batch_projection,
 		"facility_contention": facility_projection,
 	}
+
+func local_region_work_totals(viewer: String, match_key: String, batch_key: String, region: String, installations: Array) -> Dictionary:
+	if _v076_projection_pending() or _phase != "submission" or viewer.is_empty() or viewer != _local_player_id \
+			or match_key != _match_id or batch_key != _batch_id() or not _v076_commodity_core is CommodityInstallBridge.StandardPlacements:
+		return {}
+	return _v076_commodity_core.visible_work_totals(_v076_commodity_session, viewer, region, installations)
+
 
 func local_commodity_display_snapshot() -> Dictionary:
 	if _v076_projection_pending() or not _v076_commodity_enabled() \

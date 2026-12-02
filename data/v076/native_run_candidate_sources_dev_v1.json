@@ -169,7 +169,7 @@
   },
   {
     "path": "scripts/ui/v075/v075_sample_game_screen.gd",
-    "sha256": "27cb7f670fbf9b5113e469b63d0de370328674dd8d891645c27665639ec8df67"
+    "sha256": "0bdeb092f77a8e3f8f9c67d58331cc81d58891d8b338ea43b70822bdc01fc536"
   },
   {
     "path": "scripts/ui/v076/v076_chapter_goal_readable_layout.gd",
@@ -261,11 +261,11 @@
   },
   {
     "path": "scripts/v075_runtime/v075_application_flow.gd",
-    "sha256": "34df889352c9a91923c5943c44441ffb7e6ad08f73f4ec87645d52545c140ebc"
+    "sha256": "dd8a02aef48b6a6eb6efed96330efcf43db83735fa2d1368dc4aa644a34055c1"
   },
   {
     "path": "scripts/v075_runtime/v075_runtime_owner.gd",
-    "sha256": "9de871fdecdbd33ea0cbdcb5a8e191be190d575b87637a21a5d77805dabb7e73"
+    "sha256": "47e318d2e2d9a76251d8a9f31bf7c4823185a5372c43ef7368d613bda0afaa2c"
   },
   {
     "path": "scripts/v075/ai/v075_combat_ai_adapter.gd",
@@ -365,7 +365,7 @@
   },
   {
     "path": "scripts/v076/economy/v076_commodity_install_authority_bridge.gd",
-    "sha256": "19fd1229149645a511bcb4176956dc6f90c51b8c39c57f3770d4620a27dfef5a"
+    "sha256": "ef68f21afa5afb5cf51ee7869e5e650eae86b08bfc5abb30fe144f5193c2c894"
   },
   {
     "path": "scripts/v076/economy/v076_commodity_inventory_transaction.gd",

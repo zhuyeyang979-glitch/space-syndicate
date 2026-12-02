@@ -1747,6 +1747,13 @@ func local_snapshot() -> Dictionary:
 		else {}
 	)
 
+func local_region_work_totals(viewer: String, match_key: String, batch_key: String, region: String, installations: Array) -> Dictionary:
+	# A retained projection stays coherent until its publication finishes.
+	if _v076_projection_barrier_active() or not is_instance_valid(_runtime_owner) or not _runtime_owner.has_method("local_region_work_totals"):
+		return {}
+	return _runtime_owner.call("local_region_work_totals", viewer, match_key, batch_key, region, installations)
+
+
 func local_commodity_display_snapshot() -> Dictionary:
 	# The barrier may retain an older complete display while authority advances.
 	# Read only that published commodity slice; never construct a full snapshot.

@@ -297,6 +297,19 @@ class StandardPlacements:
 	var requests: Dictionary = {}
 	var issued: Dictionary = {}
 
+	# Sixty seconds at the authoritative 50 ms world step. Retain the fraction
+	# per installation so small rates survive normal frame and phase boundaries.
+	const WORK_TICKS_PER_MINUTE := 1200
+	var work_tick := 0
+	var raw_tick := 0
+	var work_by_installation := {}
+	var fresh_claims := {}
+	var _rates := {}
+	var _rates_dirty := true
+	var _rate_slots: Array = []
+	var _rate_damage := {}
+	var _rate_sun := Vector3.ZERO
+
 	func begin(id: String, match_id: String, owners: Array, lookup: Callable) -> Dictionary:
 		if not session.is_empty() or not lookup.is_valid():
 			return WIRE.outcome(false, "standard_placement_registration_invalid")
@@ -310,7 +323,8 @@ class StandardPlacements:
 		var view := inventory.private_snapshot(id, viewer)
 		if not view.accepted:
 			return view
-		return WIRE.outcome(true, "standard_placement_inventory", {"owner_id":viewer, "inventory":view})
+		return WIRE.outcome(true, "standard_placement_inventory", {"owner_id":viewer, "inventory":view,
+			"work_world_tick":work_tick, "fresh_work_claims":_owner_fresh_claims(viewer)})
 
 	func sync_inventory(id: String, actor: String, batch: int, revision: int, cards: Array) -> Dictionary:
 		var adapted := SOURCE.native_commodity_rows(actor, cards)
@@ -357,11 +371,84 @@ class StandardPlacements:
 			return WIRE.outcome(false, "bound_install_target_changed_card_released", {"release_receipt":released})
 		var committed := inventory.commit(id, reservation_id)
 		if committed.accepted:
-			committed["installation_id"] = "commodity.install." + reservation_id
+			var installation_id := "commodity.install." + reservation_id
+			committed["installation_id"] = installation_id
+			if not work_by_installation.has(installation_id):
+				var item: Dictionary = requests[record.request_id]
+				work_by_installation[installation_id] = {"owner_id":item.target.owner_id,
+					"facility_id":original.facility_id, "region_id":original.region_id,
+					"commodity_id":item.terms.commodity_id, "mode":item.target.mode,
+					"total_milliunits":0, "remainder":0}
+				_rates_dirty = true
 		return committed
 
 	func release_install(id: String, reservation_id: String) -> Dictionary:
 		return inventory.release(id, reservation_id)
+
+
+	func advance_standard_work(id: String, tick: int, world: int, slots: Array, sun: Vector3, damage_state: Dictionary, read_regions: Callable) -> bool:
+		if id != session or session.is_empty():
+			return false
+		if tick == raw_tick and world == work_tick:
+			return true
+		if tick != raw_tick + 1 or world < work_tick or world > work_tick + 1:
+			return false
+		fresh_claims.clear()
+		raw_tick = tick
+		if world == work_tick:
+			return true
+		work_tick = world
+		if work_by_installation.is_empty():
+			return true
+		# The runtime replaces its slot array and damage snapshot on publish.
+		# Solar direction and committed installations can change independently.
+		if _rates_dirty or not is_same(slots, _rate_slots) or not is_same(damage_state, _rate_damage) or sun != _rate_sun:
+			var actors := {}
+			for work: Dictionary in work_by_installation.values():
+				actors[work.owner_id] = true
+			var regions: Array = read_regions.call()
+			_rates.clear()
+			for actor: String in actors:
+				for row: Dictionary in player_projection(actor, slots, regions).placements:
+					var rate: Variant = row.get("site_rate_milliunits_per_minute")
+					if typeof(rate) == TYPE_INT and rate > 0:
+						_rates[row.installation_id] = rate
+			_rate_slots = slots
+			_rate_damage = damage_state
+			_rate_sun = sun
+			_rates_dirty = false
+		for installation_id: String in _rates:
+			var work: Dictionary = work_by_installation[installation_id]
+			var numerator := int(work.remainder) + int(_rates[installation_id])
+			var due := numerator / WORK_TICKS_PER_MINUTE
+			work.remainder = numerator % WORK_TICKS_PER_MINUTE
+			work.total_milliunits += due
+			if due > 0:
+				fresh_claims[installation_id] = due
+		return true
+
+	func visible_work_totals(id: String, viewer: String, region: String, installations: Array) -> Dictionary:
+		var totals := {}
+		if id != session or session.is_empty() or viewer.is_empty() or region.is_empty():
+			return totals
+		for key: String in installations:
+			var work: Dictionary = work_by_installation.get(key, {})
+			if work.get("owner_id") != viewer or work.get("region_id") != region:
+				continue
+			var site: Dictionary = lookup_site.call(work.facility_id)
+			if site.get("owner_id") == viewer and site.get("region_id") == region:
+				totals[key] = int(work.total_milliunits)
+		return totals
+
+	func _owner_fresh_claims(viewer: String) -> Array:
+		var visible := []
+		for installation_id: String in fresh_claims:
+			var work: Dictionary = work_by_installation[installation_id]
+			if work.owner_id == viewer:
+				visible.append({"installation_id":installation_id, "facility_id":work.facility_id,
+					"region_id":work.region_id, "commodity_id":work.commodity_id, "mode":work.mode,
+					"world_tick":work_tick, "milliunits":fresh_claims[installation_id]})
+		return visible
 
 	func player_projection(actor: String, slots: Array = [], regions: Array = []) -> Dictionary:
 		var placements: Array = []
@@ -386,7 +473,9 @@ class StandardPlacements:
 					or site.get("slot_id") != original.slot_id or site.get("facility_type") != original.facility_type \
 					or site.get("industry_id") != original.industry_id:
 				continue
-			placements.append({"installation_id":"commodity.install." + item.reservation_id, "facility_id":original.facility_id,
+			var installation_id := "commodity.install." + str(item.reservation_id)
+			var work: Dictionary = work_by_installation.get(installation_id, {})
+			placements.append({"installation_id":installation_id, "work_total_milliunits":work.get("total_milliunits",0), "facility_id":original.facility_id,
 				"slot_id":original.slot_id,"region_id":original.region_id,"mode":target.mode,
 				"commodity_id":item.terms.commodity_id,"product_id":item.terms.product_id,"level":item.terms.level,
 				"units_per_minute":item.terms.units_per_minute})
@@ -396,7 +485,8 @@ class StandardPlacements:
 	func capture_checkpoint(id: String) -> Dictionary:
 		if session.is_empty() or id != session:
 			return WIRE.outcome(false, "invalid_session_identity")
-		var packet := {"session_id":id,"inventory":inventory.capture_state(),"requests":requests.duplicate(true)}
+		var packet := {"session_id":id,"inventory":inventory.capture_state(),"requests":requests.duplicate(true),
+			"work":work_by_installation.duplicate(true), "claims":fresh_claims.duplicate(), "raw_tick":raw_tick, "work_tick":work_tick}
 		issued[WIRE.fingerprint(packet)] = true
 		return WIRE.outcome(true, "standard_placement_checkpoint", {"checkpoint":packet})
 
@@ -406,4 +496,10 @@ class StandardPlacements:
 		var restored := inventory.restore_state(packet.inventory)
 		if restored.accepted:
 			requests = packet.requests.duplicate(true)
+			work_by_installation = packet.work.duplicate(true)
+			fresh_claims = packet.claims.duplicate()
+			raw_tick = packet.raw_tick
+			work_tick = packet.work_tick
+			_rates.clear()
+			_rates_dirty = true
 		return restored
