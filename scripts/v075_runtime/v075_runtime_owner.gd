@@ -14972,7 +14972,7 @@ func _v076_commodity_prepare_session(token: String) -> Dictionary:
 			return {"accepted": true, "reason_code": "legacy_economy_preserved"}
 		var placement := CommodityInstallBridge.StandardPlacements.new()
 		var session := "standard.placement." + token
-		var ready := placement.begin(session, _match_id, _player_ids, _standard_goods_site)
+		var ready := placement.begin(session, _match_id, _player_ids, _standard_goods_site, _map_genesis_receipt)
 		if not ready.accepted:
 			return ready
 		return _bind_commodity_participants(session, placement)

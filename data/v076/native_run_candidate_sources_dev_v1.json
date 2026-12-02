@@ -265,7 +265,7 @@
   },
   {
     "path": "scripts/v075_runtime/v075_runtime_owner.gd",
-    "sha256": "47e318d2e2d9a76251d8a9f31bf7c4823185a5372c43ef7368d613bda0afaa2c"
+    "sha256": "6ce7adb60b7e9f645020a619922745384714f6819da72a1eb03fb391f742ec0b"
   },
   {
     "path": "scripts/v075/ai/v075_combat_ai_adapter.gd",
@@ -365,7 +365,7 @@
   },
   {
     "path": "scripts/v076/economy/v076_commodity_install_authority_bridge.gd",
-    "sha256": "ef68f21afa5afb5cf51ee7869e5e650eae86b08bfc5abb30fe144f5193c2c894"
+    "sha256": "cf4e112079a7344fc3e26ed14abab1c8260facdf1514a83a6b2168ab7849a0ab"
   },
   {
     "path": "scripts/v076/economy/v076_commodity_inventory_transaction.gd",
@@ -518,5 +518,9 @@
   {
     "path": "scenes/ui/QuitGameConfirmation.tscn",
     "sha256": "320510f6f33bd5710d601449985ddcd0a3b96ed5d4d051c2151445a5770ac19a"
+  },
+  {
+    "path": "scripts/runtime/route_network_runtime_controller.gd",
+    "sha256": "84389994b5e79db999ffa1940a70f7451987bc79f45df5d72c9fb618197e2303"
   }
 ]

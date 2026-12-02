@@ -464,12 +464,11 @@ func _weather_route_mode(mode: String) -> String:
 
 
 func _candidates_for_pair(source_region_id: String, market_region_id: String, topology: Dictionary, regions: Dictionary, graph: Dictionary) -> Array:
-	if source_region_id == market_region_id:
-		return [_direct_candidate(source_region_id, market_region_id, 0, "local", topology)]
 	var source := _dictionary(regions.get(source_region_id, {}))
 	var neighbors: Array = source.get("neighbor_region_ids", []) if source.get("neighbor_region_ids", []) is Array else []
-	if neighbors.has(market_region_id):
-		return [_direct_candidate(source_region_id, market_region_id, 1, "direct", topology)]
+	var direct := direct_route_candidate(source_region_id, market_region_id, neighbors, str(topology.get("topology_revision", "")))
+	if not direct.is_empty():
+		return [direct]
 	var paths := _enumerate_paths(source_region_id, market_region_id, graph)
 	if paths.is_empty():
 		return []
@@ -495,7 +494,15 @@ func _candidates_for_pair(source_region_id: String, market_region_id: String, to
 	return candidates
 
 
-func _direct_candidate(source_region_id: String, market_region_id: String, distance: int, tag: String, topology: Dictionary) -> Dictionary:
+## Describes the direct exemption for a known pair, without reserving any capacity.
+static func direct_route_candidate(source_region_id: String, market_region_id: String, neighbors: Array, topology_revision: String) -> Dictionary:
+	if source_region_id.is_empty() or market_region_id.is_empty():
+		return {}
+	var local := source_region_id == market_region_id
+	if not local and not neighbors.has(market_region_id):
+		return {}
+	var distance := 0 if local else 1
+	var tag := "local" if local else "direct"
 	var route_id := "%s:%s>%s" % [tag, source_region_id, market_region_id]
 	return {
 		"route_id": route_id,
@@ -514,7 +521,7 @@ func _direct_candidate(source_region_id: String, market_region_id: String, dista
 		"transfer_count": 0,
 		"expected_rents": [],
 		"rent_rate_pending": false,
-		"region_revision_fingerprint": str(topology.get("topology_revision", "")),
+		"region_revision_fingerprint": topology_revision,
 	}
 
 

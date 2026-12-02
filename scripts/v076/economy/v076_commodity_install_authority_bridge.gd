@@ -309,14 +309,20 @@ class StandardPlacements:
 	var _rate_slots: Array = []
 	var _rate_damage := {}
 	var _rate_sun := Vector3.ZERO
+	var _neighbors := {}
+	var _map_revision := ""
+	var _direct_pairs: Array = []
+	var _direct_pairs_dirty := true
 
-	func begin(id: String, match_id: String, owners: Array, lookup: Callable) -> Dictionary:
+	func begin(id: String, match_id: String, owners: Array, lookup: Callable, map_receipt: Dictionary = {}) -> Dictionary:
 		if not session.is_empty() or not lookup.is_valid():
 			return WIRE.outcome(false, "standard_placement_registration_invalid")
 		var started: Dictionary = inventory.begin_session(id, match_id, owners)
 		if started.accepted:
 			session = id
 			lookup_site = lookup
+			_neighbors = (map_receipt.get("adjacency_graph", {}) as Dictionary).duplicate(true)
+			_map_revision = str(map_receipt.get("map_fingerprint", ""))
 		return started
 
 	func private_snapshot(id: String, viewer: String) -> Dictionary:
@@ -380,6 +386,7 @@ class StandardPlacements:
 					"commodity_id":item.terms.commodity_id, "mode":item.target.mode,
 					"total_milliunits":0, "remainder":0}
 				_rates_dirty = true
+				_direct_pairs_dirty = true
 		return committed
 
 	func release_install(id: String, reservation_id: String) -> Dictionary:
@@ -425,7 +432,49 @@ class StandardPlacements:
 			work.total_milliunits += due
 			if due > 0:
 				fresh_claims[installation_id] = due
+		if _direct_pairs_dirty and fresh_claims.size() >= 2:
+			_rebuild_direct_pairs()
 		return true
+
+	func _rebuild_direct_pairs() -> void:
+		_direct_pairs_dirty = false
+		_direct_pairs.clear()
+		if _map_revision.is_empty() or _neighbors.is_empty():
+			return
+		var ids := work_by_installation.keys()
+		ids.sort()
+		var markets_by_sku := {}
+		for key: String in ids:
+			var market: Dictionary = work_by_installation[key]
+			if market.mode == "demand" and _neighbors.has(market.region_id):
+				if not markets_by_sku.has(market.commodity_id):
+					markets_by_sku[market.commodity_id] = []
+				markets_by_sku[market.commodity_id].append(key)
+		for key: String in ids:
+			var factory: Dictionary = work_by_installation[key]
+			if factory.mode != "production" or not _neighbors.has(factory.region_id):
+				continue
+			for target_id: String in markets_by_sku.get(factory.commodity_id, []):
+				var market: Dictionary = work_by_installation[target_id]
+				var route := RouteNetworkRuntimeController.direct_route_candidate(factory.region_id, market.region_id, _neighbors[factory.region_id], _map_revision)
+				if not route.is_empty():
+					_direct_pairs.append({"supply_installation_id":key, "demand_installation_id":target_id, "commodity_id":factory.commodity_id, "route":route})
+
+	## Internal settlement input. Candidate pairs can share supply or demand.
+	func direct_work_candidates(id: String, world: int) -> Array:
+		var pairs := []
+		if id != session or session.is_empty() or world != work_tick or fresh_claims.size() < 2:
+			return pairs
+		for candidate: Dictionary in _direct_pairs:
+			var offer: int = fresh_claims.get(candidate.supply_installation_id, 0)
+			var request: int = fresh_claims.get(candidate.demand_installation_id, 0)
+			if offer > 0 and request > 0:
+				var pair := candidate.duplicate(true)
+				pair["world_tick"] = world
+				pair["offered_milliunits"] = offer
+				pair["requested_milliunits"] = request
+				pairs.append(pair)
+		return pairs
 
 	func visible_work_totals(id: String, viewer: String, region: String, installations: Array) -> Dictionary:
 		var totals := {}
@@ -502,4 +551,5 @@ class StandardPlacements:
 			work_tick = packet.work_tick
 			_rates.clear()
 			_rates_dirty = true
+			_rebuild_direct_pairs()
 		return restored
