@@ -816,6 +816,7 @@ func _ready() -> void:
 		)
 	_combat_collapse_button.pressed.connect(_toggle_combat_surface)
 	_current_action_confirm_button.pressed.connect(_confirm_current_action)
+	_current_action_confirm_button.gui_input.connect(_on_facility_confirm_gui_input)
 	_current_action_cancel_button.pressed.connect(_on_current_action_cancel_pressed)
 	_general_hand_tab_button.pressed.connect(_set_hand_category.bind("general"))
 	_commodity_hand_tab_button.pressed.connect(
@@ -13657,6 +13658,21 @@ func _clear_selected_card() -> void:
 		_current_action_mode = "idle"
 		_current_action_source_surface = ""
 	_update_current_action_panel()
+
+
+
+func _on_facility_confirm_gui_input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.is_action(&"ui_accept"):
+		return
+	if _current_action_mode != "card_play" or _v075_card_domain(_selected_card_definition_id) != "facility":
+		return
+	if _current_action_confirm_button.disabled or not _current_action_confirm_button.has_focus():
+		return
+	# A simulation tick can disable Confirm between key down and key up.
+	# The focused button accepts the player's fresh press while the target is legal.
+	_current_action_confirm_button.accept_event()
+	if event.pressed and not event.echo:
+		_current_action_confirm_button.pressed.emit()
 
 
 func _confirm_current_action() -> void:

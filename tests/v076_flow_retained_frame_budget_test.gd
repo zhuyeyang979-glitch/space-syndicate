@@ -63,6 +63,7 @@ class TickSink extends Node:
 	var ticks: Array = []
 	var acknowledgements: Array = []
 	var decision_ticks: Array = []
+	var decision_publication_us := 0
 	var heavy_usec := 0
 	var terminal_tick := -1
 
@@ -73,7 +74,12 @@ class TickSink extends Node:
 			owner_probe.decision_required = true
 			# This is the same synchronous Flow callback path that can stop FF
 			# before advance_elapsed_us returns to its caller.
-			flow.call("_publish_pacing_state_if_decision_changed")
+			if decision_publication_us > 0:
+				(flow.get("_v076_projection_fifo") as Array).append({"kind": "pacing"})
+				flow.set("_v076_projection_barrier_elapsed_us", decision_publication_us)
+				flow.call("_finish_v076_projection_event")
+			else:
+				flow.call("_publish_pacing_state_if_decision_changed")
 		if tick == terminal_tick:
 			owner_probe.current_phase = "settled"
 			flow.call("_on_final_settlement_committed", {"fixture_terminal_tick": tick})
@@ -98,6 +104,8 @@ func _run() -> void:
 	_test_grouping_and_budget()
 	_test_partial_and_pause()
 	_test_fast_forward_human_gate()
+	_test_unlocked_submission_holds_earlier_input()
+	_test_blocked_consumer_time_ownership()
 	_test_terminal_and_fault()
 	_test_world_freeze_keeps_committed_ticks()
 	await _test_actual_eight_player_composition()
@@ -320,6 +328,72 @@ func _test_terminal_and_fault() -> void:
 	_check(int(_retained(flow)["pending_elapsed_us"]) == 0 and int(_retained(flow)["decision_held_elapsed_us"]) == 0, "runtime fault clears unsubmitted input")
 	_check(int((fixture["kernel"] as Node).call("current_tick")) == committed_before, "fault clearing never rewinds or repeats already committed tick")
 	flow.free()
+
+
+
+func _test_unlocked_submission_holds_earlier_input() -> void:
+	var reference := _new_fixture(true)
+	var candidate := _new_fixture(false, HEAVY_CALLBACK_USEC)
+	var flow := candidate["flow"] as Node
+	var sink := candidate["sink"] as TickSink
+	var owner := candidate["owner"] as OwnerProbe
+	sink.decision_ticks = [1]
+	sink.decision_publication_us = 50_000
+	_input(flow, 0.2)
+	_check(sink.ticks == [1] and int(_retained(flow)["decision_held_elapsed_us"]) == 200_000,
+		"opening a normal submission holds only elapsed left after the committed boundary")
+	flow.call("_publish_pacing_state_if_decision_changed")
+	_input(flow, 0.05)
+	_check(sink.ticks == [1, 2] and int(_retained(flow)["decision_held_elapsed_us"]) == 200_000,
+		"fresh normal time advances once while the earlier balance remains held")
+	flow.call("_set_playtest_pacing", 0)
+	var paused := _retained(flow)
+	_input(flow, 1.0)
+	_check(_retained(flow) == paused, "pausing an open normal decision preserves its entire balance")
+	flow.call("_set_playtest_pacing", 1)
+	owner.decision_required = false
+	_input(flow, 0.0)
+	_drain(flow)
+	_ack_exact(sink, [1, 2, 3, 4, 5, 6], "normal submission closes and releases earlier input")
+	_check(int(_retained(flow)["decision_held_elapsed_us"]) == 0 and int(_retained(flow)["gated_pending_elapsed_us"]) == 0,
+		"ordinary decision release leaves no held or tagged time")
+	_input(reference["flow"] as Node, 0.30)
+	_paired_authority(reference["kernel"] as Node, candidate["kernel"] as Node,
+		"same total normal elapsed after the decision closes")
+	flow.free()
+	(reference["flow"] as Node).free()
+
+
+
+func _test_blocked_consumer_time_ownership() -> void:
+	var candidate := _new_fixture(false)
+	var reference := _new_fixture(true)
+	var flow := candidate["flow"] as Node
+	var owner := candidate["owner"] as OwnerProbe
+	owner.decision_required = true
+	flow.call("_retain_v076_pending_tick_elapsed", 0.15)
+	_check(int(_retained(flow)["pending_elapsed_us"]) == 0 and int(_retained(flow)["decision_held_elapsed_us"]) == 150_000,
+		"pending consumer time is held for the unlocked player's normal submission")
+	flow.call("_set_playtest_pacing", 0)
+	flow.call("_retain_v076_pending_tick_elapsed", 2.0)
+	_check(int(_retained(flow)["decision_held_elapsed_us"]) == 150_000,
+		"paused consumer adds no time to an open decision")
+	flow.call("_set_playtest_pacing", 1)
+	owner.current_phase = "maintenance"
+	flow.call("_retain_v076_pending_tick_elapsed", 0.05)
+	owner.current_phase = "submission"
+	owner.decision_required = false
+	flow.call("_retain_v076_pending_tick_elapsed", 0.05)
+	_check(int(_retained(flow)["pending_elapsed_us"]) == 100_000 and int(_retained(flow)["decision_held_elapsed_us"]) == 150_000,
+		"maintenance and locked-seat consumer time keep their original pending account")
+	_input(flow, 0.0)
+	_drain(flow)
+	_ack_exact(candidate["sink"] as TickSink, [1, 2, 3, 4, 5], "released consumer time")
+	_input(reference["flow"] as Node, 0.25)
+	_paired_authority(reference["kernel"] as Node, candidate["kernel"] as Node,
+		"consumer time is released once without rescaling, command or RNG drift")
+	flow.free()
+	(reference["flow"] as Node).free()
 
 
 func _test_world_freeze_keeps_committed_ticks() -> void:

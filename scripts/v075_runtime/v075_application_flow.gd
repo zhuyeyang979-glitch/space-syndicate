@@ -754,7 +754,7 @@ func _human_decision_signature(snapshot: Dictionary) -> String:
 	]
 
 
-func _publish_pacing_state_if_decision_changed() -> void:
+func _publish_pacing_state_if_decision_changed(completed_publication_wait: bool = false) -> void:
 	var decision := _human_decision_snapshot()
 	var signature := _human_decision_signature(decision)
 	if signature == _last_human_decision_signature:
@@ -763,6 +763,10 @@ func _publish_pacing_state_if_decision_changed() -> void:
 	if _fast_forward_active and bool(decision.get("decision_required", false)):
 		_stop_fast_forward_for_human_decision()
 		return
+	if completed_publication_wait and _normal_submission_decision(decision):
+		# Unspent time from the preceding phase must not spend a newly opened
+		# player's decision window. Fresh 1x time still advances it normally.
+		_hold_v076_pending_for_human_decision()
 	if _v076_manual_macro_capturing_pacing():
 		_v076_projection_fifo.append({"kind": "pacing", "payload": pacing_snapshot()})
 	else:
@@ -1007,6 +1011,22 @@ func _clear_v076_retained_elapsed(reason: String) -> void:
 	_v076_retained_elapsed_clear_reason = reason
 
 
+func _normal_submission_decision(decision: Dictionary) -> bool:
+	return _effective_playtest_pace_multiplier == 1 and decision.get("phase") == "submission" and bool(decision.get("decision_required", false))
+
+
+func _retain_v076_pending_tick_elapsed(delta: float) -> void:
+	if _effective_playtest_pace_multiplier == 0:
+		return
+	var elapsed_us := maxi(0, int(round(delta * float(_effective_playtest_pace_multiplier) * 1_000_000.0)))
+	# Official input waits for this consumer to acknowledge its tick. Hold
+	# only time earned during that wait while a local submission is open.
+	if _normal_submission_decision(_human_decision_snapshot()):
+		_v076_decision_held_elapsed_us += elapsed_us
+	else:
+		_v076_pending_elapsed_us += elapsed_us
+
+
 func _hold_v076_pending_for_human_decision() -> void:
 	if _v076_manual_macro_capturing_pacing():
 		_v076_decision_held_elapsed_us += _v076_projection_barrier_elapsed_us
@@ -1100,8 +1120,7 @@ func _process(delta: float) -> void:
 	if _v076_ai_pending_tick > 0:
 		# Existing animation Nodes keep rendering; no projection/FIFO event may
 		# publish partial consumer state and no authority input may be accepted.
-		if _effective_playtest_pace_multiplier > 0:
-			_v076_pending_elapsed_us += maxi(0, int(round(delta * float(_effective_playtest_pace_multiplier) * 1_000_000.0)))
+		_retain_v076_pending_tick_elapsed(delta)
 		# Several cheap cursor steps may share this render's existing soft budget.
 		# The unchanged indivisible authority transaction may exceed the budget;
 		# never claim that this budget can interrupt it or accept another Tick.
@@ -3236,6 +3255,7 @@ func _finish_v076_projection_event() -> void:
 	_v076_projection_fifo.pop_front()
 	_v076_projection_delivered_count += 1
 	if _v076_projection_fifo.is_empty():
+		var completed_publication_wait := _v076_projection_barrier_elapsed_us > 0
 		if str(_runtime_owner.call("phase")) in ["settled", "failed"]:
 			_v076_projection_barrier_elapsed_us = 0
 			_clear_v076_retained_elapsed("terminal_phase")
@@ -3243,7 +3263,7 @@ func _finish_v076_projection_event() -> void:
 			_v076_pending_elapsed_us += _v076_projection_barrier_elapsed_us
 			_v076_projection_barrier_elapsed_us = 0
 		if not (_v076_manual_macro_active and _v076_manual_macro_pacing_at_capture):
-			_publish_pacing_state_if_decision_changed()
+			_publish_pacing_state_if_decision_changed(completed_publication_wait)
 	if _v076_boundary_leaf_profile_enabled:
 		_record_combat_frame_performance("projection_fifo_tail", Time.get_ticks_usec() - projection_fifo_tail_started_usec)
 
