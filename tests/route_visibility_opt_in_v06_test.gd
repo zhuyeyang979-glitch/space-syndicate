@@ -13,6 +13,7 @@ func _init() -> void:
 
 
 func _run() -> void:
+	_verify_committed_direct_geometry()
 	root.size = Vector2i(1280, 720)
 	var service := SERVICE_SCENE.instantiate()
 	_expect(service != null and service.scene_file_path == "res://scenes/runtime/OptionalRoutePresentationRuntimeService.tscn", "optional route service is sceneized")
@@ -261,6 +262,28 @@ func _flow(event_id: String, commodity_id: String, route_id: String, from_id: St
 	}
 	result.merge(extras, true)
 	return result
+
+
+func _verify_committed_direct_geometry() -> void:
+	var direct := _flow("settled", "sku.a", "direct:region.a>region.b", "region.a", "region.b", "low", "market_sale", 6.0, 1, "current_tick", {"transport_modes":["direct"]})
+	var wrapper := {"source_bound":true, "public_flow_snapshot":{"available":true,"public_revision":1,"selected_commodity_id":"","rows":[direct]}}
+	var model := OptionalRoutePublicSnapshot.new()
+	model.apply_dictionary(wrapper)
+	var geo: Dictionary = model.to_ui_dictionary().route_geometry_by_route_id
+	_expect(geo.get(direct.route_id,{}).get("ordered_region_ids",[])==["region.a","region.b"], "a committed direct sale supplies both ordered endpoints")
+	for variant in [{"route_id":"road:region.a>region.b","transport_modes":["land"]},{"transport_modes":["direct","sea"]},{"to_region_id":"region.a"},{"from_region_id":"region.c"},{"flow_kind":"warehouse_inbound"},{"commodity_owner":0}]:
+		var negative := direct.duplicate(true)
+		negative.merge(variant,true)
+		wrapper.public_flow_snapshot.rows = [negative]
+		model.apply_dictionary(wrapper)
+		_expect(model.to_ui_dictionary().route_geometry_by_route_id.is_empty(), "withhold implicit direct geometry for " + str(variant.keys()))
+	wrapper.public_flow_snapshot.rows = [direct]
+	wrapper["route_geometry_by_route_id"] = {direct.route_id:{"inventory_owner":0}}
+	model.apply_dictionary(wrapper)
+	_expect(model.to_ui_dictionary().route_geometry_by_route_id.is_empty(), "a refused explicit geometry cannot reappear as a default")
+	wrapper.route_geometry_by_route_id[direct.route_id] = [Vector2(1,2),Vector2(3,4)]
+	model.apply_dictionary(wrapper)
+	_expect(model.to_ui_dictionary().route_geometry_by_route_id[direct.route_id]==[Vector2(1,2),Vector2(3,4)], "an explicit public route keeps its authored geometry")
 
 
 func _districts() -> Array:

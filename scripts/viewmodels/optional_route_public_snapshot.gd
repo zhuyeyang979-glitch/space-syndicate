@@ -206,18 +206,26 @@ func _normalize_geometry(value: Variant, flow_snapshot: Dictionary) -> Dictionar
 	if not (value is Dictionary):
 		return {}
 	var actual_route_ids := {}
-	for row_variant in flow_snapshot.get("rows", []):
-		if not (row_variant is Dictionary):
-			continue
-		var route_id := str((row_variant as Dictionary).get("route_id", "")).strip_edges()
-		if not route_id.is_empty():
-			actual_route_ids[route_id] = true
 	var result := {}
+	for row: Dictionary in flow_snapshot.get("rows", []):
+		var route_id: String = row.route_id
+		if route_id.is_empty():
+			continue
+		var first := not actual_route_ids.has(route_id)
+		actual_route_ids[route_id] = true
+		# A settled direct sale names its entire path. Other transport can have intermediate stops.
+		var from_id: String = row.from_region_id
+		var to_id: String = row.to_region_id
+		if row.flow_kind != "market_sale" or from_id == to_id or row.transport_modes != ["direct"] or route_id != "direct:%s>%s" % [from_id, to_id]:
+			result.erase(route_id)
+		elif first:
+			result[route_id] = {"ordered_region_ids": [from_id, to_id], "transport_modes": ["direct"]}
 	var source := value as Dictionary
 	for route_id_variant in source.keys():
 		var route_id := str(route_id_variant).strip_edges()
 		if route_id.is_empty() or not bool(actual_route_ids.get(route_id, false)):
 			continue
+		result.erase(route_id)
 		var geometry: Variant = _normalize_geometry_entry(source.get(route_id_variant))
 		if not geometry.is_empty():
 			result[route_id] = geometry
