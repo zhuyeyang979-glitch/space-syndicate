@@ -19,9 +19,10 @@ func configure(data: Dictionary) -> void:
 	var target_size := Vector2(88, 26) if _compact_mode else Vector2(120, 50)
 	custom_minimum_size = target_size
 	name = "PlanetRouteMarker_%s" % str(data.get("product", "route"))
+	var product_name := tr(str(data.get("product", "通用商品")), "deck_zones")
 	if product_label != null:
 		var route_count := int(data.get("route_count", 1))
-		product_label.text = "%s ×%d" % [str(data.get("product", "通用商品")), route_count] if _compact_mode and route_count > 1 else str(data.get("product", "通用商品"))
+		product_label.text = "%s ×%d" % [product_name, route_count] if _compact_mode and route_count > 1 else product_name
 		product_label.add_theme_font_size_override("font_size", 10 if _compact_mode else 12)
 	if status_label != null:
 		status_label.text = _status_text(data)
@@ -30,7 +31,7 @@ func configure(data: Dictionary) -> void:
 		length_label.text = "路径节点 %d" % int(data.get("point_count", 0))
 		length_label.visible = not _compact_mode
 	tooltip_text = "%s｜%s｜%s｜%d 条真实流｜代表路径 %d 个节点。" % [
-		str(data.get("product", "通用商品")),
+		product_name,
 		_status_text(data),
 		_transport_text(data),
 		int(data.get("route_count", 1)),
@@ -40,7 +41,7 @@ func configure(data: Dictionary) -> void:
 	update_minimum_size()
 	reset_size()
 	size = target_size
-	position = _as_vector2(data.get("screen_position", Vector2.ZERO)) - target_size * 0.5
+	position = _as_vector2(data.get("screen_position", Vector2.ZERO)) - size * 0.5
 
 
 func debug_snapshot() -> Dictionary:
