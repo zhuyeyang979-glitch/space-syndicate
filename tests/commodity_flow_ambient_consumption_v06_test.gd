@@ -12,6 +12,7 @@ func _init() -> void:
 
 func _run() -> void:
 	_verify_local_and_adjacent_only()
+	_verify_unpriced_production()
 	_verify_unfulfilled_due_expires()
 	_verify_saved_residual_fairness()
 	print("COMMODITY_FLOW_AMBIENT_CONSUMPTION_V06_TEST|status=%s|checks=%d|failures=%d" % [
@@ -66,6 +67,33 @@ func _verify_local_and_adjacent_only() -> void:
 	var ambient_remainders: Dictionary = save.get("ambient_rate_remainders", {})
 	_expect(ambient_remainders.size() >= 46 * regions.size(), "every active commodity has an ambient fixed-point claim in every live region")
 	_expect(not JSON.stringify(save).contains("ambient_backlog"), "ambient unmet demand is never persisted as backlog")
+	SUPPORT.free_fixture(fixture)
+
+
+func _verify_unpriced_production() -> void:
+	var regions := [
+		SUPPORT.region("region.source", ["region.adjacent"], "land"),
+		SUPPORT.region("region.adjacent", ["region.source"], "land"),
+	]
+	var factory := SUPPORT.facility("factory.source", "region.source", "factory", 0)
+	var fixture := SUPPORT.create_fixture(self, regions, [factory], [], {SUPPORT.SECOND_LIFE_PRODUCT_ID: SUPPORT.DEFAULT_PRICE_CENTS})
+	var flow: Node = fixture.flow
+	var bridge = fixture.bridge
+	_expect(SUPPORT.install(flow, factory, SUPPORT.DEFAULT_PRODUCT_ID, "production", 0, 1).get("finalized", false), "factory installs before its specific product has a quote")
+	var early := SUPPORT.advance(flow, bridge, 60.0, 60.0)
+	var early_rows: Array = flow.public_actual_flow_snapshot(SUPPORT.DEFAULT_PRODUCT_ID).rows
+	var early_receipts: int = bridge.committed_receipts.size()
+	_expect(early.advanced and early.ambient_consumed_milliunits == 0 and early.wasted_milliunits == 10000, "unpriced fresh output reaches the existing storage or waste decision")
+	_expect(early_rows.is_empty() and early_receipts == 0, "missing price cannot create local or adjacent ambient flow, sale receipts or GDP")
+	bridge.facts.price_cents_by_commodity[SUPPORT.DEFAULT_PRODUCT_ID] = SUPPORT.DEFAULT_PRICE_CENTS
+	var later := SUPPORT.advance(flow, bridge, 60.0, 60.0)
+	var new_receipts: Array = bridge.committed_receipts.slice(early_receipts)
+	var net_cents := 0
+	for receipt: Dictionary in new_receipts:
+		net_cents += int(receipt.owner_net_cash)
+	_expect(later.advanced and later.ambient_consumed_milliunits == 2000 and later.wasted_milliunits == 8000, "publishing the product price enables only newly due local and adjacent consumption")
+	_expect(new_receipts.size() == 2 and net_cents == 200, "each newly priced whole unit generates the configured ambient value once")
+	print("AMBIENT_PRICE_BOUNDARY|"+JSON.stringify({"unpriced_consumed":early.ambient_consumed_milliunits,"unpriced_wasted":early.wasted_milliunits,"unpriced_receipts":early_receipts,"unpriced_public_rows":early_rows.size(),"priced_consumed":later.ambient_consumed_milliunits,"priced_receipts":new_receipts.size(),"priced_net_cents":net_cents}))
 	SUPPORT.free_fixture(fixture)
 
 

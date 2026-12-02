@@ -2581,6 +2581,7 @@ func _build_flow_plan(delta_milliseconds: int, facts: Dictionary) -> Dictionary:
 	var total_wasted := 0
 	var total_stored := 0
 	var commodity_metrics: Array = []
+	var prices := _dictionary(facts.get("price_cents_by_commodity", {}))
 	var warehouse_inbound_remaining := _warehouse_throughput_budget(delta_milliseconds, facts)
 	var warehouse_outbound_remaining := _warehouse_throughput_budget(delta_milliseconds, facts)
 	var route_budgets := _initial_route_capacity_budgets(delta_milliseconds, facts)
@@ -2652,16 +2653,18 @@ func _build_flow_plan(delta_milliseconds: int, facts: Dictionary) -> Dictionary:
 			recovery_demand_claims,
 			used_by_demand
 		)
-		var ambient_plan := _allocate_ambient(
-			commodity_id,
-			production_claims,
-			used_by_source,
-			(ambient_claims_by_commodity.get(commodity_id, []) as Array).duplicate(true),
-			facts,
-			next_pair_remainders,
-			next_ambient_fairness_cursors,
-			next_receipt_sequence
-		)
+		var ambient_plan := {}
+		if int(prices.get(commodity_id, 0)) > 0:
+			ambient_plan = _allocate_ambient(
+				commodity_id,
+				production_claims,
+				used_by_source,
+				(ambient_claims_by_commodity.get(commodity_id, []) as Array).duplicate(true),
+				facts,
+				next_pair_remainders,
+				next_ambient_fairness_cursors,
+				next_receipt_sequence
+			)
 		next_receipt_sequence = int(ambient_plan.get("next_receipt_sequence", next_receipt_sequence))
 		for receipt_variant in ambient_plan.get("receipts", []):
 			receipts.append((receipt_variant as Dictionary).duplicate(true))
