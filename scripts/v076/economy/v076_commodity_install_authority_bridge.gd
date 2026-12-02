@@ -441,6 +441,13 @@ class StandardPlacements:
 		_direct_pairs.clear()
 		if _map_revision.is_empty() or _neighbors.is_empty():
 			return
+		# Price books use the installed product; the map filter uses its acquisition card ID.
+		# Both endpoints retain their authored terms through checkpoint restoration.
+		var installed_products := {}
+		for request: Dictionary in requests.values():
+			var installation_id := "commodity.install." + str(request.reservation_id)
+			if work_by_installation.has(installation_id):
+				installed_products[installation_id] = request.terms.product_id
 		var ids := work_by_installation.keys()
 		ids.sort()
 		var markets_by_sku := {}
@@ -452,13 +459,16 @@ class StandardPlacements:
 				markets_by_sku[market.commodity_id].append(key)
 		for key: String in ids:
 			var factory: Dictionary = work_by_installation[key]
-			if factory.mode != "production" or not _neighbors.has(factory.region_id):
+			var product_id: String = installed_products.get(key, "")
+			if product_id.is_empty() or factory.mode != "production" or not _neighbors.has(factory.region_id):
 				continue
 			for target_id: String in markets_by_sku.get(factory.commodity_id, []):
+				if installed_products.get(target_id) != product_id:
+					continue
 				var market: Dictionary = work_by_installation[target_id]
 				var route := RouteNetworkRuntimeController.direct_route_candidate(factory.region_id, market.region_id, _neighbors[factory.region_id], _map_revision)
 				if not route.is_empty():
-					_direct_pairs.append({"supply_installation_id":key, "demand_installation_id":target_id, "commodity_id":factory.commodity_id, "route":route})
+					_direct_pairs.append({"supply_installation_id":key, "demand_installation_id":target_id, "commodity_id":factory.commodity_id, "product_id":product_id, "route":route})
 
 	## Internal settlement input. Candidate pairs can share supply or demand.
 	func direct_work_candidates(id: String, world: int) -> Array:

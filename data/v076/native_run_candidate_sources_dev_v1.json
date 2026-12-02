@@ -365,7 +365,7 @@
   },
   {
     "path": "scripts/v076/economy/v076_commodity_install_authority_bridge.gd",
-    "sha256": "cf4e112079a7344fc3e26ed14abab1c8260facdf1514a83a6b2168ab7849a0ab"
+    "sha256": "fc70b9bae8bb834b2e494bf80163adfdb8cd55caad0042e3252f96fb3466d716"
   },
   {
     "path": "scripts/v076/economy/v076_commodity_inventory_transaction.gd",
