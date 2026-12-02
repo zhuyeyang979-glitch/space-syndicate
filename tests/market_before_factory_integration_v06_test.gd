@@ -34,8 +34,12 @@ class InfrastructureFacts:
 class ProductMarketFacts:
 	extends Node
 
-	func product_price(_commodity_id: String) -> int:
-		return 10
+	func public_market_snapshot() -> Dictionary:
+		return {
+			"visibility_scope": "public",
+			"catalog_ready": true,
+			"product_market": {SUPPORT.DEFAULT_PRODUCT_ID: {"price": 10}},
+		}
 
 
 class RouteNetworkFacts:
@@ -75,7 +79,13 @@ func _run() -> void:
 	infrastructure.facilities = [market]
 	bridge.call("set_world_session_state", world)
 	bridge.call("set_controller", flow)
-	bridge.call("set_runtime_dependencies", infrastructure, product_market, route_network)
+	var unopened_market := ProductMarketRuntimeController.new()
+	bridge.set_runtime_dependencies(infrastructure, unopened_market, route_network)
+	var unpublished := unopened_market.public_market_snapshot()
+	_expect(bridge.capture_flow_facts().price_cents_by_commodity.is_empty() and unopened_market.public_market_snapshot() == unpublished, "reading an unopened market must leave its catalog untouched and publish no price")
+	bridge.set_runtime_dependencies(infrastructure, product_market, route_network)
+	unopened_market.free()
+	_expect(bridge.capture_flow_facts().price_cents_by_commodity == {SUPPORT.DEFAULT_PRODUCT_ID: SUPPORT.DEFAULT_PRICE_CENTS}, "only the advertised product has a settlement price in cents")
 	flow.call("set_world_bridge", bridge)
 	var configured: Dictionary = flow.call("configure", SUPPORT.profile_snapshot())
 	_expect(bool(configured.get("configured", false)), "real CommodityFlow owner configures behind the production WorldBridge")

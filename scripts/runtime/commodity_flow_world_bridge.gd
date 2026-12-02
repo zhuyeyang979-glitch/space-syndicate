@@ -96,14 +96,19 @@ func capture_flow_facts() -> Dictionary:
 	var market_cycle_revision := 0
 	var public_market_variant: Variant = _product_market_controller.call("public_market_snapshot") if _product_market_controller.has_method("public_market_snapshot") else {}
 	var public_market: Dictionary = public_market_variant if public_market_variant is Dictionary else {}
+	if public_market.get("visibility_scope", "") != "public":
+		public_market = {}
+	var market_ready := is_same(public_market.get("catalog_ready"), true)
 	market_cycle_revision = maxi(0, int(public_market.get("market_revision", public_market.get("business_cycle_count", 0))))
 	var public_entries: Dictionary = public_market.get("product_market", {}) if public_market.get("product_market", {}) is Dictionary else {}
 	if PRODUCT_INDUSTRY_CATALOG != null and PRODUCT_INDUSTRY_CATALOG.has_method("product_ids"):
 		for commodity_id_variant in PRODUCT_INDUSTRY_CATALOG.call("product_ids"):
 			var commodity_id := str(commodity_id_variant)
-			var unit_price := int(_product_market_controller.call("product_price", commodity_id)) if _product_market_controller.has_method("product_price") else 0
-			price_cents_by_commodity[commodity_id] = maxi(0, unit_price * CURRENCY_SCALE)
 			var public_entry: Dictionary = public_entries.get(commodity_id, {}) if public_entries.get(commodity_id, {}) is Dictionary else {}
+			if market_ready:
+				var price_cents := _published_price_cents(public_entry.get("price"))
+				if price_cents > 0:
+					price_cents_by_commodity[commodity_id] = price_cents
 			volatility_by_commodity[commodity_id] = maxi(0, int(public_entry.get("volatility", 0)))
 	var route_candidates: Array = []
 	if _route_network_controller != null and _route_network_controller.has_method("all_route_candidates"):
@@ -120,6 +125,19 @@ func capture_flow_facts() -> Dictionary:
 		"market_cycle_revision": market_cycle_revision,
 		"route_candidates": route_candidates,
 	}
+
+
+static func _published_price_cents(value: Variant) -> int:
+	if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
+		return 0
+	@warning_ignore("integer_division")
+	const MAX_WHOLE_UNITS := 9223372036854775807 / CURRENCY_SCALE
+	if typeof(value) == TYPE_FLOAT:
+		var number := float(value)
+		if not is_finite(number) or number != floorf(number) or number > float(MAX_WHOLE_UNITS) or number <= 0.0:
+			return 0
+	var whole := int(value)
+	return whole * CURRENCY_SCALE if whole > 0 and whole <= MAX_WHOLE_UNITS else 0
 
 
 func apply_sale_receipt_batch(batch: Dictionary) -> Dictionary:
