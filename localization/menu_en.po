@@ -4371,3 +4371,7 @@ msgstr "%s returned to inventory. The target in %s changed."
 msgctxt "standard_install"
 msgid "%d · 安装商品 → %s"
 msgstr "%d · Install goods → %s"
+
+msgctxt "standard_install"
+msgid "当地速率 %s 单位/分"
+msgstr "Local rate %s/min"

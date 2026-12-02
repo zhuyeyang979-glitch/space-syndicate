@@ -3,6 +3,7 @@ class_name V075SampleGameScreen
 
 const _V076_PARALLEL_REGION_OWN_SOURCE_DIGEST := "2ca834b4211f18da31e1bcc3ff63244fce1303b2538bbe79cdcf2fa03f3cd422"
 
+var _shown_standard_goods: Array = []
 var _planet_first_layout: Node
 var _vertical_supply_layout: Node
 var _planet_focus_zoom: Node
@@ -9486,15 +9487,33 @@ func _goods_installation_enabled() -> bool:
 	return _commodity_candidate_enabled() or _standard_goods_placement_visible()
 
 
+func _standard_goods_at(region_id: String) -> Array:
+	if not _standard_goods_placement_visible():
+		return []
+	return (_v075_snapshot.standard_goods_placements as Array).filter(
+		func(row: Dictionary) -> bool: return row.get("region_id") == region_id
+	)
+
+
+func _sync_open_region_inspector(source_bound: bool) -> void:
+	if not _region_display_id.is_empty() and _region_popup.is_visible_in_tree():
+		if _shown_standard_goods != _standard_goods_at(_region_display_id):
+			_region_display_fingerprint = ""
+	super._sync_open_region_inspector(source_bound)
+
+
 func _set_public_region_copy(dto: Dictionary) -> void:
 	super._set_public_region_copy(dto)
-	if not _standard_goods_placement_visible():
-		return
-	for placed: Dictionary in _v075_snapshot.standard_goods_placements:
-		if placed.get("region_id") == dto.get("region_id"):
-			var name_text := tr(str(placed.product_id), &"deck_zones")
-			var caption := tr("已安装于工厂：%s · L%d · 基础 %d 单位/分", &"standard_install") if placed.mode == "production" else tr("已安装于市场：%s · L%d · 基础 %d 单位/分", &"standard_install")
-			_region_popup_body.text += "\n" + caption % [name_text, placed.level, placed.units_per_minute]
+	_shown_standard_goods = _standard_goods_at(str(dto.get("region_id", "")))
+	for placed: Dictionary in _shown_standard_goods:
+		var name_text := tr(str(placed.product_id), &"deck_zones")
+		var caption := tr("已安装于工厂：%s · L%d · 基础 %d 单位/分", &"standard_install") if placed.mode == "production" else tr("已安装于市场：%s · L%d · 基础 %d 单位/分", &"standard_install")
+		var line := caption % [name_text, placed.level, placed.units_per_minute]
+		var rate: Variant = placed.get("site_rate_milliunits_per_minute")
+		if typeof(rate) == TYPE_INT:
+			var units := ("%.3f" % (float(rate) / 1000.0)).rstrip("0").rstrip(".")
+			line += " · " + tr("当地速率 %s 单位/分", &"standard_install") % units
+		_region_popup_body.text += "\n" + line
 	_region_display_body = _region_popup_body.text
 
 

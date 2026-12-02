@@ -363,7 +363,7 @@ class StandardPlacements:
 	func release_install(id: String, reservation_id: String) -> Dictionary:
 		return inventory.release(id, reservation_id)
 
-	func player_projection(actor: String) -> Dictionary:
+	func player_projection(actor: String, slots: Array = [], regions: Array = []) -> Dictionary:
 		var placements: Array = []
 		var outcomes: Array = []
 		for request_id: String in requests:
@@ -386,9 +386,11 @@ class StandardPlacements:
 					or site.get("slot_id") != original.slot_id or site.get("facility_type") != original.facility_type \
 					or site.get("industry_id") != original.industry_id:
 				continue
-			placements.append({"slot_id":original.slot_id,"region_id":original.region_id,"mode":target.mode,
+			placements.append({"installation_id":"commodity.install." + item.reservation_id, "facility_id":original.facility_id,
+				"slot_id":original.slot_id,"region_id":original.region_id,"mode":target.mode,
 				"commodity_id":item.terms.commodity_id,"product_id":item.terms.product_id,"level":item.terms.level,
 				"units_per_minute":item.terms.units_per_minute})
+		SOURCE.bind_standard_work_rates(placements, slots, regions, actor)
 		return {"placements":placements,"outcomes":outcomes}
 
 	func capture_checkpoint(id: String) -> Dictionary:

@@ -8148,7 +8148,7 @@ func _refresh_v075_player_snapshot_fields(snapshot: Dictionary) -> void:
 				snapshot["commodity_queued_card_ids"] = _v076_commodity_queued_ids(viewer).keys()
 	elif _v076_commodity_core is CommodityInstallBridge.StandardPlacements and snapshot.get("viewer_id") == _local_player_id:
 		var viewer := _local_player_id
-		var placed: Dictionary = _v076_commodity_core.player_projection(viewer)
+		var placed: Dictionary = _v076_commodity_core.player_projection(viewer, _facility_slots, snapshot.region_solar)
 		snapshot["standard_goods_placements"] = placed.placements
 		snapshot["standard_goods_results"] = placed.outcomes
 		var owned: Array = snapshot.get("personal_dbg", {}).get("facts", {}).get("commodity_inventory", [])

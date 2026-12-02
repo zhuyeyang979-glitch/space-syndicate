@@ -95,6 +95,47 @@ static func standard_facility_work_terms(slot: Dictionary, region: Dictionary) -
 		"effective_milliunits_per_minute": int(base) * multiplier / 10}
 
 
+# Rates here describe installed work on the live site. A delivered quantity
+# comes from the allocation owner after settlement.
+static func bind_standard_work_rates(placements: Array, slots: Array, regions: Array, actor: String) -> void:
+	if placements.is_empty():
+		return
+	var by_site := {}
+	for row: Dictionary in placements:
+		row.erase("site_rate_milliunits_per_minute")
+		var id: String = row.facility_id
+		if not by_site.has(id):
+			by_site[id] = []
+		by_site[id].append(row)
+	var region_by_id := {}
+	for region: Dictionary in regions:
+		region_by_id[region.region_id] = region
+	for site: Dictionary in slots:
+		var id: Variant = site.get("facility_id")
+		if site.get("owner_id") != actor or not WIRE.identifier(id) or not by_site.has(id):
+			continue
+		var region: Dictionary = region_by_id.get(site.get("region_id"), {})
+		var terms := standard_facility_work_terms(site, region)
+		if terms.is_empty():
+			continue
+		var mode := "production" if site.facility_type == "factory" else "demand"
+		var entries: Array = by_site[id].filter(func(row: Dictionary) -> bool:
+			return row.region_id == site.region_id and row.slot_id == site.slot_id and row.mode == mode
+		)
+		var total_base := 0
+		for row: Dictionary in entries:
+			total_base += int(row.units_per_minute)
+		if total_base <= 0:
+			continue
+		# The shared capacity scales all installed cards proportionally before
+		# the standard location multiplier (sunlight and regional integrity).
+		var share_bps := mini(10000, int(terms.base_units_per_minute) * 10000 / total_base)
+		var local_bps := int(region.facility_efficiency_multiplier_bps)
+		for row: Dictionary in entries:
+			var capped_milli := int(row.units_per_minute) * 1000 * share_bps / 10000
+			row["site_rate_milliunits_per_minute"] = capped_milli * local_bps / 10000
+
+
 static func native_commodity_rows(viewer_id: String, native_cards: Array) -> Dictionary:
 	if not WIRE.identifier(viewer_id) or native_cards.size() > 5:
 		return WIRE.outcome(false, "invalid_commodity_source_viewer")

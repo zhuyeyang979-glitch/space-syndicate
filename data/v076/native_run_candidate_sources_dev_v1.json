@@ -169,7 +169,7 @@
   },
   {
     "path": "scripts/ui/v075/v075_sample_game_screen.gd",
-    "sha256": "a57945bd984d3b1c15a2745dfc55ad309755a14646accf6f288e4474da2d9c0b"
+    "sha256": "27cb7f670fbf9b5113e469b63d0de370328674dd8d891645c27665639ec8df67"
   },
   {
     "path": "scripts/ui/v076/v076_chapter_goal_readable_layout.gd",
@@ -265,7 +265,7 @@
   },
   {
     "path": "scripts/v075_runtime/v075_runtime_owner.gd",
-    "sha256": "564893a78cf338e758838f8912133f77a056b30c5b205397ad9a5280ab583431"
+    "sha256": "9de871fdecdbd33ea0cbdcb5a8e191be190d575b87637a21a5d77805dabb7e73"
   },
   {
     "path": "scripts/v075/ai/v075_combat_ai_adapter.gd",
@@ -365,7 +365,7 @@
   },
   {
     "path": "scripts/v076/economy/v076_commodity_install_authority_bridge.gd",
-    "sha256": "acb88b4f55308ca5e5c7b6067b86fa30d8efbcf01d34e315f9e9539721f23312"
+    "sha256": "19fd1229149645a511bcb4176956dc6f90c51b8c39c57f3770d4620a27dfef5a"
   },
   {
     "path": "scripts/v076/economy/v076_commodity_inventory_transaction.gd",
@@ -377,7 +377,7 @@
   },
   {
     "path": "scripts/v076/economy/v076_commodity_native_source_adapter.gd",
-    "sha256": "f0b59abaf5de0c88ecf0dc1fdbb4a42208cc95c574b10faa04242b6f4debffa7"
+    "sha256": "5329f6d25c33e856e538911e965b464d8344bbde5791910d85253af339fe2846"
   },
   {
     "path": "scripts/v076/economy/v076_commodity_runtime_config.gd",
