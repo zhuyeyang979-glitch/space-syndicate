@@ -131,6 +131,7 @@ func _run() -> void:
 	await _test_crowded_purchase_feed()
 	await _test_standard_end_progress()
 	await _test_opening_resolution_feedback()
+	await _test_market_footer_lifecycle_feedback()
 	await _test_hand_budget_feedback()
 	print("V076_PLAYER_ACTION_FEEDBACK_UI|fixture_class=UI_FEEDBACK_FIXTURE|passed=%d|total=%d|natural_gameplay=false|human_green=false|production_green=false|details=%s" % [_checks - _failures.size(), _checks, JSON.stringify(_failures)])
 	quit(0 if _failures.is_empty() else 1)
@@ -1000,5 +1001,235 @@ func _test_standard_supply_rotation() -> void:
 	unaffordable.v076_own_track_purchase_quotes.quotes_by_source_id["item.test.supply"].credits_affordable = false
 	screen.call("apply_snapshot", unaffordable)
 	_expect(meta.text == ("No offers available · 1/10" if en else "目前无可取牌 · 1/10"), "visible unaffordable stock never receives the available headline")
+	screen.queue_free()
+	await process_frame
+
+
+func _test_market_footer_lifecycle_feedback() -> void:
+	var original_locale := TranslationServer.get_locale()
+	for locale_code: String in ["en", "zh_Hans"]:
+		TranslationServer.set_locale(locale_code)
+		await _run_market_footer_lifecycle_cases(locale_code == "en")
+	TranslationServer.set_locale(original_locale)
+
+
+func _run_market_footer_lifecycle_cases(en: bool) -> void:
+	var screen := SurfaceScene.instantiate() as Control
+	root.add_child(screen)
+	await process_frame
+	var local := "player.local"
+	var match_id := "match.ui.market.lifecycle"
+	var queued_text := "行动已入队，待本批锁定。"
+	var locked_text := "行动已锁定，等待结算。"
+	var generic := "Plan your next action." if en else "请选择下一项行动。"
+	var r1_factory_built := "Your factory was built in Region 01. Plan your next action." if en else "你的工厂已在区域 01建成。请选择下一项行动。"
+	var r2_market_built := "Your market was built in Region 01. Plan your next action." if en else "你的市场已在区域 01建成。请选择下一项行动。"
+	var r2_market_taken := "Your market was not built. The slot in Region 01 was taken. Plan your next action." if en else "你的市场未建成。区域 01的槽位已被占用。请选择下一项行动。"
+	var r2_dual_expected := (
+		"Your market was not built. The slot in Region 01 was taken. Your market was built in Region 02. Plan your next action."
+		if en else
+		"你的市场未建成。区域 01的槽位已被占用。你的市场已在区域 02建成。请选择下一项行动。"
+	)
+	var status := screen.get_node("%ActionStatus") as Label
+	var lock_btn := screen.get_node("%LockButton") as Button
+	var intents: Array = []
+	screen.application_intent_requested.connect(func(intent: Dictionary) -> void: intents.append(intent.duplicate(true)))
+	var regions := {
+		"region.000": {"display_name": "区域 01"},
+		"region.001": {"display_name": "区域 02"},
+		"region.002": {"display_name": "区域 03"},
+	}
+	var make_snap := func(mid: String, num: int, phase: String, locked: bool, queue_arr: Array, history_arr: Array) -> Dictionary:
+		return {
+			"ruleset_id": "v0.7.5", "match_id": mid, "match_started": true,
+			"viewer_id": local, "local_player_id": local,
+			"batch_id": "batch.%s.%04d" % [mid, num], "batch_number": num,
+			"phase": phase, "submission_locked": locked, "maintenance_done": false,
+			"standard_end_progress_state": "tracking",
+			"public_history": history_arr.duplicate(true),
+			"queued_actions": queue_arr.duplicate(true),
+			"map_player_projection": {"region_popup_by_id": regions.duplicate(true)},
+		}
+	var make_queue := func(batch: String, seq: String, card_id: String, def_id: String, region: String, facility: String, industry: String, qsize: int = 1) -> Dictionary:
+		var action_id := "action.%s.%s.%s" % [batch, local, seq]
+		return {
+			"schema": "V075ApplicationReceiptV1", "ruleset_id": "v0.7.5",
+			"intent_kind": "card.queue", "intent_id": "intent.queue." + seq,
+			"accepted": true, "reason_code": "card_action_prebound", "actor_id": local, "queue_size": qsize,
+			"binding": {
+				"action_id": action_id, "actor_id": local,
+				"card_instance_id": card_id, "card_definition_id": def_id,
+				"target_bound": true, "target_region_id": region,
+				"target_slot_id": "slot.%s.%s.%s" % [region, facility, industry],
+				"authority_zone": "committed_escrow", "facility_action_mode": "BUILD_NEW",
+				"card_reservation_request_id": "intent.reserve." + action_id,
+			},
+		}
+	var make_discard := func(batch: String, action_id: String, card_id: String, def_id: String, pub_id: String) -> Dictionary:
+		var play := "intent.play." + action_id
+		return {
+			"schema": "V076OwnerPrivateCardLifecyclePresentationReceiptV1",
+			"receipt_scope": "owner_private", "owner_player_id": local, "current_player_authorized": true,
+			"accepted": true, "event_kind": "CARD_DISCARD", "batch_id": batch,
+			"card_instance_id": card_id, "card_definition_id": def_id,
+			"source_zone": "committed_escrow", "target_zone": "discard", "destination_zone": "discard",
+			"source_authority_receipt_id": play, "source_receipt_id": play,
+			"source_public_receipt_id": pub_id, "public_resolution_receipt_id": pub_id,
+		}
+	var make_public := func(batch: String, anon: String, suffix: String, region: String, facility: String, industry: String, built: bool) -> Dictionary:
+		var pub_id := "receipt.%s.%s.%s" % [batch, anon, suffix]
+		return {
+			"combat_receipt_id": pub_id, "anonymous_action_id": anon, "accepted": true,
+			"action_domain": "facility", "facility_action_mode": "BUILD_NEW",
+			"facility_created": built, "facility_type": facility, "industry_id": industry,
+			"target_region_id": region, "target_slot_id": "slot.%s.%s.%s" % [region, facility, industry],
+			"normal_card_destination": "discard", "action_slot_refunded": false,
+			"asset_reservation_released": not built,
+			"outcome_id": "facility_action_resolved" if built else "facility_action_fizzled",
+			"reason_code": "facility_action_resolved" if built else "facility_target_invalid_slot_occupied",
+		}
+
+	# Case 1: R1 factory -> R2 shipping market -> natural R3 (no new order), including LockButton temporarily disabled
+	var b1 := "batch.%s.0001" % match_id
+	var b2 := "batch.%s.0002" % match_id
+	var b3 := "batch.%s.0003" % match_id
+	var b4 := "batch.%s.0004" % match_id
+	var q1: Dictionary = make_queue.call(b1, "000001", "card.r1.fac", "starter.facility.factory.industry.rank_1", "region.000", "factory", "industry", 1)
+	var p1: Dictionary = make_public.call(b1, "anonymous.000000", "a1", "region.000", "factory", "industry", true)
+	var d1: Dictionary = make_discard.call(b1, str(q1.binding.action_id), "card.r1.fac", "starter.facility.factory.industry.rank_1", str(p1.combat_receipt_id))
+	screen.call("apply_snapshot", make_snap.call(match_id, 1, "submission", false, [], []))
+	screen.call("apply_receipt", q1)
+	_expect(status.text == queued_text, "R1 factory queue sets queued footer (" + ("en" if en else "zh") + ")")
+	screen.call("apply_deck_lifecycle_receipt", d1)
+	screen.call("apply_snapshot", make_snap.call(match_id, 2, "submission", false, [], [p1]))
+	_expect(status.text == r1_factory_built, "R1->R2 regression preserves verified factory result (" + ("en" if en else "zh") + ")")
+
+	# R2 shipping market queued -> settles naturally into R3 WITHOUT private discard first
+	var q2: Dictionary = make_queue.call(b2, "000002", "card.r2.mkt", "starter.facility.market.shipping.rank_1", "region.000", "market", "shipping", 1)
+	var p2: Dictionary = make_public.call(b2, "anonymous.000007", "b2", "region.000", "market", "shipping", true)
+	var d2: Dictionary = make_discard.call(b2, str(q2.binding.action_id), "card.r2.mkt", "starter.facility.market.shipping.rank_1", str(p2.combat_receipt_id))
+	screen.call("apply_receipt", q2)
+	_expect(status.text == queued_text, "R2 shipping market queue sets queued footer (" + ("en" if en else "zh") + ")")
+	screen.call("apply_snapshot", make_snap.call(match_id, 2, "submission", false, [{"action_id": q2.binding.action_id, "actor_id": local}], [p1]))
+	_expect(status.text == queued_text, "R2 snapshot refresh keeps active R2 queued footer (" + ("en" if en else "zh") + ")")
+	# Simulate R3 opening while LockButton is temporarily disabled (publication draining) with no R2 discard
+	lock_btn.disabled = true
+	screen.call("apply_snapshot", make_snap.call(match_id, 3, "submission", false, [], [p1, p2]))
+	_expect(status.text == generic, "R3 open clears stale R2 queued footer immediately even without private discard or enabled lock button (" + ("en" if en else "zh") + ")")
+	# Once exact private discard arrives for R2, R3 upgrades from neutral to verified market build
+	screen.call("apply_deck_lifecycle_receipt", d2)
+	screen.call("apply_deck_lifecycle_receipt", d2)
+	_expect(status.text == r2_market_built, "R3 upgrades cleanly once exact R2 private discard arrives and stays idempotent on replay (" + ("en" if en else "zh") + ")")
+
+	# Case 2: R3 new legal order stays queued across view refresh, detail popup open/close, tab switch, and late R2 receipts
+	var q3: Dictionary = make_queue.call(b3, "000003", "card.r3.mkt", "starter.facility.market.energy.rank_1", "region.001", "market", "energy", 1)
+	var p3: Dictionary = make_public.call(b3, "anonymous.000009", "c3", "region.001", "market", "energy", true)
+	var d3: Dictionary = make_discard.call(b3, str(q3.binding.action_id), "card.r3.mkt", "starter.facility.market.energy.rank_1", str(p3.combat_receipt_id))
+	var r3_queued_row := {"action_id": q3.binding.action_id, "actor_id": local}
+	screen.call("apply_receipt", q3)
+	_expect(status.text == queued_text, "R3 new order sets queued footer (" + ("en" if en else "zh") + ")")
+	# Refresh before queued_actions populates AND after queued_actions populates
+	screen.call("apply_snapshot", make_snap.call(match_id, 3, "submission", false, [], [p1, p2]))
+	_expect(status.text == queued_text, "R3 new order survives transient snapshot before queued_actions syncs (" + ("en" if en else "zh") + ")")
+	screen.call("apply_snapshot", make_snap.call(match_id, 3, "submission", false, [r3_queued_row], [p1, p2]))
+	_expect(status.text == queued_text, "R3 new order persists on live snapshot refresh (" + ("en" if en else "zh") + ")")
+	# Open & close detail popup, switch hand tabs, replay late R2 maintenance & discard
+	(screen.get("_region_popup") as Control).visible = true
+	screen.call("_refresh_opening_feedback")
+	(screen.get("_region_popup") as Control).visible = false
+	screen.call("_on_region_popup_closed_for_action")
+	screen.set("_active_hand_category", "commodity")
+	screen.call("_refresh_opening_feedback")
+	screen.set("_active_hand_category", "general")
+	screen.call("apply_receipt", {"schema": "V075ApplicationReceiptV1", "ruleset_id": "v0.7.5", "intent_kind": "maintenance.finish", "accepted": true, "actor_id": local, "reason_code": "maintenance_already_finished"})
+	screen.call("apply_deck_lifecycle_receipt", d2)
+	_expect(status.text == queued_text, "R3 new queued footer survives detail open/close, tab switch, late maintenance and old R2 discard (" + ("en" if en else "zh") + ")")
+	# R3 locks then settles into R4 -> stale R3 locked/queued clears
+	screen.call("apply_receipt", {"intent_kind": "submission.lock", "accepted": true, "reason_code": "submission_locked_with_full_asset_reservation", "actor_id": local})
+	_expect(status.text == locked_text, "R3 lock sets locked footer (" + ("en" if en else "zh") + ")")
+	screen.call("apply_deck_lifecycle_receipt", d3)
+	screen.call("apply_snapshot", make_snap.call(match_id, 4, "submission", false, [], [p1, p2, p3]))
+	_expect(status.text == ("Your market was built in Region 02. Plan your next action." if en else "你的市场已在区域 02建成。请选择下一项行动。"), "R4 open clears R3 locked footer and shows verified R3 market result (" + ("en" if en else "zh") + ")")
+
+	# Case 3: Same-slot contention (anonymous rival builds slot, local same-slot fizzles; single and dual local cards)
+	var cm := "match.ui.contention"
+	var cb2 := "batch.%s.0002" % cm
+	var rival_built: Dictionary = make_public.call(cb2, "anonymous.000001", "rv1", "region.000", "market", "commerce", true)
+	var local_fizzle: Dictionary = make_public.call(cb2, "anonymous.000004", "lf1", "region.000", "market", "commerce", false)
+	var local_other_built: Dictionary = make_public.call(cb2, "anonymous.000005", "lb2", "region.001", "market", "energy", true)
+	var cq1: Dictionary = make_queue.call(cb2, "000010", "card.c1", "starter.facility.market.commerce.rank_1", "region.000", "market", "commerce", 1)
+	var cq2: Dictionary = make_queue.call(cb2, "000011", "card.c2", "starter.facility.market.energy.rank_1", "region.001", "market", "energy", 2)
+	var cd1: Dictionary = make_discard.call(cb2, str(cq1.binding.action_id), "card.c1", "starter.facility.market.commerce.rank_1", str(local_fizzle.combat_receipt_id))
+	var cd2: Dictionary = make_discard.call(cb2, str(cq2.binding.action_id), "card.c2", "starter.facility.market.energy.rank_1", str(local_other_built.combat_receipt_id))
+	var contention_digest := JSON.stringify([rival_built, local_fizzle, local_other_built, cq1, cq2, cd1, cd2])
+	# 3a: Single local card on contested slot -> never misattributed to rival's build
+	screen.call("apply_snapshot", make_snap.call(cm, 2, "submission", false, [], []))
+	screen.call("apply_receipt", cq1)
+	screen.call("apply_snapshot", make_snap.call(cm, 3, "submission", false, [], [rival_built, local_fizzle]))
+	_expect(status.text == generic, "same-slot contention without local discard stays neutral instead of crediting rival build (" + ("en" if en else "zh") + ")")
+	screen.call("apply_deck_lifecycle_receipt", cd1)
+	_expect(status.text == r2_market_taken, "same-slot contention with exact local discard reports local failure, not rival build (" + ("en" if en else "zh") + ")")
+	# 3b: Dual local orders (Card 1 fizzled on contested slot + Card 2 succeeded elsewhere)
+	var cm2 := "match.ui.contention.dual"
+	var cb2d := "batch.%s.0002" % cm2
+	var rb_d: Dictionary = make_public.call(cb2d, "anonymous.000001", "rv1", "region.000", "market", "commerce", true)
+	var lf_d: Dictionary = make_public.call(cb2d, "anonymous.000004", "lf1", "region.000", "market", "commerce", false)
+	var lb_d: Dictionary = make_public.call(cb2d, "anonymous.000005", "lb2", "region.001", "market", "energy", true)
+	var dq1: Dictionary = make_queue.call(cb2d, "000010", "card.d1", "starter.facility.market.commerce.rank_1", "region.000", "market", "commerce", 1)
+	var dq2: Dictionary = make_queue.call(cb2d, "000011", "card.d2", "starter.facility.market.energy.rank_1", "region.001", "market", "energy", 2)
+	var dd1: Dictionary = make_discard.call(cb2d, str(dq1.binding.action_id), "card.d1", "starter.facility.market.commerce.rank_1", str(lf_d.combat_receipt_id))
+	var dd2: Dictionary = make_discard.call(cb2d, str(dq2.binding.action_id), "card.d2", "starter.facility.market.energy.rank_1", str(lb_d.combat_receipt_id))
+	screen.call("apply_snapshot", make_snap.call(cm2, 2, "submission", false, [], []))
+	screen.call("apply_receipt", dq1)
+	screen.call("apply_receipt", dq2)
+	screen.call("apply_deck_lifecycle_receipt", dd2)
+	screen.call("apply_snapshot", make_snap.call(cm2, 3, "submission", false, [], [rb_d, lf_d, lb_d]))
+	_expect(status.text == generic, "multi-order batch with incomplete provenance stays neutral instead of summarizing one card (" + ("en" if en else "zh") + ")")
+	screen.call("apply_deck_lifecycle_receipt", dd1)
+	_expect(status.text == r2_dual_expected, "multi-order same-slot contention distinguishes exact local failure and separate local success (" + ("en" if en else "zh") + ")")
+	_expect(JSON.stringify([rival_built, local_fizzle, local_other_built, cq1, cq2, cd1, cd2]) == contention_digest, "UI leaves authoritative refund/discard fields untouched (" + ("en" if en else "zh") + ")")
+
+	# Case 4: Cross-batch same slot, queue withdrawal, cancel selection, language switch, and new_game restart
+	var cm3 := "match.ui.crossbatch"
+	var xb1 := "batch.%s.0001" % cm3
+	var xb2 := "batch.%s.0002" % cm3
+	var xq1: Dictionary = make_queue.call(xb1, "000021", "card.x1", "starter.facility.market.shipping.rank_1", "region.000", "market", "shipping", 1)
+	var xp1: Dictionary = make_public.call(xb1, "anonymous.000001", "x1", "region.000", "market", "shipping", false)
+	var xd1: Dictionary = make_discard.call(xb1, str(xq1.binding.action_id), "card.x1", "starter.facility.market.shipping.rank_1", str(xp1.combat_receipt_id))
+	screen.call("apply_snapshot", make_snap.call(cm3, 1, "submission", false, [], []))
+	screen.call("apply_receipt", xq1)
+	screen.call("apply_deck_lifecycle_receipt", xd1)
+	screen.call("apply_snapshot", make_snap.call(cm3, 2, "submission", false, [], [xp1]))
+	# In R2, queue same slot then withdraw, then queue a different card in Region 03
+	var xq2_drop: Dictionary = make_queue.call(xb2, "000022", "card.x2a", "starter.facility.market.shipping.rank_1", "region.000", "market", "shipping", 1)
+	var xq2_keep: Dictionary = make_queue.call(xb2, "000023", "card.x2b", "starter.facility.factory.commerce.rank_1", "region.002", "factory", "commerce", 1)
+	var xp2_keep: Dictionary = make_public.call(xb2, "anonymous.000002", "x2", "region.002", "factory", "commerce", true)
+	var xd2_keep: Dictionary = make_discard.call(xb2, str(xq2_keep.binding.action_id), "card.x2b", "starter.facility.factory.commerce.rank_1", str(xp2_keep.combat_receipt_id))
+	screen.call("apply_receipt", xq2_drop)
+	screen.call("apply_receipt", {"intent_kind": "queue.remove", "accepted": true, "reason_code": "queued_action_removed", "action_id": xq2_drop.binding.action_id})
+	screen.call("apply_receipt", xq2_keep)
+	# Replaying R1's same-slot discard cannot bind to R2
+	screen.call("apply_deck_lifecycle_receipt", xd1)
+	screen.call("apply_deck_lifecycle_receipt", xd2_keep)
+	screen.call("apply_snapshot", make_snap.call(cm3, 3, "submission", false, [], [xp1, xp2_keep]))
+	var expected_r3_fac := "Your factory was built in Region 03. Plan your next action." if en else "你的工厂已在区域 03建成。请选择下一项行动。"
+	_expect(status.text == expected_r3_fac, "withdrawn same-slot card and prior-batch discard do not pollute next batch attribution (" + ("en" if en else "zh") + ")")
+	# Language switch re-renders resolved feedback into the other locale cleanly
+	var other_locale := "zh_Hans" if en else "en"
+	TranslationServer.set_locale(other_locale)
+	screen.call("_refresh_opening_feedback")
+	var switched_expected := "你的工厂已在区域 03建成。请选择下一项行动。" if en else "Your factory was built in Region 03. Plan your next action."
+	_expect(status.text == switched_expected, "language switch refreshes resolved footer into target locale (" + ("en" if en else "zh") + ")")
+	TranslationServer.set_locale("en" if en else "zh_Hans")
+	screen.call("_refresh_opening_feedback")
+	# Cancelling card selection preserves cancel notice across refresh
+	screen.set("_current_action_mode", "card_play")
+	screen.call("_cancel_current_action")
+	screen.call("apply_snapshot", make_snap.call(cm3, 3, "submission", false, [], [xp1, xp2_keep]))
+	_expect(status.text == "已取消当前行动", "cancel selection notice is not overwritten by earlier batch feedback (" + ("en" if en else "zh") + ")")
+	# Restarting match clears linkage completely
+	screen.call("apply_receipt", {"intent_kind": "new_game.start", "accepted": true, "reason_code": "v075_new_game_application_flow_committed"})
+	_expect((screen.get("_opening_play") as Dictionary).is_empty(), "new_game.start clears batch linkage (" + ("en" if en else "zh") + ")")
+	_expect(intents.is_empty(), "market footer lifecycle emits no game intent (" + ("en" if en else "zh") + ")")
 	screen.queue_free()
 	await process_frame

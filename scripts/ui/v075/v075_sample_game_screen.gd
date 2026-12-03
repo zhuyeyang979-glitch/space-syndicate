@@ -2621,10 +2621,13 @@ func apply_receipt(receipt: Dictionary) -> void:
 	var receipt_intent := str(receipt.get("intent_kind", ""))
 	if receipt_intent == "card.queue":
 		_remember_opening_play(receipt)
+	elif receipt_intent == "queue.remove" and receipt.get("accepted") == true:
+		_forget_opening_play(receipt)
 	var prior_status := _action_status.text
 	var protect_new_feedback: bool = receipt_intent == "maintenance.finish" and receipt.get("accepted") == true \
 		and _opening_submission_open() and (_current_action_mode != "idle" or _action_submission_pending \
-			or not _selected_card_id.is_empty() or (not _opening_status_text.is_empty() and _opening_status_text != prior_status))
+			or not _selected_card_id.is_empty() or _current_batch_has_local_order() \
+			or not _is_stale_batch_status(prior_status))
 	if receipt_intent == "ui.pacing.set" and bool(receipt.get("accepted", false)) \
 			and is_instance_valid(_v075_flow) and _v075_flow.has_method("pacing_snapshot"):
 		var receipt_pace := receipt.get("pacing", {}) as Dictionary
@@ -9057,7 +9060,9 @@ func _emit_intent(intent_kind: String, parameters: Dictionary = {}) -> void:
 		return
 	if intent_kind == "ui.pacing.set" and parameters.get("multiplier") not in [0, 1]:
 		return
-	if not _opening_play.is_empty() and _opening_standard_batch(_v075_snapshot, 2):
+	if intent_kind not in ["ui.pacing.set", "new_game.start"] \
+			and not _opening_play.is_empty() and _opening_submission_open() \
+			and int(_opening_play.get("batch_number", -1)) < int(_v075_snapshot.get("batch_number", -1)):
 		_opening_play["next_player_intent"] = true
 	if intent_kind == "queue.remove":
 		_keyboard_withdraw_return.clear()
@@ -10225,36 +10230,247 @@ func _clear_opening_feedback() -> void:
 	_opening_play.clear()
 
 
+func _local_batch_build_subject(receipt: Dictionary, batch: String, viewer: String) -> Dictionary:
+	var subject := PlayerActionFeedback.opening_build_binding(receipt, batch, viewer)
+	if subject.is_empty() or subject.has("card"):
+		return subject
+	if receipt.get("reason_code") != "card_action_prebound":
+		return subject
+	var binding := receipt.get("binding", {}) as Dictionary
+	var action := str(subject.get("action", ""))
+	if action.is_empty() or binding.get("authority_zone") != "committed_escrow" \
+			or binding.get("target_bound") != true \
+			or binding.get("facility_action_mode") != "BUILD_NEW" \
+			or binding.get("card_reservation_request_id") != "intent.reserve." + action:
+		return subject
+	var definition := str(binding.get("card_definition_id", ""))
+	var parts := definition.split(".")
+	var facility := ""
+	var industry := ""
+	if parts.size() == 5 and parts[0] == "starter" and parts[1] == "facility" \
+			and parts[2] in ["factory", "market"] and parts[4] == "rank_1":
+		facility = parts[2]
+		industry = parts[3]
+	elif parts.size() == 4 and parts[0] == "facility" \
+			and parts[1] in ["factory", "market"] and parts[3] in ["rank_1", "rank_2", "rank_3", "rank_4"]:
+		facility = parts[1]
+		industry = parts[2]
+	else:
+		return subject
+	var region := str(binding.get("target_region_id", ""))
+	var card := str(binding.get("card_instance_id", ""))
+	var slot := str(binding.get("target_slot_id", ""))
+	if not region.begins_with("region.") or card.is_empty() or slot != "slot.%s.%s.%s" % [region, facility, industry]:
+		return subject
+	subject.merge({"card": card, "definition": definition, "facility": facility, "industry": industry, "slot": slot, "region": region})
+	return subject
+
+
 func _remember_opening_play(receipt: Dictionary) -> void:
-	if not _opening_standard_batch(_v075_snapshot, 1) or _v075_snapshot.get("phase") != "submission":
+	var batch_number := int(_v075_snapshot.get("batch_number", -1))
+	if batch_number < 1 or not _opening_standard_batch(_v075_snapshot, batch_number) \
+			or _v075_snapshot.get("phase") != "submission":
 		return
 	var batch := str(_v075_snapshot.batch_id)
-	var subject := PlayerActionFeedback.opening_build_binding(receipt, batch, _viewer_player_id)
+	var subject := _local_batch_build_subject(receipt, batch, _viewer_player_id)
 	if subject.is_empty():
 		return
-	if _opening_play.is_empty():
-		_opening_play = {"match_id": _v075_snapshot.match_id, "viewer": _viewer_player_id, "batch": batch, "subject": subject, "public_id": "", "ambiguous": false}
-	elif _opening_play.subject != subject:
-		_opening_play.ambiguous = true
+	var match_id := str(_v075_snapshot.match_id)
+	if _opening_play.is_empty() or _opening_play.get("match_id") != match_id \
+			or _opening_play.get("viewer") != _viewer_player_id \
+			or _opening_play.get("batch") != batch:
+		_opening_status_text = ""
+		_opening_play = {
+			"match_id": match_id,
+			"viewer": _viewer_player_id,
+			"batch": batch,
+			"batch_number": batch_number,
+			"subject": subject,
+			"public_id": "",
+			"ambiguous": false,
+			"entries": {},
+			"order": [],
+		}
+	var action := str(subject.action)
+	var entries := _opening_play.get("entries", {}) as Dictionary
+	var order := _opening_play.get("order", []) as Array
+	if entries.has(action):
+		var existing := entries[action] as Dictionary
+		if existing.get("subject") != subject:
+			existing["ambiguous"] = true
+			entries[action] = existing
+			_opening_play["ambiguous"] = true
+	else:
+		var card_id := str(subject.get("card", ""))
+		var duplicate_card := false
+		if not card_id.is_empty():
+			for existing_action: String in order:
+				var existing := entries.get(existing_action, {}) as Dictionary
+				if str((existing.get("subject", {}) as Dictionary).get("card", "")) == card_id:
+					existing["ambiguous"] = true
+					entries[existing_action] = existing
+					duplicate_card = true
+		entries[action] = {"subject": subject, "public_id": "", "ambiguous": duplicate_card}
+		order.append(action)
+		if order.size() > 1 or duplicate_card:
+			_opening_play["ambiguous"] = true
+	_opening_play["entries"] = entries
+	_opening_play["order"] = order
+	if order.size() == 1:
+		var single := entries[order[0]] as Dictionary
+		_opening_play["subject"] = single.subject
+		_opening_play["public_id"] = str(single.get("public_id", ""))
+
+
+func _forget_opening_play(receipt: Dictionary) -> void:
+	if _opening_play.is_empty() or _opening_play.get("viewer") != _viewer_player_id \
+			or _opening_play.get("match_id") != _v075_snapshot.get("match_id") \
+			or _opening_play.get("batch") != _v075_snapshot.get("batch_id"):
+		return
+	var removed_action := str(receipt.get("action_id", (receipt.get("binding", {}) as Dictionary).get("action_id", "")))
+	if removed_action.is_empty():
+		return
+	var entries := _opening_play.get("entries", {}) as Dictionary
+	if not entries.has(removed_action):
+		return
+	entries.erase(removed_action)
+	var order := _opening_play.get("order", []) as Array
+	order.erase(removed_action)
+	if order.is_empty():
+		_opening_play.clear()
+		return
+	_opening_play["entries"] = entries
+	_opening_play["order"] = order
+	if order.size() == 1:
+		var single := entries[order[0]] as Dictionary
+		_opening_play["subject"] = single.subject
+		_opening_play["public_id"] = str(single.get("public_id", ""))
+		_opening_play["ambiguous"] = bool(single.get("ambiguous", false))
 
 
 func _remember_opening_discard(receipt: Dictionary) -> void:
-	if _opening_play.is_empty() or _opening_play.ambiguous or _opening_play.viewer != _viewer_player_id \
-			or _opening_play.match_id != _v075_snapshot.get("match_id"):
+	if _opening_play.is_empty() or _opening_play.get("viewer") != _viewer_player_id \
+			or _opening_play.get("match_id") != _v075_snapshot.get("match_id"):
 		return
-	var id := PlayerActionFeedback.opening_discard_public_id(receipt, _opening_play.subject, _opening_play.batch, _viewer_player_id)
-	if id.is_empty():
+	var batch := str(_opening_play.get("batch", ""))
+	var entries := _opening_play.get("entries", {}) as Dictionary
+	var order := _opening_play.get("order", []) as Array
+	var matched_any := false
+	for action: String in order:
+		var entry := entries.get(action, {}) as Dictionary
+		if entry.is_empty() or bool(entry.get("ambiguous", false)):
+			continue
+		var subject := entry.get("subject", {}) as Dictionary
+		var id := PlayerActionFeedback.opening_discard_public_id(receipt, subject, batch, _viewer_player_id)
+		if id.is_empty():
+			continue
+		matched_any = true
+		if not str(entry.get("public_id", "")).is_empty() and str(entry.get("public_id", "")) != id:
+			entry["ambiguous"] = true
+			_opening_play["ambiguous"] = true
+		else:
+			entry["public_id"] = id
+		entries[action] = entry
+	if not matched_any:
 		return
-	if not str(_opening_play.public_id).is_empty() and _opening_play.public_id != id:
-		_opening_play.ambiguous = true
-	else:
-		_opening_play.public_id = id
+	_opening_play["entries"] = entries
+	if order.size() == 1:
+		var single := entries[order[0]] as Dictionary
+		_opening_play["public_id"] = str(single.get("public_id", ""))
+		_opening_play["ambiguous"] = bool(single.get("ambiguous", false))
 	_refresh_opening_feedback()
 
 
 func _opening_submission_open() -> bool:
-	return _opening_standard_batch(_v075_snapshot, 2) and _v075_snapshot.get("phase") == "submission" \
-		and _v075_snapshot.get("submission_locked") == false and is_instance_valid(_lock_button) and not _lock_button.disabled
+	var batch_number := int(_v075_snapshot.get("batch_number", -1))
+	return batch_number >= 2 and _opening_standard_batch(_v075_snapshot, batch_number) \
+		and _v075_snapshot.get("phase") == "submission" \
+		and _v075_snapshot.get("submission_locked") == false \
+		and not _v076_screen_steps_blocks_input()
+
+
+func _current_batch_has_local_order() -> bool:
+	var current_batch := int(_v075_snapshot.get("batch_number", -1))
+	if current_batch < 1:
+		return false
+	if not (_v075_snapshot.get("queued_actions", []) as Array).is_empty():
+		return true
+	return not _opening_play.is_empty() \
+		and _opening_play.get("match_id") == _v075_snapshot.get("match_id") \
+		and _opening_play.get("viewer") == _viewer_player_id \
+		and int(_opening_play.get("batch_number", -1)) == current_batch
+
+
+func _is_stale_batch_status(text: String) -> bool:
+	if text.is_empty():
+		return true
+	if not _opening_status_text.is_empty() and text == _opening_status_text:
+		return true
+	return text in [
+		PlayerActionFeedback.text_for_reason("", true, "card.queue"),
+		PlayerActionFeedback.text_for_reason("submission_locked_with_full_asset_reservation", true, "submission.lock"),
+		PlayerActionFeedback.text_for_reason("maintenance_already_finished", true, "maintenance.finish"),
+	]
+
+
+func _opening_resolution_sentence(subject: Dictionary, result: String) -> String:
+	var region := _feed_region_text(str(subject.get("region", "")))
+	if result.is_empty() or region.is_empty():
+		return ""
+	var facility := str(subject.get("facility", ""))
+	if facility not in ["factory", "market"]:
+		return ""
+	if result == "built":
+		return tr("你的工厂已在%s建成。请选择下一项行动。", &"opening_resolution") % region \
+			if facility == "factory" else tr("你的市场已在%s建成。请选择下一项行动。", &"opening_resolution") % region
+	return tr("你的工厂未建成。%s的槽位已被占用。请选择下一项行动。", &"opening_resolution") % region \
+		if facility == "factory" else tr("你的市场未建成。%s的槽位已被占用。请选择下一项行动。", &"opening_resolution") % region
+
+
+func _opening_resolution_message(current_batch: int) -> String:
+	var generic := tr("请选择下一项行动。", &"opening_resolution")
+	if _opening_play.is_empty() or _opening_play.get("viewer") != _viewer_player_id \
+			or _opening_play.get("match_id") != _v075_snapshot.get("match_id") \
+			or int(_opening_play.get("batch_number", -1)) != current_batch - 1:
+		return generic
+	var batch := str(_opening_play.get("batch", ""))
+	var history := _v075_snapshot.get("public_history", []) as Array
+	var entries := _opening_play.get("entries", {}) as Dictionary
+	var order := _opening_play.get("order", []) as Array
+	if order.is_empty():
+		return generic
+	if order.size() == 1:
+		if bool(_opening_play.get("ambiguous", false)):
+			return generic
+		var entry := entries.get(order[0], {}) as Dictionary
+		if entry.is_empty() or bool(entry.get("ambiguous", false)):
+			return generic
+		var subject := entry.get("subject", {}) as Dictionary
+		var result := PlayerActionFeedback.opening_public_result(history, str(entry.get("public_id", "")), subject, batch)
+		var sentence := _opening_resolution_sentence(subject, result)
+		return sentence if not sentence.is_empty() else generic
+	if order.size() > 2:
+		return generic
+	var clauses: Array[String] = []
+	var seen_public_ids := {}
+	for action: String in order:
+		var entry := entries.get(action, {}) as Dictionary
+		if entry.is_empty() or bool(entry.get("ambiguous", false)):
+			return generic
+		var subject := entry.get("subject", {}) as Dictionary
+		var public_id := str(entry.get("public_id", ""))
+		if public_id.is_empty() or seen_public_ids.has(public_id):
+			return generic
+		seen_public_ids[public_id] = true
+		var result := PlayerActionFeedback.opening_public_result(history, public_id, subject, batch)
+		var full := _opening_resolution_sentence(subject, result)
+		if full.is_empty():
+			return generic
+		clauses.append(full.trim_suffix(generic).strip_edges())
+	if clauses.size() != order.size():
+		return generic
+	var sep := " " if TranslationServer.get_locale().get_slice("_", 0) == "en" else ""
+	return sep.join(clauses) + sep + generic
 
 
 func _refresh_standard_goods_feedback() -> void:
@@ -10279,26 +10495,20 @@ func _refresh_opening_feedback() -> void:
 			_action_status.text = ""
 		_opening_status_text = ""
 		return
-	# The publication queue can temporarily disable controls and clear our
-	# notice. Restore the opening result until this player starts a new action.
-	var previous_queue: bool = not _opening_play.is_empty() and not _opening_play.get("next_player_intent", false) \
-			and (_v075_snapshot.get("queued_actions", []) as Array).is_empty() \
-			and _action_status.text in ["", PlayerActionFeedback.text_for_reason("", true, "card.queue")]
-	var waiting := PlayerActionFeedback.text_for_reason("maintenance_already_finished", true, "maintenance.finish")
-	if _current_action_mode != "idle" or _action_submission_pending or not _selected_card_id.is_empty() \
-			or (not previous_queue and _action_status.text != waiting and (_opening_status_text.is_empty() or _action_status.text != _opening_status_text)):
+	if _current_batch_has_local_order():
+		if not _opening_status_text.is_empty() and _action_status.text == _opening_status_text:
+			_action_status.text = ""
+		_opening_status_text = ""
 		return
-	var message := tr("请选择下一项行动。", &"opening_resolution")
-	if not _opening_play.is_empty() and not _opening_play.ambiguous and _opening_play.viewer == _viewer_player_id \
-			and _opening_play.match_id == _v075_snapshot.get("match_id"):
-		var subject: Dictionary = _opening_play.subject
-		var result := PlayerActionFeedback.opening_public_result(_v075_snapshot.get("public_history", []), _opening_play.public_id, subject, _opening_play.batch)
-		var region := _feed_region_text(str(subject.get("region", "")))
-		if not result.is_empty() and not region.is_empty():
-			if result == "built":
-				message = tr("你的工厂已在%s建成。请选择下一项行动。", &"opening_resolution") % region if subject.facility == "factory" else tr("你的市场已在%s建成。请选择下一项行动。", &"opening_resolution") % region
-			else:
-				message = tr("你的工厂未建成。%s的槽位已被占用。请选择下一项行动。", &"opening_resolution") % region if subject.facility == "factory" else tr("你的市场未建成。%s的槽位已被占用。请选择下一项行动。", &"opening_resolution") % region
+	var current_batch := int(_v075_snapshot.get("batch_number", -1))
+	if not _opening_play.is_empty() and int(_opening_play.get("batch_number", -1)) == current_batch - 1 \
+			and bool(_opening_play.get("next_player_intent", false)):
+		return
+	if _current_action_mode != "idle" or _action_submission_pending or not _selected_card_id.is_empty():
+		return
+	if not _is_stale_batch_status(_action_status.text):
+		return
+	var message := _opening_resolution_message(current_batch)
 	_action_status.text = message
 	_opening_status_text = message
 
