@@ -23,6 +23,12 @@ func _expect(cond: bool, msg: String) -> void:
 
 
 func _run() -> void:
+	if OS.get_cmdline_user_args().has("--goods-map-ui"):
+		await _test_bilingual_ui_and_dual_map_projection("zh_Hans")
+		await _test_bilingual_ui_and_dual_map_projection("en")
+		print("GOODS_MAP_UI_ONLY|", JSON.stringify({"checks":_checks, "failures":_failures}))
+		quit(0 if _failures.is_empty() else 1)
+		return
 	_test_independent_quote_rng_and_tiers()
 	_test_market_before_factory_transit_and_negative_controls()
 	await _test_four_seat_seed_900626427_and_exact_once_batch()
@@ -345,10 +351,12 @@ func _test_four_seat_seed_900626427_and_exact_once_batch() -> void:
 	composition.queue_free()
 	await process_frame
 
-func _test_four_seat_seed_900626427_natural_08_to_11_trade() -> void:
-	var composition := (load(COMPOSITION_SCENE) as PackedScene).instantiate()
-	root.add_child(composition)
-	await process_frame
+func _test_four_seat_seed_900626427_natural_08_to_11_trade(composition: Node = null, inspect_sale := Callable()) -> void:
+	var owns_composition := composition == null
+	if owns_composition:
+		composition = (load(COMPOSITION_SCENE) as PackedScene).instantiate()
+		root.add_child(composition)
+		await process_frame
 	var started: Dictionary = composition.call("submit_intent", composition.call("issue_intent", "new_game.start", {
 		"player_count": 4,
 		"seed": 900626427,
@@ -359,8 +367,9 @@ func _test_four_seat_seed_900626427_natural_08_to_11_trade() -> void:
 	}))
 	_expect(bool(started.get("accepted", false)), "natural 08->11 run starts cleanly")
 	if not bool(started.get("accepted", false)):
-		composition.queue_free()
-		await process_frame
+		if owns_composition:
+			composition.queue_free()
+			await process_frame
 		return
 	var owner := composition.get_node("V075RuntimeOwner")
 	var kernel := composition.get_node("V076DeterministicKernel")
@@ -451,8 +460,11 @@ func _test_four_seat_seed_900626427_natural_08_to_11_trade() -> void:
 			"region_11_gdp_cents": r11_gdp,
 			"public_flow_rows": flow_rows.size(),
 		}))
-	composition.queue_free()
-	await process_frame
+		if inspect_sale.is_valid():
+			await inspect_sale.call(flow_rows[0] if not flow_rows.is_empty() else {})
+	if owns_composition:
+		composition.queue_free()
+		await process_frame
 
 
 func _claim_track_def(comp: Node, snap: Dictionary, def_id: String) -> Dictionary:
@@ -610,6 +622,28 @@ func _test_bilingual_ui_and_dual_map_projection(locale: String) -> void:
 	for view: Control in maps:
 		var markers: Array = view.get("trade_route_markers")
 		_expect(markers.size() == 1 and str(markers[0].from_region_id) == "region.007" and str(markers[0].to_region_id) == "region.010" and str(markers[0].product) == "梦境香氛", "[%s] map renders settled 08->11 Dream Fragrance flow" % locale)
+	var catalog := preload("res://resources/presentation/alpha01_card_illustration_catalog.tres")
+	var product_ids := {}
+	var asset_paths := {}
+	var other_popup := (board.get_node("%FullscreenGoodsFlowMenu") as MenuButton).get_popup()
+	_expect(popup.item_count == 14 and other_popup.item_count == 14, "[%s] both filters offer twelve goods and two scopes" % locale)
+	for menu: PopupMenu in [popup, other_popup]:
+		_expect(menu.get_item_icon(0) == null and menu.get_item_icon(1) == null, "[%s] scope rows do not impersonate a commodity" % locale)
+	for item in range(2, mini(popup.item_count, other_popup.item_count)):
+		var card_id := str(popup.get_item_metadata(item))
+		var icon := popup.get_item_icon(item)
+		var expected := catalog.texture_for_key(catalog.presentation_key_for_card(card_id))
+		_expect(icon != null and icon == expected and other_popup.get_item_icon(item) == expected,
+			"[%s] both maps use canonical art for %s" % [locale, card_id])
+		_expect(card_id.begins_with("commodity.") and card_id.ends_with(".rank_1") and other_popup.get_item_metadata(item) == card_id,
+			"[%s] maps share the stable commodity identity %s" % [locale, card_id])
+		_expect(not popup.get_item_text(item).is_empty() and popup.get_item_text(item) == other_popup.get_item_text(item)
+			and not popup.is_item_disabled(item) and not other_popup.is_item_disabled(item),
+			"[%s] labelled, selectable commodity in both filters" % locale)
+		product_ids[card_id] = true
+		if icon != null:
+			asset_paths[icon.resource_path] = true
+	_expect(product_ids.size() == 12 and asset_paths.size() == 12, "[%s] twelve independent assets for twelve families" % locale)
 	var df_idx := -1
 	var other_idx := -1
 	for i in range(2, popup.item_count):
@@ -623,10 +657,65 @@ func _test_bilingual_ui_and_dual_map_projection(locale: String) -> void:
 	popup.index_pressed.emit(df_idx)
 	for view: Control in maps:
 		_expect((view.get("trade_route_markers") as Array).size() == 1, "[%s] filtering to Dream Fragrance shows 08->11 marker on both maps" % locale)
+	var expected_detail := "Region 08 → Region 11 · Low volume" if locale == "en" else "区域 08 → 区域 11 · 低货量"
+	for menu: PopupMenu in [popup, other_popup]:
+		menu.about_to_popup.emit()
+		_expect(menu.item_count == 15 and menu.get_item_text(14) == expected_detail and menu.is_item_separator(14),
+			"[%s] one public route, directed endpoints and disclosed volume band" % locale)
+	var narrow_line := "08 → 11 · Low volume" if locale == "en" else "08 → 11 · 低货量"
+	for button: MenuButton in [board.get_node("%GoodsFlowMenu"), board.get_node("%FullscreenGoodsFlowMenu")]:
+		_expect(button.text.contains(narrow_line), "[%s] directed volume is visible with the menu closed" % locale)
+	(board.get_node("%GoodsFlowMenu") as MenuButton).show_popup()
+	popup.set_focused_item(other_idx)
+	_expect(popup.visible, "[%s] current route report remains open during the next public delivery" % locale)
+	var updated := base_snap.duplicate(true)
+	var report: Dictionary = updated.standard_trade_public.public_flow_snapshot
+	report.public_revision = 2
+	report.rows[0].public_revision = 2
+	report.rows[0].flow_event_id = "commodity-flow-event-0000000002-0001"
+	report.rows[0].delivered_units_band = "medium"
+	screen.call("_sync_standard_trade_map_surface", updated)
+	var revised_line := "08 → 11 · Medium volume" if locale == "en" else "08 → 11 · 中货量"
+	for button: MenuButton in [board.get_node("%GoodsFlowMenu"), board.get_node("%FullscreenGoodsFlowMenu")]:
+		_expect(button.text.contains(revised_line), "[%s] replacement public report updates despite unchanged count" % locale)
+	var medium_detail := "Region 08 → Region 11 · Medium volume" if locale == "en" else "区域 08 → 区域 11 · 中货量"
+	_expect(popup.visible and popup.get_item_text(14) == medium_detail and popup.get_focused_item() == other_idx,
+		"[%s] open report updates without moving keyboard focus" % locale)
+	popup.hide()
+	var marker := (load("res://scenes/ui/map/PlanetRouteMarker.tscn") as PackedScene).instantiate() as SpaceSyndicatePlanetRouteMarker
+	root.add_child(marker)
+	marker.configure(maps[0].trade_route_markers[0])
+	_expect(marker.product_icon.texture == popup.get_item_icon(df_idx) and marker.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+		"[%s] public route and menu identify the same commodity without intercepting map input" % locale)
+	for invalid_id in ["unreported", "supply_demand.near_land_supply.rank_1"]:
+		marker.configure({"product":invalid_id})
+		_expect(not marker.product_icon.visible, "[%s] noncommodity cannot impersonate a catalogued good: %s" % [locale, invalid_id])
+	marker.queue_free()
+	var embedded := maps[0] as SpaceSyndicatePlanetMapView
+	var expanded := maps[1] as SpaceSyndicatePlanetMapView
+	var original_center := embedded._view_center_m
+	expanded._view_zoom = 1.2
+	expanded._target_view_zoom = 1.2
+	embedded._pan_view(Vector2(57, 33))
+	var dragged_center := embedded._view_center_m
+	board.open_fullscreen_map()
+	_expect(not is_equal_approx(original_center.x, dragged_center.x) and not is_equal_approx(original_center.y, dragged_center.y)
+		and expanded._view_center_m.is_equal_approx(dragged_center) and expanded._target_view_zoom == 1.2,
+		"[%s] opening retains both dragged coordinates and the large map's own zoom" % locale)
+	var original_small_zoom := embedded._target_view_zoom
+	expanded._pan_view(Vector2(-44, -25))
+	var return_center := expanded._view_center_m
+	board.close_fullscreen_map()
+	_expect(embedded._view_center_m.is_equal_approx(return_center) and not return_center.is_equal_approx(dragged_center)
+		and embedded._target_view_zoom == original_small_zoom,
+		"[%s] returning retains the new direction and the small map's own zoom" % locale)
 	popup.index_pressed.emit(0)
 	for view: Control in maps:
 		_expect((view.get("trade_route_markers") as Array).is_empty(), "[%s] hiding goods flow clears both maps" % locale)
 
+	for menu: PopupMenu in [popup, other_popup]:
+		menu.about_to_popup.emit()
+		_expect(menu.item_count == 14, "[%s] hidden state clears public route details" % locale)
 	maps.clear()
 	screen.set("_v075_flow", null)
 	flow_stub.free()
