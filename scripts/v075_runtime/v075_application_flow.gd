@@ -168,6 +168,32 @@ var _v076_projection_consumer: Node
 var _v076_projection_delivered_count := 0
 
 
+const StandardArchive := preload("res://scripts/v076/save/v076_standard_run_archive.gd")
+const StandardReplay := preload("res://scripts/v076/save/v076_standard_run_replay.gd")
+var _standard_journal := StandardReplay.new()
+var _standard_replay_intent: Dictionary = {}
+var _standard_restore_queued := false
+signal standard_restore_finished(outcome: Dictionary)
+
+func supports_standard_archive() -> bool:
+	return get_script().resource_path == "res://scripts/v075_runtime/v075_application_flow.gd"
+
+func standard_slot_exists() -> bool:
+	return FileAccess.file_exists(StandardArchive.SLOT)
+
+func _restore_standard_slot() -> void:
+	var saved := StandardArchive.load_run()
+	if saved.accepted:
+		saved = await _standard_journal.restore(self, saved.record)
+	_standard_restore_queued = false
+	standard_restore_finished.emit(saved)
+
+func _submit_standard_replay_intent(intent: Dictionary) -> Dictionary:
+	_standard_replay_intent = intent
+	var result := submit_intent(intent)
+	_standard_replay_intent = {}
+	return result
+
 func _ready() -> void:
 	_v076_production_required = (
 		_v076_kernel != null
@@ -265,6 +291,8 @@ func _ready() -> void:
 
 
 func submit_intent(intent: Dictionary) -> Dictionary:
+	if _standard_restore_queued and not is_same(intent, _standard_replay_intent):
+		return {"accepted": false, "reason_code": "standard_restore_in_progress"}
 	var incoming_id := str(intent.get("intent_id", "")).strip_edges()
 	var incoming_kind := str(intent.get("intent_kind", ""))
 	var private_skill := incoming_kind.strip_edges() == PRIVATE_SKILL_INTENT_KIND
@@ -376,6 +404,9 @@ func submit_intent(intent: Dictionary) -> Dictionary:
 		)
 	var actor_id := str(_runtime_owner.call("local_player_id"))
 	var result: Dictionary
+	var intent_cursor_before_apply := _intent_sequence
+	var record_standard := supports_standard_archive()
+	var action_tick := int(_v076_kernel.call("current_tick")) if record_standard and _v076_kernel != null else 0
 	match intent_kind:
 		"map.preview":
 			result = _preview_map(parameters)
@@ -479,21 +510,22 @@ func submit_intent(intent: Dictionary) -> Dictionary:
 				parameters
 			)
 		"persistence.save":
-			result = _ruleset_owner.call(
-				"request_save",
-				intent_id
-			) as Dictionary
+			result = _standard_journal.capture(self) if record_standard else _ruleset_owner.call("request_save", intent_id)
 		"persistence.continue":
-			result = _ruleset_owner.call(
-				"request_load",
-				intent_id
-			) as Dictionary
+			if record_standard and runtime_phase() == "idle" and standard_slot_exists():
+				_standard_restore_queued = true
+				_restore_standard_slot.call_deferred()
+				result = {"accepted": true, "reason_code": "standard_restore_requested"}
+			else:
+				result = _ruleset_owner.call("request_load", intent_id)
 		_:
 			result = _reject(
 				intent_id,
 				intent_kind,
 				"typed_intent_kind_unsupported"
 			)
+	if record_standard:
+		_standard_journal.observe(self, intent, action_tick, result, intent_cursor_before_apply)
 	if intent_kind == PRIVATE_SKILL_INTENT_KIND:
 		return _publish_owner_private_receipt(
 			_bind_owner_private_skill_receipt(
@@ -611,7 +643,11 @@ func _reject_action_result(reason_code: String) -> Dictionary:
 
 
 func issue_intent(intent_kind: String, parameters: Dictionary = {}) -> Dictionary:
+	if _standard_restore_queued:
+		return {} # The menu is loading; fresh input cannot consume simulation identities.
 	_intent_sequence += 1
+	if not _standard_journal.genesis.is_empty() and _v076_kernel != null:
+		_standard_journal.observe_issue(_v076_kernel.call("current_tick"), _intent_sequence)
 	if intent_kind == PRIVATE_SKILL_INTENT_KIND:
 		_private_skill_issue_count += 1
 	return {
@@ -2382,18 +2418,11 @@ func _execute_new_game_transaction(parameters: Dictionary) -> Dictionary:
 		""
 	))
 	_new_game_transaction_stage = "owner_initialize"
-	var runtime_prepared := _runtime_owner.call(
-		"prepare_new_game",
-		player_count,
-		seed_value,
-		false,
-		false,
-		map_request,
-		false,
-		publication_stage_authority,
-		chapter_contract,
-		commodity_setup
-	) as Dictionary
+	var prepare_args := [player_count, seed_value, false, false, map_request, false,
+		publication_stage_authority, chapter_contract, commodity_setup]
+	if _standard_journal.restoring:
+		prepare_args.append(_standard_journal.restore_trade_id)
+	var runtime_prepared := _runtime_owner.callv("prepare_new_game", prepare_args) as Dictionary
 	if not bool(runtime_prepared.get("accepted", false)):
 		var cancelled := _ruleset_owner.call(
 			"rollback_new_game_activation",

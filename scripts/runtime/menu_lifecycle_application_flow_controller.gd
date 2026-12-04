@@ -89,6 +89,9 @@ func _ready() -> void:
 		return
 	_restore_language_preference()
 	_bind_export_safe_menu_signals()
+	var save_flow := _standard_save_flow()
+	if save_flow != null:
+		save_flow.connect("standard_restore_finished", _on_standard_restore_finished)
 	call_deferred("_propagate_presentation_settings_to_game_screen")
 	if open_root_on_ready:
 		call_deferred("_open_initial_root_if_current", _initial_root_open_generation)
@@ -546,6 +549,7 @@ func _attach_pause_summary() -> void:
 	var board := PAUSE_SUMMARY_SCENE.instantiate() as Control
 	if board != null:
 		host.add_child(board)
+		_add_standard_save_button(board)
 
 
 func _on_root_lobby_action_requested(action_id: String) -> void:
@@ -745,7 +749,53 @@ func _open_credits() -> void:
 	_last_shell_kind = &"credits"
 
 
+func _standard_save_flow() -> Node:
+	var flow := _v075_application_flow()
+	if flow != null and flow.has_method("supports_standard_archive") and flow.call("supports_standard_archive"):
+		return flow
+	return null
+
+func _add_standard_save_button(board: Control) -> void:
+	var flow := _standard_save_flow()
+	if flow == null or flow.call("runtime_phase") != "submission" or flow.get("_standard_journal").genesis.is_empty():
+		return
+	var button := Button.new()
+	button.name = "SaveStandardGame"
+	button.text = tr("保存本局")
+	board.add_child(button)
+	button.pressed.connect(func() -> void:
+		var intent: Dictionary = flow.call("issue_intent", "persistence.save", {})
+		var result: Dictionary = flow.call("submit_intent", intent)
+		if result.get("accepted") == true:
+			button.text = tr("本局已保存")
+		elif result.get("reason_code") == "standard_save_publication_pending":
+			button.text = tr("行动结算后，再点一次保存")
+		else:
+			button.text = tr("保存失败，原存档已保留")
+	)
+
+func _on_standard_restore_finished(result: Dictionary) -> void:
+	if result.get("accepted") == true:
+		close_to_table()
+		return
+	var overlay := _menu_overlay()
+	if result.get("discard_staged_match") == true and get_tree().current_scene == get_parent():
+		get_tree().root.set_meta("standard_load_failed", true)
+		get_tree().call_deferred("reload_current_scene")
+	elif overlay != null:
+		overlay.set_run_save_summary(tr("读取失败，原存档已保留"))
+	if is_instance_valid(_load_run_button):
+		_load_run_button.disabled = false
+
 func _load_run_from_menu() -> void:
+	var flow := _standard_save_flow()
+	if flow != null and flow.call("runtime_phase") == "idle":
+		_load_request_count += 1
+		var result: Dictionary = flow.call("submit_intent", flow.call("issue_intent", "persistence.continue", {}))
+		if result.get("accepted") == true and is_instance_valid(_load_run_button):
+			_load_run_button.disabled = true
+			_menu_overlay().set_run_save_summary(tr("正在恢复本局…"))
+		return
 	var coordinator := _coordinator()
 	if coordinator == null:
 		_load_request_count += 1
@@ -770,6 +820,18 @@ func _refresh_run_save_state() -> void:
 	var overlay := _menu_overlay()
 	var coordinator := _coordinator()
 	if overlay == null:
+		return
+	var flow := _standard_save_flow()
+	if flow != null:
+		var has_slot: bool = bool(flow.call("standard_slot_exists")) and flow.call("runtime_phase") == "idle"
+		if is_instance_valid(_load_run_button):
+			_load_run_button.visible = has_slot
+			_load_run_button.disabled = not has_slot
+		if get_tree().root.has_meta("standard_load_failed"):
+			get_tree().root.remove_meta("standard_load_failed")
+			overlay.set_run_save_summary(tr("读取失败，原存档已保留"))
+		else:
+			overlay.set_run_save_summary("")
 		return
 	if coordinator == null:
 		if _load_run_button != null:

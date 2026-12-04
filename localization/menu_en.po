@@ -4405,3 +4405,21 @@ msgstr "%d.%02d (%dc)"
 msgctxt "standard_install"
 msgid "公开价 %s"
 msgstr "Quote %s"
+
+msgid "保存本局"
+msgstr "Save Game"
+
+msgid "本局已保存"
+msgstr "Game saved"
+
+msgid "行动结算后，再点一次保存"
+msgstr "Save again after the action resolves"
+
+msgid "保存失败，原存档已保留"
+msgstr "Save failed. Your previous save is safe."
+
+msgid "读取失败，原存档已保留"
+msgstr "Could not load this save. The file is safe."
+
+msgid "正在恢复本局…"
+msgstr "Loading game…"

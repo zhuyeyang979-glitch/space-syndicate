@@ -1518,7 +1518,8 @@ func prepare_new_game(
 	publish_fault_on_failure: bool = false,
 	publication_stage_authority: Callable = Callable(),
 	chapter_start_contract: Dictionary = {},
-	commodity_setup: Dictionary = {}
+	commodity_setup: Dictionary = {},
+	standard_restore_trade_id: String = ""
 ) -> Dictionary:
 	var commodity_setup_reason := _v076_commodity_setup_reason(commodity_setup, chapter_start_contract)
 	if not commodity_setup_reason.is_empty():
@@ -1628,7 +1629,7 @@ func prepare_new_game(
 	if not bool(chapter_setup.get("accepted", false)):
 		return _abort_v075_new_game("chapter_runtime_setup_failed", chapter_setup, previous_match_sequence, signals_were_blocked, publish_fault_on_failure)
 	_v076_chapter_start_contract = chapter_start_contract.duplicate(true)
-	var commodity_started := _v076_commodity_prepare_session(initialization_ownership_token)
+	var commodity_started := _v076_commodity_prepare_session(initialization_ownership_token, standard_restore_trade_id)
 	if not bool(commodity_started.get("accepted", false)):
 		return _abort_v075_new_game("commodity_runtime_initialization_failed", commodity_started, previous_match_sequence, signals_were_blocked, publish_fault_on_failure)
 	_new_game_transaction_stage = "owner_initialize"
@@ -15069,12 +15070,17 @@ static func _v076_commodity_catalog_rank_one(value: Variant) -> int:
 	return 1
 
 
-func _v076_commodity_prepare_session(token: String) -> Dictionary:
+func _v076_commodity_prepare_session(token: String, restore_trade_id: String = "") -> Dictionary:
 	if _v076_commodity_requested_setup.is_empty():
 		if not _v076_chapter_start_contract.is_empty():
 			return {"accepted": true, "reason_code": "legacy_economy_preserved"}
 		var placement := CommodityInstallBridge.StandardPlacements.new()
-		var session := "standard.placement." + token
+		# A transaction capability belongs to this process. Goods need a persistent
+		# match identity so their existing shipment and receipt IDs survive loading.
+		var trade_id := ("standard.goods." + token).sha256_text() if restore_trade_id.is_empty() else restore_trade_id
+		if trade_id.length() != 64 or not trade_id.is_valid_hex_number(false):
+			return {"accepted": false, "reason_code": "invalid_standard_trade_identity"}
+		var session := "standard.placement." + trade_id
 		var ready := placement.begin(session, _match_id, _player_ids, _standard_goods_site, _map_genesis_receipt, _seed)
 		if not ready.accepted:
 			return ready
