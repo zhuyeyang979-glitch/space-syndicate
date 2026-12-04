@@ -764,7 +764,9 @@ func _add_standard_save_button(board: Control) -> void:
 	button.text = tr("保存本局")
 	board.add_child(button)
 	button.pressed.connect(func() -> void:
-		var intent: Dictionary = flow.call("issue_intent", "persistence.save", {})
+		var screen := _game_screen()
+		var view: Dictionary = screen.call("standard_resume_view") if screen != null and screen.has_method("standard_resume_view") else {}
+		var intent: Dictionary = flow.call("issue_intent", "persistence.save", {"view":view})
 		var result: Dictionary = flow.call("submit_intent", intent)
 		if result.get("accepted") == true:
 			button.text = tr("本局已保存")
@@ -785,7 +787,12 @@ func _on_standard_restore_finished(result: Dictionary) -> void:
 	elif overlay != null:
 		overlay.set_run_save_summary(tr("读取失败，原存档已保留"))
 	if is_instance_valid(_load_run_button):
-		_load_run_button.disabled = false
+		_show_standard_load_failure()
+
+func _show_standard_load_failure() -> void:
+	_load_run_button.disabled = false
+	_load_run_button.text = tr("读取失败 · 重试")
+	_load_run_button.tooltip_text = tr("读取失败，原存档已保留")
 
 func _load_run_from_menu() -> void:
 	var flow := _standard_save_flow()
@@ -794,6 +801,7 @@ func _load_run_from_menu() -> void:
 		var result: Dictionary = flow.call("submit_intent", flow.call("issue_intent", "persistence.continue", {}))
 		if result.get("accepted") == true and is_instance_valid(_load_run_button):
 			_load_run_button.disabled = true
+			_load_run_button.text = tr("正在恢复本局…")
 			_menu_overlay().set_run_save_summary(tr("正在恢复本局…"))
 		return
 	var coordinator := _coordinator()
@@ -829,6 +837,8 @@ func _refresh_run_save_state() -> void:
 			_load_run_button.disabled = not has_slot
 		if get_tree().root.has_meta("standard_load_failed"):
 			get_tree().root.remove_meta("standard_load_failed")
+			if is_instance_valid(_load_run_button):
+				_show_standard_load_failure()
 			overlay.set_run_save_summary(tr("读取失败，原存档已保留"))
 		else:
 			overlay.set_run_save_summary("")

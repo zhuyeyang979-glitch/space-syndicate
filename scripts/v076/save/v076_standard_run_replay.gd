@@ -42,7 +42,7 @@ func observe(flow: Node, intent: Dictionary, tick: int, result: Dictionary, issu
 	elif not genesis.is_empty() and kind in ["sample.accelerate", "ui.pacing.fast_forward_next_decision"]:
 		unavailable = "standard_save_unsupported_pacing"
 
-func capture(flow: Node) -> Dictionary:
+func capture(flow: Node, view: Variant = {}) -> Dictionary:
 	if genesis.is_empty() or not unavailable.is_empty() or restoring:
 		return {"accepted": false, "reason_code": unavailable if not unavailable.is_empty() else "standard_game_required"}
 	if not _quiet(flow):
@@ -59,6 +59,10 @@ func capture(flow: Node) -> Dictionary:
 		"actions": actions.duplicate(true), "tick": kernel.current_tick(), "clock": clock,
 		"cursors": {"boot_intent":start_cursor, "session": flow.get("_session_sequence"), "match": owner.get("_match_sequence"), "intent": flow.get("_intent_sequence")},
 		"witness": witness(flow)}
+	if view is Dictionary and not view.is_empty():
+		if not Archive.valid_view(view):
+			return {"accepted":false, "reason_code":"standard_save_view_invalid"}
+		record["view"] = view.duplicate(true)
 	if record.witness.is_empty():
 		return {"accepted": false, "reason_code": "standard_save_unstable_domain"}
 	return Archive.save_run(record)
@@ -184,6 +188,8 @@ func restore(flow: Node, record: Dictionary) -> Dictionary:
 		unavailable = reason
 		return {"accepted": false, "reason_code": reason, "discard_staged_match": true}
 	flow.set_process(had_process)
-	flow.emit_signal("receipt_ready", started)
+	var presented := started.duplicate(true)
+	presented["standard_resume_view"] = record.get("view", {"planet":true, "guide_active":false, "guide_completed":false, "guide_index":-1})
+	flow.emit_signal("receipt_ready", presented)
 	flow.call("_publish_v076_complete_snapshot", owner.player_snapshot(owner.local_player_id()))
 	return {"accepted": true, "reason_code": "standard_run_restored"}

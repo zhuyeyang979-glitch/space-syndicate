@@ -510,7 +510,7 @@ func submit_intent(intent: Dictionary) -> Dictionary:
 				parameters
 			)
 		"persistence.save":
-			result = _standard_journal.capture(self) if record_standard else _ruleset_owner.call("request_save", intent_id)
+			result = _standard_journal.capture(self, parameters.get("view", {})) if record_standard else _ruleset_owner.call("request_save", intent_id)
 		"persistence.continue":
 			if record_standard and runtime_phase() == "idle" and standard_slot_exists():
 				_standard_restore_queued = true

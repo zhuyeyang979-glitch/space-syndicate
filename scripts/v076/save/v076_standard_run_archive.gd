@@ -14,7 +14,7 @@ const ACTIONS := ["track.acquire", "track.set_stance", "card.queue", "commodity.
 	"maintenance.finish", "combat.military_mission.select", "combat.monster_private_skill.request"]
 
 static func valid_record(record: Dictionary) -> bool:
-	if record.size() != 8 or record.get("schema") != "v075.standard_run.replay.v1":
+	if record.size() != (9 if record.has("view") else 8) or record.get("schema") != "v075.standard_run.replay.v1":
 		return false
 	if not record.get("genesis") is Dictionary or not record.get("actions") is Array:
 		return false
@@ -28,6 +28,8 @@ static func valid_record(record: Dictionary) -> bool:
 		var hash_value: Variant = record.witness.get(key)
 		if not hash_value is String or hash_value.length() != 64 or not hash_value.is_valid_hex_number(false):
 			return false
+	if record.has("view") and not valid_view(record.view):
+		return false
 	var trade_id: Variant = record.get("trade_id")
 	if not trade_id is String or trade_id.length() != 64 or not trade_id.is_valid_hex_number(false):
 		return false
@@ -70,6 +72,12 @@ static func valid_record(record: Dictionary) -> bool:
 		if intent.get("intent_kind") not in ACTIONS:
 			return false
 	return record.cursors.boot_intent <= record.cursors.intent
+
+static func valid_view(view: Variant) -> bool:
+	return view is Dictionary and view.size() == 4 and view.get("planet") is bool \
+		and view.get("guide_active") is bool and view.get("guide_completed") is bool \
+		and view.get("guide_index") is int and view.guide_index >= -1 and view.guide_index <= 100 \
+		and (not view.guide_active or (view.guide_index >= 0 and not view.guide_completed))
 
 static func _failed(reason: String) -> Dictionary:
 	return {"accepted": false, "reason_code": reason}

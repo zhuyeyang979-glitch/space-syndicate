@@ -20,9 +20,14 @@ func _run() -> void:
 	if not Slot.save_run(record).accepted or Slot.load_run().get("record") != record:
 		errors.append("first save/read")
 	record.tick = 1
+	record["view"] = {"planet":false,"guide_active":true,"guide_completed":false,"guide_index":3}
 	if not Slot.save_run(record).accepted or Slot.load_run().get("record") != record:
 		errors.append("replace")
 	var original := FileAccess.get_file_as_bytes(Slot.SLOT)
+	var invalid_view := record.duplicate(true)
+	invalid_view.view.guide_index = -1
+	if Slot.save_run(invalid_view).accepted or FileAccess.get_file_as_bytes(Slot.SLOT) != original:
+		errors.append("invalid guide state replaced good save")
 	var incomplete := record.duplicate(true)
 	incomplete.witness.erase("trade")
 	if Slot.save_run(incomplete).accepted or FileAccess.get_file_as_bytes(Slot.SLOT) != original:
@@ -38,5 +43,5 @@ func _run() -> void:
 			file.close()
 			if Slot.load_run().accepted or Slot.save_run(record).accepted or FileAccess.get_file_as_bytes(Slot.SLOT) != invalid:
 				errors.append("incompatible/corrupt file was accepted or replaced")
-	print("STANDARD_SLOT_DISK|checks=5|failures=", errors)
+	print("STANDARD_SLOT_DISK|checks=6|failures=", errors)
 	quit(0 if errors.is_empty() else 1)
