@@ -33,6 +33,10 @@ signal fullscreen_changed(open: bool)
 
 const GoodsManifest := preload("res://resources/content/alpha01/alpha01_content_manifest.tres")
 const GoodsCatalog := preload("res://resources/cards/runtime/card_runtime_catalog_v06.tres")
+const GoodsArt := preload("res://resources/presentation/alpha01_card_illustration_catalog.tres")
+const GOODS_VOLUME_LABELS := {
+	"trace":"微量", "low":"低货量", "medium":"中货量", "high":"高货量", "bulk":"大宗货量",
+}
 var _goods_name_keys: Array[String] = ["隐藏商品流", "全部商品"]
 var _goods_mode := 0
 var _goods_buttons: Array[MenuButton] = []
@@ -128,10 +132,15 @@ func enable_goods_flow_menu() -> void:
 		for index in range(_goods_name_keys.size()):
 			popup.add_radio_check_item(_goods_name_keys[index])
 			if index >= 2:
-				popup.set_item_metadata(index, product_ids[index - 2])
-		popup.about_to_popup.connect(_refresh_goods_labels.bind(button))
+				var card_id := product_ids[index - 2]
+				popup.set_item_metadata(index, card_id)
+				var artwork := GoodsArt.texture_for_key(GoodsArt.presentation_key_for_card(card_id))
+				popup.set_item_icon(index, artwork)
+				popup.set_item_icon_max_width(index, 20)
+		popup.about_to_popup.connect(_open_goods_menu.bind(button))
 		popup.set_item_checked(0, true)
 		popup.index_pressed.connect(_select_goods_flow)
+		button.gui_input.connect(_on_goods_menu_key.bind(button))
 		var view := get_embedded_map_view() if button == _goods_buttons[0] else fullscreen_map_view
 		view.connect("goods_flow_count_changed", _update_goods_button.bind(button))
 		_refresh_goods_labels(button)
@@ -139,12 +148,68 @@ func enable_goods_flow_menu() -> void:
 
 func _refresh_goods_labels(button: MenuButton) -> void:
 	var popup := button.get_popup()
-	for index in range(popup.item_count):
+	for index in range(_goods_name_keys.size()):
 		var key := _goods_name_keys[index]
 		popup.set_item_text(index, tr(key, "deck_zones") if index >= 2 else tr(key))
 	var view := get_embedded_map_view() if button == _goods_buttons[0] else fullscreen_map_view
 	var state: Dictionary = view.call("optional_route_presentation_snapshot")
 	_update_goods_button(int(state.get("visible_route_count", 0)), button)
+
+
+func _on_goods_menu_key(event: InputEvent, button: MenuButton) -> void:
+	if not event is InputEventKey or not event.is_action("ui_accept") or not button.has_focus():
+		return
+	button.accept_event()
+	if event.is_pressed() and not event.is_echo():
+		button.show_popup()
+		button.get_popup().set_focused_item(_goods_mode)
+
+
+func _open_goods_menu(button: MenuButton) -> void:
+	var popup := button.get_popup()
+	while popup.item_count > _goods_name_keys.size():
+		popup.remove_item(popup.item_count - 1)
+	_refresh_goods_labels(button)
+	if _goods_mode < 2:
+		return
+	var view := (get_embedded_map_view() if button == _goods_buttons[0] else fullscreen_map_view) as SpaceSyndicatePlanetMapView
+	for line in _goods_report_lines(view):
+		popup.add_separator(line)
+
+
+func _goods_report_lines(view: SpaceSyndicatePlanetMapView, compact := false) -> Array[String]:
+	var lines: Array[String] = []
+	if view == null or not view.has_goods_flow_report():
+		return lines
+	for row: Dictionary in view.trade_route_markers:
+		var origin := str(row.get("from_region_id", ""))
+		var destination := str(row.get("to_region_id", ""))
+		var band := str(row.get("delivered_units_band", ""))
+		if origin.is_empty() or destination.is_empty() or origin == destination or not GOODS_VOLUME_LABELS.has(band):
+			continue
+		var detail := "%s → %s · %s" % [_goods_region_name(origin, compact), _goods_region_name(destination, compact), tr(GOODS_VOLUME_LABELS[band], "goods_flow")]
+		if not lines.has(detail):
+			lines.append(detail)
+	return lines
+
+
+func refresh_selected_goods_report() -> void:
+	if _goods_mode < 2:
+		return
+	for button in _goods_buttons:
+		if button.get_popup().visible:
+			_open_goods_menu(button)
+		else:
+			var view := (get_embedded_map_view() if button == _goods_buttons[0] else fullscreen_map_view) as SpaceSyndicatePlanetMapView
+			_update_goods_button(view.trade_route_markers.size(), button)
+
+
+func _goods_region_name(region_id: String, compact: bool) -> String:
+	var suffix := region_id.trim_prefix("region.")
+	if region_id.begins_with("region.") and suffix.is_valid_int():
+		var number := "%02d" % (suffix.to_int() + 1)
+		return number if compact else tr("区域 %s", "public_action_feed") % number
+	return region_id
 
 
 func reset_goods_flow_menu() -> void:
@@ -159,10 +224,12 @@ func reset_goods_flow_menu() -> void:
 
 
 func _select_goods_flow(index: int) -> void:
+	if index < 0 or index >= _goods_name_keys.size():
+		return
 	_goods_mode = index
 	for button in _goods_buttons:
 		var popup := button.get_popup()
-		for item in range(popup.item_count):
+		for item in range(_goods_name_keys.size()):
 			popup.set_item_checked(item, item == index)
 		var view := get_embedded_map_view() if button == _goods_buttons[0] else fullscreen_map_view
 		if index == 1:
@@ -186,7 +253,20 @@ func _update_goods_button(count: int, button: MenuButton) -> void:
 		button.text = tr("%s · 无流向数据") % selected
 		button.tooltip_text = tr("当前视图没有已公开的运输报告。")
 		return
-	button.text = tr("%s · 暂无公开流向") % selected if count == 0 else tr("%s · %d 条流向") % [selected, count]
+	if _goods_mode >= 2 and count > 0:
+		var reports := _goods_report_lines(view, true)
+		if not reports.is_empty():
+			button.text = "%s · %s" % [selected, reports[0]]
+			if reports.size() > 1:
+				button.text += " …"
+			button.tooltip_text = "\n".join(_goods_report_lines(view))
+			return
+	if count == 0:
+		button.text = tr("%s · 暂无公开流向") % selected
+	elif count == 1:
+		button.text = tr("%s · 1 条流向") % selected
+	else:
+		button.text = tr("%s · %d 条流向") % [selected, count]
 	button.tooltip_text = tr("仅显示已公开的实际流量。可按图鉴商品筛选。")
 
 
@@ -441,6 +521,18 @@ func reset_to_planet_overview() -> void:
 	camera_interacted.emit("reset_overview")
 
 
+func _carry_map_orientation(source: SpaceSyndicatePlanetMapView, target: SpaceSyndicatePlanetMapView) -> void:
+	if source == null or target == null or source.districts.is_empty() or target.districts.is_empty():
+		return
+	if source.map_width_m != target.map_width_m or source.map_height_m != target.map_height_m:
+		return
+	target._view_center_m = source._view_center_m
+	target._cancel_focus_rotation()
+	target._mark_interaction_detail_dirty()
+	target.queue_redraw()
+	target.call_deferred("_update_sceneized_projection_nodes")
+
+
 func open_fullscreen_map() -> void:
 	if fullscreen_overlay == null:
 		return
@@ -449,6 +541,8 @@ func open_fullscreen_map() -> void:
 	# Build the latest received public state before any fullscreen input is possible.
 	if _fullscreen_map_target != null:
 		_fullscreen_map_target.prepare_bounded_fullscreen_open()
+		if not fullscreen_overlay.visible:
+			_carry_map_orientation(get_embedded_map_view() as SpaceSyndicatePlanetMapView, _fullscreen_map_target)
 	fullscreen_overlay.visible = true
 	if fullscreen_map_view != null:
 		fullscreen_map_view.process_mode = Node.PROCESS_MODE_INHERIT
@@ -461,6 +555,7 @@ func close_fullscreen_map() -> void:
 		return
 	if fullscreen_overlay.visible:
 		_fullscreen_close_count += 1
+		_carry_map_orientation(_fullscreen_map_target, get_embedded_map_view() as SpaceSyndicatePlanetMapView)
 	fullscreen_overlay.visible = false
 	if fullscreen_map_view != null:
 		fullscreen_map_view.process_mode = Node.PROCESS_MODE_DISABLED

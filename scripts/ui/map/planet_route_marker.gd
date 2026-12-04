@@ -2,6 +2,9 @@
 extends PanelContainer
 class_name SpaceSyndicatePlanetRouteMarker
 
+const GoodsArt := preload("res://resources/presentation/alpha01_card_illustration_catalog.tres")
+
+@onready var product_icon: TextureRect = %ProductIcon
 @onready var product_label: Label = %RouteMarkerProductLabel
 @onready var status_label: Label = %RouteMarkerStatusLabel
 @onready var length_label: Label = %RouteMarkerLengthLabel
@@ -20,7 +23,15 @@ func configure(data: Dictionary) -> void:
 	var target_size := Vector2(88, 26) if _compact_mode else Vector2(120, 50)
 	custom_minimum_size = target_size
 	name = "PlanetRouteMarker_%s" % str(data.get("product", "route"))
-	var product_name := tr(str(data.get("product", "通用商品")), "deck_zones")
+	var product_id := str(data.get("product", "通用商品"))
+	if product_icon != null:
+		var art_key := GoodsArt.presentation_key_for_commodity_id(product_id)
+		if art_key.is_empty() and product_id.begins_with("commodity."):
+			art_key = GoodsArt.presentation_key_for_card(product_id)
+		product_icon.texture = GoodsArt.texture_for_key(art_key)
+		product_icon.visible = product_icon.texture != null
+		product_icon.custom_minimum_size = Vector2.ONE * (14 if _compact_mode else 18)
+	var product_name := tr(product_id, "deck_zones")
 	if product_label != null:
 		var route_count := int(data.get("route_count", 1))
 		product_label.text = "%s ×%d" % [product_name, route_count] if _compact_mode and route_count > 1 else product_name

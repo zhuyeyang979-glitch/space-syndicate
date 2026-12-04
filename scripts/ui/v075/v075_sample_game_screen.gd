@@ -9623,6 +9623,7 @@ func _sync_standard_trade_map_surface(snapshot: Dictionary) -> void:
 			map_view.call("set_optional_route_public_geometry", normalized.get("route_geometry_by_route_id", {}))
 		if map_view.has_method("set_optional_route_public_snapshot"):
 			map_view.call("set_optional_route_public_snapshot", normalized.get("public_flow_snapshot", {}), float(normalized.get("world_effective_seconds", -1.0)))
+	board.refresh_selected_goods_report()
 
 
 func _refresh_live_standard_trade_surface() -> void:

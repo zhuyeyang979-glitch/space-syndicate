@@ -13,7 +13,19 @@ script = ExtResource("1_script")
 layout_mode = 2
 theme_override_constants/separation = 1
 
-[node name="RouteMarkerProductLabel" type="Label" parent="RouteMarkerRows"]
+[node name="ProductRow" type="HBoxContainer" parent="RouteMarkerRows"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="ProductIcon" type="TextureRect" parent="RouteMarkerRows/ProductRow"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="RouteMarkerProductLabel" type="Label" parent="RouteMarkerRows/ProductRow"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "route"

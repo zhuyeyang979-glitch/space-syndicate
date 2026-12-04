@@ -1,0 +1,91 @@
+extends "res://tests/v076_standard_cross_region_trade_a2_test.gd"
+
+const MAIN := preload("res://scenes/main.tscn")
+var table: Node
+
+func _run() -> void:
+	var profile := ProjectSettings.globalize_path("user://").replace("\\", "/").to_lower()
+	var app_data := OS.get_environment("APPDATA").replace("\\", "/").to_lower().trim_suffix("/")
+	if not app_data.ends_with("/appdata-roaming") or not app_data.get_base_dir().get_file().begins_with("goods-map-qa-") or not profile.begins_with(app_data + "/"):
+		printerr("Visible trade replay requires a disposable goods-map-qa profile.")
+		quit(1)
+		return
+	table = MAIN.instantiate()
+	root.add_child(table)
+	for frame in 3:
+		await process_frame
+	var flow := table.get_node("%V075RuntimeComposition")
+	flow.set_process(false)
+	await _test_four_seat_seed_900626427_natural_08_to_11_trade(flow, _inspect_live_sale)
+	print("GOODS_MAP_LIVE_SALE|", JSON.stringify({"checks":_checks,"failures":_failures}))
+	table.queue_free()
+	await process_frame
+	quit(0 if _failures.is_empty() else 1)
+
+func _inspect_live_sale(public_row: Dictionary) -> void:
+	_expect(not public_row.is_empty() and public_row.from_region_id == "region.007" and public_row.to_region_id == "region.010", "one real directed public sale")
+	if public_row.is_empty():
+		return
+	var board := table.get_node("%V075GameScreen").get("_planet_board") as SpaceSyndicatePlanetBoard
+	var small := board.get_embedded_map_view() as SpaceSyndicatePlanetMapView
+	var large := board.fullscreen_map_view as SpaceSyndicatePlanetMapView
+	var menu := board.get_node("%GoodsFlowMenu") as MenuButton
+	var popup := menu.get_popup()
+	table.get_node("%CommercialMenuLifecycleApplicationFlowController").close_to_table()
+	var selected := -1
+	for i in range(2, popup.item_count):
+		if popup.get_item_metadata(i) == "commodity.dream_fragrance.rank_1":
+			selected = i
+	_expect(selected >= 2 and menu.is_visible_in_tree(), "standard table shows the per-product control")
+	if selected < 2:
+		return
+	popup.index_pressed.emit(selected)
+	for frame in 4:
+		await process_frame
+	for view: SpaceSyndicatePlanetMapView in [small, large]:
+		var matched := false
+		for marker: Dictionary in view.trade_route_markers:
+			if marker.flow_event_id == public_row.flow_event_id:
+				matched = marker.product == public_row.commodity_id and marker.from_region_id == public_row.from_region_id and marker.to_region_id == public_row.to_region_id and marker.delivered_units_band == public_row.delivered_units_band
+		_expect(matched, "production map received the exact public sale " + str(view.name))
+	if not _failures.is_empty():
+		print("GOODS_MAP_LIVE_STATE|", JSON.stringify({"small":small.optional_route_presentation_snapshot(),"large":large.optional_route_presentation_snapshot(),"region_count":small.districts.size()}))
+		return
+	var heading := menu.text
+	var expanded_heading := (board.get_node("%FullscreenGoodsFlowMenu") as MenuButton).text
+	_expect(heading.contains("08 → 11") and expanded_heading == heading, "selected product names the real route before opening details")
+	var caption_rect := menu.get_global_rect()
+	var next_control := (board.get_node("%ResetOverviewButton") as Button).get_global_rect()
+	_expect(root.get_visible_rect().encloses(caption_rect) and not caption_rect.intersects(next_control),
+		"selected route caption fits on the table without covering Overview")
+	small.focus_district(7)
+	for frame in 42:
+		await process_frame
+	await _capture("goods-flow-board")
+	board.open_fullscreen_map()
+	for frame in 4:
+		await process_frame
+	var expected_art := popup.get_item_icon(selected)
+	var visible_art := false
+	for marker: SpaceSyndicatePlanetRouteMarker in large.get("_sceneized_route_marker_nodes"):
+		if marker.is_visible_in_tree() and expected_art != null and marker.product_icon.texture == expected_art:
+			visible_art = true
+	_expect(visible_art, "visible route uses the selected product's catalog art")
+	await _capture("goods-flow-expanded")
+	var fullscreen_menu := board.get_node("%FullscreenGoodsFlowMenu") as MenuButton
+	fullscreen_menu.show_popup()
+	var expanded_popup := fullscreen_menu.get_popup()
+	_expect(expanded_popup.item_count >= 15 and expanded_popup.is_item_separator(14), "selected product exposes its public route detail")
+	await _capture("goods-flow-detail")
+	expanded_popup.hide()
+	board.close_fullscreen_map()
+	popup.index_pressed.emit(0)
+	_expect(small.trade_route_markers.is_empty() and large.trade_route_markers.is_empty(), "hiding removes the actual flow from both maps")
+	print("GOODS_MAP_PUBLIC_ROW|", JSON.stringify({"id":public_row.flow_event_id,"product":public_row.commodity_id,"from":public_row.from_region_id,"to":public_row.to_region_id,"band":public_row.delivered_units_band}))
+
+func _capture(label: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	await RenderingServer.frame_post_draw
+	var frame := root.get_texture().get_image()
+	_expect(frame != null and not frame.is_empty() and frame.save_png("user://" + label + ".png") == OK, "rendered " + label)
