@@ -770,6 +770,8 @@ func _add_standard_save_button(board: Control) -> void:
 		var result: Dictionary = flow.call("submit_intent", intent)
 		if result.get("accepted") == true:
 			button.text = tr("本局已保存")
+		elif result.get("reason_code") == "standard_save_manual_continuation":
+			button.text = tr("手动维护模式无法保存，原存档已保留")
 		elif result.get("reason_code") == "standard_save_publication_pending":
 			button.text = tr("行动结算后，再点一次保存")
 		else:
@@ -835,10 +837,9 @@ func _refresh_run_save_state() -> void:
 		if is_instance_valid(_load_run_button):
 			_load_run_button.visible = has_slot
 			_load_run_button.disabled = not has_slot
-		if get_tree().root.has_meta("standard_load_failed"):
+		if get_tree().root.has_meta("standard_load_failed") and is_instance_valid(_load_run_button):
 			get_tree().root.remove_meta("standard_load_failed")
-			if is_instance_valid(_load_run_button):
-				_show_standard_load_failure()
+			_show_standard_load_failure()
 			overlay.set_run_save_summary(tr("读取失败，原存档已保留"))
 		else:
 			overlay.set_run_save_summary("")

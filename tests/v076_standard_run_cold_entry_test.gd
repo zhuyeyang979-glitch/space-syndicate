@@ -20,6 +20,8 @@ func _run() -> void:
 	var stage := OS.get_environment("SS_STANDARD_COLD_STAGE")
 	if stage == "write" and not FileAccess.file_exists(Slot.SLOT):
 		_write_game(comp, owner, kernel)
+	elif stage == "manual" and FileAccess.file_exists(Slot.SLOT):
+		_check_manual_save_refusal(comp)
 	elif stage == "read" and FileAccess.file_exists(Slot.SLOT):
 		var result: Dictionary = comp.call("submit_intent", comp.call("issue_intent", "persistence.continue", {}))
 		_expect(result.get("accepted") == true, "fresh game offers load")
@@ -35,6 +37,20 @@ func _run() -> void:
 	comp.queue_free()
 	await process_frame
 	quit(0 if _failures.is_empty() else 1)
+
+func _check_manual_save_refusal(comp: Node) -> void:
+	_expect(OS.get_environment("V076_MANUAL_MACRO_CONTINUATION") == "1" and comp.get("_v076_manual_macro_enabled") == true, "manual continuation is actually active")
+	var original := FileAccess.get_file_as_bytes(Slot.SLOT)
+	_expect(not original.is_empty() and Slot.load_run().accepted, "retained archive is initially valid")
+	if not _failures.is_empty():
+		return
+	var start: Dictionary = comp.call("submit_intent", comp.call("issue_intent", "new_game.start", {
+		"player_count":4, "seed":900626427, "map_seed":900626427, "region_count":16,
+		"geography_complexity":"STANDARD", "land_ocean_profile":"BALANCED"}))
+	_expect(start.get("accepted") == true and comp.call("runtime_phase") == "submission", "manual-mode standard game is playable")
+	var attempt: Dictionary = comp.call("submit_intent", comp.call("issue_intent", "persistence.save", {}))
+	_expect(attempt.get("accepted") == false and attempt.get("reason_code") == "standard_save_manual_continuation", "manual-mode save is rejected before writing")
+	_expect(FileAccess.get_file_as_bytes(Slot.SLOT) == original and Slot.load_run().accepted, "existing valid archive is byte-identical after refusal")
 
 func _write_game(comp: Node, owner: Node, kernel: Node) -> void:
 	var started: Dictionary = comp.call("submit_intent", comp.call("issue_intent", "new_game.start", {

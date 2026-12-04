@@ -45,6 +45,10 @@ func observe(flow: Node, intent: Dictionary, tick: int, result: Dictionary, issu
 func capture(flow: Node, view: Variant = {}) -> Dictionary:
 	if genesis.is_empty() or not unavailable.is_empty() or restoring:
 		return {"accepted": false, "reason_code": unavailable if not unavailable.is_empty() else "standard_game_required"}
+	# The manual continuation publishes its final maintenance receipt asynchronously.
+	# Its journal cannot reconstruct that boundary in a later process.
+	if flow.get("_v076_manual_macro_enabled") == true:
+		return {"accepted": false, "reason_code": "standard_save_manual_continuation"}
 	if not _quiet(flow):
 		return {"accepted": false, "reason_code": "standard_save_publication_pending"}
 	var kernel = flow.get("_v076_kernel")

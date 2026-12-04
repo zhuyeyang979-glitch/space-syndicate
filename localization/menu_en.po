@@ -4415,6 +4415,9 @@ msgstr "Game saved"
 msgid "行动结算后，再点一次保存"
 msgstr "Save again after the action resolves"
 
+msgid "手动维护模式无法保存，原存档已保留"
+msgstr "Manual maintenance mode cannot save. Your previous save is safe."
+
 msgid "保存失败，原存档已保留"
 msgstr "Save failed. Your previous save is safe."
 
