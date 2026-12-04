@@ -69,9 +69,12 @@ class CashParticipant extends RefCounted:
 	# One authority for the existing fixed cash purchase. The quote is read-only
 	# and never adds a reservation, debit, mutable fee, or public cash field.
 	const NORMAL_CARD_PURCHASE_CASH_PRICE := 1
+	const CENTS_PER_CREDIT := 100
 
 	var _authority_id: String
 	var _credits := 24
+	var _remainder_cents := 0
+	var _applied_sale_receipts: Dictionary = {}
 	var _reservations: Dictionary = {}
 	var _commits: Dictionary = {}
 	var _cursor := 0
@@ -94,9 +97,57 @@ class CashParticipant extends RefCounted:
 			"acquisition_route": "personal_discard",
 		}
 
+	func remainder_cents_v1() -> int:
+		return _remainder_cents
+
+	func commodity_cash_snapshot_v1() -> Dictionary:
+		return {
+			"credits_remaining": _credits,
+			"remainder_cents": _remainder_cents,
+			"applied_sale_receipt_count": _applied_sale_receipts.size(),
+		}
+
+	func apply_commodity_sale_receipt_v1(receipt: Dictionary) -> Dictionary:
+		var receipt_id := str(receipt.get("receipt_id", "")).strip_edges()
+		var fingerprint := str(receipt.get("receipt_fingerprint", "")).strip_edges()
+		var gross_v: Variant = receipt.get("gross_cents", -1)
+		if receipt_id.is_empty() or fingerprint.is_empty() or typeof(gross_v) != TYPE_INT or int(gross_v) <= 0:
+			return {"accepted": false, "replayed": false, "reason_code": "sale_receipt_invalid"}
+		if _applied_sale_receipts.has(receipt_id):
+			if str(_applied_sale_receipts[receipt_id]) == fingerprint:
+				return {
+					"accepted": true,
+					"replayed": true,
+					"reason_code": "sale_receipt_already_applied",
+					"credits_before": _credits,
+					"remainder_cents_before": _remainder_cents,
+					"credits_after": _credits,
+					"remainder_cents_after": _remainder_cents,
+				}
+			return {"accepted": false, "replayed": false, "reason_code": "sale_receipt_collision"}
+		var credits_before := _credits
+		var remainder_before := _remainder_cents
+		var total_cents := _remainder_cents + int(gross_v)
+		var added_credits := total_cents / CENTS_PER_CREDIT
+		_remainder_cents = total_cents % CENTS_PER_CREDIT
+		_credits += added_credits
+		_applied_sale_receipts[receipt_id] = fingerprint
+		return {
+			"accepted": true,
+			"replayed": false,
+			"reason_code": "sale_receipt_applied",
+			"credits_before": credits_before,
+			"remainder_cents_before": remainder_before,
+			"added_credits": added_credits,
+			"credits_after": _credits,
+			"remainder_cents_after": _remainder_cents,
+		}
+
 	func capture_checkpoint_v1() -> Dictionary:
 		return {
 			"credits": _credits,
+			"remainder_cents": _remainder_cents,
+			"applied_sale_receipts": _applied_sale_receipts.duplicate(true),
 			"reservations": _reservations.duplicate(true),
 			"commits": _commits.duplicate(true),
 			"cursor": _cursor,
@@ -143,6 +194,8 @@ class CashParticipant extends RefCounted:
 
 	func rollback_v1(checkpoint: Dictionary) -> Dictionary:
 		_credits = int(checkpoint.get("credits", 0))
+		_remainder_cents = int(checkpoint.get("remainder_cents", 0))
+		_applied_sale_receipts = (checkpoint.get("applied_sale_receipts", {}) as Dictionary).duplicate(true)
 		_reservations = (checkpoint.get("reservations", {}) as Dictionary).duplicate(true)
 		_commits = (checkpoint.get("commits", {}) as Dictionary).duplicate(true)
 		_cursor = int(checkpoint.get("cursor", 0))
@@ -152,6 +205,8 @@ class CashParticipant extends RefCounted:
 		return {
 			"authority_id": acquisition_authority_id_v1(),
 			"credits": _credits,
+			"remainder_cents": _remainder_cents,
+			"applied_sale_receipt_count": _applied_sale_receipts.size(),
 			"reservation_count": _reservations.size(),
 			"commit_count": _commits.size(),
 		}

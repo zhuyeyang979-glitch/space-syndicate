@@ -3,7 +3,12 @@ class_name V075SampleGameScreen
 
 const _V076_PARALLEL_REGION_OWN_SOURCE_DIGEST := "2ca834b4211f18da31e1bcc3ff63244fce1303b2538bbe79cdcf2fa03f3cd422"
 
+const StandardRoutePublicSnapshot := preload("res://scripts/viewmodels/optional_route_public_snapshot.gd")
+
 var _shown_standard_goods: Array = []
+var _last_standard_trade_flow_signature: String = ""
+var _shown_region_commodity_gdp_cents: int = -1
+var _shown_standard_trade_price_revision: int = -1
 var _planet_first_layout: Node
 var _vertical_supply_layout: Node
 var _planet_focus_zoom: Node
@@ -1899,6 +1904,9 @@ func _reset_card_table_presentation_bridge() -> void:
 
 func _prepare_card_table_surfaces_for_new_game() -> void:
 	(_planet_board as SpaceSyndicatePlanetBoard).reset_goods_flow_menu()
+	_last_standard_trade_flow_signature = ""
+	_shown_region_commodity_gdp_cents = -1
+	_shown_standard_trade_price_revision = -1
 	_chosen_owned_monster.clear()
 	_latest_owned_card_queue_feedback.clear()
 	_latest_track_purchase_feedback.clear()
@@ -2181,6 +2189,7 @@ func _process(delta: float) -> void:
 	if _acceptance_refresh_elapsed >= ACCEPTANCE_REFRESH_SECONDS:
 		_acceptance_refresh_elapsed = 0.0
 		_refresh_open_region_work()
+		_refresh_live_standard_trade_surface()
 		_refresh_live_commodity_economy_projection()
 	if _v076_ui_process_cpu_profile_enabled:
 		_record_v076_projection_section("frame_screen_commodity_interval", Time.get_ticks_usec() - process_section_started_usec)
@@ -2347,8 +2356,12 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		_clear_opening_feedback()
 		_reported_goods_results.clear()
 		_standard_supply_advance.clear()
+		_last_standard_trade_flow_signature = ""
+		_shown_region_commodity_gdp_cents = -1
+		_shown_standard_trade_price_revision = -1
 	_refresh_public_end_progress(incoming)
 	_refresh_track_cash_heading(incoming if incoming_ruleset in ["", V075_RULESET_ID] else {})
+	_sync_standard_trade_map_surface(incoming if incoming_ruleset in ["", V075_RULESET_ID] else {})
 	if (
 		not incoming_ruleset.is_empty()
 		and incoming_ruleset not in [BASE_V074_RULESET_ID, V075_RULESET_ID]
@@ -9535,16 +9548,136 @@ func _refresh_open_region_work() -> void:
 		_sync_open_region_inspector(true)
 
 
+func _format_standard_cents(cents: int) -> String:
+	var whole := cents / 100
+	var rem := cents % 100
+	return tr("%d.%02d（%d 分）", &"standard_install") % [whole, rem, cents]
+
+
+func _standard_trade_region_gdp_cents(region_id: String) -> int:
+	var pub := _v075_snapshot.get("standard_trade_public", {}) as Dictionary
+	var by_region := pub.get("region_commodity_gdp_cents", {}) as Dictionary
+	return int(by_region.get(region_id, 0)) if by_region.get(region_id) is int else 0
+
+
+func _standard_trade_quote_price_cents(product_id: String) -> int:
+	var pub := _v075_snapshot.get("standard_trade_public", {}) as Dictionary
+	var market := pub.get("public_market_snapshot", {}) as Dictionary
+	var quotes := market.get("quotes_by_product", {}) as Dictionary
+	var row := quotes.get(product_id, {}) as Dictionary
+	return int(row.get("price_cents", 0)) if row.get("price_cents") is int else 0
+
+
+func _sync_standard_trade_map_surface(snapshot: Dictionary) -> void:
+	if not is_instance_valid(_planet_board):
+		return
+	var trade_public := snapshot.get("standard_trade_public", {}) as Dictionary
+	if trade_public.is_empty() or not bool(trade_public.get("available", false)):
+		return
+	var flow_snapshot := trade_public.get("public_flow_snapshot", {}) as Dictionary
+	var geometry := trade_public.get("route_geometry_by_route_id", {}) as Dictionary
+	var world_seconds := float(trade_public.get("world_effective_seconds", 0.0))
+	var sig := "%s|%d|%d|%d" % [
+		str(snapshot.get("match_id", "")),
+		int(flow_snapshot.get("public_revision", -1)),
+		(flow_snapshot.get("rows", []) as Array).size(),
+		geometry.size(),
+	]
+	if sig == _last_standard_trade_flow_signature:
+		return
+	var normalized: Dictionary = StandardRoutePublicSnapshot.new().apply_dictionary({
+		"source_bound": true,
+		"public_flow_snapshot": flow_snapshot,
+		"route_geometry_by_route_id": geometry,
+		"world_effective_seconds": world_seconds,
+	}).to_ui_dictionary()
+	if normalized.is_empty() or not bool(normalized.get("source_bound", false)):
+		return
+	_last_standard_trade_flow_signature = sig
+	var board := _planet_board as SpaceSyndicatePlanetBoard
+	if not is_instance_valid(board):
+		return
+	var maps: Array = [board.get_embedded_map_view(), board.fullscreen_map_view]
+	for view_variant in maps:
+		var map_view := view_variant as Control
+		if not is_instance_valid(map_view):
+			continue
+		if map_view.has_method("set_optional_route_public_geometry"):
+			map_view.call("set_optional_route_public_geometry", normalized.get("route_geometry_by_route_id", {}))
+		if map_view.has_method("set_optional_route_public_snapshot"):
+			map_view.call("set_optional_route_public_snapshot", normalized.get("public_flow_snapshot", {}), float(normalized.get("world_effective_seconds", -1.0)))
+
+
+func _refresh_live_standard_trade_surface() -> void:
+	if not _standard_goods_placement_visible() or _v075_snapshot.get("phase") != "submission" \
+			or not is_instance_valid(_v075_flow) or not _v075_flow.has_method("local_standard_trade_display_snapshot"):
+		return
+	var current: Dictionary = _v075_flow.call(
+		"local_standard_trade_display_snapshot",
+		_viewer_player_id,
+		str(_v075_snapshot.get("match_id", "")),
+		str(_v075_snapshot.get("batch_id", ""))
+	)
+	if not bool(current.get("accepted", false)) or current.get("viewer_id") != _viewer_player_id:
+		return
+	var trade_public := current.get("standard_trade_public", {}) as Dictionary
+	var changed_snapshot := false
+	if not trade_public.is_empty():
+		var next_snap := _v075_snapshot.duplicate()
+		next_snap["standard_trade_public"] = trade_public
+		next_snap["standard_goods_own_sales"] = current.get("standard_goods_own_sales", [])
+		var viewer_cash := current.get("viewer_cash", {}) as Dictionary
+		var own_quotes := (next_snap.get("v076_own_track_purchase_quotes", {}) as Dictionary).duplicate(true)
+		if not viewer_cash.is_empty() and not own_quotes.is_empty() and own_quotes.get("viewer_id") == _viewer_player_id:
+			var next_credits := int(viewer_cash.get("credits_remaining", own_quotes.get("credits_remaining", 0)))
+			var next_rem := int(viewer_cash.get("remainder_cents", own_quotes.get("remainder_cents", 0)))
+			if next_credits != int(own_quotes.get("credits_remaining", -1)) or next_rem != int(own_quotes.get("remainder_cents", -1)):
+				own_quotes["credits_remaining"] = next_credits
+				own_quotes["remainder_cents"] = next_rem
+				var by_src := own_quotes.get("quotes_by_source_id", {}) as Dictionary
+				for src_id: String in by_src.keys():
+					var q: Dictionary = (by_src[src_id] as Dictionary).duplicate(true)
+					q["credits_remaining"] = next_credits
+					q["credits_affordable"] = next_credits >= int(q.get("cash_price", 1))
+					q["disabled_reason"] = "" if bool(q["credits_affordable"]) else "fixed_purchase_credit_unavailable"
+					q["disabled_text"] = "" if bool(q["credits_affordable"]) else "现金不足，暂时不能购买普通牌。"
+					by_src[src_id] = q
+				own_quotes["quotes_by_source_id"] = by_src
+				next_snap["v076_own_track_purchase_quotes"] = own_quotes
+				changed_snapshot = true
+		_v075_snapshot = next_snap
+		_sync_standard_trade_map_surface(_v075_snapshot)
+		if changed_snapshot:
+			_refresh_track_cash_heading(_v075_snapshot)
+		if not _region_display_id.is_empty() and _region_popup.is_visible_in_tree() and _region_popup_body.text == _region_display_body:
+			var market := trade_public.get("public_market_snapshot", {}) as Dictionary
+			var rev := int(market.get("price_revision", -1))
+			var gdp := _standard_trade_region_gdp_cents(_region_display_id)
+			if gdp != _shown_region_commodity_gdp_cents or rev != _shown_standard_trade_price_revision:
+				_sync_open_region_inspector(true)
+
+
 func _sync_open_region_inspector(source_bound: bool) -> void:
 	if not _region_display_id.is_empty() and _region_popup.is_visible_in_tree():
-		if _shown_standard_goods != _standard_goods_at(_region_display_id):
+		var pub := _v075_snapshot.get("standard_trade_public", {}) as Dictionary
+		var rev := int((pub.get("public_market_snapshot", {}) as Dictionary).get("price_revision", -1))
+		if _shown_standard_goods != _standard_goods_at(_region_display_id) \
+				or _shown_region_commodity_gdp_cents != _standard_trade_region_gdp_cents(_region_display_id) \
+				or _shown_standard_trade_price_revision != rev:
 			_region_display_fingerprint = ""
 	super._sync_open_region_inspector(source_bound)
 
 
 func _set_public_region_copy(dto: Dictionary) -> void:
 	super._set_public_region_copy(dto)
-	_shown_standard_goods = _standard_goods_at(str(dto.get("region_id", "")))
+	var region_id := str(dto.get("region_id", ""))
+	var gdp_cents := _standard_trade_region_gdp_cents(region_id)
+	_shown_region_commodity_gdp_cents = gdp_cents
+	var pub := _v075_snapshot.get("standard_trade_public", {}) as Dictionary
+	_shown_standard_trade_price_revision = int((pub.get("public_market_snapshot", {}) as Dictionary).get("price_revision", -1))
+	if gdp_cents > 0:
+		_region_popup_body.text += "\n[b]%s[/b]  %s" % [tr("商品 GDP", &"standard_install"), _format_standard_cents(gdp_cents)]
+	_shown_standard_goods = _standard_goods_at(region_id)
 	for placed: Dictionary in _shown_standard_goods:
 		var name_text := tr(str(placed.product_id), &"deck_zones")
 		var caption := tr("已安装于工厂：%s · L%d · 基础 %d 单位/分", &"standard_install") if placed.mode == "production" else tr("已安装于市场：%s · L%d · 基础 %d 单位/分", &"standard_install")
@@ -9553,6 +9686,9 @@ func _set_public_region_copy(dto: Dictionary) -> void:
 		if typeof(rate) == TYPE_INT:
 			var units := ("%.3f" % (float(rate) / 1000.0)).rstrip("0").rstrip(".")
 			line += " · " + tr("当地速率 %s 单位/分", &"standard_install") % units
+		var price_cents := _standard_trade_quote_price_cents(str(placed.product_id))
+		if price_cents > 0:
+			line += " · " + tr("公开价 %s", &"standard_install") % _format_standard_cents(price_cents)
 		if placed.has("work_total_units"):
 			var total_copy := tr("累计可供 %d 件", &"standard_install") if placed.mode == "production" else tr("累计需求 %d 件", &"standard_install")
 			line += " · " + total_copy % placed.work_total_units
@@ -14954,7 +15090,17 @@ func _refresh_track_cash_heading(snapshot: Dictionary) -> void:
 		and view.get("schema_version") == "v076.own_track_purchase_quotes.v1"
 		and view.get("credits_remaining") is int and view["credits_remaining"] >= 0
 	):
-		caption += tr(" · 现金 %d") % view["credits_remaining"]
+		var credits := int(view["credits_remaining"])
+		var rem_v: Variant = view.get("remainder_cents", 0)
+		var rem := int(rem_v) if rem_v is int and int(rem_v) > 0 and int(rem_v) < 100 else 0
+		if rem > 0:
+			caption += tr(" · 现金 %d.%02d") % [credits, rem]
+			_track_heading.tooltip_text = tr("可用信用点 %d，商品售出余分 %d 分（满 100 分进 1 信用点）。", &"standard_install") % [credits, rem]
+		else:
+			caption += tr(" · 现金 %d") % credits
+			_track_heading.tooltip_text = ""
+	else:
+		_track_heading.tooltip_text = ""
 	if _track_heading.text != caption:
 		_track_heading.text = caption
 

@@ -4386,3 +4386,22 @@ msgstr "Units offered: %d"
 msgctxt "standard_install"
 msgid "累计需求 %d 件"
 msgstr "Units requested: %d"
+
+msgid " · 现金 %d.%02d"
+msgstr " · Cash %d.%02d"
+
+msgctxt "standard_install"
+msgid "可用信用点 %d，商品售出余分 %d 分（满 100 分进 1 信用点）。"
+msgstr "%d available credits, %dc carry-over (100c = 1 credit)."
+
+msgctxt "standard_install"
+msgid "商品 GDP"
+msgstr "Commodity GDP"
+
+msgctxt "standard_install"
+msgid "%d.%02d（%d 分）"
+msgstr "%d.%02d (%dc)"
+
+msgctxt "standard_install"
+msgid "公开价 %s"
+msgstr "Quote %s"

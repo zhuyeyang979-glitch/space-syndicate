@@ -977,6 +977,11 @@ func consume_v076_committed_tick(tick: int) -> Dictionary:
 				_facility_slots, _current_sun_direction, _facility_damage_bridge_state, _region_solar_projection):
 			return _fail("standard_commodity_work_clock_invalid", {"tick":tick, "world_tick":clock.world_tick})
 		_v076_commodity_world_tick = clock.world_tick
+		var due_sales: Array = _v076_commodity_core.drain_due_sale_receipts(_v076_commodity_session)
+		if not due_sales.is_empty():
+			var settled_sales := apply_standard_sale_receipt_batch(due_sales)
+			if not bool(settled_sales.get("accepted", false)):
+				return _fail("standard_commodity_sale_settlement_failed", settled_sales)
 	var consume_phase_started_usec := Time.get_ticks_usec()
 	match _phase:
 		"submission":
@@ -7099,6 +7104,98 @@ func local_region_work_totals(viewer: String, match_key: String, batch_key: Stri
 	return _v076_commodity_core.visible_work_totals(_v076_commodity_session, viewer, region, installations)
 
 
+func apply_standard_sale_receipt_batch(receipts: Array) -> Dictionary:
+	if not (_v076_commodity_core is CommodityInstallBridge.StandardPlacements) or _v076_commodity_session.is_empty():
+		return {"accepted": false, "reason_code": "standard_trade_session_unavailable"}
+	var placement_cp: Dictionary = _v076_commodity_core.capture_checkpoint(_v076_commodity_session)
+	if not bool(placement_cp.get("accepted", false)):
+		return {"accepted": false, "reason_code": "standard_trade_checkpoint_unavailable"}
+	var cash_checkpoints: Dictionary = {}
+	for actor_id: String in _player_ids:
+		var cp_cash := _cash_by_player.get(actor_id) as CashParticipant
+		if cp_cash != null:
+			cash_checkpoints[actor_id] = cp_cash.capture_checkpoint_v1()
+	var applied_count := 0
+	var replayed_count := 0
+	for receipt_variant in receipts:
+		if typeof(receipt_variant) != TYPE_DICTIONARY:
+			_rollback_standard_sale_batch(placement_cp.checkpoint, cash_checkpoints)
+			return {"accepted": false, "reason_code": "standard_sale_receipt_not_dictionary"}
+		var receipt: Dictionary = receipt_variant
+		var seller_id := str(receipt.get("seller_id", ""))
+		var seller_cash := _cash_by_player.get(seller_id) as CashParticipant
+		if seller_cash == null:
+			_rollback_standard_sale_batch(placement_cp.checkpoint, cash_checkpoints)
+			return {"accepted": false, "reason_code": "standard_sale_seller_cash_missing", "seller_id": seller_id}
+		var cash_out: Dictionary = seller_cash.apply_commodity_sale_receipt_v1(receipt)
+		if not bool(cash_out.get("accepted", false)):
+			_rollback_standard_sale_batch(placement_cp.checkpoint, cash_checkpoints)
+			return cash_out
+		var gdp_out: Dictionary = _v076_commodity_core.record_settled_sale_receipt(
+			_v076_commodity_session,
+			receipt,
+			int(cash_out.get("credits_before", -1)),
+			int(cash_out.get("remainder_cents_before", -1)),
+			int(cash_out.get("credits_after", -1)),
+			int(cash_out.get("remainder_cents_after", -1))
+		)
+		if not bool(gdp_out.get("accepted", false)):
+			_rollback_standard_sale_batch(placement_cp.checkpoint, cash_checkpoints)
+			return gdp_out
+		if bool(cash_out.get("replayed", false)) and bool(gdp_out.get("replayed", false)):
+			replayed_count += 1
+		else:
+			applied_count += 1
+	if applied_count > 0:
+		_invalidate_v075_snapshot_caches()
+	return {
+		"accepted": true,
+		"reason_code": "standard_sale_batch_applied",
+		"applied_count": applied_count,
+		"replayed_count": replayed_count,
+	}
+
+
+func _rollback_standard_sale_batch(placement_packet: Dictionary, cash_checkpoints: Dictionary) -> void:
+	for actor_id: String in cash_checkpoints:
+		var cp_cash := _cash_by_player.get(actor_id) as CashParticipant
+		if cp_cash != null:
+			cp_cash.rollback_v1(cash_checkpoints[actor_id])
+	if _v076_commodity_core is CommodityInstallBridge.StandardPlacements:
+		_v076_commodity_core.restore_checkpoint(_v076_commodity_session, placement_packet)
+
+
+func _standard_trade_public_projection() -> Dictionary:
+	if not (_v076_commodity_core is CommodityInstallBridge.StandardPlacements) or _v076_commodity_session.is_empty():
+		return {}
+	return {
+		"available": true,
+		"public_market_snapshot": _v076_commodity_core.public_market_snapshot(),
+		"public_flow_snapshot": _v076_commodity_core.public_actual_flow_snapshot(),
+		"route_geometry_by_route_id": _v076_commodity_core.route_geometry_by_route_id(),
+		"region_commodity_gdp_cents": _v076_commodity_core.region_commodity_gdp_cents(),
+		"world_effective_seconds": float(_v076_commodity_world_tick) * 0.05,
+	}
+
+
+func local_standard_trade_display_snapshot(viewer: String, match_key: String, batch_key: String) -> Dictionary:
+	if _v076_projection_pending() or viewer.is_empty() or viewer != _local_player_id \
+			or match_key != _match_id or batch_key != _batch_id() \
+			or not (_v076_commodity_core is CommodityInstallBridge.StandardPlacements):
+		return {}
+	var cash := _cash_by_player.get(viewer) as CashParticipant
+	var cash_view := cash.commodity_cash_snapshot_v1() if cash != null else {}
+	return {
+		"accepted": true,
+		"viewer_id": viewer,
+		"match_id": _match_id,
+		"batch_id": _batch_id(),
+		"standard_trade_public": _standard_trade_public_projection(),
+		"viewer_cash": cash_view,
+		"standard_goods_own_sales": _v076_commodity_core.owner_sales_snapshot(viewer),
+	}
+
+
 func local_commodity_display_snapshot() -> Dictionary:
 	if _v076_projection_pending() or not _v076_commodity_enabled() \
 			or _local_player_id.is_empty() or not _player_ids.has(_local_player_id) \
@@ -8133,10 +8230,13 @@ func _v076_own_track_purchase_quotes(viewer_id: String, snapshot: Dictionary) ->
 		if str(item.get("card_kind", "")) != "normal_card" or source_id.is_empty():
 			continue
 		quotes_by_source_id[source_id] = quote.duplicate(true)
+	var cash_owner := _cash_by_player.get(viewer_id) as CashParticipant
+	var remainder_cents := cash_owner.remainder_cents_v1() if cash_owner != null else 0
 	return {
 		"schema_version": "v076.own_track_purchase_quotes.v1",
 		"viewer_id": viewer_id,
 		"credits_remaining": quote["credits_remaining"],
+		"remainder_cents": remainder_cents,
 		"quotes_by_source_id": quotes_by_source_id,
 	}
 
@@ -8158,14 +8258,17 @@ func _refresh_v075_player_snapshot_fields(snapshot: Dictionary) -> void:
 				snapshot["commodity_install_actions"] = commodity_install_actions(viewer)
 				snapshot["commodity_install_disabled_reasons_by_card"] = _v076_commodity_disabled_reasons(viewer, snapshot.commodity_install_actions)
 				snapshot["commodity_queued_card_ids"] = _v076_commodity_queued_ids(viewer).keys()
-	elif _v076_commodity_core is CommodityInstallBridge.StandardPlacements and snapshot.get("viewer_id") == _local_player_id:
-		var viewer := _local_player_id
-		var placed: Dictionary = _v076_commodity_core.player_projection(viewer, _facility_slots, snapshot.region_solar)
-		snapshot["standard_goods_placements"] = placed.placements
-		snapshot["standard_goods_results"] = placed.outcomes
-		var owned: Array = snapshot.get("personal_dbg", {}).get("facts", {}).get("commodity_inventory", [])
-		snapshot["commodity_install_actions"] = commodity_install_actions(viewer) if not owned.is_empty() else []
-		snapshot["commodity_queued_card_ids"] = _v076_commodity_queued_ids(viewer).keys()
+	elif _v076_commodity_core is CommodityInstallBridge.StandardPlacements:
+		snapshot["standard_trade_public"] = _standard_trade_public_projection()
+		if snapshot.get("viewer_id") == _local_player_id:
+			var viewer := _local_player_id
+			var placed: Dictionary = _v076_commodity_core.player_projection(viewer, _facility_slots, snapshot.region_solar)
+			snapshot["standard_goods_placements"] = placed.placements
+			snapshot["standard_goods_results"] = placed.outcomes
+			snapshot["standard_goods_own_sales"] = _v076_commodity_core.owner_sales_snapshot(viewer)
+			var owned: Array = snapshot.get("personal_dbg", {}).get("facts", {}).get("commodity_inventory", [])
+			snapshot["commodity_install_actions"] = commodity_install_actions(viewer) if not owned.is_empty() else []
+			snapshot["commodity_queued_card_ids"] = _v076_commodity_queued_ids(viewer).keys()
 	snapshot["submission_seconds_total"] = float(SUBMISSION_WINDOW_MSEC) / 1000.0
 	snapshot["submission_window_id"] = _submission_window_id()
 	snapshot["submission_started_clock_msec"] = _opened_at_msec
@@ -14972,7 +15075,7 @@ func _v076_commodity_prepare_session(token: String) -> Dictionary:
 			return {"accepted": true, "reason_code": "legacy_economy_preserved"}
 		var placement := CommodityInstallBridge.StandardPlacements.new()
 		var session := "standard.placement." + token
-		var ready := placement.begin(session, _match_id, _player_ids, _standard_goods_site, _map_genesis_receipt)
+		var ready := placement.begin(session, _match_id, _player_ids, _standard_goods_site, _map_genesis_receipt, _seed)
 		if not ready.accepted:
 			return ready
 		return _bind_commodity_participants(session, placement)

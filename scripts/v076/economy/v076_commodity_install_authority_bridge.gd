@@ -5,6 +5,7 @@ extends RefCounted
 const WIRE = preload("v076_commodity_wire.gd")
 const INVENTORY = preload("v076_commodity_inventory_transaction.gd")
 const SOURCE = preload("v076_commodity_native_source_adapter.gd")
+const STANDARD_TRADE = preload("v076_standard_trade_authority.gd")
 const BINDING_FIELDS := ["owner_id", "card", "facility", "mode"]
 const VIEW_FIELDS := ["accepted", "reason_code", "replayed", "owner_player_id", "batch_id", "native_revision", "cards"]
 const PROOF_FIELDS := ["schema", "session_id", "operation_id", "owner_player_id", "instance_id", "transition", "expected_card_fingerprint", "result_card_fingerprint", "native_revision"]
@@ -313,16 +314,23 @@ class StandardPlacements:
 	var _map_revision := ""
 	var _direct_pairs: Array = []
 	var _direct_pairs_dirty := true
+	var trade := STANDARD_TRADE.new()
+	var _due_sale_receipts: Array = []
 
-	func begin(id: String, match_id: String, owners: Array, lookup: Callable, map_receipt: Dictionary = {}) -> Dictionary:
+	func begin(id: String, match_id: String, owners: Array, lookup: Callable, map_receipt: Dictionary = {}, match_seed: int = 0, price_policy: Dictionary = {}) -> Dictionary:
 		if not session.is_empty() or not lookup.is_valid():
 			return WIRE.outcome(false, "standard_placement_registration_invalid")
 		var started: Dictionary = inventory.begin_session(id, match_id, owners)
 		if started.accepted:
+			var map_rev := str(map_receipt.get("map_fingerprint", ""))
+			var trade_ready: Dictionary = trade.begin(id, match_seed, map_rev, price_policy)
+			if not bool(trade_ready.get("accepted", false)):
+				return trade_ready
 			session = id
 			lookup_site = lookup
 			_neighbors = (map_receipt.get("adjacency_graph", {}) as Dictionary).duplicate(true)
-			_map_revision = str(map_receipt.get("map_fingerprint", ""))
+			_map_revision = map_rev
+			_due_sale_receipts = []
 		return started
 
 	func private_snapshot(id: String, viewer: String) -> Dictionary:
@@ -432,9 +440,40 @@ class StandardPlacements:
 			work.total_milliunits += due
 			if due > 0:
 				fresh_claims[installation_id] = due
-		if _direct_pairs_dirty and fresh_claims.size() >= 2:
+		if _direct_pairs_dirty:
 			_rebuild_direct_pairs()
+		_due_sale_receipts = trade.advance_world_tick(work_tick, work_by_installation, fresh_claims, _direct_pairs, lookup_site)
 		return true
+
+	func drain_due_sale_receipts(id: String) -> Array:
+		if id != session or session.is_empty():
+			return []
+		var out := _due_sale_receipts.duplicate(true)
+		_due_sale_receipts.clear()
+		return out
+
+	func record_settled_sale_receipt(id: String, receipt: Dictionary, credits_before: int = -1, remainder_before: int = -1, credits_after: int = -1, remainder_after: int = -1) -> Dictionary:
+		if id != session or session.is_empty():
+			return WIRE.outcome(false, "invalid_session_identity")
+		return trade.record_settled_sale_receipt(receipt, credits_before, remainder_before, credits_after, remainder_after)
+
+	func public_market_snapshot() -> Dictionary:
+		return trade.public_market_snapshot()
+
+	func public_actual_flow_snapshot(commodity_id: String = "") -> Dictionary:
+		return trade.public_actual_flow_snapshot(commodity_id)
+
+	func route_geometry_by_route_id() -> Dictionary:
+		return trade.route_geometry_by_route_id()
+
+	func region_commodity_gdp_cents() -> Dictionary:
+		return trade.region_commodity_gdp_cents()
+
+	func owner_sales_snapshot(actor_id: String) -> Array:
+		return trade.owner_sales_snapshot(actor_id)
+
+	func trade_debug_snapshot() -> Dictionary:
+		return trade.debug_snapshot()
 
 	func _rebuild_direct_pairs() -> void:
 		_direct_pairs_dirty = false
@@ -545,7 +584,8 @@ class StandardPlacements:
 		if session.is_empty() or id != session:
 			return WIRE.outcome(false, "invalid_session_identity")
 		var packet := {"session_id":id,"inventory":inventory.capture_state(),"requests":requests.duplicate(true),
-			"work":work_by_installation.duplicate(true), "claims":fresh_claims.duplicate(), "raw_tick":raw_tick, "work_tick":work_tick}
+			"work":work_by_installation.duplicate(true), "claims":fresh_claims.duplicate(), "raw_tick":raw_tick, "work_tick":work_tick,
+			"trade":trade.capture_checkpoint(), "due_sale_receipts":_due_sale_receipts.duplicate(true)}
 		issued[WIRE.fingerprint(packet)] = true
 		return WIRE.outcome(true, "standard_placement_checkpoint", {"checkpoint":packet})
 
@@ -554,11 +594,15 @@ class StandardPlacements:
 			return WIRE.outcome(false, "checkpoint_not_issued_by_this_session_instance")
 		var restored := inventory.restore_state(packet.inventory)
 		if restored.accepted:
+			var trade_restored: Dictionary = trade.restore_checkpoint(packet.get("trade", {}))
+			if not bool(trade_restored.get("accepted", false)):
+				return trade_restored
 			requests = packet.requests.duplicate(true)
 			work_by_installation = packet.work.duplicate(true)
 			fresh_claims = packet.claims.duplicate()
 			raw_tick = packet.raw_tick
 			work_tick = packet.work_tick
+			_due_sale_receipts = (packet.get("due_sale_receipts", []) as Array).duplicate(true)
 			_rates.clear()
 			_rates_dirty = true
 			_rebuild_direct_pairs()
