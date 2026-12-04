@@ -11,6 +11,8 @@ var restore_trade_id := ""
 var restoring := false
 var unavailable := ""
 var _replayed_outcome: Dictionary = {}
+# Private, opt-in timings from the last successful restore; excluded from the save and receipts.
+var last_restore_timing_us: Dictionary = {}
 
 func observe_issue(tick: int, cursor: int) -> void:
 	if not restoring and not genesis.is_empty():
@@ -118,6 +120,9 @@ func witness(flow: Node) -> Dictionary:
 func restore(flow: Node, record: Dictionary) -> Dictionary:
 	if restoring or flow.call("runtime_phase") != "idle" or not Archive.valid_record(record):
 		return {"accepted": false, "reason_code": "standard_restore_requires_fresh_lobby"}
+	last_restore_timing_us.clear()
+	var measure := bool(flow.get_meta(&"measure_standard_restore_timing", false))
+	var setup_start := Time.get_ticks_usec() if measure else 0
 	restoring = true
 	var owner = flow.get("_runtime_owner")
 	var kernel = flow.get("_v076_kernel")
@@ -133,6 +138,7 @@ func restore(flow: Node, record: Dictionary) -> Dictionary:
 	var reason := "" if started.get("accepted") == true else "standard_restore_genesis_rejected"
 	if reason.is_empty() and not str(owner.get("_v076_commodity_session")).begins_with("standard.placement."):
 		reason = "standard_restore_mode_mismatch"
+	var replay_start := Time.get_ticks_usec() if measure else 0
 	var index := 0
 	var frame_started := Time.get_ticks_msec()
 	while reason.is_empty():
@@ -170,6 +176,7 @@ func restore(flow: Node, record: Dictionary) -> Dictionary:
 		var sub_tick: Dictionary = kernel.advance_elapsed_us(record.clock.remainder)
 		if sub_tick.get("accepted") != true or kernel.current_tick() != record.tick:
 			reason = "standard_restore_subtick_mismatch"
+	var verify_start := Time.get_ticks_usec() if measure else 0
 	if reason.is_empty():
 		var actual := witness(flow)
 		for key: String in record.witness:
@@ -191,9 +198,14 @@ func restore(flow: Node, record: Dictionary) -> Dictionary:
 		# No transient match was exposed. The menu discards this private reconstruction.
 		unavailable = reason
 		return {"accepted": false, "reason_code": reason, "discard_staged_match": true}
+	var view_start := Time.get_ticks_usec() if measure else 0
 	flow.set_process(had_process)
 	var presented := started.duplicate(true)
 	presented["standard_resume_view"] = record.get("view", {"planet":true, "guide_active":false, "guide_completed":false, "guide_index":-1})
 	flow.emit_signal("receipt_ready", presented)
 	flow.call("_publish_v076_complete_snapshot", owner.player_snapshot(owner.local_player_id()))
+	if measure:
+		last_restore_timing_us = {"setup_us": replay_start - setup_start,
+			"replay_us": verify_start - replay_start, "verify_us": view_start - verify_start,
+			"publish_us": Time.get_ticks_usec() - view_start}
 	return {"accepted": true, "reason_code": "standard_run_restored"}
