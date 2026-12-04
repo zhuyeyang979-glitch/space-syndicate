@@ -4405,3 +4405,23 @@ msgstr "%d.%02d (%dc)"
 msgctxt "standard_install"
 msgid "公开价 %s"
 msgstr "Quote %s"
+
+msgctxt "goods_flow"
+msgid "微量"
+msgstr "Trace volume"
+
+msgctxt "goods_flow"
+msgid "低货量"
+msgstr "Low volume"
+
+msgctxt "goods_flow"
+msgid "中货量"
+msgstr "Medium volume"
+
+msgctxt "goods_flow"
+msgid "高货量"
+msgstr "High volume"
+
+msgctxt "goods_flow"
+msgid "大宗货量"
+msgstr "Bulk volume"

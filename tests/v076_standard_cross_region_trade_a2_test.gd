@@ -645,10 +645,44 @@ func _test_bilingual_ui_and_dual_map_projection(locale: String) -> void:
 	popup.index_pressed.emit(df_idx)
 	for view: Control in maps:
 		_expect((view.get("trade_route_markers") as Array).size() == 1, "[%s] filtering to Dream Fragrance shows 08->11 marker on both maps" % locale)
+	var expected_detail := "Region 08 → Region 11 · Low volume" if locale == "en" else "区域 08 → 区域 11 · 低货量"
+	for menu: PopupMenu in [popup, other_popup]:
+		menu.about_to_popup.emit()
+		_expect(menu.item_count == 16 and menu.get_item_text(15) == expected_detail and menu.is_item_disabled(15),
+			"[%s] one public route, directed endpoints and disclosed volume band" % locale)
+	var marker := (load("res://scenes/ui/map/PlanetRouteMarker.tscn") as PackedScene).instantiate() as SpaceSyndicatePlanetRouteMarker
+	root.add_child(marker)
+	marker.configure(maps[0].trade_route_markers[0])
+	_expect(marker.product_icon.texture == popup.get_item_icon(df_idx) and marker.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+		"[%s] public route and menu identify the same commodity without intercepting map input" % locale)
+	marker.configure({"product":"unreported"})
+	_expect(not marker.product_icon.visible, "[%s] unknown commodity cannot impersonate a catalogued good" % locale)
+	marker.queue_free()
+	var embedded := maps[0] as SpaceSyndicatePlanetMapView
+	var expanded := maps[1] as SpaceSyndicatePlanetMapView
+	var original_center := embedded._view_center_m
+	expanded._view_zoom = 1.2
+	expanded._target_view_zoom = 1.2
+	embedded._pan_view(Vector2(57, 33))
+	var dragged_center := embedded._view_center_m
+	board.open_fullscreen_map()
+	_expect(not is_equal_approx(original_center.x, dragged_center.x) and not is_equal_approx(original_center.y, dragged_center.y)
+		and expanded._view_center_m.is_equal_approx(dragged_center) and expanded._target_view_zoom == 1.2,
+		"[%s] opening retains both dragged coordinates and the large map's own zoom" % locale)
+	var original_small_zoom := embedded._target_view_zoom
+	expanded._pan_view(Vector2(-44, -25))
+	var return_center := expanded._view_center_m
+	board.close_fullscreen_map()
+	_expect(embedded._view_center_m.is_equal_approx(return_center) and not return_center.is_equal_approx(dragged_center)
+		and embedded._target_view_zoom == original_small_zoom,
+		"[%s] returning retains the new direction and the small map's own zoom" % locale)
 	popup.index_pressed.emit(0)
 	for view: Control in maps:
 		_expect((view.get("trade_route_markers") as Array).is_empty(), "[%s] hiding goods flow clears both maps" % locale)
 
+	for menu: PopupMenu in [popup, other_popup]:
+		menu.about_to_popup.emit()
+		_expect(menu.item_count == 14, "[%s] hidden state clears public route details" % locale)
 	maps.clear()
 	screen.set("_v075_flow", null)
 	flow_stub.free()
