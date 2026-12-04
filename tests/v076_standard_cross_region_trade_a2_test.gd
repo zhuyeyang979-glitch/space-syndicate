@@ -28,6 +28,7 @@ func _run() -> void:
 	await _test_four_seat_seed_900626427_and_exact_once_batch()
 	await _test_four_seat_seed_900626427_natural_08_to_11_trade()
 	_test_cash_participant_a2_exact_math_and_idempotency()
+	_test_in_transit_checkpoint_across_price_revision_and_replay()
 	await _test_bilingual_ui_and_dual_map_projection("zh_Hans")
 	await _test_bilingual_ui_and_dual_map_projection("en")
 	TranslationServer.set_locale("zh_Hans")
@@ -160,6 +161,127 @@ func _test_market_before_factory_transit_and_negative_controls() -> void:
 	sites.erase("mkt.11")
 	var due46: Array = trade.advance_world_tick(46, work_by_inst, {}, direct_pairs, lookup)
 	_expect(due46.is_empty() and int(trade.debug_snapshot().expired_shipment_count) == 1 and int(trade.region_commodity_gdp_cents().get("region.010", 0)) == 250, "destroying destination market mid-transit cancels arrival with 0 cash and 0 GDP")
+
+
+func _test_in_transit_checkpoint_across_price_revision_and_replay() -> void:
+	var sites: Dictionary = {
+		"fac.08": {"slot_id": "slot.08", "facility_id": "fac.08", "facility_generation": 1, "slot_generation": 1, "owner_id": "player.0", "facility_type": "factory", "industry_id": "commerce", "region_id": "region.007", "region_revision": 1, "rank": 1, "damage_revision": 0},
+		"mkt.11": {"slot_id": "slot.11", "facility_id": "mkt.11", "facility_generation": 1, "slot_generation": 1, "owner_id": "player.0", "facility_type": "market", "industry_id": "commerce", "region_id": "region.010", "region_revision": 1, "rank": 1, "damage_revision": 0},
+	}
+	var lookup := func(fid: String) -> Dictionary:
+		return (sites.get(fid, {}) as Dictionary).duplicate(true)
+	var work_by_inst: Dictionary = {
+		"inst.fac.08": {"owner_id": "player.0", "facility_id": "fac.08", "region_id": "region.007", "commodity_id": "commodity.dream_fragrance.rank_1", "mode": "production", "total_milliunits": 1000, "remainder": 0},
+		"inst.mkt.11": {"owner_id": "player.0", "facility_id": "mkt.11", "region_id": "region.010", "commodity_id": "commodity.dream_fragrance.rank_1", "mode": "demand", "total_milliunits": 1000, "remainder": 0},
+	}
+	var direct_pairs: Array = [{
+		"supply_installation_id": "inst.fac.08",
+		"demand_installation_id": "inst.mkt.11",
+		"commodity_id": "commodity.dream_fragrance.rank_1",
+		"product_id": "梦境香氛",
+		"route": {"route_id": "direct:region.007>region.010", "mode_tags": ["direct"], "ordered_region_ids": ["region.007", "region.010"]},
+	}]
+
+	var trade := TradeAuthority.new()
+	var started: Dictionary = trade.begin("sess.cp.transit", 900626427, "map.fp.cp")
+	_expect(bool(started.get("accepted", false)), "in-transit checkpoint trade authority starts with seed 900626427")
+	var cash: RefCounted = _new_cash_participant("player.0")
+	var init_price := int(trade.product_price_cents("梦境香氛"))
+	var init_rev := int(trade.public_market_snapshot().get("price_revision", 0))
+	_expect(init_price == 406 and init_rev == 1, "seed 900626427 Dream Fragrance starts at 406c rev 1 (got %d rev %d)" % [init_price, init_rev])
+
+	# Step 1: Dispatch 1 whole unit at tick 590 (arrives at tick 610, crossing tick 600 revision boundary)
+	var due590: Array = trade.advance_world_tick(590, work_by_inst, {"inst.fac.08": 1000, "inst.mkt.11": 1000}, direct_pairs, lookup)
+	var dbg590: Dictionary = trade.debug_snapshot()
+	_expect(due590.is_empty() and int(dbg590.get("in_transit_count", 0)) == 1 and int(dbg590.get("price_revision", 0)) == 1, "shipment is in transit at tick 590 before price revision")
+
+	# Step 2: Capture checkpoint while shipment is in transit (before tick 600 price revision)
+	var cp_trade: Dictionary = trade.capture_checkpoint()
+	var cp_cash: Dictionary = cash.call("capture_checkpoint_v1") as Dictionary
+	var rng_at_cp: Dictionary = (dbg590.get("quote_rng", {}) as Dictionary).duplicate(true)
+	var shipments_at_cp: Array = (dbg590.get("in_transit_shipments", []) as Array).duplicate(true)
+
+	# Step 3 (Run 1): Advance ticks 591..610 across tick 600 dynamic price revision -> settle at arrival active quote
+	var due_run1: Array = []
+	var price_at_600 := 0
+	var rev_at_600 := 0
+	for tick in range(591, 611):
+		var due: Array = trade.advance_world_tick(tick, work_by_inst, {}, direct_pairs, lookup)
+		if tick == 600:
+			price_at_600 = int(trade.product_price_cents("梦境香氛"))
+			rev_at_600 = int(trade.public_market_snapshot().get("price_revision", 0))
+			_expect(due.is_empty() and int(trade.debug_snapshot().get("in_transit_count", 0)) == 1, "shipment remains in transit across tick 600 revision")
+		if not due.is_empty():
+			due_run1.append_array(due)
+	_expect(rev_at_600 == 2 and price_at_600 == 439, "tick 600 revises seed 900626427 Dream Fragrance from 406c to 439c rev 2 (got %d rev %d)" % [price_at_600, rev_at_600])
+	_expect(due_run1.size() == 1, "Run 1 settles exactly one shipment at tick 610")
+	var r1: Dictionary = due_run1[0] as Dictionary if not due_run1.is_empty() else {}
+	_expect(
+		int(r1.get("unit_price_cents", 0)) == price_at_600
+		and int(r1.get("gross_cents", 0)) == price_at_600
+		and int(r1.get("price_revision", 0)) == 2
+		and int(r1.get("dispatch_world_tick", 0)) == 590
+		and int(r1.get("settled_world_tick", 0)) == 610,
+		"Run 1 receipt records arrival-time revised price (439c), revision 2, dispatch 590, settled 610"
+	)
+	var cash_run1: Dictionary = cash.call("apply_commodity_sale_receipt_v1", r1) as Dictionary
+	var gdp_run1: Dictionary = trade.record_settled_sale_receipt(r1, int(cash_run1.get("credits_before", -1)), int(cash_run1.get("remainder_cents_before", -1)), int(cash_run1.get("credits_after", -1)), int(cash_run1.get("remainder_cents_after", -1)))
+	var rng_after_run1: Dictionary = (trade.debug_snapshot().get("quote_rng", {}) as Dictionary).duplicate(true)
+	_expect(bool(cash_run1.get("accepted", false)) and not bool(cash_run1.get("replayed", true)) and int(cash_run1.get("credits_after", -1)) == 28 and int(cash_run1.get("remainder_cents_after", -1)) == 39, "Run 1 credits seller 24+0c -> 28+39c")
+	_expect(bool(gdp_run1.get("accepted", false)) and not bool(gdp_run1.get("replayed", true)) and int(trade.region_commodity_gdp_cents().get("region.010", 0)) == 439, "Run 1 records Region 11 GDP = 439c")
+
+	# Advance across tick 1200 (price_revision = 3) and replay Run 1 receipt -> must use original receipt amount and remain exact-once no-op
+	trade.advance_world_tick(1200, work_by_inst, {}, direct_pairs, lookup)
+	_expect(int(trade.public_market_snapshot().get("price_revision", 0)) == 3, "tick 1200 advances live market quote to revision 3")
+	var cash_replay_r1: Dictionary = cash.call("apply_commodity_sale_receipt_v1", r1) as Dictionary
+	var gdp_replay_r1: Dictionary = trade.record_settled_sale_receipt(r1, 24, 0, 28, 39)
+	_expect(bool(cash_replay_r1.get("accepted", false)) and bool(cash_replay_r1.get("replayed", false)) and int((cash.call("normal_card_cash_quote_v1") as Dictionary).get("credits_remaining", -1)) == 28 and int(cash.call("remainder_cents_v1")) == 39, "replaying Run 1 receipt after rev 3 keeps original 28+39c without re-pricing")
+	_expect(bool(gdp_replay_r1.get("accepted", false)) and bool(gdp_replay_r1.get("replayed", false)) and int(trade.region_commodity_gdp_cents().get("region.010", 0)) == 439, "replaying Run 1 receipt after rev 3 keeps Region 11 GDP at 439c")
+
+	# Step 4: Restore in-transit checkpoint (tick 590) and verify every state field rolled back cleanly
+	var restored_trade: Dictionary = trade.restore_checkpoint(cp_trade)
+	var restored_cash: Dictionary = cash.call("rollback_v1", cp_cash) as Dictionary
+	_expect(bool(restored_trade.get("accepted", false)) and bool(restored_cash.get("accepted", false)), "trade and cash checkpoints restore cleanly to tick 590")
+	var dbg_restored: Dictionary = trade.debug_snapshot()
+	_expect((dbg_restored.get("quote_rng", {}) as Dictionary) == rng_at_cp, "restored quote_rng state and draw_count match tick 590 checkpoint")
+	_expect(int(dbg_restored.get("price_revision", 0)) == 1 and int(trade.product_price_cents("梦境香氛")) == 406, "restored quote reverts to 406c revision 1")
+	_expect(int(dbg_restored.get("in_transit_count", 0)) == 1 and (dbg_restored.get("in_transit_shipments", []) as Array) == shipments_at_cp, "restored in-transit shipment matches tick 590 checkpoint")
+	_expect(int((cash.call("normal_card_cash_quote_v1") as Dictionary).get("credits_remaining", -1)) == 24 and int(cash.call("remainder_cents_v1")) == 0, "restored seller balance reverts to 24 credits and 0 remainder cents")
+	_expect(int(trade.region_commodity_gdp_cents().get("region.010", 0)) == 0 and int(dbg_restored.get("settled_receipt_count", -1)) == 0 and int(dbg_restored.get("public_flow_row_count", -1)) == 0, "restored Region 11 GDP, dedup ledger, and public flow rows revert cleanly to zero")
+	_expect(((cash.call("capture_checkpoint_v1") as Dictionary).get("applied_sale_receipts", {}) as Dictionary).is_empty(), "restored cash sale receipt dedup ledger is empty")
+
+	# Step 5 (Run 2): Replay identical ticks 591..610 -> assert byte-identical settlement, RNG, cash, GDP, and dedup replay
+	var due_run2: Array = []
+	for tick in range(591, 611):
+		var due: Array = trade.advance_world_tick(tick, work_by_inst, {}, direct_pairs, lookup)
+		if not due.is_empty():
+			due_run2.append_array(due)
+	_expect(due_run2.size() == 1 and (due_run2[0] as Dictionary) == r1, "Run 2 replay after checkpoint restore yields byte-identical sale receipt")
+	var r2: Dictionary = due_run2[0] as Dictionary if not due_run2.is_empty() else {}
+	var cash_run2: Dictionary = cash.call("apply_commodity_sale_receipt_v1", r2) as Dictionary
+	var gdp_run2: Dictionary = trade.record_settled_sale_receipt(r2, int(cash_run2.get("credits_before", -1)), int(cash_run2.get("remainder_cents_before", -1)), int(cash_run2.get("credits_after", -1)), int(cash_run2.get("remainder_cents_after", -1)))
+	var rng_after_run2: Dictionary = (trade.debug_snapshot().get("quote_rng", {}) as Dictionary).duplicate(true)
+	_expect(bool(cash_run2.get("accepted", false)) and not bool(cash_run2.get("replayed", true)) and int(cash_run2.get("credits_after", -1)) == 28 and int(cash_run2.get("remainder_cents_after", -1)) == 39, "Run 2 fresh settlement produces identical 28+39c seller balance")
+	_expect(bool(gdp_run2.get("accepted", false)) and not bool(gdp_run2.get("replayed", true)) and int(trade.region_commodity_gdp_cents().get("region.010", 0)) == 439, "Run 2 fresh settlement produces identical Region 11 GDP = 439c")
+	_expect(rng_after_run2 == rng_after_run1, "Run 2 post-settlement quote_rng matches Run 1 identically")
+	var cash_dup2: Dictionary = cash.call("apply_commodity_sale_receipt_v1", r2) as Dictionary
+	var gdp_dup2: Dictionary = trade.record_settled_sale_receipt(r2, 24, 0, 28, 39)
+	_expect(bool(cash_dup2.get("accepted", false)) and bool(cash_dup2.get("replayed", false)) and bool(gdp_dup2.get("accepted", false)) and bool(gdp_dup2.get("replayed", false)), "Run 2 duplicate receipt replay remains exact-once on both cash and GDP")
+	print("IN_TRANSIT_CHECKPOINT_REPLAY|" + JSON.stringify({
+		"checkpoint_tick": 590,
+		"price_revision_tick": 600,
+		"settled_tick": int(r2.get("settled_world_tick", 0)),
+		"price_before_revision_cents": init_price,
+		"price_at_arrival_cents": int(r2.get("unit_price_cents", 0)),
+		"price_revision": int(r2.get("price_revision", 0)),
+		"rng_at_checkpoint": rng_at_cp,
+		"rng_after_run1": rng_after_run1,
+		"rng_after_run2": rng_after_run2,
+		"receipt_identical": r2 == r1,
+		"credits_after": int(cash_run2.get("credits_after", -1)),
+		"remainder_after": int(cash_run2.get("remainder_cents_after", -1)),
+		"region_11_gdp_cents": int(trade.region_commodity_gdp_cents().get("region.010", 0)),
+	}))
 
 
 func _test_four_seat_seed_900626427_and_exact_once_batch() -> void:

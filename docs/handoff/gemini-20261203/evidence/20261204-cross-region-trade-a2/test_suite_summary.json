@@ -1,0 +1,121 @@
+{
+  "recorded_at_local": "2026-12-05T02:30+09:00",
+  "branch": "gemini/cross-region-trade-a2-20261204",
+  "base_trade_commit": "8ffe58a6658bd7b2365c551da587f5403bb22570",
+  "godot_version": "4.7.stable.official",
+  "all_passed": true,
+  "evidence_class": "automated_headless_suite_plus_non_release_runtime_bridge_playtest",
+  "human_green": false,
+  "production_green": false,
+  "release_gate": "HOLD",
+  "tests": [
+    {
+      "label": "v076_standard_cross_region_trade_a2_test.gd",
+      "script": "res://tests/v076_standard_cross_region_trade_a2_test.gd",
+      "extra_args": [],
+      "status": "passed",
+      "process_exit_code": 0,
+      "script_error_count": 0,
+      "diagnostic_count": 0,
+      "duration_seconds": 66.295,
+      "stdout_tail": [
+        "",
+        "NATURAL_08_TO_11_TRADE|{\"credits_after\":28,\"credits_before\":24,\"from_region_id\":\"region.007\",\"gross_cents\":406,\"product_id\":\"梦境香氛\",\"public_flow_rows\":1,\"region_11_gdp_cents\":406,\"remainder_after\":6,\"remainder_before\":0,\"to_region_id\":\"region.010\",\"unit_price_cents\":406,\"units\":1}",
+        "IN_TRANSIT_CHECKPOINT_REPLAY|{\"checkpoint_tick\":590,\"credits_after\":28,\"price_at_arrival_cents\":439,\"price_before_revision_cents\":406,\"price_revision\":2,\"price_revision_tick\":600,\"receipt_identical\":true,\"region_11_gdp_cents\":439,\"remainder_after\":39,\"rng_after_run1\":{\"domain_id\":\"standard.commodity.market_quote.v1\",\"draw_count\":36,\"root_seed\":900626427,\"schema_version\":1,\"state\":911104634},\"rng_after_run2\":{\"domain_id\":\"standard.commodity.market_quote.v1\",\"draw_count\":36,\"root_seed\":900626427,\"schema_version\":1,\"state\":911104634},\"rng_at_checkpoint\":{\"domain_id\":\"standard.commodity.market_quote.v1\",\"draw_count\":24,\"root_seed\":900626427,\"schema_version\":1,\"state\":806107513},\"settled_tick\":610}",
+        "V076_STANDARD_CROSS_REGION_TRADE_A2_TEST|{\"checks\":139,\"failures\":[],\"status\":\"PASS\"}"
+      ]
+    },
+    {
+      "label": "v076_player_action_feedback_ui_test.gd",
+      "script": "res://tests/v076_player_action_feedback_ui_test.gd",
+      "extra_args": [],
+      "status": "passed",
+      "process_exit_code": 0,
+      "script_error_count": 0,
+      "diagnostic_count": 0,
+      "duration_seconds": 11.1,
+      "stdout_tail": [
+        "V076_OPENING_RESOLUTION|case=built|locale=en|display=Your factory was built in Region 01. Plan your next action.",
+        "V076_OPENING_RESOLUTION|case=occupied|locale=en|display=Your factory was not built. The slot in Region 01 was taken. Plan your next action.",
+        "V076_OPENING_RESOLUTION|case=multiple|locale=en|display=Plan your next action.",
+        "V076_PLAYER_ACTION_FEEDBACK_UI|fixture_class=UI_FEEDBACK_FIXTURE|passed=332|total=332|natural_gameplay=false|human_green=false|production_green=false|details=[]"
+      ]
+    },
+    {
+      "label": "route_visibility_opt_in_v06_test.gd",
+      "script": "res://tests/route_visibility_opt_in_v06_test.gd",
+      "extra_args": [],
+      "status": "passed",
+      "process_exit_code": 0,
+      "script_error_count": 0,
+      "diagnostic_count": 0,
+      "duration_seconds": 6.003,
+      "stdout_tail": [
+        "Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org",
+        "",
+        "ROUTE_VISIBILITY_OPT_IN_V06_TEST|status=PASS|checks=79|failures=0"
+      ]
+    },
+    {
+      "label": "market_before_factory_integration_v06_test.gd",
+      "script": "res://tests/market_before_factory_integration_v06_test.gd",
+      "extra_args": [],
+      "status": "passed",
+      "process_exit_code": 0,
+      "script_error_count": 0,
+      "diagnostic_count": 0,
+      "duration_seconds": 5.68,
+      "stdout_tail": [
+        "Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org",
+        "",
+        "MARKET_BEFORE_FACTORY_INTEGRATION_V06_TEST|status=PASS|checks=18|failures=0"
+      ]
+    },
+    {
+      "label": "commodity_flow_postcommit_exact_once_test.gd",
+      "script": "res://tests/commodity_flow_postcommit_exact_once_test.gd",
+      "extra_args": [],
+      "status": "passed",
+      "process_exit_code": 0,
+      "script_error_count": 0,
+      "diagnostic_count": 0,
+      "duration_seconds": 8.32,
+      "stdout_tail": [
+        "Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org",
+        "",
+        "COMMODITY FLOW POSTCOMMIT EXACT-ONCE PASS: 115/115"
+      ]
+    },
+    {
+      "label": "v076_flow_retained_frame_budget_test.gd",
+      "script": "res://tests/v076_flow_retained_frame_budget_test.gd",
+      "extra_args": [],
+      "status": "passed",
+      "process_exit_code": 0,
+      "script_error_count": 0,
+      "diagnostic_count": 0,
+      "duration_seconds": 18.627,
+      "stdout_tail": [
+        "Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org",
+        "",
+        "V076_FLOW_RETAINED_FRAME_BUDGET_OBSERVATION|{\"actual_8p16_four_tick_component\":{\"committed_tick\":4,\"drain_render_usec\":[6127],\"fault_count\":0,\"first_render_usec\":10930656,\"human_green\":false,\"natural_gameplay\":false,\"runtime_clock_msec\":200},\"cheap_first_render\":{\"committed_ticks\":4,\"elapsed_usec\":7188},\"fast_forward_human_policy\":{\"backlog_may_grow\":true,\"committed_tick_order\":[1,2,3,4,5,6],\"held_elapsed_us\":150000,\"old_scaled_input_rescaled\":false,\"tentative_ux_choice\":true,\"total_eventually_submitted_us\":300000},\"synthetic_heavy_grouping\":{\"callback_fixture_usec\":10000,\"candidate_first_render_usec\":12031,\"candidate_zero_delta_drains_usec\":[11890,12357,11677],\"fluidity_pass\":false,\"natural_gameplay\":false,\"original_one_render_usec\":47361}}",
+        "V076_FLOW_RETAINED_FRAME_BUDGET_TEST|status=PASS|passed=450|total=450|failures=[]"
+      ]
+    },
+    {
+      "label": "smoke_test.gd (--check-only)",
+      "script": "res://tests/smoke_test.gd",
+      "extra_args": [
+        "--check-only"
+      ],
+      "status": "passed",
+      "process_exit_code": 0,
+      "script_error_count": 0,
+      "diagnostic_count": 0,
+      "duration_seconds": 12.748,
+      "stdout_tail": [
+        "Godot Engine v4.7.stable.official.5b4e0cb0f - https://godotengine.org"
+      ]
+    }
+  ]
+}
