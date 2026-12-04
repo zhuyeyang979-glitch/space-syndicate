@@ -140,6 +140,7 @@ func enable_goods_flow_menu() -> void:
 		popup.about_to_popup.connect(_open_goods_menu.bind(button))
 		popup.set_item_checked(0, true)
 		popup.index_pressed.connect(_select_goods_flow)
+		button.gui_input.connect(_on_goods_menu_key.bind(button))
 		var view := get_embedded_map_view() if button == _goods_buttons[0] else fullscreen_map_view
 		view.connect("goods_flow_count_changed", _update_goods_button.bind(button))
 		_refresh_goods_labels(button)
@@ -155,6 +156,15 @@ func _refresh_goods_labels(button: MenuButton) -> void:
 	_update_goods_button(int(state.get("visible_route_count", 0)), button)
 
 
+func _on_goods_menu_key(event: InputEvent, button: MenuButton) -> void:
+	if not event is InputEventKey or not event.is_action("ui_accept") or not button.has_focus():
+		return
+	button.accept_event()
+	if event.is_pressed() and not event.is_echo():
+		button.show_popup()
+		button.get_popup().set_focused_item(_goods_mode)
+
+
 func _open_goods_menu(button: MenuButton) -> void:
 	var popup := button.get_popup()
 	while popup.item_count > _goods_name_keys.size():
@@ -163,28 +173,39 @@ func _open_goods_menu(button: MenuButton) -> void:
 	if _goods_mode < 2:
 		return
 	var view := (get_embedded_map_view() if button == _goods_buttons[0] else fullscreen_map_view) as SpaceSyndicatePlanetMapView
+	for line in _goods_report_lines(view):
+		popup.add_separator(line)
+
+
+func _goods_report_lines(view: SpaceSyndicatePlanetMapView, compact := false) -> Array[String]:
 	var lines: Array[String] = []
+	if view == null or not view.has_goods_flow_report():
+		return lines
 	for row: Dictionary in view.trade_route_markers:
 		var origin := str(row.get("from_region_id", ""))
 		var destination := str(row.get("to_region_id", ""))
 		var band := str(row.get("delivered_units_band", ""))
 		if origin.is_empty() or destination.is_empty() or origin == destination or not GOODS_VOLUME_LABELS.has(band):
 			continue
-		var detail := "%s → %s · %s" % [_goods_region_name(origin), _goods_region_name(destination), tr(GOODS_VOLUME_LABELS[band], "goods_flow")]
+		var detail := "%s → %s · %s" % [_goods_region_name(origin, compact), _goods_region_name(destination, compact), tr(GOODS_VOLUME_LABELS[band], "goods_flow")]
 		if not lines.has(detail):
 			lines.append(detail)
-	if lines.is_empty():
+	return lines
+
+
+func refresh_selected_goods_report() -> void:
+	if _goods_mode < 2:
 		return
-	popup.add_separator(popup.get_item_text(_goods_mode))
-	for line in lines:
-		popup.add_item(line)
-		popup.set_item_disabled(popup.item_count - 1, true)
+	for button in _goods_buttons:
+		var view := (get_embedded_map_view() if button == _goods_buttons[0] else fullscreen_map_view) as SpaceSyndicatePlanetMapView
+		_update_goods_button(view.trade_route_markers.size(), button)
 
 
-func _goods_region_name(region_id: String) -> String:
+func _goods_region_name(region_id: String, compact: bool) -> String:
 	var suffix := region_id.trim_prefix("region.")
 	if region_id.begins_with("region.") and suffix.is_valid_int():
-		return tr("区域 %s", "public_action_feed") % ("%02d" % (suffix.to_int() + 1))
+		var number := "%02d" % (suffix.to_int() + 1)
+		return number if compact else tr("区域 %s", "public_action_feed") % number
 	return region_id
 
 
@@ -229,7 +250,20 @@ func _update_goods_button(count: int, button: MenuButton) -> void:
 		button.text = tr("%s · 无流向数据") % selected
 		button.tooltip_text = tr("当前视图没有已公开的运输报告。")
 		return
-	button.text = tr("%s · 暂无公开流向") % selected if count == 0 else tr("%s · %d 条流向") % [selected, count]
+	if _goods_mode >= 2 and count > 0:
+		var reports := _goods_report_lines(view, true)
+		if not reports.is_empty():
+			button.text = "%s · %s" % [selected, reports[0]]
+			if reports.size() > 1:
+				button.text += " …"
+			button.tooltip_text = "\n".join(_goods_report_lines(view))
+			return
+	if count == 0:
+		button.text = tr("%s · 暂无公开流向") % selected
+	elif count == 1:
+		button.text = tr("%s · 1 条流向") % selected
+	else:
+		button.text = tr("%s · %d 条流向") % [selected, count]
 	button.tooltip_text = tr("仅显示已公开的实际流量。可按图鉴商品筛选。")
 
 

@@ -4162,6 +4162,9 @@ msgstr "No transfer report has been published for this view."
 msgid "%s · 暂无公开流向"
 msgstr "%s · No public flows"
 
+msgid "%s · 1 条流向"
+msgstr "%s · 1 flow"
+
 msgid "%s · %d 条流向"
 msgstr "%s · %d flows"
 

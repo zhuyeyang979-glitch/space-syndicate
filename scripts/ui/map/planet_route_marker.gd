@@ -26,7 +26,7 @@ func configure(data: Dictionary) -> void:
 	var product_id := str(data.get("product", "通用商品"))
 	if product_icon != null:
 		var art_key := GoodsArt.presentation_key_for_commodity_id(product_id)
-		if art_key.is_empty():
+		if art_key.is_empty() and product_id.begins_with("commodity."):
 			art_key = GoodsArt.presentation_key_for_card(product_id)
 		product_icon.texture = GoodsArt.texture_for_key(art_key)
 		product_icon.visible = product_icon.texture != null
