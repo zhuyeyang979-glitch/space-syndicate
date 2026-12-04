@@ -17,6 +17,9 @@ func _init() -> void:
 
 
 func _run() -> void:
+	if "--drawer-width-only" in OS.get_cmdline_user_args():
+		await _run_drawer_width_only()
+		return
 	var requested_locale := OS.get_environment("V076_ARRANGEMENT_TEST_LOCALE")
 	if not requested_locale.is_empty():
 		if requested_locale not in ["en", "zh_Hans"]:
@@ -1023,3 +1026,29 @@ func _assert_previous_batch_map_handoff(arrangement: Control) -> void:
 	print("V076_PREVIOUS_BATCH_MAP|started=%d|finished=%d|terminals=%s|handle=%s|prestart=%d" % [started.size(), finished.size(), str(terminal_counts), str(handle_rect), int(debug.get("resolution_prestart_failure_count", -1))])
 	arrangement.disconnect("resolution_presentation_started", start)
 	arrangement.disconnect("resolution_presentation_finished", finish)
+
+
+func _run_drawer_width_only() -> void:
+	var host_width := 832.0 # playable stage in the 1280x800 layout
+	var stage := Control.new()
+	stage.size = Vector2(host_width, 620.0)
+	root.add_child(stage)
+	var arrangement := ArrangementScene.instantiate() as Control
+	stage.add_child(arrangement)
+	arrangement.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	await process_frame
+	var phase := "Resolved · Factory construction on the opposite side of the planet"
+	arrangement.apply_public_arrangement([], phase, "", "")
+	arrangement.call("_set_popout_expanded", true, false)
+	for pass_index in range(4):
+		await process_frame
+	var host := arrangement.find_child("PublicArrangementPopoutHost", true, false) as Control
+	var panel := arrangement.find_child("PublicArrangementCardTablePopout", true, false) as PanelContainer
+	var label := arrangement.get("_popout_phase") as Label
+	var rect := panel.get_global_rect()
+	var safe_right := host.get_global_rect().end.x
+	_expect(panel.is_visible_in_tree() and absf(host.size.x - host_width) < 2.0, "drawer measured expanded at the compact game stage")
+	_expect(label.text == phase and panel.tooltip_text == phase, "full phase remains available even when truncated")
+	_expect(rect.end.x <= safe_right and rect.position.x >= safe_right - host_width * 0.39, "long phase does not expand the drawer into playable planet space")
+	print("DRAWER_WIDTH_ONLY|", JSON.stringify({"width": panel.size.x, "combined_minimum": panel.get_combined_minimum_size().x, "host": host.size.x, "x": rect.position.x, "right": rect.end.x}))
+	_finish()

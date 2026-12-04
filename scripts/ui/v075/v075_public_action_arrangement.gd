@@ -316,7 +316,9 @@ func _build_popout() -> void:
 	header.add_child(_popout_count)
 	_popout_phase = Label.new()
 	_popout_phase.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_popout_phase.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_popout_phase.text = "等待提交"
+	_popout_panel.tooltip_text = _popout_phase.text
 	_popout_phase.add_theme_color_override("font_color", Color("#9fb6d4"))
 	header.add_child(_popout_phase)
 	_popout_pin = Button.new()
@@ -1213,6 +1215,7 @@ func _update_resolution_header() -> void:
 		return
 	if _resolution_stage == "IDLE":
 		_popout_phase.text = _last_public_phase
+		_popout_panel.tooltip_text = _popout_phase.text
 		return
 	var label := _resolution_public_label(_resolution_current_receipt)
 	var receipt := _resolution_current_receipt
@@ -1225,6 +1228,7 @@ func _update_resolution_header() -> void:
 		if not region.is_empty():
 			detail += " · " + region
 	_popout_phase.text = "%s · %s" % [tr(public_state_text(_resolution_stage)), tr(label)]
+	_popout_panel.tooltip_text = _popout_phase.text
 	if is_instance_valid(_popout_detail):
 		_popout_detail.text = "%s · %s" % [tr(label), detail]
 
@@ -2511,6 +2515,7 @@ func begin_drag_drop_mode() -> Rect2:
 		_popout_title.text = "拖到这里出牌"
 	if is_instance_valid(_popout_phase):
 		_popout_phase.text = "松开后选择目标并确认"
+		_popout_panel.tooltip_text = _popout_phase.text
 	return drawer_global_rect()
 
 
@@ -2526,6 +2531,7 @@ func end_drag_drop_mode() -> void:
 		_popout_title.text = "公开排列"
 	if is_instance_valid(_popout_phase):
 		_popout_phase.text = _last_public_phase
+		_popout_panel.tooltip_text = _popout_phase.text
 	if _submission_window_active and not _popout_pinned:
 		# Keep the public batch inspectable after a successful or rejected drag.
 		_set_popout_expanded(true, false)
