@@ -197,8 +197,11 @@ func refresh_selected_goods_report() -> void:
 	if _goods_mode < 2:
 		return
 	for button in _goods_buttons:
-		var view := (get_embedded_map_view() if button == _goods_buttons[0] else fullscreen_map_view) as SpaceSyndicatePlanetMapView
-		_update_goods_button(view.trade_route_markers.size(), button)
+		if button.get_popup().visible:
+			_open_goods_menu(button)
+		else:
+			var view := (get_embedded_map_view() if button == _goods_buttons[0] else fullscreen_map_view) as SpaceSyndicatePlanetMapView
+			_update_goods_button(view.trade_route_markers.size(), button)
 
 
 func _goods_region_name(region_id: String, compact: bool) -> String:

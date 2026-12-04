@@ -54,6 +54,10 @@ func _inspect_live_sale(public_row: Dictionary) -> void:
 	var heading := menu.text
 	var expanded_heading := (board.get_node("%FullscreenGoodsFlowMenu") as MenuButton).text
 	_expect(heading.contains("08 → 11") and expanded_heading == heading, "selected product names the real route before opening details")
+	var caption_rect := menu.get_global_rect()
+	var next_control := (board.get_node("%ResetOverviewButton") as Button).get_global_rect()
+	_expect(root.get_visible_rect().encloses(caption_rect) and not caption_rect.intersects(next_control),
+		"selected route caption fits on the table without covering Overview")
 	small.focus_district(7)
 	for frame in 42:
 		await process_frame

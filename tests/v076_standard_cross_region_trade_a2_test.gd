@@ -23,6 +23,12 @@ func _expect(cond: bool, msg: String) -> void:
 
 
 func _run() -> void:
+	if OS.get_cmdline_user_args().has("--goods-map-ui"):
+		await _test_bilingual_ui_and_dual_map_projection("zh_Hans")
+		await _test_bilingual_ui_and_dual_map_projection("en")
+		print("GOODS_MAP_UI_ONLY|", JSON.stringify({"checks":_checks, "failures":_failures}))
+		quit(0 if _failures.is_empty() else 1)
+		return
 	_test_independent_quote_rng_and_tiers()
 	_test_market_before_factory_transit_and_negative_controls()
 	await _test_four_seat_seed_900626427_and_exact_once_batch()
@@ -659,15 +665,23 @@ func _test_bilingual_ui_and_dual_map_projection(locale: String) -> void:
 	var narrow_line := "08 → 11 · Low volume" if locale == "en" else "08 → 11 · 低货量"
 	for button: MenuButton in [board.get_node("%GoodsFlowMenu"), board.get_node("%FullscreenGoodsFlowMenu")]:
 		_expect(button.text.contains(narrow_line), "[%s] directed volume is visible with the menu closed" % locale)
+	(board.get_node("%GoodsFlowMenu") as MenuButton).show_popup()
+	popup.set_focused_item(other_idx)
+	_expect(popup.visible, "[%s] current route report remains open during the next public delivery" % locale)
 	var updated := base_snap.duplicate(true)
 	var report: Dictionary = updated.standard_trade_public.public_flow_snapshot
 	report.public_revision = 2
 	report.rows[0].public_revision = 2
+	report.rows[0].flow_event_id = "commodity-flow-event-0000000002-0001"
 	report.rows[0].delivered_units_band = "medium"
 	screen.call("_sync_standard_trade_map_surface", updated)
 	var revised_line := "08 → 11 · Medium volume" if locale == "en" else "08 → 11 · 中货量"
 	for button: MenuButton in [board.get_node("%GoodsFlowMenu"), board.get_node("%FullscreenGoodsFlowMenu")]:
 		_expect(button.text.contains(revised_line), "[%s] replacement public report updates despite unchanged count" % locale)
+	var medium_detail := "Region 08 → Region 11 · Medium volume" if locale == "en" else "区域 08 → 区域 11 · 中货量"
+	_expect(popup.visible and popup.get_item_text(14) == medium_detail and popup.get_focused_item() == other_idx,
+		"[%s] open report updates without moving keyboard focus" % locale)
+	popup.hide()
 	var marker := (load("res://scenes/ui/map/PlanetRouteMarker.tscn") as PackedScene).instantiate() as SpaceSyndicatePlanetRouteMarker
 	root.add_child(marker)
 	marker.configure(maps[0].trade_route_markers[0])
