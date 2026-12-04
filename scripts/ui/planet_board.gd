@@ -33,6 +33,7 @@ signal fullscreen_changed(open: bool)
 
 const GoodsManifest := preload("res://resources/content/alpha01/alpha01_content_manifest.tres")
 const GoodsCatalog := preload("res://resources/cards/runtime/card_runtime_catalog_v06.tres")
+const GoodsArt := preload("res://resources/presentation/alpha01_card_illustration_catalog.tres")
 var _goods_name_keys: Array[String] = ["隐藏商品流", "全部商品"]
 var _goods_mode := 0
 var _goods_buttons: Array[MenuButton] = []
@@ -128,7 +129,11 @@ func enable_goods_flow_menu() -> void:
 		for index in range(_goods_name_keys.size()):
 			popup.add_radio_check_item(_goods_name_keys[index])
 			if index >= 2:
-				popup.set_item_metadata(index, product_ids[index - 2])
+				var card_id := product_ids[index - 2]
+				popup.set_item_metadata(index, card_id)
+				var artwork := GoodsArt.texture_for_key(GoodsArt.presentation_key_for_card(card_id))
+				popup.set_item_icon(index, artwork)
+				popup.set_item_icon_max_width(index, 20)
 		popup.about_to_popup.connect(_refresh_goods_labels.bind(button))
 		popup.set_item_checked(0, true)
 		popup.index_pressed.connect(_select_goods_flow)

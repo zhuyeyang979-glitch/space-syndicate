@@ -610,6 +610,28 @@ func _test_bilingual_ui_and_dual_map_projection(locale: String) -> void:
 	for view: Control in maps:
 		var markers: Array = view.get("trade_route_markers")
 		_expect(markers.size() == 1 and str(markers[0].from_region_id) == "region.007" and str(markers[0].to_region_id) == "region.010" and str(markers[0].product) == "梦境香氛", "[%s] map renders settled 08->11 Dream Fragrance flow" % locale)
+	var catalog := preload("res://resources/presentation/alpha01_card_illustration_catalog.tres")
+	var product_ids := {}
+	var asset_paths := {}
+	var other_popup := (board.get_node("%FullscreenGoodsFlowMenu") as MenuButton).get_popup()
+	_expect(popup.item_count == 14 and other_popup.item_count == 14, "[%s] both filters offer twelve goods and two scopes" % locale)
+	for menu: PopupMenu in [popup, other_popup]:
+		_expect(menu.get_item_icon(0) == null and menu.get_item_icon(1) == null, "[%s] scope rows do not impersonate a commodity" % locale)
+	for item in range(2, mini(popup.item_count, other_popup.item_count)):
+		var card_id := str(popup.get_item_metadata(item))
+		var icon := popup.get_item_icon(item)
+		var expected := catalog.texture_for_key(catalog.presentation_key_for_card(card_id))
+		_expect(icon != null and icon == expected and other_popup.get_item_icon(item) == expected,
+			"[%s] both maps use canonical art for %s" % [locale, card_id])
+		_expect(card_id.begins_with("commodity.") and card_id.ends_with(".rank_1") and other_popup.get_item_metadata(item) == card_id,
+			"[%s] maps share the stable commodity identity %s" % [locale, card_id])
+		_expect(not popup.get_item_text(item).is_empty() and popup.get_item_text(item) == other_popup.get_item_text(item)
+			and not popup.is_item_disabled(item) and not other_popup.is_item_disabled(item),
+			"[%s] labelled, selectable commodity in both filters" % locale)
+		product_ids[card_id] = true
+		if icon != null:
+			asset_paths[icon.resource_path] = true
+	_expect(product_ids.size() == 12 and asset_paths.size() == 12, "[%s] twelve independent assets for twelve families" % locale)
 	var df_idx := -1
 	var other_idx := -1
 	for i in range(2, popup.item_count):
