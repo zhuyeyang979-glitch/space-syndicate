@@ -97,6 +97,8 @@ func _load_and_follow(lang: String, record: Dictionary) -> void:
 		if not reached_map:
 			return
 		await _inspect_live_sale(row)
+		if "--verify-drawer-route" in OS.get_cmdline_user_args():
+			await _check_compact_drawer(board, row)
 		var choices := filter.get_popup()
 		var localized := false
 		for index in range(2, choices.item_count):
@@ -143,3 +145,77 @@ func _follow_to_sale(flow: Node, shipment: Dictionary, before: Dictionary) -> Di
 			return row
 	_expect(false, "recovered shipment reached its buyer")
 	return {}
+
+
+func _check_compact_drawer(board: SpaceSyndicatePlanetBoard, sale: Dictionary) -> void:
+	var screen := table.get_node("%V075GameScreen")
+	# The old overlap occurs on the regular table view, not the planet-first layout.
+	var layout: Node = screen.get("_planet_first_layout")
+	layout.call("set_candidate_enabled", false)
+	for frame in 6:
+		await process_frame
+	var drawer := screen.get("_central_public_action_arrangement") as Control
+	var source := board.get_embedded_map_view() as SpaceSyndicatePlanetMapView
+	source.focus_district(7)
+	for frame in 42:
+		await process_frame
+	var menu := board.get_node("%GoodsFlowMenu") as MenuButton
+	for i in range(2, menu.get_popup().item_count):
+		if menu.get_popup().get_item_metadata(i) == GOODS_ID:
+			menu.get_popup().index_pressed.emit(i)
+	var handle := drawer.find_child("PublicArrangementDrawerHandle", true, false) as Button
+	if handle.is_visible_in_tree():
+		handle.pressed.emit()
+	var pin := drawer.find_child("PopoutPin", true, false) as Button
+	if not pin.button_pressed:
+		pin.set_pressed_no_signal(true)
+		pin.pressed.emit()
+	for frame in 5:
+		await process_frame
+	var rect: Rect2 = drawer.call("drawer_global_rect")
+	_expect(root.size == Vector2i(1280, 800) and rect.has_area(), "the drawer is expanded in the actual 1280 by 800 table")
+	var ends: Array[Vector2] = []
+	for id: String in [sale.from_region_id, sale.to_region_id]:
+		var world: Variant = source.call("_region_center_for_public_id", id)
+		if world == null:
+			_expect(false, "region center missing: " + id)
+			return
+		var projection: Dictionary = source.call("_sceneized_world_projection", world)
+		_expect(projection.visible, "route endpoint is on the visible globe: " + id)
+		ends.append(source.get_global_transform_with_canvas() * (projection.position as Vector2))
+	var middle := ends[0].lerp(ends[1], 0.5)
+	_expect(not rect.has_point(ends[0]) and not rect.has_point(ends[1]) and not rect.has_point(middle), "the real route can be seen with the drawer pinned open")
+	print("DRAWER_REAL_ROUTE|", JSON.stringify({"drawer":str(rect),"from":str(ends[0]),"to":str(ends[1]),"middle":str(middle),"viewport":str(root.get_visible_rect()),"window":str(root.size),"shown":drawer.is_visible_in_tree(),"planet_first":bool(layout.call("candidate_enabled"))}))
+	await _capture("goods-flow-drawer-expanded")
+	if not _failures.is_empty():
+		return
+	var picked: Array[int] = []
+	var attempted: Array[String] = []
+	var from_map := source.get_global_transform_with_canvas()
+	source.district_selected.connect(func(index: int) -> void: picked.append(index))
+	# The center has a facility badge. Try ordinary polygon space around it,
+	# while verifying it still belongs to region 11 and is outside the drawer.
+	for offset: Vector2 in [Vector2(0, 15), Vector2(14, 12), Vector2(-14, 12), Vector2(13, -13), Vector2(-13, -13), Vector2.ZERO]:
+		var point := ends[1] + offset
+		if rect.has_point(point) or int(source.call("_district_for_click_position", from_map.affine_inverse() * point)) != 10:
+			continue
+		var move := InputEventMouseMotion.new()
+		move.position = point
+		move.global_position = point
+		root.push_input(move, true)
+		await process_frame
+		var hovered := root.gui_get_hovered_control()
+		attempted.append("%s:%s" % [str(point), str(hovered.name) if hovered != null else "none"])
+		for down: bool in [true, false]:
+			var click := InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.pressed = down
+			click.position = point
+			click.global_position = point
+			root.push_input(click, true)
+			await process_frame
+		if picked.has(10):
+			break
+	print("DRAWER_ROUTE_INPUT|", JSON.stringify({"attempted":attempted,"picked":picked,"expanded":(drawer.call("drawer_global_rect") as Rect2).has_area()}))
+	# Selecting a region may hand focus back to the map and collapse the drawer.
+	_expect(picked.has(10), "viewport click reaches region 11 from the expanded drawer state")
