@@ -914,6 +914,22 @@ func _initialize_planet_first_layout() -> void:
 	_on_planet_first_candidate_changed(bool(_planet_first_layout.call("candidate_enabled")))
 
 
+func standard_resume_view() -> Dictionary:
+	var view: Dictionary = _coach_marks.call("save_guide_position")
+	view["planet"] = _planet_first_candidate_enabled()
+	return view
+
+func _refresh_standard_save_notice() -> void:
+	var can_save := not _chapter_table and _standard_economic_setup_mode != StandardCommodityProfile.PROFILE_ID \
+		and is_instance_valid(_v075_flow) and _v075_flow.has_method("supports_standard_archive") and bool(_v075_flow.call("supports_standard_archive"))
+	_coach_marks.set("standard_save_available", can_save)
+	if can_save:
+		%PersistenceNotice.text = tr("行动阶段可从暂停菜单保存本局。")
+	elif _standard_economic_setup_mode == StandardCommodityProfile.PROFILE_ID:
+		%PersistenceNotice.text = tr("候选仅支持新局；暂不支持中途保存/读取。")
+	else:
+		%PersistenceNotice.text = tr("本局仅支持新游戏；暂不支持中途保存")
+
 func _planet_first_candidate_enabled() -> bool:
 	return is_instance_valid(_planet_first_layout) and bool(_planet_first_layout.call("candidate_enabled"))
 
@@ -2071,10 +2087,7 @@ func set_standard_economic_mode(mode: String) -> bool:
 		"真实商品经济（候选）使用实际生产、需求、仓储和物流。全场设施行动达到本局目标后结算；胜者按设施数、资产总量、座位顺序比较，GDP不直接判胜。当前仅支持新局，不支持中途保存/读取。"
 		if candidate else "使用当前标准经济与终局规则；教学章节进度单独保存。"
 	)
-	%PersistenceNotice.text = (
-		"候选仅支持新局；暂不支持中途保存/读取。"
-		if candidate else "本局仅支持新游戏；暂不支持中途保存"
-	)
+	_refresh_standard_save_notice()
 	return true
 
 
@@ -2695,6 +2708,9 @@ func apply_receipt(receipt: Dictionary) -> void:
 		str(receipt.get("intent_kind", "")) == "new_game.start"
 		and bool(receipt.get("accepted", false))
 	):
+		if receipt.has("standard_resume_view") and is_instance_valid(_planet_first_layout):
+			_planet_first_layout.call("open_player_table")
+			_planet_first_layout.call("set_candidate_enabled", bool(receipt.standard_resume_view.planet))
 		_reset_combat_state()
 		_pending_deck_acquisition_contexts = {}
 		_pending_deck_discard_receipts = {}
@@ -7746,6 +7762,7 @@ func _projection_for_phase(
 
 func set_chapter_table(active: bool, opening_prompt: String = "", supply_hint: String = "") -> void:
 	_chapter_table = active
+	_refresh_standard_save_notice()
 	_chapter_supply_hint = supply_hint if active else ""
 	_coach_marks.call("set_opening_prompt", opening_prompt)
 	_ruleset_label.text = tr("教学章节") if active else tr("标准局")
@@ -7779,7 +7796,7 @@ func _set_v075_chrome() -> void:
 	%CommodityLabel.visible = false
 	%SpecialLabel.visible = false
 	%Subtitle.text = "星际商业与战斗"
-	%PersistenceNotice.text = "本局仅支持新游戏；暂不支持中途保存"
+	_refresh_standard_save_notice()
 	var dock_title := (
 		$RootMargin/Shell/DockPanel/DockMargin/DockRows/DockHeader/DockTitle
 		as Label

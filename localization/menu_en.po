@@ -4405,3 +4405,45 @@ msgstr "%d.%02d (%dc)"
 msgctxt "standard_install"
 msgid "公开价 %s"
 msgstr "Quote %s"
+
+msgid "保存本局"
+msgstr "Save Game"
+
+msgid "本局已保存"
+msgstr "Game saved"
+
+msgid "行动结算后，再点一次保存"
+msgstr "Save again after the action resolves"
+
+msgid "手动维护模式无法保存，原存档已保留"
+msgstr "Manual maintenance mode cannot save. Your previous save is safe."
+
+msgid "保存失败，原存档已保留"
+msgstr "Save failed. Your previous save is safe."
+
+msgid "读取失败，原存档已保留"
+msgstr "Could not load this save. The file is safe."
+
+msgid "正在恢复本局…"
+msgstr "Loading game…"
+
+msgid "行动阶段可从暂停菜单保存本局。"
+msgstr "Save from the pause menu during planning."
+
+msgid "继续游戏会回到当前牌桌。"
+msgstr "Resume to return to this table."
+
+msgid "返回大厅可查看规则、图鉴或设置。"
+msgstr "Open the main menu for rules, the card library, and settings."
+
+msgid "退出会结束当前对局。"
+msgstr "Quit the current game?"
+
+msgid "确认退出游戏？"
+msgstr "Quit the game?"
+
+msgid "确认退出"
+msgstr "Quit"
+
+msgid "读取失败 · 重试"
+msgstr "Load failed · Retry"

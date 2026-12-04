@@ -248,8 +248,11 @@ func apply_receipt(receipt: Dictionary) -> void:
 			if accepted:
 				_local_stance_intents.clear()
 				_start_overlay.visible = false
-				_interaction_counts["new_game"] += 1
-				_coach_marks.call("restart_from_settings")
+				if receipt.has("standard_resume_view"):
+					_coach_marks.call("restore_guide_position", receipt.standard_resume_view)
+				else:
+					_interaction_counts["new_game"] += 1
+					_coach_marks.call("restart_from_settings")
 		"track.acquire":
 			if accepted:
 				_interaction_counts["track_acquired"] += 1

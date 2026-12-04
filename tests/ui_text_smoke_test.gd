@@ -141,13 +141,12 @@ func _run() -> void:
 	var overlay_scene_text := _source("res://scenes/ui/OverlayLayer.tscn")
 	var menu_overlay_scene_text := _source("res://scenes/ui/MenuOverlay.tscn")
 	var menu_overlay_source := _source("res://scripts/ui/menu_overlay.gd")
-	var menu_lifecycle_source := _source("res://scripts/runtime/menu_lifecycle_application_flow_controller.gd")
 	var monster_token_scene_text := _source("res://scenes/ui/map/PlanetMonsterToken.tscn")
 	var monster_token_source := _source("res://scripts/ui/map/planet_monster_token.gd")
 	var planet_map_source := _source("res://scripts/ui/planet_map_view.gd")
 	var district_node_source := _source("res://scripts/ui/map/planet_district_node.gd")
 	var district_info_source := _source("res://scripts/ui/district_info_panel.gd")
-	_expect(_contains_all(v075_screen_scene_source, ["战斗行动", "等待战斗投影", "收起战斗投影", 'text = "收起"', "公开行动", "当前行动 · 请选择卡牌", 'text = "PAUSE"']), "V075SampleGameScreen gives the single-screen action, feed, and pacing surfaces readable player-facing defaults")
+	_expect(_contains_all(v075_screen_scene_source, ["战斗行动", "等待战斗投影", "收起战斗投影", 'text = "收起"', "公开行动", "当前行动 · 请选择卡牌", 'text = "Pause"']) and _contains_all(v075_screen_source, ['_pause_button.text = tr("Resume") if paused', 'else tr("Pause")']), "the table has readable action defaults and translates the current Pause or Resume action")
 	_expect(_contains_all(v075_combat_surface_scene_text, ["怪兽", "本批未使用", "公开战斗回执"]), "V075CombatPlayerSurface gives public monster and combat receipt regions readable defaults")
 	_expect(_contains_all(v075_private_skill_scene_text, ["怪兽 · 私密技能", "仅自己可见", "当前没有可显示的怪兽技能"]), "V075 private skill dock states its owner-only privacy and empty state")
 	_expect(_contains_all(v075_military_scene_text, ["军队任务", "攻击后撤离", "地区目标", "怪兽目标", "攻击地区", "攻击怪兽"]), "V075 military mission panel exposes readable target and action copy")
@@ -160,12 +159,13 @@ func _run() -> void:
 	_expect(_contains_all(overlay_scene_text, ["详情抽屉", "确认操作", "MonsterWagerDecisionPanel", "TemporaryChoiceDecisionPanel"]), "OverlayLayer exposes scene-owned detail and decision surfaces")
 	_expect(_contains_all(menu_overlay_scene_text, ["text = \"返回\""]) and not menu_overlay_scene_text.contains("text = \"Back\""), "MenuOverlay keeps default navigation player-facing and localized")
 	_expect(menu_overlay_source.contains("data.get(\"back_text\", \"返回\")"), "MenuOverlay catalog navigation keeps a localized fallback")
-	_expect(_contains_all(v075_screen_source, ['_ruleset_label.text = "标准局"', '%Subtitle.text = "星际商业与战斗"', '%PersistenceNotice.text = "本局仅支持新游戏；暂不支持中途保存"', '标准局 · 基础经济', '基础经济：设施收益受昼夜与区域完整度影响。']) and not _contains_any(v075_screen_source, ["NEW GAME ONLY", "真人战斗候选", "V0.7.5样品", "标准局 · 原经济", "旧标准经济保持原样", "候选经济字段"]), "the production table chrome uses concise player copy while preserving the no-midgame-save limitation")
-	_expect(v075_screen_scene_source.contains('tooltip_text = "双倍速度"') and not v075_screen_scene_source.contains("Candidate 2 默认速度"), "the production 2x control uses player-facing speed copy")
-	_expect(_contains_all(v075_screen_source, ['_combat_title.text = "战斗行动"', 'dock_title.text = "手牌 + 当前行动"', 'dock_title.text = "手牌 %d · 当前行动" % hand_count', '"title": "动态星球"', '目标合法，将进入私密战斗行动；不进入公共批次']) and not _contains_any(v075_screen_source, ['_combat_title.text = "DIRECT ACTION"', 'dock_title.text = "HAND + CURRENT / DIRECT ACTION"', '"title": "V0.7.5 动态行星"']), "the production table action, hand and planet labels avoid internal version and Direct Action terminology")
+	_expect(_contains_all(v075_screen_source, ['%Subtitle.text = "星际商业与战斗"', '标准局 · 基础经济', '基础经济：设施收益受昼夜与区域完整度影响。']) and not _contains_any(v075_screen_source, ["NEW GAME ONLY", "真人战斗候选", "V0.7.5样品", "标准局 · 原经济", "旧标准经济保持原样", "候选经济字段"]), "standard setup gives players concise economic instructions")
+	var pacing := production_screen.find_child("V075PacingControls", true, false) if production_screen != null else null
+	_expect(is_instance_valid(pacing) and pacing.find_children("*", "BaseButton", true, false).size() == 1 and pacing.find_child("PauseButton", true, false) is Button and _contains_all(v075_screen_source, ["%AccelerateButton.visible = false", "%AccelerateButton.disabled = true"]), "the player pacing row offers Pause alone and disables the inherited speed control")
+	_expect(_contains_all(v075_screen_source, ['_combat_title.text = "战斗行动"', 'dock_title.text = tr("你的手牌", &"player_table")', 'dock_title.text = tr("你的手牌 · %d", &"player_table") % hand_count', '"title": "动态星球"', '目标合法，将进入私密战斗行动；不进入公共批次']) and not _contains_any(v075_screen_source, ['_combat_title.text = "DIRECT ACTION"', 'dock_title.text = "HAND + CURRENT / DIRECT ACTION"', '"title": "V0.7.5 动态行星"']), "the table localizes your hand with and without its current card count")
 	_expect(_contains_all(v075_screen_scene_source, ['text = "战斗行动"', 'text = "公开行动"']) and not _contains_any(v075_screen_scene_source, ['text = "DIRECT ACTION"', 'text = "公开行动 ACTION FEED"']), "the production scene defaults keep action surfaces concise and localized")
 	_expect(_contains_all(playtest_marker_scene_source, ["收起体验反馈", "展开体验反馈", 'text = "体验反馈"']) and not playtest_marker_scene_source.contains("试玩标记"), "the optional feedback marker is named for players rather than developers")
-	_expect(_contains_all(menu_lifecycle_source, ["读取局面：当前版本暂无可读取的存档。", "存档：本局暂不支持中途保存。", "_load_run_button.visible = false", "_load_run_button.visible = has_save"]) and not _contains_any(menu_lifecycle_source, ["New Game Only", "Continue 保持 Disabled"]), "the formal menu explains unavailable save and load actions without development-state terms")
+	await _check_save_menu_routes()
 	_expect(monster_token_scene_text.contains("text = \"场上单位\"") and monster_token_source.contains("data.get(\"detail_label\", \"场上单位\")") and not monster_token_source.contains("data.get(\"motif\""), "PlanetMonsterToken never renders internal visual motif ids")
 	_expect(planet_map_source.contains("marker.get(\"display_subtitle\", \"场上单位\")") and not planet_map_source.contains("\"motif\": str(marker.get(\"motif\""), "PlanetMapView passes only player-facing monster token copy")
 	_expect(planet_map_source.contains("_terrain_display_label") and planet_map_source.contains("\"detail\": \"当前焦点｜%s\" % _terrain_display_label"), "PlanetMapView renders a player-facing terrain label for the selected focus")
@@ -190,6 +190,76 @@ func _run() -> void:
 		if root != null:
 			root.free()
 	_finish()
+
+
+func _check_save_menu_routes() -> void:
+	var main_scene := load("res://scenes/main.tscn") as PackedScene
+	for action: String in ["new_run", "tutorial_chapters", "new_run_commodity_candidate"]:
+		var main := main_scene.instantiate()
+		root.add_child(main)
+		current_scene = main
+		await process_frame
+		await process_frame
+		await _check_save_menu(main, action)
+		main.queue_free()
+		await process_frame
+		await process_frame
+
+
+func _press_menu_control(button: Button, description: String) -> bool:
+	var live := is_instance_valid(button) and button.is_visible_in_tree() and not button.disabled
+	_expect(live, description)
+	if live:
+		button.pressed.emit()
+	return live
+
+
+func _check_save_menu(main: Node, action: String) -> void:
+	var lobby := main.find_child("MainMenuPlanetLobbyPanel", true, false) as Control
+	_expect(is_instance_valid(lobby) and lobby.is_visible_in_tree(), action + " starts in the player lobby")
+	if not is_instance_valid(lobby) or not lobby.is_visible_in_tree():
+		return
+	var load_button := lobby.call("get_load_run_button") as Button
+	var slot_exists := FileAccess.file_exists(preload("res://scripts/v076/save/v076_standard_run_archive.gd").SLOT)
+	_expect(is_instance_valid(load_button) and load_button.visible == slot_exists and load_button.disabled != slot_exists, "lobby Load reflects the actual standard slot")
+	if not _press_menu_control(lobby.call("get_action_button", action) as Button, action + " lobby button is available"):
+		return
+	var screen := main.get_node("V075GameScreen")
+	var chapter := action == "tutorial_chapters"
+	var standard := action == "new_run"
+	var start: Button
+	if chapter:
+		var selector := main.get_node("V076ChapterCoordinator").call("selection_panel") as Control
+		var catalog := preload("res://scripts/v076/chapter/v076_chapter_catalog.gd")
+		start = selector.call("get_chapter_start_button", catalog.FIRST_CHAPTER_ID) as Button
+	else:
+		var notice := screen.get_node("%PersistenceNotice") as Label
+		var message := "行动阶段可从暂停菜单保存本局。" if standard else "候选仅支持新局；暂不支持中途保存/读取。"
+		_expect(notice.is_visible_in_tree() and notice.text == screen.tr(message), action + " setup explains the available save mode")
+		start = screen.get_node("%StartConfiguredButton") as Button
+	if not _press_menu_control(start, action + " Start is available"):
+		return
+	var flow := main.get_node("V075RuntimeComposition")
+	var setup := screen.get_node("%StartOverlay") as Control
+	for _frame in range(90):
+		await process_frame
+		if flow.call("runtime_phase") == "submission" and not setup.is_visible_in_tree():
+			break
+	_expect(flow.call("runtime_phase") == "submission", action + " reached the first playable submission")
+	var ruleset := screen.get_node("%RulesetLabel") as Label
+	_expect(ruleset.text == screen.tr("教学章节" if chapter else "标准局"), action + " displays its current table label")
+	var header := screen.find_child("CommercialMenuButton", true, false) as Button
+	if not _press_menu_control(header, action + " table menu is available"):
+		return
+	var summary := main.find_child("PauseMenuSummaryBoard", true, false) as Control
+	_expect(is_instance_valid(summary) and summary.is_visible_in_tree(), action + " opens the actual pause menu")
+	if not is_instance_valid(summary):
+		return
+	var save := summary.find_child("SaveStandardGame", true, false) as Button
+	if standard:
+		_expect(is_instance_valid(save) and save.is_visible_in_tree() and not save.disabled and save.text == screen.tr("保存本局"), "standard submission offers the player a live save button")
+	else:
+		_expect(save == null, action + " has no standard save action")
 
 
 func _source(path: String) -> String:

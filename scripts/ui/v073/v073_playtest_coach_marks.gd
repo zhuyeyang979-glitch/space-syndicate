@@ -39,6 +39,7 @@ const MARKS := [
 
 var _anchors: Dictionary = {}
 var _opening_prompt := ""
+var standard_save_available := false
 var _index := -1
 var _active := false
 var _completed := false
@@ -103,6 +104,19 @@ func apply_public_context(context: Dictionary) -> void:
 	_suspended = bool(context.get("modal_visible", false))
 	_refresh_visibility()
 
+
+func save_guide_position() -> Dictionary:
+	return {"guide_active":_active, "guide_completed":_completed, "guide_index":_index}
+
+func restore_guide_position(view: Dictionary) -> void:
+	_index = clampi(int(view.guide_index), -1, MARKS.size() - 1)
+	_completed = view.guide_completed
+	_active = view.guide_active and not _completed and _index >= 0
+	if _active:
+		coach_activity_changed.emit(true, "restored")
+		_show_current()
+	else:
+		_refresh_visibility()
 
 func restart_from_settings() -> void:
 	_completed = false
@@ -308,6 +322,8 @@ func _show_current() -> void:
 
 func _mark_body(mark: Dictionary, available: bool) -> String:
 	var text := str(mark.get("text", ""))
+	if mark.get("id") == "save_disabled" and standard_save_available:
+		text = tr("行动阶段可从暂停菜单保存本局。")
 	if _index == 0 and not _opening_prompt.is_empty():
 		text = _opening_prompt
 	var body := tr(text)
