@@ -5612,3 +5612,595 @@ msgstr "Military mission complete · Withdrawn & discarded"
 
 msgid "%s设施受损"
 msgstr "%s facility damaged"
+
+# Milestone 15: Weather forecast, PlanetBoard compass/rails, & live table actions
+msgid "天气平稳"
+msgstr "Clear Weather"
+
+msgid "当前没有区域天气事件"
+msgstr "No active regional weather events"
+
+msgid "当前没有区域天气事件。"
+msgstr "No active regional weather events."
+
+msgid "公开预报暂无影响"
+msgstr "No active forecast effects"
+
+msgid "利用：维持当前计划"
+msgstr "Exploit: Maintain current plan"
+
+msgid "应对：无需额外部署"
+msgstr "Counter: No extra preparation needed"
+
+msgid "维持当前计划"
+msgstr "Maintain current plan"
+
+msgid "无需额外部署"
+msgstr "No extra preparation needed"
+
+msgid "当前区域天气平稳。"
+msgstr "Weather in this region is currently clear."
+
+msgid "天气平稳。当前没有区域天气事件。"
+msgstr "Clear weather. No active regional weather events."
+
+msgid " · 另有%d个天气"
+msgstr " · +%d more"
+
+msgid "%s · %s · 强度 %d%%%s"
+msgstr "%s · %s · Intensity %d%%%s"
+
+msgid "利用：%s"
+msgstr "Exploit: %s"
+
+msgid "应对：%s"
+msgstr "Counter: %s"
+
+msgid "定位到%s"
+msgstr "Focus %s"
+
+msgid "待发布"
+msgstr "Queued"
+
+msgid "预报中"
+msgstr "Forecast"
+
+msgid "生效中"
+msgstr "Active"
+
+msgid "消退中"
+msgstr "Fading"
+
+msgid "未知"
+msgstr "Unknown"
+
+msgid "自然天气"
+msgstr "Natural"
+
+msgid "怪兽诱发"
+msgstr "Monster-triggered"
+
+msgid "卡牌诱发"
+msgstr "Card-triggered"
+
+msgid "未知来源"
+msgstr "Unknown source"
+
+msgid "%d秒"
+msgstr "%ds"
+
+msgid "区域 %d"
+msgstr "Region %d"
+
+msgid "离子风暴"
+msgstr "Ion Storm"
+
+msgid "引力潮"
+msgstr "Gravity Tide"
+
+msgid "孢子季"
+msgstr "Spore Season"
+
+msgid "晶尘暴"
+msgstr "Crystal Dust Storm"
+
+msgid "极寒期"
+msgstr "Deep Freeze"
+
+msgid "太阳耀斑"
+msgstr "Solar Flare"
+
+msgid "能源价格增长"
+msgstr "Energy Price Growth"
+
+msgid "空中运输效率"
+msgstr "Air Route Efficiency"
+
+msgid "飞行单位风险"
+msgstr "Flying Unit Risk"
+
+msgid "海运效率"
+msgstr "Ocean Route Efficiency"
+
+msgid "击退距离"
+msgstr "Knockback Distance"
+
+msgid "轨道攻击效果"
+msgstr "Orbital Attack Effect"
+
+msgid "生物/医药/食品生产"
+msgstr "Bio/Med/Food Output"
+
+msgid "相关商品需求"
+msgstr "Related Goods Demand"
+
+msgid "污染路线效率"
+msgstr "Polluted Route Efficiency"
+
+msgid "晶体商品产量"
+msgstr "Crystal Output"
+
+msgid "远程效果"
+msgstr "Ranged Effect"
+
+msgid "区域轻微损伤"
+msgstr "Light Region Damage"
+
+msgid "/秒（非致命）"
+msgstr "/s (non-lethal)"
+
+msgid "食品与能源需求"
+msgstr "Food & Energy Demand"
+
+msgid "陆地移动效率"
+msgstr "Land Mobility"
+
+msgid "城市维持压力"
+msgstr "City Maintenance"
+
+msgid "电子商品生产"
+msgstr "Electronics Output"
+
+msgid "情报持续时间"
+msgstr "Intel Duration"
+
+msgid "转向非能源商品、陆海路线或高抗性单位。"
+msgstr "Shift to non-energy goods, land/sea routes, or high-resistance units."
+
+msgid "天气利用只放大能源价格和空中效率收益，不放大干扰。"
+msgstr "Weather exploitation boosts energy prices and air efficiency without amplifying hazards."
+
+msgid "避免海路和重型地面推进；优先使用轻型或空中路径。"
+msgstr "Avoid ocean routes and heavy ground pushes; prefer light or air routes."
+
+msgid "利用增强击退和轨道效果制造位移窗口。"
+msgstr "Use boosted knockback and orbital effects to create displacement windows."
+
+msgid "路线效率略降，非生物经济不会获得收益。"
+msgstr "Route efficiency dips slightly; non-bio industries gain no bonus."
+
+msgid "围绕生物、医药、食物供需做短期放大。"
+msgstr "Scale up bio, medicine, and food supply/demand in the short window."
+
+msgid "减少远程交战；伤害为非致命并封顶。"
+msgstr "Limit ranged engagements; abrasion damage is non-lethal and capped."
+
+msgid "晶体生产和晶体怪兽护甲会被天气利用放大。"
+msgstr "Crystal output and crystal monster armor scale up with weather exploitation."
+
+msgid "减少地面移动，提前准备维护与补给。"
+msgstr "Limit ground movement and prepare maintenance and supplies early."
+
+msgid "食物/能源需求与寒冷怪兽强化可被利用。"
+msgstr "Exploit higher food/energy demand and strengthened cold monsters."
+
+msgid "电子生产与长持续情报受压制，改用短窗口侦察。"
+msgstr "Electronics output and long-duration intel are suppressed; use short-window recon."
+
+msgid "能源价格和电磁/能源怪兽行动会被天气利用放大。"
+msgstr "Energy prices and electromagnetic/energy monster actions scale up with exploitation."
+
+msgid "能源增长"
+msgstr "Energy Growth"
+
+msgid "提高"
+msgstr "Increased"
+
+msgid "空中航线"
+msgstr "Air Routes"
+
+msgid "效率提高"
+msgstr "Efficiency Up"
+
+msgid "飞行单位"
+msgstr "Flying Units"
+
+msgid "风险增加"
+msgstr "Higher Risk"
+
+msgid "轨道与击退"
+msgstr "Orbital & Knockback"
+
+msgid "效果增强"
+msgstr "Boosted"
+
+msgid "海洋移动"
+msgstr "Ocean Mobility"
+
+msgid "效率降低"
+msgstr "Efficiency Down"
+
+msgid "重型陆地单位"
+msgstr "Heavy Ground Units"
+
+msgid "机动受限"
+msgstr "Mobility Reduced"
+
+msgid "生物/医药/食物"
+msgstr "Bio / Med / Food"
+
+msgid "产需提高"
+msgstr "Supply & Demand Up"
+
+msgid "污染航线"
+msgstr "Polluted Routes"
+
+msgid "生物吸引"
+msgstr "Bio Attraction"
+
+msgid "强度提高"
+msgstr "Stronger"
+
+msgid "水晶产出"
+msgstr "Crystal Output"
+
+msgid "轻度区域伤害"
+msgstr "Light Region Damage"
+
+msgid "封顶生效"
+msgstr "Capped Active"
+
+msgid "远程/水晶护甲"
+msgstr "Ranged / Crystal Armor"
+
+msgid "攻防偏移"
+msgstr "Offense/Defense Shift"
+
+msgid "食物与能源"
+msgstr "Food & Energy"
+
+msgid "需求上升"
+msgstr "Demand Up"
+
+msgid "陆地移动"
+msgstr "Land Mobility"
+
+msgid "城市维护/寒冷怪物"
+msgstr "City Maint. / Cold"
+
+msgid "压力增加"
+msgstr "Higher Pressure"
+
+msgid "日照来源能源"
+msgstr "Solar-Sourced Energy"
+
+msgid "增长提高"
+msgstr "Growth Up"
+
+msgid "电子产品"
+msgstr "Electronics"
+
+msgid "生产受扰"
+msgstr "Output Disrupted"
+
+msgid "情报时长/范围"
+msgstr "Intel Duration/Range"
+
+msgid "降低"
+msgstr "Reduced"
+
+msgid "把能源增长与空中航线排在前段"
+msgstr "Prioritize energy growth and air routes early"
+
+msgid "利用轨道与击退效果窗口"
+msgstr "Capitalize on the orbital and knockback window"
+
+msgid "集中安排生物科技生产"
+msgstr "Focus production on biotech commodities"
+
+msgid "提高水晶生产优先级"
+msgstr "Prioritize crystal production"
+
+msgid "准备食物与能源库存"
+msgstr "Stockpile food and energy"
+
+msgid "优先利用日照来源"
+msgstr "Prioritize solar-sourced energy"
+
+msgid "减少暴露航线与传感依赖"
+msgstr "Reduce exposed routes and sensor reliance"
+
+msgid "延后重型单位跨区移动"
+msgstr "Delay heavy unit cross-region moves"
+
+msgid "为运输安排密封防护"
+msgstr "Protect transit against contamination"
+
+msgid "降低光学侦察依赖"
+msgstr "Reduce reliance on optical recon"
+
+msgid "减少地表长距离运输"
+msgstr "Limit long-range ground transport"
+
+msgid "为护盾单位预留承载余量"
+msgstr "Reserve buffer capacity for shielded units"
+
+msgid "星区"
+msgstr "Regions"
+
+msgid "开局后显示公开星区数量。"
+msgstr "Shows the public region count once a match starts."
+
+msgid "选区"
+msgstr "Selected"
+
+msgid "点选中央星球区域后显示当前选区。"
+msgstr "Click a region on the planet to inspect it."
+
+msgid "牌架"
+msgstr "Shelf"
+
+msgid "当前选区的公开牌架状态。"
+msgstr "Public card shelf status for the selected region."
+
+msgid "公开怪兽压力。"
+msgstr "Public monster pressure on the planet."
+
+msgid "天气"
+msgstr "Weather"
+
+msgid "平稳"
+msgstr "Clear"
+
+msgid "公开天气预报与当前天气。"
+msgstr "Public weather forecast and active conditions."
+
+msgid "牌轨"
+msgstr "Track"
+
+msgid "空闲"
+msgstr "Idle"
+
+msgid "公共牌轨和竞价节奏。"
+msgstr "Shared supply track and auction pacing."
+
+msgid "试玩 罗盘"
+msgstr "Playtest Compass"
+
+msgid "第一局只要顺着这条小轨走到“选路线”。"
+msgstr "Follow this short track to Route Selection in your first match."
+
+msgid "点区"
+msgstr "Region"
+
+msgid "首召"
+msgstr "Call"
+
+msgid "建城"
+msgstr "City"
+
+msgid "买牌"
+msgstr "Buy"
+
+msgid "出牌"
+msgstr "Play"
+
+msgid "步骤"
+msgstr "Step"
+
+msgid "试玩步骤：%s"
+msgstr "Playtest step: %s"
+
+msgid "试玩步骤"
+msgstr "Playtest step"
+
+msgid "下一步：%s"
+msgstr "Next: %s"
+
+msgid "下一步：冲终局"
+msgstr "Next: Push to Victory"
+
+msgid "快进到决策"
+msgstr "Fast-Forward"
+
+msgid "快进中…"
+msgstr "Fast-Forwarding…"
+
+msgid "快进请求正在确认"
+msgstr "Confirming fast-forward request"
+
+msgid "请先确认或取消当前行动"
+msgstr "Confirm or cancel the current action first"
+
+msgid "请先关闭目标选择"
+msgstr "Close target selection first"
+
+msgid "请先完成、跳过或关闭教学"
+msgstr "Complete, skip, or close the tutorial first"
+
+msgid "请先处理战斗干预"
+msgstr "Resolve the combat intervention first"
+
+msgid "当前正在等待你的决定"
+msgstr "Waiting for your decision"
+
+msgid "当前没有可快进的等待阶段"
+msgstr "No waiting phase available to fast-forward"
+
+msgid "正在通过既有 Tick 推进；真人决定出现后恢复 %d×"
+msgstr "Advancing ticks; restores %d× when a decision appears"
+
+msgid "通过既有 Tick 快进；出现真人决定时自动恢复原速度"
+msgstr "Fast-forward ticks and automatically pause/restore at your next decision"
+
+msgid "正在快进到下一次真人决定"
+msgstr "Fast-forwarding to your next decision"
+
+msgid "当前不能快进，请先处理可见决定"
+msgstr "Cannot fast-forward right now; resolve the visible decision first"
+
+msgid "手牌已合成"
+msgstr "Hand cards synthesized"
+
+msgid "无法合成，维护状态或手牌组合已变化"
+msgstr "Cannot synthesize; maintenance state or hand changed"
+
+msgid "，初始牌特权已消耗"
+msgstr "; starter privilege consumed"
+
+msgid "已撤回提交，卡牌返回手牌"
+msgstr "Action withdrawn; card returned to hand"
+
+msgid "撤回失败，队列状态已变化"
+msgstr "Withdraw failed; queue state changed"
+
+msgid "购买条件已变化"
+msgstr "Purchase conditions changed"
+
+msgid "已取消技能请求"
+msgstr "Skill request canceled"
+
+msgid "公开出牌"
+msgstr "Public Play"
+
+msgid "公开结算"
+msgstr "Public Resolution"
+
+msgid "设施效果已展示"
+msgstr "Facility effects displayed"
+
+msgid "当前玩家"
+msgstr "Active Player"
+
+msgid "攻击地区"
+msgstr "Assault Region"
+
+msgid "攻击怪兽"
+msgstr "Attack Monster"
+
+msgid " · 已进入私密直接行动通道"
+msgstr " · Entered private direct-action channel"
+
+msgid "制造地图压力"
+msgstr "Create Map Pressure"
+
+msgid "指挥军队"
+msgstr "Command Military"
+
+msgid "执行行动"
+msgstr "Execute Action"
+
+msgid "选择合法目标并提交到公开排列。"
+msgstr "Select a valid target and submit it to the public queue."
+
+msgid "选择合法私密目标并执行直接行动。"
+msgstr "Select a valid private target for a direct action."
+
+msgid "免费商品合成 · 选择组合"
+msgstr "Free Commodity Synthesis · Select Pair"
+
+msgid "合成条件与结果沿用现有商品规则。确认前可检查两张商品；不收费、不占普通行动槽。"
+msgstr "Uses standard commodity synthesis rules. Inspect both cards before confirming; free and uses no action slot."
+
+msgid "普通手牌合成 · 选择组合"
+msgstr "Hand Card Synthesis · Select Pair"
+
+msgid "选择要消耗的两张手牌。预览后可在当前行动区确认或取消。"
+msgstr "Select two hand cards to combine, then confirm or cancel in Current Action."
+
+msgid "预览所选组合"
+msgstr "Preview Pair"
+
+msgid "当前没有可合成组合"
+msgstr "No eligible synthesis pairs available"
+
+msgid "合成组合已变化，请重新选择"
+msgstr "Synthesis pairs changed; please select again"
+
+msgid "初始牌"
+msgstr "Starter"
+
+msgid "合成结果：%s"
+msgstr "Result: %s"
+
+msgid " · 打出需%d点主色资产"
+msgstr " · Costs %d primary assets"
+
+msgid "合成结果：一张更高等级的标准牌"
+msgstr "Result: A higher-level Standard card"
+
+msgid "结果："
+msgstr "Result: "
+
+msgid " · 出牌需"
+msgstr " · Play cost "
+
+msgid "主色资产"
+msgstr " primary assets"
+
+msgid "仓库 %s %.2f/%.2f｜进/出 %.1f/%.1f 件/分"
+msgstr "Warehouse %s %.2f/%.2f | In/Out %.1f/%.1f/min"
+
+msgid "%s · %s\n%s\n累计入库 %.2f，售出 %.2f"
+msgstr "%s · %s\n%s\nTotal In %.2f, Sold %.2f"
+
+msgid "己方"
+msgstr "Own "
+
+msgid "商品已离开你的库存，请重新选择"
+msgstr "Commodity left your inventory; please choose again"
+
+msgid "本局使用标准规则；商品配置试行只在第一、二教学关开放"
+msgstr "Standard rules active; trial commodity setup is only available in Chapters 1–2"
+
+msgid "商品配置只能在提交阶段加入行动"
+msgstr "Commodity setup can only be queued during submission"
+
+msgid "你已锁定本轮行动，请等待下一轮"
+msgstr "Your actions are locked for this round; wait for the next round"
+
+msgid "这张商品已被预留，请先撤回对应行动"
+msgstr "This commodity is already reserved; withdraw its action first"
+
+msgid "这张商品需等到可用批次才能配置或合成"
+msgstr "This commodity becomes usable in the next available batch"
+
+msgid "本轮五个普通行动槽已用完；请先撤回一个行动"
+msgstr "All 5 normal action slots are full; withdraw one first"
+
+msgid "原设施条件已变化，商品已返回库存，本次行动不补回"
+msgstr "Target facility changed; commodity returned to inventory"
+
+msgid "正在校验商品配置，尚未确认生效"
+msgstr "Validating commodity setup; not yet confirmed"
+
+msgid "商品配置等待权威结算，尚未确认生效"
+msgstr "Commodity setup awaiting authoritative resolution"
+
+msgid "合成商品已被预留，请先撤回对应行动"
+msgstr "Synthesis commodity is reserved; withdraw its action first"
+
+msgid "这张商品已在行动队列中"
+msgstr "This commodity is already in the action queue"
+
+msgid "商品或目标条件已变化，请重新选择"
+msgstr "Commodity or target changed; please choose again"
+
+msgid "商品配置已加入本轮行动：零资产费，占1个行动；请锁定后等待结算"
+msgstr "Commodity setup queued (0 asset cost, 1 action); lock in to resolve"
+
+msgid "商品已按现有免费合成规则升级"
+msgstr "Commodity upgraded via free synthesis"
+
+msgid "本色尚无己方仓库；工厂缓冲满后，无法容纳的产量不会产生。"
+msgstr "No own warehouse of this color yet; excess output halts once factory buffer is full."

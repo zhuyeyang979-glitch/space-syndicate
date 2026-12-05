@@ -92,6 +92,16 @@ func _ready() -> void:
 	_render_clear_state()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_render_signature = ""
+		_region_signature = "__locale_refresh__"
+		if _view_model.is_empty() or (_view_model.get("events", []) as Array).is_empty():
+			_render_clear_state()
+		else:
+			_render_event((_view_model["events"] as Array)[0] as Dictionary)
+
+
 func set_view_model(view_model: Dictionary) -> bool:
 	var validator := FORECAST_VIEW_MODEL.new()
 	if not validator.validate_view_model(view_model):
@@ -182,17 +192,17 @@ func _gui_input(event: InputEvent) -> void:
 
 func _render_clear_state() -> void:
 	_weather_icon.text = "OK"
-	_weather_title.text = "天气平稳"
-	_weather_detail.text = "当前没有区域天气事件"
+	_weather_title.text = tr("天气平稳")
+	_weather_detail.text = tr("当前没有区域天气事件")
 	_phase_badge.text = "CLEAR"
 	_phase_badge.modulate = Color("96B8A8")
 	_pattern_swatch.configure("dots", Color("65B99A"))
 	_sync_region_buttons([])
 	for effect_label: Label in _effect_labels:
-		effect_label.text = "公开预报暂无影响"
-	_exploitation_label.text = "利用：维持当前计划"
-	_counterplay_label.text = "应对：无需额外部署"
-	tooltip_text = "天气平稳。当前没有区域天气事件。"
+		effect_label.text = tr("公开预报暂无影响")
+	_exploitation_label.text = tr("利用：维持当前计划")
+	_counterplay_label.text = tr("应对：无需额外部署")
+	tooltip_text = tr("天气平稳。当前没有区域天气事件。")
 	_set_accessibility_name(self, tooltip_text)
 
 
@@ -200,10 +210,10 @@ func _render_event(event: Dictionary) -> void:
 	var accent := Color.from_string(event["accent_hex"], Color.WHITE)
 	_weather_icon.text = _icon_text(event["icon_key"])
 	_weather_icon.modulate = accent
-	_weather_title.text = event["display_name"]
+	_weather_title.text = tr(str(event["display_name"]))
 	var other_count := maxi(0, (_view_model.get("events", []) as Array).size() - 1)
-	var event_suffix := " · 另有%d个天气" % other_count if other_count > 0 else ""
-	_weather_detail.text = "%s · %s · 强度 %d%%%s" % [
+	var event_suffix := tr(" · 另有%d个天气") % other_count if other_count > 0 else ""
+	_weather_detail.text = tr("%s · %s · 强度 %d%%%s") % [
 		_source_label(event["source_type"]),
 		_duration_label(event["remaining_us"]),
 		int(round(float(event["intensity"]) * 100.0)),
@@ -218,11 +228,27 @@ func _render_event(event: Dictionary) -> void:
 	var effects := event["effects"] as Array
 	for index: int in range(_effect_labels.size()):
 		var effect := effects[index] as Dictionary
-		_effect_labels[index].text = "%s\n%s" % [effect["label"], effect["value_text"]]
-	_exploitation_label.text = "利用：%s" % event["exploitation_hint"]
-	_counterplay_label.text = "应对：%s" % event["counterplay_hint"]
-	tooltip_text = event["accessible_text"]
+		_effect_labels[index].text = "%s\n%s" % [tr(str(effect["label"])), _localize_effect_value(str(effect["value_text"]))]
+	_exploitation_label.text = tr("利用：%s") % tr(str(event["exploitation_hint"]))
+	_counterplay_label.text = tr("应对：%s") % tr(str(event["counterplay_hint"]))
+	tooltip_text = "%s · %s" % [_weather_title.text, _weather_detail.text]
 	_set_accessibility_name(self, tooltip_text)
+
+
+func _localize_effect_value(raw_value: String) -> String:
+	if raw_value.ends_with("/秒（非致命）"):
+		return raw_value.trim_suffix("/秒（非致命）") + tr("/秒（非致命）")
+	return tr(raw_value)
+
+
+func _localize_region_label(raw_label: String, region_index: int) -> String:
+	if raw_label.begins_with("区域 "):
+		var suffix := raw_label.trim_prefix("区域 ").strip_edges()
+		if suffix.is_valid_int():
+			return tr("区域 %d") % suffix.to_int()
+		if region_index >= 0:
+			return tr("区域 %d") % region_index
+	return tr(raw_label)
 
 
 func _sync_region_buttons(regions: Array) -> void:
@@ -241,9 +267,10 @@ func _sync_region_buttons(regions: Array) -> void:
 			continue
 		var region := raw_region as Dictionary
 		var button := Button.new()
-		button.text = str(region.get("label", "区域"))
+		var region_idx := int(region.get("region_index", -1))
+		button.text = _localize_region_label(str(region.get("label", "区域")), region_idx)
 		button.focus_mode = Control.FOCUS_ALL
-		button.tooltip_text = "定位到%s" % button.text
+		button.tooltip_text = tr("定位到%s") % button.text
 		button.set_meta("region_index", int(region.get("region_index", -1)))
 		button.pressed.connect(_emit_region_jump.bind(int(region.get("region_index", -1))))
 		_set_accessibility_name(button, button.tooltip_text)
@@ -293,19 +320,19 @@ func _set_accessibility_name(control: Control, value: String) -> void:
 
 func _phase_label(phase: String) -> String:
 	match phase:
-		"queued": return "待发布"
-		"forecast": return "预报中"
-		"active": return "生效中"
-		"fading": return "消退中"
-	return "未知"
+		"queued": return tr("待发布")
+		"forecast": return tr("预报中")
+		"active": return tr("生效中")
+		"fading": return tr("消退中")
+	return tr("未知")
 
 
 func _source_label(source_type: String) -> String:
 	match source_type:
-		"natural": return "自然天气"
-		"monster": return "怪兽诱发"
-		"card": return "卡牌诱发"
-	return "未知来源"
+		"natural": return tr("自然天气")
+		"monster": return tr("怪兽诱发")
+		"card": return tr("卡牌诱发")
+	return tr("未知来源")
 
 
 func _icon_text(icon_key: String) -> String:
@@ -325,4 +352,4 @@ func _duration_label(remaining_us: int) -> String:
 	var seconds := total_seconds % 60
 	if minutes > 0:
 		return "%d:%02d" % [minutes, seconds]
-	return "%d秒" % seconds
+	return tr("%d秒") % seconds

@@ -97,6 +97,8 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		left_rail_signature = ""
+		right_rail_signature = ""
 		for button in _goods_buttons:
 			_refresh_goods_labels(button)
 	if what == NOTIFICATION_RESIZED or what == NOTIFICATION_SORT_CHILDREN:
@@ -780,7 +782,7 @@ func _set_space_rail(stack: VBoxContainer, title: Label, fallback: Label, rail_d
 func _set_weather_strip(data_variant: Variant) -> void:
 	var data: Dictionary = data_variant if data_variant is Dictionary else {}
 	if weather_forecast_strip != null:
-		weather_forecast_strip.tooltip_text = str(data.get("tooltip", "公开天气预报将在开局保护期后出现。"))
+		weather_forecast_strip.tooltip_text = tr(str(data.get("tooltip", "公开天气预报将在开局保护期后出现。")))
 
 
 func set_weather_presentation(forecast_view_model: Dictionary, overlay_view_model: Dictionary, motion_mode: String) -> void:
@@ -813,7 +815,7 @@ func _active_map_view() -> Control:
 
 func _set_flow_compass(data_variant: Variant) -> void:
 	var data: Dictionary = data_variant if data_variant is Dictionary else {}
-	playtest_flow_compass_title.text = str(data.get("title", "试玩 罗盘"))
+	playtest_flow_compass_title.text = tr(str(data.get("title", "试玩 罗盘")))
 	var steps := _flow_compass_entries(data)
 	_clear_compass_steps()
 	for step_variant in steps:
@@ -821,7 +823,7 @@ func _set_flow_compass(data_variant: Variant) -> void:
 			_add_flow_compass_chip(playtest_flow_compass_step_rail, step_variant as Dictionary, data)
 	if playtest_flow_compass_next_label != null:
 		playtest_flow_compass_next_label.text = _flow_compass_next_text(data, steps)
-		playtest_flow_compass_next_label.tooltip_text = str(data.get("tooltip", "第一局只要顺着这条小轨走到“选路线”。"))
+		playtest_flow_compass_next_label.tooltip_text = tr(str(data.get("tooltip", "第一局只要顺着这条小轨走到“选路线”。")))
 
 
 func _flow_compass_entries(data: Dictionary) -> Array:
@@ -854,11 +856,12 @@ func _flow_compass_entry(value: Variant, index: int) -> Dictionary:
 	var label := str(entry.get("label", entry.get("text", fallback_labels[index] if index < fallback_labels.size() else "步骤"))).strip_edges()
 	if label == "":
 		label = fallback_labels[index] if index < fallback_labels.size() else "步骤"
-	entry["label"] = _short_text(label, 4)
+	var localized_label := tr(label)
+	entry["label"] = _short_text(localized_label, 8)
 	entry["done"] = bool(entry.get("done", entry.get("active", false)))
 	entry["current"] = bool(entry.get("current", false)) and not bool(entry.get("done", false))
 	entry["accent"] = _entry_color(entry, _flow_step_fallback_accent(index))
-	entry["tooltip"] = str(entry.get("tooltip", entry.get("tip", "试玩步骤：%s" % label)))
+	entry["tooltip"] = tr(str(entry.get("tooltip", entry.get("tip", "")))) if entry.has("tooltip") or entry.has("tip") else (tr("试玩步骤：%s") % localized_label)
 	return entry
 
 
@@ -901,8 +904,8 @@ func _flow_compass_next_text(data: Dictionary, steps: Array) -> String:
 			continue
 		var entry: Dictionary = step_variant
 		if bool(entry.get("current", false)) or not bool(entry.get("done", false)):
-			return "下一步：%s" % str(entry.get("label", "行动"))
-	return "下一步：冲终局"
+			return tr("下一步：%s") % tr(str(entry.get("label", "行动")))
+	return tr("下一步：冲终局")
 
 
 func _flow_step_fallback_accent(index: int) -> Color:
@@ -947,7 +950,7 @@ func _add_rail_entry(stack: VBoxContainer, entry: Dictionary, left_side: bool, i
 	panel.name = ("PlanetLeftRailEntry%d" if left_side else "PlanetRightRailEntry%d") % index
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.custom_minimum_size = Vector2(0, 26)
-	panel.tooltip_text = str(entry.get("tooltip", entry.get("tip", "")))
+	panel.tooltip_text = tr(str(entry.get("tooltip", entry.get("tip", ""))))
 	panel.add_theme_stylebox_override("panel", _rail_entry_style(accent, active))
 	var margin := MarginContainer.new()
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -964,7 +967,7 @@ func _add_rail_entry(stack: VBoxContainer, entry: Dictionary, left_side: bool, i
 	var label := Label.new()
 	label.name = "PlanetRailEntryLabel"
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.text = _short_text(str(entry.get("label", entry.get("text", "情报"))), 8)
+	label.text = _short_text(tr(str(entry.get("label", entry.get("text", "情报")))), 10)
 	label.tooltip_text = panel.tooltip_text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -974,7 +977,7 @@ func _add_rail_entry(stack: VBoxContainer, entry: Dictionary, left_side: bool, i
 	var value := Label.new()
 	value.name = "PlanetRailEntryValue"
 	value.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	value.text = _short_text(_entry_value_text(entry), 12)
+	value.text = _short_text(tr(_entry_value_text(entry)), 14)
 	value.tooltip_text = panel.tooltip_text
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	value.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

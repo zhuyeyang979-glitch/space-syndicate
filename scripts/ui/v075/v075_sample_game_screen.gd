@@ -4508,11 +4508,11 @@ func _update_fast_forward_button_state() -> void:
 	_fast_forward_button.text = "快进中…" if active else "快进到决策"
 	_fast_forward_button.disabled = active or not reason.is_empty()
 	_fast_forward_button.tooltip_text = (
-		"正在通过既有 Tick 推进；真人决定出现后恢复 %d×" % _pacing_multiplier
+		tr("正在通过既有 Tick 推进；真人决定出现后恢复 %d×") % _pacing_multiplier
 		if active
-		else reason
+		else tr(reason)
 		if not reason.is_empty()
-		else "通过既有 Tick 快进；出现真人决定时自动恢复原速度"
+		else tr("通过既有 Tick 快进；出现真人决定时自动恢复原速度")
 	)
 
 
@@ -8434,7 +8434,7 @@ func _refresh_commodity_warehouse_preview_text() -> void:
 		var ticks_per_minute := float(row.get("ticks_per_minute", 0))
 		if scale <= 0.0 or denominator <= 0.0 or ticks_per_minute <= 0.0:
 			continue
-		var line := "仓库 %s %.2f/%.2f｜进/出 %.1f/%.1f 件/分" % [
+		var line := tr("仓库 %s %.2f/%.2f｜进/出 %.1f/%.1f 件/分") % [
 			_combat_color_label(str(row.get("primary_color", ""))),
 			float(row.get("stock_available_quanta", 0)) / scale,
 			float(row.get("capacity_quanta", 0)) / scale,
@@ -8442,15 +8442,15 @@ func _refresh_commodity_warehouse_preview_text() -> void:
 			float(row.get("egress_rate_numerator", 0)) * ticks_per_minute / (denominator * scale),
 		]
 		lines.append(line)
-		details.append("%s · %s\n%s\n累计入库 %.2f，售出 %.2f" % [
+		details.append(tr("%s · %s\n%s\n累计入库 %.2f，售出 %.2f") % [
 			_region_label(str(row.get("region_id", ""))), str(id), line,
 			float(row.get("stock_received_quanta", 0)) / scale,
 			float(row.get("stock_sold_quanta", 0)) / scale,
 		])
 	if lines.is_empty():
 		return
-	var suffix := "（+%d）" % (lines.size() - 1) if lines.size() > 1 else ""
-	_commodity_hand_preview_label.text = base_text + "\n己方" + lines[0] + suffix
+	var suffix := " (+%d)" % (lines.size() - 1) if lines.size() > 1 else ""
+	_commodity_hand_preview_label.text = base_text + "\n" + tr("己方") + lines[0] + suffix
 	var own_details := str(own_feedback.get("detail_text", ""))
 	_commodity_hand_preview_label.tooltip_text = (
 		own_details + "\n\n" if not own_details.is_empty() else ""
@@ -10325,7 +10325,7 @@ func _normal_merge_card_label(card: Dictionary) -> String:
 		_combat_color_label(str(card.get("primary_color", ""))),
 		_card_type_label(str(card.get("definition_id", ""))),
 		int(card.get("level", 1)),
-		"初始牌" if card.get("origin_class") == V075CardDefinitionRegistry.ORIGIN_STARTER else "标准牌",
+		tr("初始牌") if card.get("origin_class") == V075CardDefinitionRegistry.ORIGIN_STARTER else tr("标准牌"),
 	]
 
 
@@ -10344,11 +10344,11 @@ func _normal_merge_result_text(left: Dictionary, consumes_starter: bool) -> Stri
 		)
 		var result := _v075_card_definition(result_id)
 		if not result.is_empty():
-			var result_text := "合成结果：%s" % _normal_merge_card_label(result)
+			var result_text := tr("合成结果：%s") % _normal_merge_card_label(result)
 			if consumes_starter:
-				result_text += " · 打出需%d点主色资产" % int(result.get("primary_asset_cost", 0))
+				result_text += tr(" · 打出需%d点主色资产") % int(result.get("primary_asset_cost", 0))
 			return result_text
-	return "合成结果：一张更高等级的标准牌"
+	return tr("合成结果：一张更高等级的标准牌")
 
 
 func _compact_normal_merge_preview(left: Dictionary, right: Dictionary, result_text: String) -> String:
