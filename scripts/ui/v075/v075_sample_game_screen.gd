@@ -1096,35 +1096,7 @@ func apply_presentation_settings(snapshot: Dictionary) -> Dictionary:
 	var language: String = normalized["language"]
 	_presentation_settings_snapshot = normalized.duplicate(true)
 	if is_node_ready() and language != _applied_text_language:
-		_applied_text_language = language
-		_refresh_public_feed_accessibility()
-		_refresh_standard_supply_copy()
-		_refresh_history()
-		_refresh_existing_card_language()
-		_refresh_opening_feedback()
-		_refresh_stance_copy()
-		_ruleset_label.text = tr("教学章节") if _chapter_table else tr("标准局")
-		_combat_title.text = tr("战斗行动")
-		if _combat_status.text == _last_combat_projection_status_copy:
-			_set_combat_projection_status(_combat_projection)
-		_refresh_public_end_progress(_v075_snapshot)
-		_refresh_commodity_warehouse_preview_text()
-		_refresh_planet_view_header(_planet_first_candidate_enabled())
-		_apply_pacing_state(_pacing_state)
-		if is_instance_valid(_deck_lifecycle_presentation) and _deck_lifecycle_presentation.has_method("_refresh_labels"):
-			_deck_lifecycle_presentation.call("_refresh_labels")
-		var idle_dock_title := get_node_or_null("RootMargin/Shell/DockPanel/DockMargin/DockRows/DockHeader/DockTitle") as Label
-		if is_instance_valid(idle_dock_title) and not bool(_v075_snapshot.get("match_started", false)):
-			idle_dock_title.text = tr("你的手牌", &"player_table")
-		if is_instance_valid(_preview_label) and not _preview_receipt.is_empty():
-			var req := _preview_receipt.get("request", {}) as Dictionary
-			_preview_label.text = tr("%d 个区域 · %s · %s") % [
-				int(_preview_receipt.get("region_count", 0)),
-				_metadata_option_label(str(req.get("geography_complexity", ""))),
-				_metadata_option_label(str(req.get("land_ocean_profile", ""))),
-			]
-		if is_instance_valid(_planet_first_layout):
-			_planet_first_layout.call("refresh_panel_language")
+		_refresh_screen_text_for_language(language)
 	_presentation_settings_consumer_status = consumers.duplicate(true)
 	_presentation_settings_apply_count += 1
 	_presentation_settings_last_reason = "presentation_settings_applied"
@@ -1135,6 +1107,47 @@ func apply_presentation_settings(snapshot: Dictionary) -> Dictionary:
 		"consumers": consumers.duplicate(true),
 		"consumer_count": _true_value_count(consumers),
 	}
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		var locale_lang := "zh-Hans" if TranslationServer.get_locale().begins_with("zh") else "en"
+		if locale_lang != _applied_text_language:
+			_refresh_screen_text_for_language(locale_lang)
+
+
+func _refresh_screen_text_for_language(language: String) -> void:
+	_applied_text_language = language
+	_refresh_public_feed_accessibility()
+	_refresh_standard_supply_copy()
+	_refresh_history()
+	_refresh_existing_card_language()
+	_refresh_opening_feedback()
+	_refresh_stance_copy()
+	if is_instance_valid(_ruleset_label):
+		_ruleset_label.text = tr("教学章节") if _chapter_table else tr("标准局")
+	if is_instance_valid(_combat_title):
+		_combat_title.text = tr("战斗行动")
+	if is_instance_valid(_combat_status) and _combat_status.text == _last_combat_projection_status_copy:
+		_set_combat_projection_status(_combat_projection)
+	_refresh_public_end_progress(_v075_snapshot)
+	_refresh_commodity_warehouse_preview_text()
+	_refresh_planet_view_header(_planet_first_candidate_enabled())
+	_apply_pacing_state(_pacing_state)
+	if is_instance_valid(_deck_lifecycle_presentation) and _deck_lifecycle_presentation.has_method("_refresh_labels"):
+		_deck_lifecycle_presentation.call("_refresh_labels")
+	var idle_dock_title := get_node_or_null("RootMargin/Shell/DockPanel/DockMargin/DockRows/DockHeader/DockTitle") as Label
+	if is_instance_valid(idle_dock_title) and not bool(_v075_snapshot.get("match_started", false)):
+		idle_dock_title.text = tr("你的手牌", &"player_table")
+	if is_instance_valid(_preview_label) and not _preview_receipt.is_empty():
+		var req := _preview_receipt.get("request", {}) as Dictionary
+		_preview_label.text = tr("%d 个区域 · %s · %s") % [
+			int(_preview_receipt.get("region_count", 0)),
+			_metadata_option_label(str(req.get("geography_complexity", ""))),
+			_metadata_option_label(str(req.get("land_ocean_profile", ""))),
+		]
+	if is_instance_valid(_planet_first_layout):
+		_planet_first_layout.call("refresh_panel_language")
 
 
 func presentation_settings_snapshot() -> Dictionary:
@@ -9327,6 +9340,10 @@ func _update_v076_queue_control_minimum(viewport_size: Vector2) -> bool:
 		changed = true
 	if not is_equal_approx(queue_scroll.custom_minimum_size.y, minimum):
 		queue_scroll.custom_minimum_size.y = minimum
+		changed = true
+	var details_min_y := 32.0 if (viewport_size.y <= 820.0 and is_instance_valid(_current_action_reason) and _current_action_reason.visible) else 48.0
+	if is_instance_valid(_current_action_details_scroll) and not is_equal_approx(_current_action_details_scroll.custom_minimum_size.y, details_min_y):
+		_current_action_details_scroll.custom_minimum_size.y = details_min_y
 		changed = true
 	return changed
 

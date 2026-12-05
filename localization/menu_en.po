@@ -1664,7 +1664,7 @@ msgstr "Combat action"
 
 msgctxt "combat_status"
 msgid "等待战斗投影"
-msgstr "No active combat"
+msgstr "No combat"
 
 msgctxt "combat_status"
 msgid "公开怪兽 %d · 所有者技能源 %d"
@@ -6364,3 +6364,7 @@ msgstr "Playtest report saved: %s"
 
 msgid "试玩报告导出失败：%s"
 msgstr "Failed to export playtest report: %s"
+
+# Milestone 17: Credits empty state fallback
+msgid "第三方素材清单尚未载入。"
+msgstr "Third-party credits catalog is not loaded yet."

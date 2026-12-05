@@ -17,9 +17,29 @@ var _entry_count := 0
 
 
 func _ready() -> void:
+	custom_minimum_size = Vector2(720.0, 380.0)
+	var inner_title := get_node_or_null("Rows/Title") as Control
+	if inner_title != null:
+		inner_title.visible = false
+	_apply_commercial_chrome()
 	_data = _load_json(CREDITS_DATA_PATH)
 	_render()
 	set_meta("presentation_only", true)
+
+
+func _apply_commercial_chrome() -> void:
+	if tabs == null:
+		return
+	var panel_box := StyleBoxFlat.new()
+	panel_box.bg_color = Color(0.025, 0.052, 0.095, 0.94)
+	panel_box.border_color = Color(0.24, 0.54, 0.72, 0.52)
+	panel_box.set_border_width_all(1)
+	panel_box.set_corner_radius_all(6)
+	panel_box.content_margin_left = 14.0
+	panel_box.content_margin_right = 14.0
+	panel_box.content_margin_top = 10.0
+	panel_box.content_margin_bottom = 10.0
+	tabs.add_theme_stylebox_override("panel", panel_box)
 
 
 func debug_snapshot() -> Dictionary:
