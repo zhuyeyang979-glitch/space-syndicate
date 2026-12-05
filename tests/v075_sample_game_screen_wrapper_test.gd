@@ -98,7 +98,7 @@ func _run() -> void:
 	var combat_status := screen.get_node("%Status") as Label
 	_expect(
 		combat_status != null
-		and combat_status.text == "等待战斗投影"
+		and combat_status.text == screen.tr("等待战斗投影", &"combat_status")
 		and not combat_status.text.contains("player."),
 		"bound combat status keeps the internal viewer id out of player copy"
 	)
