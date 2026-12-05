@@ -186,7 +186,8 @@ func _apply_data() -> void:
 	# whole sentence in the cost badge makes the HBox consume the name column and
 	# leaves the card looking blank/garbled. Keep the full source value for the
 	# tooltip and inspector, but use one compact, typed token in hand density.
-	cost_label.text = _compact_cost_text() if hand_mini else cost_text
+	cost_label.text = _compact_cost_text() if (hand_mini or _is_codex_full_card()) else cost_text
+	cost_label.tooltip_text = cost_text
 	name_label.text = _short_card_text(card_name, 12) if hand_mini else card_name
 	effect_label.text = _dock_effect_line() if dock_mini else (_mini_effect_line() if hand_mini else (_inspector_full_effect_text() if inspector_full else effect_text))
 	type_label.text = display_type if dock_mini else (_mini_route_text(display_type) if hand_mini else (_inspector_full_route_text(display_type) if inspector_full else display_type))
@@ -363,7 +364,10 @@ func _apply_density_for_size() -> void:
 	art_label.add_theme_font_size_override("font_size", 8 if hand_mini else font_size)
 	effect_label.add_theme_font_size_override("font_size", font_size)
 	type_label.add_theme_font_size_override("font_size", font_size)
-	type_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if dock_mini else TextServer.OVERRUN_NO_TRIMMING
+	type_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if (dock_mini or codex_full) else TextServer.OVERRUN_NO_TRIMMING
+	type_label.clip_text = dock_mini or codex_full
+	if codex_full and frame != null:
+		frame.grow_horizontal = Control.GROW_DIRECTION_END
 	stat_label.add_theme_font_size_override("font_size", font_size)
 	effect_label.visible = true
 	var wrapped_goods_title := false

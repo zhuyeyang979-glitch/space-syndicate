@@ -6368,3 +6368,10 @@ msgstr "Failed to export playtest report: %s"
 # Milestone 17: Credits empty state fallback
 msgid "第三方素材清单尚未载入。"
 msgstr "Third-party credits catalog is not loaded yet."
+
+# Milestone 20: Commercial chapter progress save notice
+msgid "当前开发模式未启用本地进度保存。"
+msgstr "Local chapter progress saving is disabled in this dev session."
+
+msgid "当前开发模式未启用本地进度目录。"
+msgstr "Local chapter progress folder is disabled in this dev session."

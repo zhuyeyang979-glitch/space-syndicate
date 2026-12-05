@@ -400,10 +400,16 @@ func _close_selector() -> void:
 	_menu.call("open_root_menu", "tutorial_chapters")
 
 
+func _chapter_save_directory_allowed(absolute: String, release_override: bool = false) -> bool:
+	if release_override or OS.has_feature("space_syndicate_release"):
+		return not absolute.strip_edges().is_empty()
+	return absolute.replace("\\", "/").to_lower().begins_with("e:/spacesyndicatedata/profiles/")
+
+
 func _load_progress() -> void:
 	var absolute := ProjectSettings.globalize_path(SAVE_DIRECTORY)
-	if not absolute.replace("\\", "/").to_lower().begins_with("e:/spacesyndicatedata/profiles/"):
-		_save_message = " 进度保存需通过 E 盘试玩启动器。"
+	if not _chapter_save_directory_allowed(absolute):
+		_save_message = " 当前开发模式未启用本地进度保存。"
 		return
 	var directory := DirAccess.open(SAVE_DIRECTORY)
 	if directory == null:
@@ -430,8 +436,8 @@ func _load_progress() -> void:
 
 func _persist_progress() -> bool:
 	var absolute := ProjectSettings.globalize_path(SAVE_DIRECTORY)
-	if not absolute.replace("\\", "/").to_lower().begins_with("e:/spacesyndicatedata/profiles/"):
-		_save_message = "未使用 E 盘试玩配置目录。"
+	if not _chapter_save_directory_allowed(absolute):
+		_save_message = "当前开发模式未启用本地进度目录。"
 		return false
 	if DirAccess.make_dir_recursive_absolute(absolute) not in [OK, ERR_ALREADY_EXISTS]:
 		_save_message = "无法创建进度目录。"
