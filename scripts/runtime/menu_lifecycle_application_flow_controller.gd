@@ -352,7 +352,7 @@ func is_quit_confirmation_visible() -> bool:
 
 
 func get_presentation_settings_snapshot() -> Dictionary:
-	"""Return the current presentation settings. Only language persists across launches."""
+	"""Return the current presentation settings. Language, audio, and accessibility preferences persist across launches."""
 	return _presentation_settings_snapshot.duplicate(true)
 
 
@@ -363,20 +363,78 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not event.is_action_pressed(&"ui_cancel") or _last_shell_kind != &"root" 			or not is_instance_valid(_root_lobby) or not _root_lobby.is_visible_in_tree():
-		return
-	var flow := _v075_application_flow()
-	if flow == null or str(flow.call("runtime_phase")) != "idle":
+	if not event.is_action_pressed(&"ui_cancel"):
 		return
 	var chapters := get_node_or_null(chapter_coordinator_path) if not chapter_coordinator_path.is_empty() else null
-	var selector := chapters.call("selection_panel") as Control if chapters != null else null
-	if is_instance_valid(selector) and selector.is_visible_in_tree():
+	if chapters != null:
+		var selector := chapters.call("selection_panel") as Control
+		if is_instance_valid(selector) and selector.is_visible_in_tree():
+			return
+		var chapter_result := chapters.get("_result") as Control
+		if is_instance_valid(chapter_result) and chapter_result.is_visible_in_tree():
+			return
+	if is_menu_visible():
+		if _last_shell_kind == &"root":
+			if not is_instance_valid(_root_lobby) or not _root_lobby.is_visible_in_tree():
+				return
+			var flow := _v075_application_flow()
+			if flow == null or str(flow.call("runtime_phase")) != "idle":
+				return
+			var focus := get_viewport().gui_get_focus_owner()
+			if is_instance_valid(focus) and not _root_lobby.is_ancestor_of(focus):
+				return
+			get_viewport().set_input_as_handled()
+			_show_quit_confirmation(focus)
+			return
+		if _last_shell_kind == &"pause":
+			get_viewport().set_input_as_handled()
+			close_to_table()
+			return
+		if _last_shell_kind == &"compendium":
+			var codex_flow := get_node_or_null(compendium_flow_path) as CompendiumApplicationFlowController
+			get_viewport().set_input_as_handled()
+			if codex_flow != null and codex_flow.back_from_catalog():
+				return
+			_on_menu_back_requested()
+			return
+		get_viewport().set_input_as_handled()
+		_on_menu_back_requested()
 		return
-	var focus := get_viewport().gui_get_focus_owner()
-	if is_instance_valid(focus) and not _root_lobby.is_ancestor_of(focus):
-		return
-	get_viewport().set_input_as_handled()
-	_show_quit_confirmation(focus)
+	var screen := _game_screen()
+	if screen != null:
+		var planet_board := screen.get("_planet_board") as Node
+		if is_instance_valid(planet_board):
+			var fs_overlay := planet_board.get("fullscreen_overlay") as Control
+			if is_instance_valid(fs_overlay) and fs_overlay.is_visible_in_tree() and planet_board.has_method("close_fullscreen_map"):
+				get_viewport().set_input_as_handled()
+				planet_board.call("close_fullscreen_map")
+				return
+		var start_overlay := screen.get_node_or_null("%StartOverlay") as Control
+		if is_instance_valid(start_overlay) and start_overlay.is_visible_in_tree():
+			var start_close := screen.get_node_or_null("%StartOverlayClose") as Button
+			if is_instance_valid(start_close):
+				get_viewport().set_input_as_handled()
+				start_close.pressed.emit()
+				return
+		var region_popup := screen.get_node_or_null("%RegionPopup") as Control
+		if is_instance_valid(region_popup) and region_popup.is_visible_in_tree():
+			var region_close := screen.get_node_or_null("%RegionPopupClose") as Button
+			if is_instance_valid(region_close):
+				get_viewport().set_input_as_handled()
+				region_close.pressed.emit()
+				return
+		var settlement_overlay := screen.get_node_or_null("%SettlementOverlay") as Control
+		if is_instance_valid(settlement_overlay) and settlement_overlay.is_visible_in_tree():
+			return
+		var questionnaire: Node = screen.get("_questionnaire")
+		if questionnaire != null and questionnaire.has_method("is_presented") and bool(questionnaire.call("is_presented")):
+			return
+		if bool(screen.get("_manual_drag_active")) or get_viewport().gui_is_dragging():
+			return
+	var live_flow := _v075_application_flow()
+	if live_flow != null and str(live_flow.call("runtime_phase")) != "idle":
+		get_viewport().set_input_as_handled()
+		open_pause_menu()
 
 
 func handle_key_request(keycode: Key) -> bool:

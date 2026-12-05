@@ -11329,6 +11329,12 @@ func _input(event: InputEvent) -> void:
 			set_deferred("_withdraw_accept_button_id", 0)
 	if _commercial_menu_is_visible() or _v076_screen_steps_blocks_input():
 		return
+	if event.is_action_pressed(&"ui_cancel") and is_instance_valid(_start_overlay) and _start_overlay.is_visible_in_tree():
+		var start_close := get_node_or_null("%StartOverlayClose") as Button
+		if is_instance_valid(start_close):
+			get_viewport().set_input_as_handled()
+			start_close.pressed.emit()
+			return
 	# This presentation-only bridge preserves release across a hand-rail rebuild
 	# and forwards the same payload to the legal-action path.
 	if event is InputEventMouseButton:
