@@ -75,26 +75,31 @@ func _load_and_follow(lang: String, record: Dictionary) -> void:
 	_expect(matches.size() == 1, "exactly one recovered 08 to 11 shipment crosses repricing")
 	var board := table.get_node("%V075GameScreen").get("_planet_board") as SpaceSyndicatePlanetBoard
 	var filter := board.get_node("%GoodsFlowMenu") as MenuButton
-	filter.get_popup().index_pressed.emit(1)
-	for frame in 4:
-		await process_frame
-	_expect(filter.is_visible_in_tree() and filter.get_popup().is_item_checked(1), "all-goods filter is active before delivery")
+	var selected := await _select_presale_goods_with_keys(filter)
+	if selected < 2:
+		return
+	var expanded := board.get_node("%FullscreenGoodsFlowMenu") as MenuButton
+	var icon := filter.get_popup().get_item_icon(selected)
+	_expect(icon != null and filter.icon == icon and expanded.icon == icon
+		and expanded.get_popup().is_item_checked(selected), "pre-arrival filter and exact catalog icon agree on both maps")
 	_expect(trade.public_actual_flow_snapshot().rows.is_empty() and board.get_embedded_map_view().get("trade_route_markers").is_empty() and board.fullscreen_map_view.get("trade_route_markers").is_empty(), "in transit: no public sale and no premature line on either map")
 	if not _failures.is_empty():
 		return
 	await _capture("integrated-in-transit")
 	var row := _follow_to_sale(flow, matches[0], before)
 	if _failures.is_empty():
-		# The table polls the current public trade display once per second.
+		# The table polls public trade roughly once a second. Do not reselect here:
+		# the inherited inspector would otherwise mask a filter reset on publication.
 		var reached_map := false
 		var publish_deadline := Time.get_ticks_msec() + 5000
 		while not reached_map and Time.get_ticks_msec() < publish_deadline:
 			await process_frame
-			for marker: Dictionary in board.get_embedded_map_view().get("trade_route_markers"):
-				if marker.get("flow_event_id") == row.flow_event_id:
-					reached_map = true
-		_expect(reached_map, "the live table published the new sale while the all-goods filter was open")
-		if not reached_map:
+			reached_map = _has_filtered_public_sale(board.get_embedded_map_view() as SpaceSyndicatePlanetMapView, row) \
+				and _has_filtered_public_sale(board.fullscreen_map_view as SpaceSyndicatePlanetMapView, row)
+		_expect(reached_map, "both maps publish the exact sale under the unchanged pre-arrival filter")
+		_expect(filter.get_popup().is_item_checked(selected) and expanded.get_popup().is_item_checked(selected)
+			and filter.icon == icon and expanded.icon == icon, "sale publication leaves the keyboard-selected filter and icon intact")
+		if not reached_map or not _failures.is_empty():
 			return
 		await _inspect_live_sale(row)
 		if "--verify-drawer-route" in OS.get_cmdline_user_args():
@@ -219,3 +224,82 @@ func _check_compact_drawer(board: SpaceSyndicatePlanetBoard, sale: Dictionary) -
 	print("DRAWER_ROUTE_INPUT|", JSON.stringify({"attempted":attempted,"picked":picked,"expanded":(drawer.call("drawer_global_rect") as Rect2).has_area()}))
 	# Selecting a region may hand focus back to the map and collapse the drawer.
 	_expect(picked.has(10), "viewport click reaches region 11 from the expanded drawer state")
+
+
+func _select_presale_goods_with_keys(filter: MenuButton) -> int:
+	var popup := filter.get_popup()
+	var selected := -1
+	for index in range(2, popup.item_count):
+		if popup.get_item_metadata(index) == GOODS_ID:
+			selected = index
+			break
+	var previous := filter.find_prev_valid_focus()
+	_expect(filter.is_visible_in_tree() and filter.focus_mode == Control.FOCUS_ALL
+		and is_instance_valid(previous) and previous != filter and popup.is_item_checked(0) and selected >= 2,
+		"keyboard filter starts hidden with the real catalog item and a Tab predecessor")
+	if not _failures.is_empty():
+		return -1
+	previous.grab_focus()
+	await _goods_filter_key(root, KEY_TAB)
+	_expect(root.gui_get_focus_owner() == filter, "Tab reaches the standard table goods filter")
+	if not _failures.is_empty():
+		return -1
+	await _goods_filter_key(root, KEY_ENTER)
+	for frame in 12:
+		if popup.visible:
+			break
+		await process_frame
+	_expect(popup.visible and popup.get_focused_item() == 0, "Enter opens the native popup at the current off option")
+	if not _failures.is_empty():
+		return -1
+	# Use the actual embedder's popup input dispatcher, as in the battle popup QA.
+	var focus_trace: Array[int] = [popup.get_focused_item()]
+	await _goods_filter_key(popup, KEY_HOME)
+	focus_trace.append(popup.get_focused_item())
+	for step in range(popup.item_count + 2):
+		if popup.get_focused_item() == selected:
+			break
+		await _goods_filter_key(popup, KEY_DOWN)
+		focus_trace.append(popup.get_focused_item())
+	print("PRESALE_POPUP_KEY_ROUTE|", JSON.stringify({
+		"route": "Input.parse_input_event_popup_window_id", "window": popup.get_window_id(),
+		"embedded": popup.is_embedded(), "visible": popup.visible, "selected": selected, "focus": focus_trace,
+	}))
+	_expect(popup.visible and popup.get_focused_item() == selected, "arrow keys reach Dream Fragrance by catalog identity")
+	if not _failures.is_empty():
+		return -1
+	var activations: Array[int] = []
+	var observe := func(index: int) -> void: activations.append(index)
+	popup.index_pressed.connect(observe)
+	await _goods_filter_key(popup, KEY_ENTER)
+	popup.index_pressed.disconnect(observe)
+	for frame in 12:
+		if not popup.visible:
+			break
+		await process_frame
+	_expect(not popup.visible and popup.is_item_checked(selected) and activations == [selected], "Enter selects the item once through the native popup")
+	return selected if _failures.is_empty() else -1
+
+
+func _goods_filter_key(target: Window, code: Key) -> void:
+	var target_id := target.get_window_id()
+	for pressed: bool in [true, false]:
+		var key := InputEventKey.new()
+		key.window_id = target_id
+		key.keycode = code
+		key.physical_keycode = code
+		key.pressed = pressed
+		if target is PopupMenu:
+			Input.parse_input_event(key)
+		else:
+			target.push_input(key, true)
+		await process_frame
+
+
+func _has_filtered_public_sale(view: SpaceSyndicatePlanetMapView, row: Dictionary) -> bool:
+	for marker: Dictionary in view.trade_route_markers:
+		if marker.flow_event_id == row.flow_event_id and marker.product == row.commodity_id \
+				and marker.from_region_id == row.from_region_id and marker.to_region_id == row.to_region_id \
+				and marker.delivered_units_band == row.delivered_units_band:
+			return true
+	return false
