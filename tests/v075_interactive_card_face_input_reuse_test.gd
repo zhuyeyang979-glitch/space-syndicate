@@ -87,6 +87,7 @@ func _run() -> void:
 	empty_card.queue_free()
 	await process_frame
 	await _check_blocked_hand_inspection()
+	await _check_owned_goods_inspection()
 	await _check_withdraw_return()
 	print(JSON.stringify({"schema": "V075InteractiveCardFaceInputReuseTestV1", "status": "PASS" if _failures.is_empty() else "FAIL", "natural_gameplay": false, "assertions": _assertions, "failures": _failures}))
 	quit(0 if _failures.is_empty() else 1)
@@ -164,6 +165,95 @@ func _check_blocked_hand_inspection() -> void:
 	screen.queue_free()
 	await process_frame
 
+
+
+func _check_owned_goods_inspection() -> void:
+	for layout: String in ["compact", "tall"]:
+		root.size = Vector2i(1280, 800) if layout == "compact" else Vector2i(1600, 960)
+		root.content_scale_size = root.size
+		var screen := SurfaceScene.instantiate() as Control
+		root.add_child(screen)
+		await process_frame
+		(screen.get("_start_overlay") as Control).hide()
+		var first := {"instance_id": "good.first", "family_id": "commodity.dream_fragrance", "level": 1,
+			"commodity_id": "commodity.dream_fragrance.rank_1", "card_definition_id": "commodity.dream_fragrance.rank_1",
+			"primary_color": "life", "authority_zone": "commodity_inventory", "projection_role": "commodity_hand"}
+		var second := first.merged({"instance_id": "good.second"}, true)
+		var view := {"match_id": "match.goods", "viewer_id": "player.local", "batch_number": 1, "phase": "submission",
+			"standard_goods_placements": [], "personal_dbg": {"facts": {"commodity_inventory": [first, second]}}}
+		screen.set("_viewer_player_id", "player.local")
+		screen.set("_snapshot", view)
+		screen.set("_v075_snapshot", view)
+		screen.call("_set_hand_category", "commodity" if layout == "compact" else "general")
+		screen.call("_refresh_hand")
+		await process_frame
+		await process_frame
+		var rail := screen.get("_hand_rail" if layout == "compact" else "_commodity_hand_preview_rail") as Control
+		var cards: Array[V075InteractiveCardFace] = []
+		for child in rail.get_children():
+			var face := child as V075InteractiveCardFace
+			if face != null and face.is_visible_in_tree() and face.payload().get("authority_zone") == "commodity_hand":
+				cards.append(face)
+		_check(cards.size() == 2, "%s shows both distinct owned copies on the authored rail" % layout)
+		if cards.size() != 2:
+			screen.queue_free()
+			await process_frame
+			continue
+		var a := cards[0]
+		var b := cards[1]
+		var emitted: Array[Dictionary] = []
+		screen.connect("application_intent_requested", func(intent: Dictionary) -> void: emitted.append(intent))
+		var before := _goods_selection_state(screen)
+		a.grab_focus()
+		await _tap_key(KEY_TAB)
+		_check(b.has_focus() and a.focus_mode == Control.FOCUS_ALL, "%s Tab reaches the adjacent owned copy" % layout)
+		await _tap_key(KEY_ENTER)
+		await _tap_key(KEY_SPACE)
+		_check(before == _goods_selection_state(screen) and emitted.is_empty(), "%s Enter and Space are not commodity activation" % layout)
+		await _tap_key(KEY_F10, true)
+		var panel := Detail.active_for(b)
+		_check(is_instance_valid(panel) and int(panel.get("_source_instance_id")) == b.get_instance_id(),
+			"%s Shift+F10 opens the focused copy, not its identical neighbor" % layout)
+		if is_instance_valid(panel):
+			screen.call("_refresh_hand")
+			await process_frame
+			_check(Detail.active_for(b) == panel and is_instance_valid(b) and b.payload().get("instance_id") == "good.second",
+				"%s retained projection leaves the focused copy and detail intact" % layout)
+			await _tap_key(KEY_ESCAPE)
+		_check(b.has_focus() and Detail.active_for(b) == null and before == _goods_selection_state(screen) and emitted.is_empty(),
+			"%s Escape restores the same copy without changing intent or selection" % layout)
+		var right := InputEventMouseButton.new()
+		right.button_index = MOUSE_BUTTON_RIGHT
+		right.pressed = true
+		a.call("_gui_input", right)
+		var pointer_detail := Detail.active_for(a)
+		_check(is_instance_valid(pointer_detail) and int(pointer_detail.get("_source_instance_id")) == a.get_instance_id(),
+			"%s right click retains its original detail behavior" % layout)
+		b.grab_focus()
+		await _tap_key(KEY_F10, true)
+		panel = Detail.active_for(b)
+		_check(is_instance_valid(panel) and int(panel.get("_source_instance_id")) == b.get_instance_id(),
+			"%s another copy's open detail does not swallow Shift+F10" % layout)
+		var popup := screen.get("_region_popup") as Control
+		popup.show()
+		await process_frame
+		_check(Detail.active_for(b) == null and b.focus_mode == Control.FOCUS_NONE and not b.has_focus(),
+			"%s region modal closes retained commodity detail and blocks focus" % layout)
+		popup.hide()
+		await process_frame
+		var left := InputEventMouseButton.new()
+		left.button_index = MOUSE_BUTTON_LEFT
+		left.pressed = true
+		a.call("_gui_input", left)
+		_check((screen.get("_selected_commodity_item") as Dictionary).get("instance_id") == "good.first" and emitted.is_empty(),
+			"%s original mouse left activation still selects the exact copy without submitting" % layout)
+		screen.queue_free()
+		await process_frame
+
+
+func _goods_selection_state(screen: Control) -> Array:
+	return [screen.get("_selected_commodity_item").duplicate(true), screen.get("_pending_confirm_binding").duplicate(true),
+		screen.get("_current_action_mode"), screen.get("_current_action_source_surface")]
 
 func _check_withdraw_return() -> void:
 	var screen := SurfaceScene.instantiate() as Control
