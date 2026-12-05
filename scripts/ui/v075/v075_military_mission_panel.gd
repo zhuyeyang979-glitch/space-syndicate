@@ -252,7 +252,7 @@ func _option_menu_label(option: Dictionary) -> String:
 		else str(option.get("target_monster_source_instance_id", ""))
 	)
 	return "%s · %s" % [
-		"地区目标" if task_kind == "assault_region" else "怪兽目标",
+		tr("地区目标") if task_kind == "assault_region" else tr("怪兽目标"),
 		target,
 	]
 
@@ -513,4 +513,4 @@ func _apply_option_style(menu: OptionButton) -> void:
 	menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	menu.fit_to_longest_item = false
 	menu.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	menu.tooltip_text = "选择已预绑定的军队牌与目标"
+	menu.tooltip_text = tr("选择已预绑定的军队牌与目标")

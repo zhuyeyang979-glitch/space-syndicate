@@ -212,7 +212,7 @@ func begin_loading(intent_id: String) -> bool:
 	_stage_history = []
 	_begin_count += 1
 	visible = true
-	_title.text = "正在准备新对局"
+	_title.text = tr("正在准备新对局")
 	_set_stage(
 		"request_received",
 		1,
@@ -233,7 +233,7 @@ func begin_presentation_fixture(intent_id: String) -> bool:
 	_presentation_fixture_begin_count += 1
 	_intent_id = intent_id.strip_edges()
 	visible = true
-	_title.text = "正在准备新对局"
+	_title.text = tr("正在准备新对局")
 	_set_stage(
 		"fixture_request_received",
 		1,
@@ -310,7 +310,7 @@ func mark_receipt_accepted() -> void:
 		return
 	_receipt_accepted = true
 	_progress.value = 2.85
-	_detail_label.text = "对局状态已确认，正在显示第一帧主桌。"
+	_detail_label.text = tr("对局状态已确认，正在显示第一帧主桌。")
 
 
 func mark_first_playable() -> Dictionary:
@@ -410,11 +410,11 @@ func _set_stage(
 	_stage_index = stage_index
 	if _stage_history.is_empty() or _stage_history[-1] != stage_id:
 		_stage_history.append(stage_id)
-	_stage_label.text = "阶段 %d/%d · %s" % [
+	_stage_label.text = tr("阶段 %d/%d · %s") % [
 		stage_index,
 		STAGE_COUNT,
-		stage_text,
+		tr(stage_text),
 	]
-	_detail_label.text = detail_text
+	_detail_label.text = tr(detail_text)
 	_progress.value = clampf(progress_value, 0.0, float(STAGE_COUNT))
 	loading_stage_changed.emit(debug_snapshot())

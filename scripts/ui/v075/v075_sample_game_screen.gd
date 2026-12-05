@@ -3478,7 +3478,7 @@ func _update_resolution_target_overlap_cue(region_id: String, target_y: float, b
 		cue.hide()
 		_resolution_screen_effect_layer.add_child(cue)
 		_resolution_target_overlap_cue = cue
-	var text := "‹ 上批 · %s" % _region_label(region_id)
+	var text := tr("‹ 上批 · %s") % _region_label(region_id)
 	if _resolution_target_overlap_cue.text != text:
 		_resolution_target_overlap_cue.text = text
 	var cue_size := _resolution_target_overlap_cue.get_combined_minimum_size()
@@ -11082,7 +11082,7 @@ func _refresh_central_public_action_arrangement() -> void:
 				"id": entry_id,
 				"resolution_id": int(row.get("queue_index", index)),
 				"label": "一张匿名牌",
-				"title": "公开行动 #%d" % (index + 1),
+				"title": tr("公开行动 #%d") % (index + 1),
 				"owner_hint": "匿名玩家",
 				"state": state_label,
 				"detail": reason,
@@ -15899,12 +15899,12 @@ func _combat_monster_markers(centers: Dictionary) -> Array:
 			"label": "L%d" % int(source.get("rank", 1)),
 			"glyph": "M",
 			"display_subtitle": (
-				"HP %d/%d · 护甲 %d · 偏好%s"
+				tr("HP %d/%d · 护甲 %d · 偏好%s")
 				% [
 					int(source.get("hp", 0)),
 					int(source.get("max_hp", 0)),
 					int(source.get("armor", 0)),
-					_combat_color_label(color_id),
+					tr(_combat_color_label(color_id)),
 				]
 			),
 			"color": accent,
@@ -16127,15 +16127,15 @@ func _combat_map_cue_summary(
 		"monster_deployed":
 			return _facility_public_target_name(_combat_cue_target_region(payload))
 		"monster_refreshed":
-			return "同族牌恢复 %d%% 最大生命" % int(
+			return _feed_term("同族牌恢复 %d%% 最大生命") % int(
 				payload.get("refresh_percent", 0)
 			)
 		"monster_upgraded":
-			return "升级至 L%d，旧技能冷却保持" % int(
+			return _feed_term("升级至 L%d，旧技能冷却保持") % int(
 				payload.get("new_rank", payload.get("source_rank", 1))
 			)
 		"monster_replaced":
-			return "旧怪兽撤回，新怪兽部署"
+			return _feed_term("旧怪兽撤回，新怪兽部署")
 		"monster_moved":
 			match str(payload.get("movement_profile", "")):
 				"ground_trample":
@@ -16174,15 +16174,15 @@ func _combat_map_cue_summary(
 					return tr("基础攻击 · %d 伤害", &"player_table") % dealt
 			return tr("攻击已结算", &"player_table")
 		"monster_private_skill_resolved":
-			return "私密技能公开效果已结算"
+			return _feed_term("私密技能公开效果已结算")
 		"monster_damaged":
-			return "怪兽受到 %d 伤害" % int(
+			return _feed_term("怪兽受到 %d 伤害") % int(
 				payload.get("damage_amount", 0)
 			)
 		"monster_downed":
-			return "怪兽倒地"
+			return _feed_term("怪兽倒地")
 		"monster_destroyed":
-			return "怪兽被摧毁"
+			return _feed_term("怪兽被摧毁")
 		"military_region_assault", "military_monster_assault":
 			if payload.get("outcome") == "fizzled":
 				return _feed_term("行动未生效")
@@ -16197,12 +16197,12 @@ func _combat_map_cue_summary(
 		"military_withdrawn":
 			return _feed_term("任务完成，军队撤离并进入弃牌池")
 		"facility_combat_damaged":
-			return "%s · %s设施受到战斗伤害" % [
+			return tr("%s · %s设施受到战斗伤害") % [
 				_combat_cue_target_region(payload),
 				str(payload.get("facility_type", "")),
 			]
 		"armor_absorbed":
-			return "护甲吸收伤害"
+			return _feed_term("护甲吸收伤害")
 	return ""
 
 
