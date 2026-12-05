@@ -2448,6 +2448,17 @@ $importMode = if ($RefreshImport) {
     "none"
 }
 $importRequested = $importMode -ne "none"
+$artifactBefore = $null
+$runtimeImportSources = @(
+    'assets/art/cards/v06/style_keys/commodity/ring_crystal_battery_v02.svg',
+    'assets/third_party/game_icons_ccby/cancel.svg'
+)
+if ($importRequested) {
+    # A role may republish the class index before the texture imports finish.
+    # These two Windows runtime probes do not certify every imported asset.
+    . (Join-Path $PSScriptRoot "godot_windows_import_probe.ps1")
+    $artifactBefore = Get-GodotWindowsImportProbeAudit -ProjectPath $ProjectPath -ProbeSources $runtimeImportSources
+}
 $importReason = if ($RefreshImport) {
     "refresh_requested"
 } elseif (-not $EnsureImported) {
@@ -2456,6 +2467,8 @@ $importReason = if ($RefreshImport) {
     "cache_missing"
 } elseif (-not $cacheBefore.valid) {
     "cache_invalid"
+} elseif (-not $artifactBefore.valid) {
+    "import_probe_invalid"
 } else {
     "cache_valid"
 }
@@ -2470,6 +2483,8 @@ $importRecord = [ordered]@{
     cache_size_before = [int64]$cacheBefore.size
     cache_mtime_utc_before = $cacheBefore.mtime_utc
     cache_sha256_before = $cacheBefore.sha256
+    artifact_probe_before = $artifactBefore
+    artifact_probe_after = $artifactBefore
     attempted = $false
     status = if ($importRequested) { "pending" } else { "not_requested" }
     process_status = $null
@@ -2518,7 +2533,7 @@ $importRecord = [ordered]@{
 $importReady = $true
 $importFailureStatus = $null
 $importFailureExitCode = $null
-if ($importMode -eq "ensure" -and $cacheBefore.valid) {
+if ($importMode -eq "ensure" -and $cacheBefore.valid -and $artifactBefore.valid) {
     $importRecord.status = "cache_valid"
     $importRecord.succeeded = $true
 } elseif ($importRequested) {
@@ -2559,7 +2574,9 @@ if ($importMode -eq "ensure" -and $cacheBefore.valid) {
     $importRecord.cache_sha256_after = $cacheAfter.sha256
     $importRecord.cache_changed = $cacheBefore.sha256 -ne $cacheAfter.sha256
     $importRecord.cache_size_delta = [int64]$cacheAfter.size - [int64]$cacheBefore.size
-    $importReady = $importProcess.status -eq "passed" -and [bool]$cacheAfter.valid
+    $artifactAfter = Get-GodotWindowsImportProbeAudit -ProjectPath $ProjectPath -ProbeSources $runtimeImportSources
+    $importRecord.artifact_probe_after = $artifactAfter
+    $importReady = $importProcess.status -eq "passed" -and [bool]$cacheAfter.valid -and [bool]$artifactAfter.valid
     $importRecord.succeeded = $importReady
     if ($importReady) {
         $importRecord.status = if ($importMode -eq "refresh") { "refreshed" } else { "bootstrapped" }
@@ -2567,9 +2584,12 @@ if ($importMode -eq "ensure" -and $cacheBefore.valid) {
         if (-not $cacheAfter.present) {
             $importRecord.status = "cache_missing_after_import"
             $importFailureStatus = "import_cache_missing"
-        } else {
+        } elseif (-not $cacheAfter.valid) {
             $importRecord.status = "cache_invalid_after_import"
             $importFailureStatus = "import_cache_invalid"
+        } else {
+            $importRecord.status = "probe_invalid_after_import"
+            $importFailureStatus = "import_probe_invalid"
         }
         $importFailureExitCode = 126
     } else {
