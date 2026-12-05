@@ -371,6 +371,11 @@ func _assign_art(image: TextureRect, facts: Dictionary, military: bool) -> void:
 		texture = CATALOG.resource_for_asset_key(&"icon.board.target") as Texture2D
 		art_path = "icon.board.target"
 	image.texture = texture
+	image.texture_filter = (
+		CanvasItem.TEXTURE_FILTER_NEAREST
+		if texture != null and maxi(texture.get_width(), texture.get_height()) <= 64
+		else CanvasItem.TEXTURE_FILTER_PARENT_NODE
+	)
 	image.set_meta("art_path", art_path)
 	image.flip_h = image == _target_image and not family_id.is_empty()
 
@@ -414,7 +419,7 @@ func _configure_hp(bar: ProgressBar, label: Label, facts: Dictionary, is_target:
 		return
 	bar.visible = false
 	if is_target and _valid_nonnegative_int(_payload, "damage_before"):
-		label.text = "损伤 %d" % int(_payload.get("damage_before"))
+		label.text = tr("损伤 %d", &"battle_stage") % int(_payload.get("damage_before"))
 	elif not str(facts.get("status", "")).is_empty():
 		label.text = tr(_status_text(str(facts.get("status"))), &"battle_status")
 	else:
@@ -604,7 +609,7 @@ func _show_state() -> void:
 			int(_hp_transition.get("after")), int(_hp_transition.get("max_hp"))
 		]
 	elif _valid_nonnegative_int(_payload, "damage_after"):
-		_target_state.text = "损伤 %d" % int(_payload.get("damage_after"))
+		_target_state.text = tr("损伤 %d", &"battle_stage") % int(_payload.get("damage_after"))
 	elif _is_fizzle:
 		_target_state.text = "目标失效"
 	elif _event_kind in ["military_monster_assault", "military_region_assault"]:

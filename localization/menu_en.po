@@ -6375,3 +6375,159 @@ msgstr "Local chapter progress saving is disabled in this dev session."
 
 msgid "当前开发模式未启用本地进度目录。"
 msgstr "Local chapter progress folder is disabled in this dev session."
+
+# Milestone 21: Live gameplay tooltips & combat stage localization
+msgid "%s资产：当前%d，可用%d，预留%d，上限%d，预计刷新%d，溢出风险：%s"
+msgstr "%s Assets: Current %d, Available %d, Reserved %d, Cap %d, Projected refresh +%d, Overflow risk: %s"
+
+msgid "是"
+msgstr "Yes"
+
+msgid "否"
+msgstr "No"
+
+msgid "可用资产 / 上限；黄色锁定槽为已预留资产"
+msgstr "Available assets / cap; amber locked pips are reserved"
+
+msgctxt "battle_stage"
+msgid "损伤 %d"
+msgstr "Damage %d"
+
+msgid "损伤 %d"
+msgstr "Damage %d"
+
+msgid "来袭攻击"
+msgstr "Incoming attack"
+
+msgctxt "table_region"
+msgid "未命名区域"
+msgstr "Unnamed Region"
+
+msgctxt "table_region"
+msgid "日照 ×2.0"
+msgstr "Sunlit ×2.0"
+
+msgctxt "table_region"
+msgid "暗面 ×1.0"
+msgstr "Dark side ×1.0"
+
+msgctxt "table_region"
+msgid "%s｜%s｜共享生命 %d｜警戒 %d%%｜产出 %s"
+msgstr "%s | %s | Shared HP %d | Alert %d%% | Yield %s"
+
+msgctxt "table_region"
+msgid "%s｜%s｜区域生命 %d/%d｜%s %d%%｜实际效率 ×%.2f｜产出 %s"
+msgstr "%s | %s | Region HP %d/%d | %s %d%% | Effective efficiency ×%.2f | Yield %s"
+
+msgctxt "table_region"
+msgid "%s｜%s｜尚无设施｜产出 %s"
+msgstr "%s | %s | No facilities | Yield %s"
+
+msgctxt "table_region"
+msgid "%s｜%s｜区域生命待同步｜产出 %s"
+msgstr "%s | %s | Region HP syncing | Yield %s"
+
+msgid "完整费用与目标；内容较长时可用滚轮继续阅读。确认按钮在下方。"
+msgstr "Full cost and target details; scroll for more. Confirm button is below."
+
+msgid "切换到上一个战斗观测窗"
+msgstr "Switch to previous combat observatory window"
+
+msgid "切换到下一个战斗观测窗"
+msgstr "Switch to next combat observatory window"
+
+msgid "恢复最近关闭的战斗观测窗"
+msgstr "Reopen the most recently closed combat observatory window"
+
+msgid "关闭当前战斗观测窗；战斗照常结算"
+msgstr "Close current combat observatory window; combat resolves normally"
+
+msgid "重开已关闭的战斗观测窗口；保留原战斗结果，不重新结算"
+msgstr "Reopen closed combat observatory windows; preserves results without re-resolving"
+
+msgid "打开菜单。对局中可继续游戏或返回主菜单。"
+msgstr "Open menu. Resume match or return to Main Menu."
+
+msgid "选择一个含敌方设施的地区，按固定总伤害预算攻击"
+msgstr "Select a region containing enemy facilities to assault with a fixed damage budget"
+
+msgid "选择一个公开敌方怪兽，攻击一次后撤离"
+msgstr "Select a revealed enemy monster to strike once and withdraw"
+
+msgid "返回完整星球总览"
+msgstr "Return to full planet overview"
+
+msgid "打开全屏星球地图"
+msgstr "Open fullscreen planet map"
+
+msgid "关闭全屏地图"
+msgstr "Close fullscreen map"
+
+msgid "选择要在地图上显示运输路径的商品。"
+msgstr "Choose a commodity to display its shipping routes on the map."
+
+msgid "主动选择商品后，仅显示当前或近期真实流量；候选路线不会上图。"
+msgstr "When a commodity is selected, only active or recent public cargo flow is shown."
+
+msgid "隐藏商路"
+msgstr "Hide routes"
+
+msgid "商路已隐藏"
+msgstr "Routes hidden"
+
+msgid "路线呈现已关闭；经济与物流继续运行。"
+msgstr "Route overlay is off; economy and logistics continue running."
+
+msgid "当前仅显示%s的实际或近期公开流量；隐藏不会影响经济结算。"
+msgstr "Showing only active or recent public flow for %s; hiding does not affect economy resolution."
+
+msgid "图层:%s"
+msgstr "Layer: %s"
+
+msgid "图层:全图"
+msgstr "Layer: All"
+
+msgid "当前地图图层焦点。"
+msgstr "Current map layer focus."
+
+msgid "显示全部公开地图信息。"
+msgstr "Show all public map information."
+
+msgid "全屏地图读图条: 保留当前图层, 商品, 选区和核心手势。"
+msgstr "Fullscreen map legend: shows current layer, commodity, selected region, and gestures."
+
+msgid "收起详细经济证据"
+msgstr "Hide Detailed Economy Rules"
+
+msgid "收起完整公开经济说明，回到摘要。"
+msgstr "Collapse full public economy details and return to the summary."
+
+msgid "展开完整公开经济说明；仪表板摘要保持在页面上方。"
+msgstr "Expand full public economy details while keeping the summary above."
+
+msgid "不根据卡名、类别或文案推测战术用途。"
+msgstr "Does not infer tactical usage from card names, types, or flavor text."
+
+msgid "缩略图速读：价格、等级、门槛和目标。"
+msgstr "Quick thumbnail readout: cost, rank, requirements, and target."
+
+msgid "图鉴只展示公开行动效果，不展示内部权重、随机签或预选目标。"
+msgstr "The bestiary shows public action effects only—never internal weights, RNG draws, or preselected targets."
+
+msgid "不改变开局设置，回到当前进行中的牌桌。"
+msgstr "Return to the active match without changing setup."
+
+msgid "本局开始时从未被占用的角色中随机分配，仍会公开显示，且全局不重复。"
+msgstr "Randomly assigned from unclaimed roles at match start; publicly revealed and unique per match."
+
+msgid "关闭消息"
+msgstr "Dismiss message"
+
+msgid "关闭玩家档案（Esc）"
+msgstr "Close player profile (Esc)"
+
+msgid "展开键盘目标备用列表"
+msgstr "Toggle keyboard target list"
+
+msgid "暂时无法显示这项信息。请返回后重试。"
+msgstr "Unable to display this information right now. Please go back and try again."

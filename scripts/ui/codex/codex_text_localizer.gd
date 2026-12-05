@@ -58,6 +58,7 @@ const EXACT_MAP := {
 	"获得方式与当前资源费用。": "Acquisition source and current asset cost.",
 	"查看目录归属、类别能力、来源与数值。": "Inspect catalog origin, class actions, source, and stats.",
 	"读法：获得方式 → 资源费用 → 类别能力 → 来源 → 数值": "Read order: Source → Asset Cost → Class Actions → Origin → Stats",
+	"不根据卡名、类别或文案推测战术用途。": "Does not infer tactical usage from card names, types, or flavor text.",
 	"目录归属与类别能力": "Catalog Origin & Class Actions",
 	"按当前卡牌定义和类别能力展示。": "Shown from current card definitions and class actions.",
 	"目录归属": "Catalog Origin",

@@ -12,6 +12,7 @@ signal district_double_pressed(index: int)
 
 var _region_index := -1
 var _compact_mode := false
+var _last_data: Dictionary = {}
 
 
 func _ready() -> void:
@@ -30,7 +31,21 @@ func _set_descendant_mouse_filter_ignore(node: Node) -> void:
 		_set_descendant_mouse_filter_ignore(child)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready() and not _last_data.is_empty():
+		configure(_last_data)
+
+
+func _localized_district_name(raw_name: String) -> String:
+	if raw_name.is_empty() or raw_name == "未命名区域":
+		return tr("未命名区域", &"table_region")
+	if raw_name.begins_with("区域 "):
+		return tr("区域 %s", &"public_action_feed") % raw_name.trim_prefix("区域 ")
+	return tr(raw_name)
+
+
 func configure(data: Dictionary) -> void:
+	_last_data = data.duplicate(true)
 	_region_index = int(data.get("index", -1))
 	var is_selected := bool(data.get("selected", false))
 	var is_legal_target := bool(data.get("legal_target", true))
@@ -111,10 +126,10 @@ func _configure_legacy_text(
 	if state_label != null:
 		state_label.text = (
 			tr("当前选区", &"table_region") if is_selected
-			else ("日照 ×2.0" if is_sunlit else "暗面 ×1.0")
+			else (tr("日照 ×2.0", &"table_region") if is_sunlit else tr("暗面 ×1.0", &"table_region"))
 		)
-	tooltip_text = "%s｜%s｜共享生命 %d｜警戒 %d%%｜产出 %s" % [
-		str(data.get("name", "未命名区域")),
+	tooltip_text = tr("%s｜%s｜共享生命 %d｜警戒 %d%%｜产出 %s", &"table_region") % [
+		_localized_district_name(str(data.get("name", "未命名区域"))),
 		terrain,
 		hp,
 		panic,
@@ -130,7 +145,7 @@ func _configure_region_integrity_text(
 	product_text: String
 ) -> void:
 	var prefix := tr("已选 · ", &"table_region") if is_selected else ""
-	var district_name := str(data.get("name", "未命名区域"))
+	var district_name := _localized_district_name(str(data.get("name", "未命名区域")))
 	if integrity_status == "known":
 		var current_hp := int(data.get("hp", 0))
 		var max_hp := int(data.get("max_hp", 0))
@@ -149,7 +164,7 @@ func _configure_region_integrity_text(
 				_integrity_bar(integrity_bp),
 				integrity_percent,
 			]
-		tooltip_text = "%s｜%s｜区域生命 %d/%d｜%s %d%%｜实际效率 ×%.2f｜产出 %s" % [
+		tooltip_text = tr("%s｜%s｜区域生命 %d/%d｜%s %d%%｜实际效率 ×%.2f｜产出 %s", &"table_region") % [
 			district_name,
 			terrain,
 			current_hp,
@@ -165,7 +180,7 @@ func _configure_region_integrity_text(
 	if integrity_status == "empty":
 		if state_label != null:
 			state_label.text = tr("尚无设施", &"table_region")
-		tooltip_text = "%s｜%s｜尚无设施｜产出 %s" % [
+		tooltip_text = tr("%s｜%s｜尚无设施｜产出 %s", &"table_region") % [
 			district_name,
 			terrain,
 			product_text,
@@ -173,7 +188,7 @@ func _configure_region_integrity_text(
 		return
 	if state_label != null:
 		state_label.text = prefix + tr("区域生命待同步", &"table_region")
-	tooltip_text = "%s｜%s｜区域生命待同步｜产出 %s" % [
+	tooltip_text = tr("%s｜%s｜区域生命待同步｜产出 %s", &"table_region") % [
 		district_name,
 		terrain,
 		product_text,

@@ -81,15 +81,15 @@ static func tooltip_text(
 	model: Dictionary
 ) -> String:
 	return (
-		"%s资产：当前%d，可用%d，预留%d，上限%d，预计刷新%d，溢出风险：%s"
+		TranslationServer.translate("%s资产：当前%d，可用%d，预留%d，上限%d，预计刷新%d，溢出风险：%s")
 		% [
-			display_name,
+			TranslationServer.translate(display_name),
 			int(model.get("current", 0)),
 			int(model.get("available", 0)),
 			int(model.get("reserved", 0)),
 			int(model.get("cap", ASSET_CAP)),
 			int(model.get("projected_refresh", 0)),
-			"是" if bool(model.get("overflow_risk", false)) else "否",
+			TranslationServer.translate("是") if bool(model.get("overflow_risk", false)) else TranslationServer.translate("否"),
 		]
 	)
 

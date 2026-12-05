@@ -379,6 +379,13 @@ func _build_pip(
 	return pip
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and not _display_name.is_empty():
+		var details := Presenter.tooltip_text(_display_name, _model)
+		tooltip_text = details
+		set_meta("accessibility_label", details)
+
+
 func _clear_children() -> void:
 	for child in get_children():
 		remove_child(child)

@@ -155,8 +155,8 @@ func _apply_trade(trade_variant: Variant) -> void:
 	trade_product_selector.tooltip_text = "主动选择商品后，仅显示当前或近期真实流量；候选路线不会上图。"
 	if _route_view_enabled and not _local_selected_trade_product_id.is_empty():
 		_apply_label(trade_status_label, {
-			"text": "⇄ %s" % _short_product(_local_selected_trade_product_id),
-			"tooltip": "当前仅显示%s的实际或近期公开流量；隐藏不会影响经济结算。" % _local_selected_trade_product_id,
+			"text": "⇄ %s" % tr(_short_product(_local_selected_trade_product_id)),
+			"tooltip": tr("当前仅显示%s的实际或近期公开流量；隐藏不会影响经济结算。") % tr(_local_selected_trade_product_id),
 		}, "⇄ 商路", "")
 	else:
 		_apply_label(trade_status_label, {
@@ -231,8 +231,8 @@ func selected_map_layer_status() -> Dictionary:
 		if str(entry.get("id", "")) != _selected_layer_id:
 			continue
 		return {
-			"text": "图层:%s" % str(entry.get("text", entry.get("label", _selected_layer_id))),
-			"tooltip": str(entry.get("tip", "当前地图图层焦点。")),
+			"text": tr("图层:%s") % tr(str(entry.get("text", entry.get("label", _selected_layer_id)))),
+			"tooltip": tr(str(entry.get("tip", "当前地图图层焦点。"))),
 		}
 	return {"text": "图层:全图", "tooltip": "显示全部公开地图信息。"}
 

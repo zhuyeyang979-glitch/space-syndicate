@@ -203,7 +203,7 @@ func _apply_data() -> void:
 		route_glyph_label.tooltip_text = tr("牌型：%s") % tr(display_type)
 	if route_glyph_badge != null:
 		route_glyph_badge.tooltip_text = tr("牌型：%s") % tr(display_type)
-	tooltip_text = "%s\n%s\n%s" % [card_name, display_type, effect_text]
+	tooltip_text = "%s\n%s\n%s" % [card_name, tr(display_type), effect_text]
 	art_label.text = _mini_status_text() if hand_mini else (_inspector_status_text() if inspector_full else _art_hint_for_type(card_type))
 	_apply_card_art(display_type, hand_mini)
 	if art_view != null:
