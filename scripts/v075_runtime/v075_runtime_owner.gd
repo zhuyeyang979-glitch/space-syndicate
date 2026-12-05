@@ -400,6 +400,7 @@ var _v075_submission_legal_actions_cache: Dictionary = {}
 var _v075_submission_card_cache: Dictionary = {}
 var _v075_ai_submission_asset_preview_cache: Dictionary = {}
 var _v075_filter_hand_reader: Callable
+var _v075_filter_asset_reader: Callable
 var _v076_ai_available_read_scope_enabled: bool = OS.get_environment("SPACE_SYNDICATE_EXPERIMENTAL_MAP_WORKER") == "1"
 var _v076_ai_available_read_scope: Dictionary = {}
 var _v076_ai_available_read_record: Dictionary = {}
@@ -4159,6 +4160,12 @@ func _v075_active_filter_hand(actor_id: String) -> Variant:
 	return null
 
 
+func _v075_active_filter_asset(actor_id: String) -> Variant:
+	if Thread.is_main_thread() and _v075_filter_asset_reader.is_valid():
+		return _v075_filter_asset_reader.call(actor_id)
+	return null
+
+
 func _auto_action_affordable(actor_id: String, option: Dictionary, queue: Array) -> bool:
 	var card_id := str(option.get("card_instance_id", ""))
 	var queue_ids: Array = []
@@ -4175,7 +4182,10 @@ func _auto_action_affordable(actor_id: String, option: Dictionary, queue: Array)
 	var available: Dictionary = {}
 	var facts: Variant = null
 	if share_facts:
-		available = _v076_ai_available_asset_view(actor_id).get("own_available_assets", {}) as Dictionary
+		var shared_asset_view: Variant = _v075_active_filter_asset(actor_id)
+		if not (shared_asset_view is Dictionary):
+			shared_asset_view = _v076_ai_available_asset_view(actor_id)
+		available = (shared_asset_view as Dictionary).get("own_available_assets", {}) as Dictionary
 		if _v075_complete_asset_projection(available):
 			facts = _v075_active_filter_hand(actor_id)
 			if facts == null:
@@ -13984,6 +13994,10 @@ func _auto_available_actions(
 	var deck_owner: Variant = _dbg_by_player.get(actor_id)
 	var hand: Array[Dictionary] = []
 	var previous_reader := _v075_filter_hand_reader
+	var asset_state_ref := _asset_state
+	var asset_revision := int(_asset_state.get("revision", -1))
+	var asset_view_cache: Array[Dictionary] = []
+	var previous_asset_reader := _v075_filter_asset_reader
 	_v075_filter_hand_reader = func(viewer: String) -> Variant:
 		if viewer != actor_id or not is_same(scan_cache, _v075_ai_submission_asset_preview_cache) \
 				or not is_same(deck_owner, _dbg_by_player.get(viewer)):
@@ -14000,8 +14014,19 @@ func _auto_available_actions(
 				_v076_ai_available_store_deck_projection(projection)
 			hand.append(projection.get("facts", {}) as Dictionary)
 		return hand[0]
+	_v075_filter_asset_reader = func(viewer: String) -> Variant:
+		if viewer != actor_id or not is_same(scan_cache, _v075_ai_submission_asset_preview_cache) \
+				or not is_same(asset_state_ref, _asset_state) \
+				or int(_asset_state.get("revision", -1)) != asset_revision:
+			return null
+		if _v076_ai_available_read_scope_enabled and not _v076_ai_available_scope_matches(viewer):
+			return null
+		if asset_view_cache.is_empty():
+			asset_view_cache.append(_v076_ai_available_asset_view(viewer))
+		return asset_view_cache[0]
 	var result := _v075_filter_available_actions(actor_id, queue, legal)
 	_v075_filter_hand_reader = previous_reader
+	_v075_filter_asset_reader = previous_asset_reader
 	return result
 
 

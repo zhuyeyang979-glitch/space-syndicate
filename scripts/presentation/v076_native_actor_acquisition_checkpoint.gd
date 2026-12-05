@@ -3,15 +3,15 @@ extends RefCounted
 # Private synchronous native acquisition specialization. Never an authority DTO,
 # a caller-issued certificate, or a replacement for the original full APIs.
 const SELF_PATH := "res://scripts/presentation/v076_native_actor_acquisition_checkpoint.gd"
-const SOURCE_DIGEST := "46E441B5E814796A189EBB212CC4E3E03FC243E85FB27473DD95A273106AF68F"
+const SOURCE_DIGEST := "66575A88E03F50482A47384D94F9383DEDAF18EAFBB0CE389B96699298C33FE9"
 const PORT_PATH := "res://scripts/v07_semantic/v07_track_acquisition_authority_port.gd"
 const PORT_SOURCE_SHA256 := "BCD344BBC47235E461838F57C66B14CC8258DF7F7FC3E8621A799E201E94FE86"
 const OWNER_PATH := "res://scripts/v073_runtime/v073_sample_runtime_owner.gd"
-const OWNER_SOURCE_SHA256 := "73FB4E32CE74663CF89B44731D5EE2E10295FB5C9476D22FF931283E0CBCE7AB"
+const OWNER_SOURCE_SHA256 := "581DB438012768CE43F419ECBE34399265385B0456FBFAEE02B4C11D50D19854"
 const CORE_PATH := "res://scripts/v07_semantic/v07_dbg_deck_core.gd"
 const CORE_SOURCE_SHA256 := "09A9FE7EF7ADA808EF281F235A248C279036CD532B7D3068501C50E4EA14E50E"
 const TRACK_PATH := "res://scripts/v07_semantic/v07_unified_card_track_core.gd"
-const TRACK_SOURCE_SHA256 := "1537FFD8EF9514FF28A50D32CE80976A5A73A55EF370289041DB7DCAC0A75D7D"
+const TRACK_SOURCE_SHA256 := "D0CE1DE5007E33494563B7918DB3F687DB023C945C1CCFA3D15D957DBC98FA38"
 const SHARED_TRACK_PATH := "res://scripts/v074/track/v074_shared_sushi_track_core.gd"
 const SHARED_TRACK_SOURCE_SHA256 := "9F96D2D6CCDEE44508709F5117E1988220F31EE5281AB6A5414F6591BE046CFB"
 
@@ -129,7 +129,7 @@ static func _eligible_native_participants(port: RefCounted, requirements: Array,
 			if seen_ids.has(instance_id):
 				return {}
 			seen_ids[instance_id] = true
-		for data: Variant in [cash.get("_reservations"), cash.get("_commits"), discard.get("_reservations"), discard.get("_commits"), core.get("_commodity_slot_reservations"), core.get("_commodity_slot_commit_receipts")]:
+		for data: Variant in [cash.get("_reservations"), cash.get("_commits"), cash.get("_applied_sale_receipts"), discard.get("_reservations"), discard.get("_commits"), core.get("_commodity_slot_reservations"), core.get("_commodity_slot_commit_receipts")]:
 			if not _closed_data(data, budget):
 				return {}
 		# Retain original health rejection for every unrelated delegate. Only its

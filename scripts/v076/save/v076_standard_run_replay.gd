@@ -139,6 +139,11 @@ func restore(flow: Node, record: Dictionary) -> Dictionary:
 	if reason.is_empty() and not str(owner.get("_v076_commodity_session")).begins_with("standard.placement."):
 		reason = "standard_restore_mode_mismatch"
 	var replay_start := Time.get_ticks_usec() if measure else 0
+	var was_coalesced := bool(owner.get("_projection_emit_coalesced"))
+	if reason.is_empty():
+		# Signals are blocked during private reconstruction, so intermediate local
+		# snapshots are never observed; publish one fresh complete snapshot at end.
+		owner.set("_projection_emit_coalesced", true)
 	var index := 0
 	var frame_started := Time.get_ticks_msec()
 	while reason.is_empty():
@@ -176,6 +181,8 @@ func restore(flow: Node, record: Dictionary) -> Dictionary:
 		var sub_tick: Dictionary = kernel.advance_elapsed_us(record.clock.remainder)
 		if sub_tick.get("accepted") != true or kernel.current_tick() != record.tick:
 			reason = "standard_restore_subtick_mismatch"
+	owner.set("_projection_emit_coalesced", was_coalesced)
+	owner.set("_projection_emit_pending", false)
 	var verify_start := Time.get_ticks_usec() if measure else 0
 	if reason.is_empty():
 		var actual := witness(flow)
