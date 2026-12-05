@@ -251,13 +251,22 @@ func _emit_compendium() -> void:
 
 func _style_button(button: Button, accent: Color, active: bool) -> void:
 	var fill := Color("#0b1220").lerp(accent, 0.18 if active else 0.08)
-	button.add_theme_stylebox_override("normal", _card_style(accent, fill, 1, 6))
-	button.add_theme_stylebox_override("hover", _card_style(accent.lightened(0.15), fill.lightened(0.10), 1, 6))
-	button.add_theme_stylebox_override("pressed", _card_style(accent.lightened(0.25), fill.darkened(0.08), 1, 6))
-	button.add_theme_stylebox_override("disabled", _card_style(Color("#475569"), Color("#0f172a"), 1, 6))
+	button.add_theme_stylebox_override("normal", _button_style(accent, fill, 1, 6))
+	button.add_theme_stylebox_override("hover", _button_style(accent.lightened(0.15), fill.lightened(0.10), 1, 6))
+	button.add_theme_stylebox_override("pressed", _button_style(accent.lightened(0.25), fill.darkened(0.08), 1, 6))
+	button.add_theme_stylebox_override("disabled", _button_style(Color("#475569"), Color("#0f172a"), 1, 6))
 	button.add_theme_color_override("font_color", Color("#f8fafc") if active else Color("#cbd5e1"))
 	button.add_theme_color_override("font_disabled_color", Color("#64748b"))
 	button.add_theme_font_size_override("font_size", 15 if active else 12)
+
+
+func _button_style(accent: Color, fill: Color, border_width: int, radius: int) -> StyleBoxFlat:
+	var style := _card_style(accent, fill, border_width, radius)
+	style.content_margin_left = 10.0
+	style.content_margin_right = 10.0
+	style.content_margin_top = 4.0
+	style.content_margin_bottom = 4.0
+	return style
 
 
 func _margin(left: int, top: int, right: int, bottom: int) -> MarginContainer:

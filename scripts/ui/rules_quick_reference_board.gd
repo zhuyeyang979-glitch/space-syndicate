@@ -95,13 +95,16 @@ func _add_chip(entry: Dictionary) -> void:
 	var accent := _dictionary_color(entry, "accent", Color("#bfdbfe"))
 	var chip := PanelContainer.new()
 	chip.name = "RulesQuickReferenceChip"
-	chip.custom_minimum_size = Vector2(clampf(float(text.length()) * 12.0 + 24.0, 54.0, 190.0), 22)
+	var display_text := tr(text)
+	var chip_font := get_theme_font("font")
+	var text_w := chip_font.get_string_size(display_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x if chip_font != null else float(display_text.length()) * 8.0
+	chip.custom_minimum_size = Vector2(clampf(ceilf(text_w) + 20.0, 64.0, 340.0), 24)
 	chip.tooltip_text = str(entry.get("tooltip", ""))
 	chip.add_theme_stylebox_override("panel", _card_style(accent, Color("#020617").lerp(accent, 0.16), 1, 8))
 	chip_rail.add_child(chip)
-	var margin := _margin(7, 2, 7, 2)
+	var margin := _margin(9, 2, 9, 2)
 	chip.add_child(margin)
-	var label := _label(_short_text(text, 18), 9, accent.lightened(0.16))
+	var label := _label(text, 10, accent.lightened(0.16))
 	label.name = "RulesQuickReferenceChipLabel"
 	label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	label.clip_text = true
@@ -141,12 +144,13 @@ func _add_keyword_chip(entry: Dictionary) -> void:
 	text_box.name = "RulesQuickReferenceKeywordText"
 	text_box.add_theme_constant_override("separation", 1)
 	row.add_child(text_box)
-	var title := _label(_short_text(label_text, 8), 9, Color("#f8fafc"))
+	var title := _label(label_text, 9, Color("#f8fafc"))
 	title.name = "RulesQuickReferenceKeywordLabel"
 	title.tooltip_text = body_text
 	text_box.add_child(title)
-	var body := _label(_short_text(body_text, 15), 8, Color("#94a3b8"))
+	var body := _label(body_text, 8, Color("#94a3b8"))
 	body.name = "RulesQuickReferenceKeywordBody"
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.tooltip_text = body_text
 	text_box.add_child(body)
 
@@ -165,18 +169,18 @@ func _add_kpi_card(entry: Dictionary) -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	margin.add_child(box)
-	var title := _label(str(entry.get("title", "")), 10, accent.lightened(0.16))
+	var title := _label(str(entry.get("title", "")), 11, accent.lightened(0.16))
 	title.name = "RulesQuickReferenceKpiTitle"
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(title)
 	var body_text := str(entry.get("body", ""))
-	var body := _label(_short_text(body_text, 34), 10, Color("#f8fafc"))
+	var body := _label(body_text, 11, Color("#f8fafc"))
 	body.name = "RulesQuickReferenceKpiBody"
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.tooltip_text = body_text
 	box.add_child(body)
 	var meta_text := str(entry.get("meta", ""))
-	var meta := _label(_short_text(meta_text, 28), 8, Color("#94a3b8"))
+	var meta := _label(meta_text, 10, Color("#94a3b8"))
 	meta.name = "RulesQuickReferenceKpiMeta"
 	meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	meta.tooltip_text = str(entry.get("tooltip", meta_text))
@@ -191,7 +195,7 @@ func _add_module_card(entry: Dictionary) -> void:
 	card.name = "RulesQuickReferenceModuleCard"
 	card.custom_minimum_size = Vector2(0, 112)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.tooltip_text = "%s\n%s" % [body_text, meta_text]
+	card.tooltip_text = "%s\n%s" % [tr(body_text), tr(meta_text)]
 	card.add_theme_stylebox_override("panel", _card_style(accent, Color("#020617").lerp(accent, 0.09), 1, 8))
 	module_grid.add_child(card)
 	var margin := _margin(10, 8, 10, 8)
@@ -199,16 +203,16 @@ func _add_module_card(entry: Dictionary) -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	margin.add_child(box)
-	var title := _label(str(entry.get("title", "")), 11, accent.lightened(0.16))
+	var title := _label(str(entry.get("title", "")), 12, accent.lightened(0.16))
 	title.name = "RulesQuickReferenceModuleTitle"
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(title)
-	var body := _label(_short_text(body_text, 34), 9, Color("#f8fafc"))
+	var body := _label(body_text, 11, Color("#f8fafc"))
 	body.name = "RulesQuickReferenceModuleBody"
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.tooltip_text = body_text
 	box.add_child(body)
-	var meta := _label(_short_text(meta_text, 28), 8, Color("#94a3b8"))
+	var meta := _label(meta_text, 10, Color("#94a3b8"))
 	meta.name = "RulesQuickReferenceModuleMeta"
 	meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	meta.tooltip_text = meta_text

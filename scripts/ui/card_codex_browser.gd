@@ -8,6 +8,7 @@ signal card_detail_requested(card_name: String)
 
 const CardCodexFilterChipScene := preload("res://scenes/ui/codex/CardCodexFilterChip.tscn")
 const CardCodexThumbnailCardScene := preload("res://scenes/ui/codex/CardCodexThumbnailCard.tscn")
+const CodexTextLocalizerScript := preload("res://scripts/ui/codex/codex_text_localizer.gd")
 
 @onready var category_rail: PanelContainer = %CardCodexCategoryRail
 @onready var category_legend: Label = %CardCodexCategoryLegend
@@ -41,7 +42,7 @@ func set_browser(data: Dictionary) -> void:
 	previous_button.disabled = bool(data.get("previous_disabled", false))
 	next_button.text = str(data.get("next_text", "缩略图下一页"))
 	next_button.disabled = bool(data.get("next_disabled", false))
-	page_label.text = str(data.get("page_text", ""))
+	page_label.text = CodexTextLocalizerScript.localize_text(str(data.get("page_text", "")))
 	_render_filters(data.get("filters", []))
 	_render_cards(data.get("cards", []))
 	set_preview(data.get("preview", {}))
@@ -51,8 +52,8 @@ func set_preview(data_variant: Variant) -> void:
 	if not (data_variant is Dictionary):
 		return
 	var data := data_variant as Dictionary
-	var title_text := str(data.get("title", ""))
-	var body_text := str(data.get("body", ""))
+	var title_text := CodexTextLocalizerScript.localize_text(str(data.get("title", "")))
+	var body_text := CodexTextLocalizerScript.localize_text(str(data.get("body", "")))
 	if title_text.strip_edges() == "" and body_text.strip_edges() == "":
 		return
 	var accent := _dictionary_color(data, "accent", Color("#38bdf8"))
@@ -199,10 +200,10 @@ func _style_shell() -> void:
 
 
 func _style_button(button: Button, accent: Color) -> void:
-	button.add_theme_stylebox_override("normal", _card_style(accent, Color("#0b1220").lerp(accent, 0.10), 1, 8))
-	button.add_theme_stylebox_override("hover", _card_style(accent.lightened(0.18), Color("#0b1220").lerp(accent, 0.18), 1, 8))
-	button.add_theme_stylebox_override("pressed", _card_style(accent.lightened(0.28), Color("#020617").lerp(accent, 0.24), 1, 8))
-	button.add_theme_stylebox_override("disabled", _card_style(Color("#334155"), Color("#020617"), 1, 8))
+	button.add_theme_stylebox_override("normal", _button_style(accent, Color("#0b1220").lerp(accent, 0.10), 1, 8))
+	button.add_theme_stylebox_override("hover", _button_style(accent.lightened(0.18), Color("#0b1220").lerp(accent, 0.18), 1, 8))
+	button.add_theme_stylebox_override("pressed", _button_style(accent.lightened(0.28), Color("#020617").lerp(accent, 0.24), 1, 8))
+	button.add_theme_stylebox_override("disabled", _button_style(Color("#334155"), Color("#020617"), 1, 8))
 	button.add_theme_color_override("font_color", Color("#f8fafc"))
 	button.add_theme_color_override("font_disabled_color", Color("#64748b"))
 	button.add_theme_font_size_override("font_size", 13)
@@ -223,6 +224,15 @@ func _margin(left: int, top: int, right: int, bottom: int) -> MarginContainer:
 	margin.add_theme_constant_override("margin_right", right)
 	margin.add_theme_constant_override("margin_bottom", bottom)
 	return margin
+
+
+func _button_style(accent: Color, fill: Color, border_width: int, radius: int) -> StyleBoxFlat:
+	var style := _card_style(accent, fill, border_width, radius)
+	style.content_margin_left = 10.0
+	style.content_margin_right = 10.0
+	style.content_margin_top = 4.0
+	style.content_margin_bottom = 4.0
+	return style
 
 
 func _card_style(accent: Color, fill: Color, border_width: int, radius: int) -> StyleBoxFlat:

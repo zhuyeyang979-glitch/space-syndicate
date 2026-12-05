@@ -25,3 +25,15 @@ msgstr "暂停"
 
 msgid "Resume"
 msgstr "继续"
+
+msgid "Third-Party Assets"
+msgstr "第三方素材"
+
+msgid "Licenses"
+msgstr "许可证"
+
+msgid "Music"
+msgstr "音乐"
+
+msgid "Fonts"
+msgstr "字体"

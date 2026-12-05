@@ -75,7 +75,7 @@ func set_navigation(data: Dictionary) -> void:
 		var accent := _entry_color(entry, "accent", Color("#38bdf8"))
 		button.text = label
 		button.disabled = bool(entry.get("disabled", false)) or action_id == _active_id
-		button.tooltip_text = "当前页面：%s。可用其他快捷按钮跳到别的分支。" % label if action_id == _active_id else tooltip
+		button.tooltip_text = (tr("当前页面：%s。可用其他快捷按钮跳到别的分支。") % tr(label)) if action_id == _active_id else tooltip
 		button.custom_minimum_size = Vector2(88, 32)
 		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		_style_button(button, accent, action_id == _active_id)

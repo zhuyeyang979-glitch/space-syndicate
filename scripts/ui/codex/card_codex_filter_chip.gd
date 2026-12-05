@@ -1,6 +1,8 @@
 extends Button
 class_name SpaceSyndicateCardCodexFilterChip
 
+const CodexTextLocalizerScript := preload("res://scripts/ui/codex/codex_text_localizer.gd")
+
 signal filter_selected(filter_id: String)
 
 var _filter_id := ""
@@ -14,7 +16,7 @@ func _ready() -> void:
 func set_filter(data: Dictionary) -> void:
 	_filter_id = str(data.get("id", ""))
 	text = str(data.get("text", _filter_id))
-	tooltip_text = str(data.get("tooltip", text))
+	tooltip_text = CodexTextLocalizerScript.localize_text(str(data.get("tooltip", text)))
 	toggle_mode = true
 	button_pressed = bool(data.get("active", false))
 	disabled = bool(data.get("disabled", false))
@@ -48,6 +50,10 @@ func _card_style(accent: Color, fill: Color, border_width: int, radius: int) -> 
 	style.border_color = accent
 	style.set_border_width_all(border_width)
 	style.set_corner_radius_all(radius)
+	style.content_margin_left = 10.0
+	style.content_margin_right = 10.0
+	style.content_margin_top = 4.0
+	style.content_margin_bottom = 4.0
 	return style
 
 

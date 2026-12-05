@@ -1,6 +1,8 @@
 extends PanelContainer
 class_name SpaceSyndicateCardCodexThumbnailCard
 
+const CodexTextLocalizerScript := preload("res://scripts/ui/codex/codex_text_localizer.gd")
+
 signal preview_requested(card_name: String)
 signal detail_requested(card_name: String)
 
@@ -32,10 +34,10 @@ func set_card(data: Dictionary) -> void:
 	var selected := bool(data.get("selected", false))
 	custom_minimum_size = Vector2(168, 236)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tooltip_text = str(data.get("tooltip", ""))
+	tooltip_text = CodexTextLocalizerScript.localize_text(str(data.get("tooltip", "")))
 	add_theme_stylebox_override("panel", _card_style(Color("#fef3c7") if selected else accent, Color("#0b1120").lerp(accent, 0.14), 2 if selected else 1, 8))
-	title_label.text = str(data.get("title", _card_name))
-	title_label.tooltip_text = str(data.get("title_tooltip", title_label.text))
+	title_label.text = CodexTextLocalizerScript.localize_text(str(data.get("title", _card_name)))
+	title_label.tooltip_text = CodexTextLocalizerScript.localize_text(str(data.get("title_tooltip", title_label.text)))
 	art_panel.add_theme_stylebox_override("panel", _card_style(accent, Color("#020617").lerp(accent, 0.20), 1, 8))
 	art_panel.set_meta("card_codex_thumbnail_uses_shared_art_view", true)
 	var illustration_active := false
@@ -62,12 +64,12 @@ func set_card(data: Dictionary) -> void:
 	_ignore_decoration_input(self)
 	set_meta("external_illustration_active", illustration_active)
 	set_meta("illustration_fallback_active", not illustration_active)
-	route_label.text = str(data.get("route", ""))
+	route_label.text = CodexTextLocalizerScript.localize_text(str(data.get("route", "")))
 	route_label.add_theme_color_override("font_color", accent.lightened(0.18))
-	route_label.tooltip_text = str(data.get("route_tooltip", ""))
-	effect_label.text = str(data.get("effect", ""))
-	effect_label.tooltip_text = str(data.get("effect_tooltip", ""))
-	hint_label.text = str(data.get("hint", "Hover preview | double-click detail"))
+	route_label.tooltip_text = CodexTextLocalizerScript.localize_text(str(data.get("route_tooltip", "")))
+	effect_label.text = CodexTextLocalizerScript.localize_text(str(data.get("effect", "")))
+	effect_label.tooltip_text = CodexTextLocalizerScript.localize_text(str(data.get("effect_tooltip", "")))
+	hint_label.text = CodexTextLocalizerScript.localize_text(str(data.get("hint", "Hover preview | double-click detail")))
 
 
 func _ignore_decoration_input(parent: Node) -> void:
@@ -106,7 +108,7 @@ func _add_chip(entry: Dictionary) -> void:
 	var accent := _dictionary_color(entry, "accent", Color("#94a3b8"))
 	var chip := PanelContainer.new()
 	chip.name = "CardCodexThumbnailChip"
-	chip.tooltip_text = str(entry.get("tooltip", ""))
+	chip.tooltip_text = CodexTextLocalizerScript.localize_text(str(entry.get("tooltip", "")))
 	chip.add_theme_stylebox_override("panel", _card_style(accent, Color("#020617").lerp(accent, 0.16), 1, 8))
 	chip_rail.add_child(chip)
 	var margin := MarginContainer.new()

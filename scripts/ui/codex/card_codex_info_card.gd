@@ -1,6 +1,8 @@
 extends PanelContainer
 class_name SpaceSyndicateCardCodexInfoCard
 
+const CodexTextLocalizerScript := preload("res://scripts/ui/codex/codex_text_localizer.gd")
+
 @onready var tick: ColorRect = %CardCodexAttributeColorTick
 @onready var title_label: Label = %CardCodexInfoCardTitle
 @onready var body_label: Label = %CardCodexInfoCardBody
@@ -11,18 +13,18 @@ func set_info(data: Dictionary, node_name: String = "CardCodexInfoCard") -> void
 	name = node_name
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var accent := _dictionary_color(data, "accent", Color("#38bdf8"))
-	tooltip_text = str(data.get("tooltip", data.get("meta", "")))
+	tooltip_text = CodexTextLocalizerScript.localize_text(str(data.get("tooltip", data.get("meta", ""))))
 	set_meta("card_codex_patterned_attribute", true)
 	add_theme_stylebox_override("panel", _card_style(accent, Color("#020617").lerp(accent, 0.10), 1, 8))
 	tick.color = accent.lightened(0.12)
 	title_label.name = "%sTitle" % node_name
-	title_label.text = str(data.get("title", ""))
+	title_label.text = CodexTextLocalizerScript.localize_text(str(data.get("title", "")))
 	title_label.add_theme_color_override("font_color", accent.lightened(0.18))
 	body_label.name = "%sBody" % node_name
-	body_label.text = str(data.get("body", ""))
-	body_label.tooltip_text = str(data.get("body_tooltip", body_label.text))
+	body_label.text = CodexTextLocalizerScript.localize_text(str(data.get("body", "")))
+	body_label.tooltip_text = CodexTextLocalizerScript.localize_text(str(data.get("body_tooltip", body_label.text)))
 	meta_label.name = "%sMeta" % node_name
-	meta_label.text = str(data.get("meta", ""))
+	meta_label.text = CodexTextLocalizerScript.localize_text(str(data.get("meta", "")))
 	meta_label.visible = meta_label.text != ""
 
 

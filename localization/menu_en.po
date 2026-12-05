@@ -4502,3 +4502,480 @@ msgstr "Free build · %s\nTarget: %s"
 msgctxt "compact_starter_card"
 msgid "起始"
 msgstr "Starter"
+
+msgid "待命"
+msgstr "Standby"
+
+msgid "普通牌 + 商品牌"
+msgstr "Standard + Commodity Cards"
+
+msgid "主动合成"
+msgstr "Merge Cards"
+
+msgid "操作已受理。"
+msgstr "Ready."
+
+msgid "手牌 0/5"
+msgstr "Hand 0/5"
+
+msgid "商品 0/5"
+msgstr "Goods 0/5"
+
+msgid "在牌轨按 H 到手牌，Shift+F10 看全文。\n点击手牌选择行动。 拖牌时，在「拖到这里出牌」处松手。"
+msgstr "Press H from the track for your hand, or Shift+F10 for card details.\nClick a card to choose an action, or drag it to the play zone."
+
+msgid "确认"
+msgstr "Confirm"
+
+msgid "第三方素材、许可证、音乐与字体。"
+msgstr "Third-party assets, licenses, music, and fonts."
+
+msgid "开局"
+msgstr "Setup"
+
+msgid "局势"
+msgstr "Standings"
+
+msgid "经济"
+msgstr "Economy"
+
+msgid "情报"
+msgstr "Intel"
+
+msgid "规则"
+msgstr "Rules"
+
+msgid "图鉴"
+msgstr "Library"
+
+msgid "进入开局配置。"
+msgstr "Open game setup."
+
+msgid "当前对局进行中，请先继续牌桌。"
+msgstr "A match is in progress. Return to the table to continue."
+
+msgid "查看局势排名。"
+msgstr "View current standings."
+
+msgid "查看经济总览。"
+msgstr "View economy overview."
+
+msgid "查看情报档案。"
+msgstr "View intelligence ledger."
+
+msgid "查看当前规则。"
+msgstr "View current rules."
+
+msgid "查看资料库。"
+msgstr "Open the card library."
+
+msgid "当前页面：%s。可用其他快捷按钮跳到别的分支。"
+msgstr "Current page: %s. Use another button to switch sections."
+
+msgid "游戏规则｜返回上级"
+msgstr "Rules · Back"
+
+msgid "当前牌桌规则速览。"
+msgstr "Quick reference for the current table."
+
+msgid "规则速查板"
+msgstr "Rules Quick Reference"
+
+msgid "规则速查板：先看目标、流程、隐私边界和模块卡，再读正文细则。"
+msgstr "Rules Quick Reference: review goals, flow, privacy boundaries, and table modules."
+
+msgid "3分钟层的规则页通道；主桌不常驻长规则，完整解释只放在规则页。"
+msgstr "Quick rules overview; full rules live here so the main board stays clean."
+
+msgid "卡面符号｜看手牌先认这些"
+msgstr "Card Symbols · Quick Legend"
+
+msgid "牌桌模块｜先扫卡，再读正文"
+msgstr "Table Modules · Quick Scan"
+
+msgid "规则正文只放在本页；主桌只保留行动短句。"
+msgstr "Detailed rules stay on this page; the main board shows short action prompts."
+
+msgid "标准局规则速览"
+msgstr "Standard Match Rules"
+
+msgid "标准局的提交、公共进度与终局排名。"
+msgstr "Planning, shared progress, and final standings for a Standard match."
+
+msgid "设施行动推动全桌进度。结算时分别比较各席的设施与资产。"
+msgstr "Facility actions advance table progress. Final standings compare facilities, then assets."
+
+msgid "公共进度目标＝席位数 × 2"
+msgstr "Shared Progress Target = Seats × 2"
+
+msgid "标准局可选 3–8 席。三席目标为 6，四席为 8，八席为 16。"
+msgstr "Standard matches support 3–8 seats: target 6 (3 seats), 8 (4 seats), or 16 (8 seats)."
+
+msgid "首个大轮的批次数＝席位数"
+msgstr "First Full Round = 1 Batch per Seat"
+
+msgid "四席至少完成四批，八席至少完成八批。"
+msgstr "A 4-seat game plays at least 4 batches; an 8-seat game plays at least 8."
+
+msgid "怎样进入终局？"
+msgstr "How does the match end?"
+
+msgid "全桌每成功结算一次设施行动，公共进度加 1。"
+msgstr "Every resolved facility action adds +1 to shared table progress."
+
+msgid "达到目标且完成首个大轮，维护结束并结清剩余行动后结算。"
+msgstr "Once the target is met and the first full round finishes, upkeep and remaining actions resolve before final scoring."
+
+msgid "怎样排名"
+msgstr "How are standings ranked?"
+
+msgid "先比设施数，再比六色总资产，两项都以多者优先。"
+msgstr "Most facilities ranks first, then highest total assets across all six industries."
+
+msgid "两项都相同，按公开席位顺序决定名次。"
+msgstr "Ties in both are broken by public seat order."
+
+msgid "提交阶段可以做什么"
+msgstr "What can you do during Planning?"
+
+msgid "出一张设施牌"
+msgstr "Play a Facility Card"
+
+msgid "选一张设施手牌，在地图上选定合法目标，再确认行动。"
+msgstr "Select a facility card from your hand, pick a valid region on the planet, and confirm."
+
+msgid "准备好后点击「锁定提交」。"
+msgstr "Click Lock In when you are ready."
+
+msgid "调整补牌颜色"
+msgstr "Adjust Supply Weight"
+
+msgid "在公开决策中选两种不同颜色，提议上调、下调下个周期的补牌比重。"
+msgstr "Choose two different industries to vote one up and one down for the next supply cycle."
+
+msgid "截止前可以改选，揭示时以最后一次有效选择为准。"
+msgstr "You may revise your choice before lock-in; your final valid choice counts on reveal."
+
+msgid "行动结算后进入维护，准备好后点击「完成维护」。"
+msgstr "After actions resolve, review upkeep and click Finish Maintenance when ready."
+
+msgid "v0.6 牌桌规则速览"
+msgstr "v0.6 Tabletop Rules Overview"
+
+msgid "只呈现 v0.6 已裁决的公开规则，不读取世界状态、玩家手牌或准确现金。"
+msgstr "Shows finalized public v0.6 rules only; reads no world state, hands, or private cash."
+
+msgid "v0.6 规则速查：动态胜利、日照牌市、自愿召唤、合并、破产与已退役旧规则。"
+msgstr "v0.6 rules quick reference: dynamic victory, sunlit market, voluntary summons, merging, bankruptcy, and retired rules."
+
+msgid "控制≥30%｜前 K 区"
+msgstr "Control ≥30% · Top K Regions"
+
+msgid "10秒保持｜120秒审计"
+msgstr "Hold 10s · 120s Public Audit"
+
+msgid "现金<0｜立即破产"
+msgstr "Cash < 0 · Immediate Bankruptcy"
+
+msgid "主动合并｜满手例外"
+msgstr "Manual Merge · Full-Hand Exception"
+
+msgid "召唤自愿｜经营不停"
+msgstr "Voluntary Summon · Economy Active"
+
+msgid "120秒自转｜5秒锁价"
+msgstr "120s Rotation · 5s Price Lock"
+
+msgid "区域怎样算控制？"
+msgstr "How is a region controlled?"
+
+msgid "自有商品 GDP>0，且占区域商品 GDP 至少 30%。"
+msgstr "Your commodity GDP must be > 0 and at least 30% of the region's commodity GDP."
+
+msgid "设施租金不计入控制 GDP。"
+msgstr "Facility rent does not count toward control GDP."
+
+msgid "控制至少 K 个存续区域，前 K 区自有商品 GDP 达到动态门槛。"
+msgstr "Control at least K surviving regions whose combined commodity GDP meets the dynamic threshold."
+
+msgid "两项同时保持 10 秒。"
+msgstr "Hold both conditions continuously for 10 seconds."
+
+msgid "审计怎样结算？"
+msgstr "How does the audit resolve?"
+
+msgid "公开审计持续 120 秒，门槛继续随存续区域变化。"
+msgstr "The public audit runs for 120 seconds while thresholds continue adapting to surviving regions."
+
+msgid "终点仍达标才参与比较。"
+msgstr "Only players still meeting the threshold at the end compete for victory."
+
+msgid "现金为 0 会出局吗？"
+msgstr "Does 0 cash eliminate you?"
+
+msgid "不会。准确现金小于 0 才立即破产。"
+msgstr "No. You only go bankrupt immediately if exact cash drops below 0."
+
+msgid "现金为 0 不能进行现金购买。"
+msgstr "At 0 cash you simply cannot make cash purchases."
+
+msgid "普通牌从哪里买？"
+msgstr "Where do you buy standard cards?"
+
+msgid "全局可查看；来源区域中心受光时才可购买。"
+msgstr "Visible globally, but purchasable only while the source region's center is in daylight."
+
+msgid "无怪 1x｜同区每只 +1｜相邻每只 +0.5｜最高 5x。"
+msgstr "No monsters 1x · +1 same region · +0.5 adjacent · max 5x."
+
+msgid "怎样升级手牌？"
+msgstr "How do you upgrade cards?"
+
+msgid "两张同名同级普通卡由玩家主动合并，I→II→III→IV。"
+msgstr "Manually merge two identical cards of the same rank: I → II → III → IV."
+
+msgid "IV 为上限。"
+msgstr "Rank IV is the maximum."
+
+msgid "何时自动合并？"
+msgstr "When does auto-merge trigger?"
+
+msgid "只有手牌已满 5 张，领取合法同名可升级商品牌时自动一次。"
+msgstr "Only when your 5-card hand is full and you claim a matching upgradeable commodity card."
+
+msgid "无合法目标或目标 IV 级则领取失败。"
+msgstr "If no legal merge target exists (or it is Rank IV), the claim fails."
+
+msgid "哪些旧规则已退役？"
+msgstr "Which legacy rules are retired?"
+
+msgid "旧项目合约签拒链、商路牌与抽象路线损伤不再使用。"
+msgstr "Legacy project contracts, route cards, and abstract route damage are retired."
+
+msgid "不得作为 v0.6 新开发依据。"
+msgstr "No longer used in active gameplay."
+
+msgid "v0.6 数值｜先认这些边界"
+msgstr "v0.6 Key Numbers & Boundaries"
+
+msgid "区域控制"
+msgstr "Region Control"
+
+msgid "自有商品 GDP 占比下限"
+msgstr "Min commodity GDP share"
+
+msgid "动态区数"
+msgstr "Dynamic Regions"
+
+msgid "按存续区域数实时计算"
+msgstr "Scales with surviving regions"
+
+msgid "资格保持"
+msgstr "Hold Timer"
+
+msgid "达标后连续保持时间"
+msgstr "Continuous hold to qualify"
+
+msgid "公开审计"
+msgstr "Public Audit"
+
+msgid "终局审计持续时间"
+msgstr "Endgame audit duration"
+
+msgid "破产线"
+msgstr "Bankruptcy"
+
+msgid "现金等于 0 仍在局"
+msgstr "0 cash stays in play"
+
+msgid "同名同级合成下一等级"
+msgstr "Merge identical pair"
+
+msgid "满手例外"
+msgstr "Full Hand"
+
+msgid "合法商品领取才自动一次"
+msgstr "Auto-merge on legal claim"
+
+msgid "日照牌市"
+msgstr "Sunlit Market"
+
+msgid "120秒轮换｜5秒锁价"
+msgstr "120s cycle · 5s lock"
+
+msgid "裁决边界｜展示层只解释，不计算"
+msgstr "Rule Boundaries · Reference Only"
+
+msgid "◎ 动态区域胜利"
+msgstr "◎ Dynamic Region Victory"
+
+msgid "存续区域决定 K 和总 GDP 门槛。"
+msgstr "Surviving regions set K and the total GDP threshold."
+
+msgid "废墟移出分母，重建后回归。"
+msgstr "Ruins leave the denominator until rebuilt."
+
+msgid "▥ 商品 GDP 控制"
+msgstr "▥ Commodity GDP Control"
+
+msgid "只统计玩家自己的商品 GDP。"
+msgstr "Counts only your own commodity GDP."
+
+msgid "占比至少 30%。"
+msgstr "At least 30% share required."
+
+msgid "⏳ 公开审计"
+msgstr "⏳ Public Audit"
+
+msgid "达标保持后进入 120 秒审计。"
+msgstr "Holding the threshold triggers a 120-second audit."
+
+msgid "终点仍达标才比较。"
+msgstr "Must still qualify when the timer ends."
+
+msgid "¥ 破产"
+msgstr "¥ Bankruptcy"
+
+msgid "准确现金小于 0 才破产。"
+msgstr "Bankruptcy triggers only below 0 exact cash."
+
+msgid "现金为 0 不会提前失败。"
+msgstr "0 cash does not eliminate you."
+
+msgid "▤ 日照动态市场"
+msgstr "▤ Sunlit Dynamic Market"
+
+msgid "日照区可买；全部存活怪兽按位置叠加抬价。"
+msgstr "Buy in daylight; living monsters raise local and adjacent prices."
+
+msgid "确认快照锁定资格和价格 5 秒；倍率最高 5x。"
+msgstr "Quote confirmation locks eligibility and price for 5s; max 5x."
+
+msgid "⇧ 主动合并"
+msgstr "⇧ Manual Merge"
+
+msgid "同名同级牌由玩家选择合并。"
+msgstr "Choose when to merge matching same-rank cards."
+
+msgid "两张合一张，最高 IV。"
+msgstr "Two merge into one, up to Rank IV."
+
+msgid "◇ 满手领取例外"
+msgstr "◇ Full-Hand Claim Exception"
+
+msgid "满 5 张领取合法同名商品牌才自动一次。"
+msgstr "Auto-merges once only when claiming a matching good at 5/5 hand."
+
+msgid "失败不弹卖牌或弃牌窗口。"
+msgstr "No forced sell or discard prompt on failure."
+
+msgid "× 退役旧链路"
+msgstr "× Retired Legacy Systems"
+
+msgid "旧项目合约与抽象路线损伤不再使用。"
+msgstr "Legacy contracts and abstract route damage are retired."
+
+msgid "旧 UI 和测试只能作为迁移对象。"
+msgstr "Kept only as migration history."
+
+msgid "静态公开规则｜不读取世界状态｜不复制任何玩家手牌、准确现金或隐藏归属。"
+msgstr "Static public rules · Reads no match state, private hands, exact cash, or hidden ownership."
+
+msgid "卡牌图鉴"
+msgstr "Card Library"
+
+msgid "资料大厅"
+msgstr "Compendium"
+
+msgid "公开卡牌目录"
+msgstr "Public Card Catalog"
+
+msgid "公开资料库｜浏览不会改变牌桌"
+msgstr "Public Library · Browsing does not affect your game"
+
+msgid "对手现金、手牌、隐藏归属和内部权重保持隐藏。"
+msgstr "Opponents' cash, hands, hidden owners, and internal weights stay private."
+
+msgid "上一个"
+msgstr "Previous"
+
+msgid "下一个"
+msgstr "Next"
+
+msgid "返回缩略图"
+msgstr "Back to Cards"
+
+msgid "缩略图上一页"
+msgstr "Prev Page"
+
+msgid "缩略图下一页"
+msgstr "Next Page"
+
+msgid "悬停预览｜双击详情"
+msgstr "Hover preview · Double-click details"
+
+msgid "牌型筛选"
+msgstr "Filter by Type"
+
+msgid "牌型筛选｜公开类别｜获取费用与打出费用分列"
+msgstr "Filter by Type · Public categories · Source & play costs shown separately"
+
+msgid "点筹码只看这一类牌；悬停卡牌看预览，双击进入详情。"
+msgstr "Click a chip to filter by card type. Hover to preview; double-click for details."
+
+msgid "卡牌缩略图：筛选、悬停预览、双击详情。"
+msgstr "Card browser: filter by type, hover to preview, or double-click for details."
+
+msgid "起始牌"
+msgstr "Starter"
+
+msgid "标准牌"
+msgstr "Standard"
+
+msgid "●□全部·300"
+msgstr "● All · 300"
+
+msgid "□全部·300"
+msgstr "All · 300"
+
+msgid "●□公共设施·84"
+msgstr "● Facilities · 84"
+
+msgid "□公共设施·84"
+msgstr "Facilities · 84"
+
+msgid "●□怪兽单位·144"
+msgstr "● Monsters · 144"
+
+msgid "□怪兽单位·144"
+msgstr "Monsters · 144"
+
+msgid "●□军队单位·72"
+msgstr "● Military · 72"
+
+msgid "□军队单位·72"
+msgstr "Military · 72"
+
+msgid "●▣公共设施·84"
+msgstr "● Facilities · 84"
+
+msgid "▣公共设施·84"
+msgstr "Facilities · 84"
+
+msgid "●怪怪兽单位·144"
+msgstr "● Monsters · 144"
+
+msgid "怪怪兽单位·144"
+msgstr "Monsters · 144"
+
+msgid "●◆军队单位·72"
+msgstr "● Military · 72"
+
+msgid "◆军队单位·72"
+msgstr "Military · 72"
+
+msgid "5张"
+msgstr "5"
+
+msgid "主动合并"
+msgstr "Manual Merge"

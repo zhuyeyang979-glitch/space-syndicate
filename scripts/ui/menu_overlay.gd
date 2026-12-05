@@ -1,6 +1,8 @@
 extends ColorRect
 class_name SpaceSyndicateMenuOverlay
 
+const CodexTextLocalizerScript := preload("res://scripts/ui/codex/codex_text_localizer.gd")
+
 signal continue_requested
 signal main_menu_requested
 signal catalog_step_requested(delta: int)
@@ -62,7 +64,8 @@ func present_menu_shell(data: Dictionary) -> void:
 	hint_label.text = str(data.get("hint", ""))
 	hint_panel.visible = bool(data.get("hint_visible", not root_table_menu)) and not compact_page
 	hint_panel.tooltip_text = hint_label.text
-	body_label.text = body_text
+	var rendered_body := CodexTextLocalizerScript.localize_text(body_text) if (title_text == "卡牌图鉴" or body_text.begins_with("卡牌图鉴｜") or body_text.begins_with("卡牌详情｜")) else body_text
+	body_label.text = rendered_body
 	_body_detail_available = title_text == "经济总览" and body_text.strip_edges() != "" and not root_table_menu
 	_body_detail_expanded = false
 	body_disclosure_button.visible = _body_detail_available
@@ -124,7 +127,8 @@ func present_codex_page(data: Dictionary) -> bool:
 
 
 func set_body_text(text: String, should_show: bool = true) -> void:
-	body_label.text = text
+	var rendered := CodexTextLocalizerScript.localize_text(text) if (text.begins_with("卡牌图鉴｜") or text.begins_with("卡牌详情｜")) else text
+	body_label.text = rendered
 	body_label.visible = should_show and text.strip_edges() != "" and (not _body_detail_available or _body_detail_expanded)
 
 
