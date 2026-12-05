@@ -3,6 +3,10 @@ extends Control
 class_name SpaceSyndicatePlanetMapEventEffect
 
 const CombatWindowGeometry := preload("res://scripts/ui/v076/v076_combat_window_focus_policy.gd")
+const TRAMPLE_PILL_PAD_X := 7.0
+const TRAMPLE_PILL_PAD_Y := 4.0
+const TRAMPLE_PILL_ICON_W := 12.0
+const TRAMPLE_PILL_ICON_GAP := 5.0
 
 var _drawn_trample_caption := Rect2()
 var _kind := "impact"
@@ -58,6 +62,8 @@ func configure(data: Dictionary) -> void:
 	_duration = _policy_duration(maxf(0.01, float(data.get("duration", 1.0))))
 	_life = clampf(float(data.get("life", _duration)), 0.0, _duration)
 	_effect_index = int(data.get("effect_index", -1))
+	_drawn_trample_caption = Rect2()
+	z_index = 2 if _motion_family == "monster_trample" and _effect_layer == "combat" else 0
 	name = "PlanetMapEventEffect_%s_%02d" % [_kind, max(0, _effect_index)]
 	set_process(not Engine.is_editor_hint())
 	queue_redraw()
@@ -80,6 +86,8 @@ func debug_snapshot() -> Dictionary:
 		"motion_family": _motion_family,
 		"effect_layer": _effect_layer,
 		"trample_caption_rect": _drawn_trample_caption,
+		"trample_pill_drawn": _drawn_trample_caption.has_area(),
+		"z_index": z_index,
 		"military_caption_rect": (
 			_military_caption_rect(get_theme_default_font(), get_theme_default_font_size())
 			if not _label.is_empty() and _motion_family in ["military_region_assault", "military_monster_assault"]
@@ -194,33 +202,59 @@ func _draw_local(alpha: float, progress: float) -> void:
 	_draw_card_style(alpha, progress)
 
 
+func _trample_crest_radius() -> float:
+	return clampf(_radius_px * 0.72, 16.0, 32.0)
+
+
+func _trample_crest_accent() -> Color:
+	return _accent.lerp(Color("#fb923c"), 0.35).lightened(0.18)
+
+
 func _draw_trample_stamp(alpha: float, progress: float) -> void:
 	# The stamp is pinned to the committed impact region, never to the travel route.
-	var radius := clampf(_radius_px * 0.65, 14.0, 30.0)
-	var backdrop := Color("#101521", alpha * 0.82)
-	var ink := _accent.lightened(0.48)
-	ink.a = alpha * 0.95
-	draw_circle(_position, radius * 0.69, backdrop, true)
-	draw_circle(_position + Vector2(0.0, radius * 0.14), radius * 0.24, ink, true)
+	var radius := _trample_crest_radius()
+	var crest_accent := _trample_crest_accent()
+	var outer_shadow := Color("#050810", clampf(0.38 + alpha * 0.54, 0.0, 0.92))
+	var inner_disk := Color("#160e19", clampf(0.45 + alpha * 0.50, 0.0, 0.95))
+	var rim := Color(crest_accent.r, crest_accent.g, crest_accent.b, clampf(0.46 + alpha * 0.52, 0.0, 0.98))
+	var paw_ink := Color("#fffbeb", clampf(0.40 + alpha * 0.58, 0.0, 0.98))
+	if not _reduced_motion and not _instant_test_mode:
+		# Primary local ground shock decays past the late capture window while staying regional.
+		var shock_phase := minf(progress * 2.15, 1.0)
+		var shock_alpha := (1.0 - shock_phase) * 0.92 * alpha
+		if shock_alpha > 0.01:
+			var spread := radius * (0.86 + shock_phase * 1.15)
+			var shock_shadow := Color("#050810", shock_alpha * 0.85)
+			var shock_color := Color(crest_accent.r, crest_accent.g, crest_accent.b, shock_alpha)
+			draw_arc(_position, spread, 0.0, TAU, 44, shock_shadow, 5.2, true)
+			draw_arc(_position, spread, 0.0, TAU, 44, shock_color, 2.6, true)
+			var spike_len := radius * (0.14 + 0.22 * (1.0 - shock_phase))
+			for i in range(6):
+				var ray := Vector2.from_angle(float(i) * TAU / 6.0 + 0.34)
+				var drift := _position + ray * spread
+				draw_line(drift, drift + ray * spike_len, shock_shadow, 4.2, true)
+				draw_line(drift, drift + ray * spike_len, shock_color, 2.0, true)
+		# Lingering segmented ground-impact brackets keep the trampled site readable in dense combat.
+		var bracket_alpha := alpha * 0.76
+		if bracket_alpha > 0.02:
+			var bracket_r := radius * 1.02
+			var bracket_shadow := Color("#050810", bracket_alpha * 0.85)
+			var bracket_color := Color(crest_accent.r, crest_accent.g, crest_accent.b, bracket_alpha)
+			for q in range(4):
+				var start_a := float(q) * (PI * 0.5) + 0.28
+				var end_a := start_a + 0.72
+				draw_arc(_position, bracket_r, start_a, end_a, 12, bracket_shadow, 4.0, true)
+				draw_arc(_position, bracket_r, start_a, end_a, 12, bracket_color, 1.8, true)
+	draw_circle(_position, radius * 0.86, outer_shadow, true)
+	draw_circle(_position, radius * 0.76, inner_disk, true)
+	draw_arc(_position, radius * 0.78, 0.0, TAU, 36, rim, 2.5, true)
+	draw_circle(_position + Vector2(0.0, radius * 0.16), radius * 0.27, paw_ink, true)
 	for finger in range(3):
 		var offset := float(finger - 1)
-		var toe := _position + Vector2(offset * radius * 0.28, -radius * (0.32 - absf(offset) * 0.08))
-		draw_circle(toe, radius * 0.115, ink, true)
-	if _reduced_motion or _instant_test_mode:
-		draw_arc(_position, radius * 0.69, 0.0, TAU, 32, ink, 1.4, true)
-		return
-	# A local shock fades out first; the footprint and existing damage label linger.
-	var shock_phase := minf(progress * 3.0, 1.0)
-	var shock := ink
-	shock.a *= (1.0 - shock_phase) * 0.74
-	if shock.a <= 0.0:
-		return
-	var spread := radius * (0.72 + shock_phase * 0.95)
-	draw_arc(_position, spread, 0.0, TAU, 42, shock, 1.8, true)
-	for i in range(6):
-		var ray := Vector2.from_angle(float(i) * TAU / 6.0 + 0.34)
-		var drift := _position + ray * spread
-		draw_line(drift, drift + ray * radius * (0.10 + 0.16 * (1.0 - shock_phase)), shock, 1.5, true)
+		var toe := _position + Vector2(offset * radius * 0.30, -radius * (0.28 - absf(offset) * 0.09))
+		draw_circle(toe, radius * 0.135, paw_ink, true)
+		var claw_dir := Vector2(offset * 0.32, -1.0).normalized()
+		draw_line(toe + claw_dir * (radius * 0.08), toe + claw_dir * (radius * 0.22), paw_ink, 2.0, true)
 
 
 func _draw_card_style(alpha: float, progress: float) -> void:
@@ -266,13 +300,18 @@ func _military_caption_rect(font: Font, font_size: int) -> Rect2:
 
 
 func _trample_caption_rect(font: Font, font_size: int) -> Rect2:
-	var extent := font.get_string_size(_label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	var text_extent := font.get_string_size(_label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	var pill_size := Vector2(
+		text_extent.x + TRAMPLE_PILL_PAD_X * 2.0 + TRAMPLE_PILL_ICON_W + TRAMPLE_PILL_ICON_GAP,
+		text_extent.y + TRAMPLE_PILL_PAD_Y * 2.0
+	)
 	var inset := Vector2(4.0, 4.0)
-	var limit := (size - extent - inset).max(inset)
-	var preferred := _position + Vector2(9.0, -20.0 - font.get_ascent(font_size))
-	var original := Rect2(preferred.clamp(inset, limit), extent)
+	var limit := (size - pill_size - inset).max(inset)
+	var crest_clear := _trample_crest_radius() * 0.96 + 4.0
+	var preferred := Vector2(_position.x - pill_size.x * 0.5, _position.y - crest_clear - pill_size.y)
+	var original := Rect2(preferred.clamp(inset, limit), pill_size)
 	var inverse := get_global_transform_with_canvas().affine_inverse()
-	var barriers: Array[Rect2] = [Rect2(_position - Vector2(4, 4), Vector2(8, 8))]
+	var barriers: Array[Rect2] = [Rect2(_position - Vector2.ONE * crest_clear, Vector2.ONE * (crest_clear * 2.0))]
 	for popup in get_viewport().get_embedded_subwindows():
 		if popup.visible and popup.is_embedded():
 			# Include the frame and text outline, in the same coordinates as _draw.
@@ -280,16 +319,25 @@ func _trample_caption_rect(font: Font, font_size: int) -> Rect2:
 			barriers.append(frame.grow(4.0))
 	var best := original
 	var least_overlap := INF
-	var candidates := [original.position, Vector2(_position.x - extent.x * 0.5, preferred.y)]
-	var below := _position.y + 12.0
-	candidates.append(Vector2(preferred.x, below))
+	var below := _position.y + crest_clear
+	var right_x := _position.x + crest_clear
+	var left_x := _position.x - crest_clear - pill_size.x
+	var mid_y := _position.y - pill_size.y * 0.5
+	var candidates := [
+		original.position,
+		Vector2(_position.x - pill_size.x * 0.5, below),
+		Vector2(right_x, mid_y),
+		Vector2(left_x, mid_y),
+		Vector2(right_x, preferred.y),
+		Vector2(left_x, preferred.y),
+	]
 	for frame in barriers:
-		candidates.append(Vector2(frame.position.x - extent.x, preferred.y))
+		candidates.append(Vector2(frame.position.x - pill_size.x, preferred.y))
 		candidates.append(Vector2(frame.end.x, preferred.y))
-		candidates.append(Vector2(frame.position.x - extent.x, below))
+		candidates.append(Vector2(frame.position.x - pill_size.x, below))
 		candidates.append(Vector2(frame.end.x, below))
 	for placement: Vector2 in candidates:
-		var candidate := Rect2(placement.clamp(inset, limit), extent)
+		var candidate := Rect2(placement.clamp(inset, limit), pill_size)
 		var overlap := 0.0
 		for frame in barriers:
 			overlap += candidate.intersection(frame).get_area()
@@ -318,12 +366,35 @@ func _draw_label(alpha: float) -> void:
 	if _motion_family == "monster_trample":
 		var font_size := get_theme_default_font_size()
 		_drawn_trample_caption = _trample_caption_rect(font, font_size)
+		var crest_accent := _trample_crest_accent()
+		var crest_edge := _trample_crest_radius() * 0.86
 		var nearest := _position.clamp(_drawn_trample_caption.position, _drawn_trample_caption.end)
-		if nearest.distance_to(_position) > 24.0:
-			draw_line(_position.move_toward(nearest, 8.0), nearest, label_color, 1.0, true)
-		var baseline := _drawn_trample_caption.position + Vector2(0.0, font.get_ascent(font_size))
-		draw_string_outline(font, baseline, _label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 3, Color(0.02, 0.04, 0.07, label_color.a))
-		draw_string(font, baseline, _label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, label_color)
+		if nearest.distance_to(_position) > crest_edge + 2.0:
+			var line_start := _position.move_toward(nearest, crest_edge)
+			draw_line(line_start, nearest, Color("#050810", clampf(0.45 + alpha * 0.45, 0.0, 0.90)), 3.6, true)
+			draw_line(line_start, nearest, Color(crest_accent.r, crest_accent.g, crest_accent.b, clampf(0.45 + alpha * 0.50, 0.0, 0.95)), 1.6, true)
+		var pill_style := StyleBoxFlat.new()
+		pill_style.bg_color = Color("#0b1120", clampf(0.48 + alpha * 0.47, 0.0, 0.95))
+		pill_style.border_color = Color(crest_accent.r, crest_accent.g, crest_accent.b, clampf(0.50 + alpha * 0.48, 0.0, 0.98))
+		pill_style.set_border_width_all(2)
+		pill_style.set_corner_radius_all(6)
+		pill_style.shadow_color = Color(0.0, 0.0, 0.0, clampf(alpha * 0.55, 0.0, 0.55))
+		pill_style.shadow_size = 3
+		draw_style_box(pill_style, _drawn_trample_caption)
+		var icon_center := Vector2(
+			_drawn_trample_caption.position.x + TRAMPLE_PILL_PAD_X + TRAMPLE_PILL_ICON_W * 0.5,
+			_drawn_trample_caption.position.y + _drawn_trample_caption.size.y * 0.5
+		)
+		var mini_ink := Color(crest_accent.lightened(0.35).r, crest_accent.lightened(0.35).g, crest_accent.lightened(0.35).b, clampf(0.46 + alpha * 0.52, 0.0, 0.98))
+		draw_circle(icon_center + Vector2(0.0, 1.5), 2.5, mini_ink, true)
+		for finger in range(3):
+			var offset := float(finger - 1)
+			draw_circle(icon_center + Vector2(offset * 3.1, -2.5 + absf(offset) * 0.9), 1.35, mini_ink, true)
+		var text_x := _drawn_trample_caption.position.x + TRAMPLE_PILL_PAD_X + TRAMPLE_PILL_ICON_W + TRAMPLE_PILL_ICON_GAP
+		var baseline := Vector2(text_x, _drawn_trample_caption.position.y + TRAMPLE_PILL_PAD_Y + font.get_ascent(font_size))
+		var pill_text_color := Color("#fffbeb", clampf(0.45 + alpha * 0.53, 0.0, 0.98))
+		draw_string_outline(font, baseline, _label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 2, Color(0.02, 0.04, 0.07, pill_text_color.a))
+		draw_string(font, baseline, _label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, pill_text_color)
 		return
 	draw_string(font, _position + Vector2(9.0, -20.0), _short_text(_label, 12), HORIZONTAL_ALIGNMENT_LEFT, 96.0, 11, label_color)
 
