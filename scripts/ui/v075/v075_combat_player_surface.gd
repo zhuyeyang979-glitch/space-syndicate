@@ -2310,11 +2310,11 @@ func _refresh_combat_observatory_header() -> void:
 		pending_count += int(bool(record.get("animation_pending", false)))
 	var window_count := _combat_observatory_windows.size()
 	if not _combat_observatory_terminal_phase.is_empty():
-		_observatory_status.text = "终局锁定 · %d 个只读窗口" % window_count
+		_observatory_status.text = tr("终局锁定 · %d 个只读窗口") % window_count
 	elif window_count == 0:
-		_observatory_status.text = "等待公开战斗回执"
+		_observatory_status.text = tr("等待公开战斗回执")
 	else:
-		_observatory_status.text = "%d 个窗口 · %d 动画 · %d 固定 · %d 展开" % [
+		_observatory_status.text = tr("%d 个窗口 · %d 动画 · %d 固定 · %d 展开") % [
 			window_count,
 			pending_count,
 			pinned_count,
@@ -2631,19 +2631,19 @@ func _render_public_monster() -> void:
 		"stable_asset_key",
 		"icon.asset.%s" % color_id
 	)
-	_preferred_label.text = "偏好 · %s" % str(
+	_preferred_label.text = tr("偏好 · %s") % tr(str(
 		COLOR_LABELS.get(color_id, color_id)
-	)
+	))
 	_hp_bar.max_value = max_hp
 	_hp_bar.value = clampi(hp, 0, max_hp)
 	_hp_label.text = "HP %d / %d" % [hp, max_hp]
-	_armor_label.text = "护甲 %d" % maxi(
+	_armor_label.text = tr("护甲 %d") % maxi(
 		0,
 		int(_selected_public_monster.get("armor", 0))
 	)
-	_region_label.text = "当前 · %s" % str(
+	_region_label.text = tr("当前 · %s") % tr(str(
 		_selected_public_monster.get("region_id", "未知地区")
-	)
+	))
 	var tracked_region := str(
 		_selected_public_monster.get("tracked_region_id", "")
 	)
@@ -2651,9 +2651,9 @@ func _render_public_monster() -> void:
 		_selected_public_monster.get("tracked_facility_id", "")
 	)
 	_target_label.text = (
-		"追踪 · %s%s"
+		tr("追踪 · %s%s")
 		% [
-			tracked_region if not tracked_region.is_empty() else "待机",
+			tracked_region if not tracked_region.is_empty() else tr("待机"),
 			" / %s" % tracked_facility
 				if not tracked_facility.is_empty()
 				else "",
@@ -2663,11 +2663,11 @@ func _render_public_monster() -> void:
 		_selected_public_monster.get("projected_path", []) as Array
 	)
 	_path_label.text = (
-		"路径 · %s" % "  >  ".join(_string_array(path))
+		tr("路径 · %s") % "  >  ".join(_string_array(path))
 		if not path.is_empty()
-		else "路径 · 本批待机"
+		else tr("路径 · 本批待机")
 	)
-	_unlocked_label.text = "已解锁 %d 招" % maxi(
+	_unlocked_label.text = tr("已解锁 %d 招") % maxi(
 		0,
 		int(
 			_selected_public_monster.get(
@@ -2910,19 +2910,19 @@ func _cue_summary(
 ) -> String:
 	match event_kind:
 		"monster_deployed":
-			return "怪兽已部署"
+			return tr("怪兽已部署", &"public_action_feed")
 		"monster_refreshed":
-			return "同族怪兽恢复 %d%% 最大生命" % int(
+			return tr("同族怪兽恢复 %d%% 最大生命") % int(
 				payload.get("refresh_percent", 0)
 			)
 		"monster_upgraded":
-			return "怪兽升级至 L%d" % int(
+			return tr("怪兽升级至 L%d") % int(
 				payload.get("new_rank", payload.get("source_rank", 1))
 			)
 		"monster_replaced":
-			return "旧怪兽撤回 · 新怪兽已部署"
+			return tr("旧怪兽撤回 · 新怪兽已部署")
 		"monster_moved":
-			return "怪兽沿公开路径移动"
+			return tr("怪兽沿公开路径移动")
 		"monster_trample_resolved":
 			var dealt := V075CombatPresentationConsumer.observed_damage(payload)
 			if dealt == 0:
@@ -2940,21 +2940,21 @@ func _cue_summary(
 				return tr("基础攻击 · %d 伤害", &"player_table") % dealt
 			return tr("攻击已结算", &"player_table")
 		"monster_private_skill_resolved":
-			return "怪兽释放技能 · 公开效果已结算"
+			return tr("怪兽释放技能 · 公开效果已结算")
 		"monster_skill_cooldown_started":
-			return "怪兽技能进入冷却"
+			return tr("怪兽技能进入冷却")
 		"monster_skill_ready":
-			return "怪兽技能冷却完成"
+			return tr("怪兽技能冷却完成")
 		"monster_damaged":
-			return "怪兽受到 %d 伤害" % int(
+			return tr("怪兽受到 %d 伤害", &"public_action_feed") % int(
 				payload.get("damage_amount", 0)
 			)
 		"monster_downed":
-			return "怪兽倒地"
+			return tr("怪兽倒地")
 		"monster_destroyed":
-			return "怪兽被摧毁"
+			return tr("怪兽被摧毁", &"public_action_feed")
 		"monster_withdrawn":
-			return "怪兽已撤回"
+			return tr("怪兽已撤回")
 		"military_region_assault", "military_monster_assault":
 			var dealt := V075CombatPresentationConsumer.observed_damage(payload)
 			if payload.get("outcome") == "fizzled":
@@ -2967,13 +2967,13 @@ func _cue_summary(
 				return tr("对怪突击 · %d 伤害", &"battle_window") % dealt
 			return tr("攻击已结算", &"player_table")
 		"military_withdrawn":
-			return "军队任务完成 · 已撤离并弃置"
+			return tr("军队任务完成 · 已撤离并弃置")
 		"facility_combat_damaged":
-			return "%s设施受损" % str(
+			return tr("%s设施受损") % str(
 				payload.get("facility_type", "")
 			)
 		"armor_absorbed":
-			return "护甲吸收伤害"
+			return tr("护甲吸收伤害", &"public_action_feed")
 	return ""
 
 

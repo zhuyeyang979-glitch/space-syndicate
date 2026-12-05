@@ -5519,3 +5519,96 @@ msgstr "Return to the Table Lobby."
 
 msgid "资料大厅只承载长资料；主桌继续只保留当前行动、短解释和可点击入口。"
 msgstr "Detailed reference stays here so the live table stays clean and actionable."
+
+msgid "重新打开"
+msgstr "Reopen"
+
+msgid "恢复已关闭的战斗窗口；不会重播或重复结算"
+msgstr "Restore closed combat windows without replaying or re-resolving."
+
+msgid "公开战斗效果已结算"
+msgstr "Public combat effect resolved"
+
+msgid "终局锁定 · %d 个只读窗口"
+msgstr "Match ended · %d read-only windows"
+
+msgid "等待公开战斗回执"
+msgstr "Waiting for public combat"
+
+msgid "%d 个窗口 · %d 动画 · %d 固定 · %d 展开"
+msgstr "%d windows · %d active · %d pinned · %d open"
+
+msgid "未命名怪兽"
+msgstr "Unnamed Monster"
+
+msgid "偏好 · %s"
+msgstr "Affinity · %s"
+
+msgid "护甲 %d"
+msgstr "Armor %d"
+
+msgid "当前 · %s"
+msgstr "Region · %s"
+
+msgid "未知地区"
+msgstr "Unknown Region"
+
+msgid "追踪 · %s%s"
+msgstr "Tracking · %s%s"
+
+msgid "待机"
+msgstr "Idle"
+
+msgid "路径 · %s"
+msgstr "Path · %s"
+
+msgid "路径 · 本批待机"
+msgstr "Path · Idle this batch"
+
+msgid "已解锁 %d 招"
+msgstr "%d skills unlocked"
+
+msgid "本批已使用"
+msgstr "Used this batch"
+
+msgid "本批未使用"
+msgstr "Unused this batch"
+
+msgid "活动"
+msgstr "Active"
+
+msgid "倒地"
+msgstr "Downed"
+
+msgid "已摧毁"
+msgstr "Destroyed"
+
+msgid "饥饿追踪"
+msgstr "Hungry / Hunting"
+
+msgid "同族怪兽恢复 %d%% 最大生命"
+msgstr "Matching monster restored %d%% max HP"
+
+msgid "怪兽升级至 L%d"
+msgstr "Monster upgraded to L%d"
+
+msgid "旧怪兽撤回 · 新怪兽已部署"
+msgstr "Previous monster withdrawn · New monster deployed"
+
+msgid "怪兽沿公开路径移动"
+msgstr "Monster moved along public route"
+
+msgid "怪兽技能进入冷却"
+msgstr "Monster skill entered cooldown"
+
+msgid "怪兽技能冷却完成"
+msgstr "Monster skill cooldown ready"
+
+msgid "怪兽已撤回"
+msgstr "Monster withdrawn"
+
+msgid "军队任务完成 · 已撤离并弃置"
+msgstr "Military mission complete · Withdrawn & discarded"
+
+msgid "%s设施受损"
+msgstr "%s facility damaged"
