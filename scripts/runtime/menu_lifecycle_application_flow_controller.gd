@@ -73,6 +73,7 @@ var _presentation_settings_snapshot: Dictionary = (
 	DEFAULT_PRESENTATION_SETTINGS.duplicate(true)
 )
 var _saved_language := ""
+var _saved_presentation_signature := ""
 var _presentation_settings_revision := 1
 var _presentation_settings_change_count := 0
 var _presentation_settings_rejection_count := 0
@@ -98,16 +99,44 @@ func _ready() -> void:
 
 
 func _restore_language_preference() -> void:
-	var language := str(DEFAULT_PRESENTATION_SETTINGS.language)
+	var loaded := DEFAULT_PRESENTATION_SETTINGS.duplicate(true)
 	if FileAccess.file_exists(LANGUAGE_PREFERENCE_PATH):
 		var config := ConfigFile.new()
 		if config.load(LANGUAGE_PREFERENCE_PATH) == OK:
 			var stored: Variant = config.get_value("presentation", "language", "")
 			if stored in PRESENTATION_LANGUAGES:
-				language = str(stored)
-				_saved_language = language
-	_presentation_settings_snapshot["language"] = language
-	_apply_language(language)
+				loaded["language"] = str(stored)
+				_saved_language = str(stored)
+			for key: String in ["master_volume", "music_volume", "sfx_volume", "reduced_motion", "screen_shake", "tooltip_delay_ms"]:
+				if config.has_section_key("presentation", key):
+					loaded[key] = config.get_value("presentation", key)
+	_presentation_settings_snapshot = _normalized_presentation_settings(loaded, DEFAULT_PRESENTATION_SETTINGS)
+	if not _saved_language.is_empty():
+		_saved_presentation_signature = _presentation_persistence_signature(_presentation_settings_snapshot)
+	_apply_language(str(_presentation_settings_snapshot.get("language", "en")))
+	_apply_audio_bus_levels(_presentation_settings_snapshot)
+
+
+func _presentation_persistence_signature(snapshot: Dictionary) -> String:
+	return "%s|%.3f|%.3f|%.3f|%s|%s|%d" % [
+		str(snapshot.get("language", "en")),
+		float(snapshot.get("master_volume", 1.0)),
+		float(snapshot.get("music_volume", 0.75)),
+		float(snapshot.get("sfx_volume", 0.85)),
+		str(bool(snapshot.get("reduced_motion", false))),
+		str(bool(snapshot.get("screen_shake", true))),
+		int(snapshot.get("tooltip_delay_ms", 420)),
+	]
+
+
+func _apply_audio_bus_levels(snapshot: Dictionary) -> void:
+	for bus_name: String in ["Master", "Music", "SFX"]:
+		var index := AudioServer.get_bus_index(bus_name)
+		if index < 0:
+			continue
+		var key := "%s_volume" % bus_name.to_lower()
+		var linear := clampf(float(snapshot.get(key, 1.0)), 0.0, 1.0)
+		AudioServer.set_bus_volume_db(index, linear_to_db(maxf(linear, 0.0001)))
 
 
 func _apply_language(language: String) -> void:
@@ -118,6 +147,12 @@ func _apply_language(language: String) -> void:
 func _save_language_preference(language: String) -> Error:
 	var config := ConfigFile.new()
 	config.set_value("presentation", "language", language)
+	config.set_value("presentation", "master_volume", float(_presentation_settings_snapshot.get("master_volume", 1.0)))
+	config.set_value("presentation", "music_volume", float(_presentation_settings_snapshot.get("music_volume", 0.75)))
+	config.set_value("presentation", "sfx_volume", float(_presentation_settings_snapshot.get("sfx_volume", 0.85)))
+	config.set_value("presentation", "reduced_motion", bool(_presentation_settings_snapshot.get("reduced_motion", false)))
+	config.set_value("presentation", "screen_shake", bool(_presentation_settings_snapshot.get("screen_shake", true)))
+	config.set_value("presentation", "tooltip_delay_ms", int(_presentation_settings_snapshot.get("tooltip_delay_ms", 420)))
 	var target := ProjectSettings.globalize_path(LANGUAGE_PREFERENCE_PATH)
 	var temporary := target + ".%d.tmp" % OS.get_process_id()
 	var error := config.save(temporary)
@@ -1003,10 +1038,13 @@ func _on_commercial_settings_changed(snapshot: Dictionary) -> void:
 	var language := str(_presentation_settings_snapshot.language)
 	if language != prior_language:
 		_apply_language(language)
-	if language != _saved_language:
+	_apply_audio_bus_levels(_presentation_settings_snapshot)
+	var sig := _presentation_persistence_signature(_presentation_settings_snapshot)
+	if language != _saved_language or sig != _saved_presentation_signature:
 		if _save_language_preference(language) == OK:
 			_saved_language = language
-		elif is_instance_valid(_settings_surface):
+			_saved_presentation_signature = sig
+		elif language != _saved_language and is_instance_valid(_settings_surface):
 			_settings_surface.call("show_language_save_error")
 	_propagate_presentation_settings_to_game_screen()
 	presentation_settings_changed.emit(

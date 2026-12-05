@@ -42,14 +42,92 @@ var _snapshot: Dictionary = DEFAULT_SETTINGS.duplicate(true)
 
 
 func _ready() -> void:
+	_polish_settings_surface()
 	_populate_options()
 	_apply_snapshot_to_controls()
+	for slider: HSlider in [master_volume, music_volume, sfx_volume, tooltip_delay]:
+		if not slider.value_changed.is_connected(_on_slider_value_changed):
+			slider.value_changed.connect(_on_slider_value_changed)
 	for option: OptionButton in [window_mode, resolution]:
 		option.allow_reselect = true
 		option.item_selected.connect(_on_display_choice_selected)
 	if not apply_button.pressed.is_connected(_on_apply_pressed):
 		apply_button.pressed.connect(_on_apply_pressed)
 	set_meta("presentation_only", true)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		call_deferred("_refresh_slider_readouts")
+
+
+func _polish_settings_surface() -> void:
+	custom_minimum_size = Vector2.ZERO
+	var panel_style := StyleBoxFlat.new()
+	panel_style.bg_color = Color("#0b1424")
+	panel_style.border_color = Color("#2d4360")
+	panel_style.set_border_width_all(1)
+	panel_style.set_corner_radius_all(10)
+	add_theme_stylebox_override("panel", panel_style)
+	var margin := get_node_or_null("Margin") as MarginContainer
+	if margin != null:
+		margin.add_theme_constant_override("margin_left", 22)
+		margin.add_theme_constant_override("margin_right", 22)
+		margin.add_theme_constant_override("margin_top", 10)
+		margin.add_theme_constant_override("margin_bottom", 12)
+	var rows := get_node_or_null("Margin/Rows") as VBoxContainer
+	if rows != null:
+		rows.add_theme_constant_override("separation", 6)
+	for dup_path: String in ["Margin/Rows/Title", "Margin/Rows/Hint"]:
+		var dup := get_node_or_null(dup_path) as Control
+		if dup != null:
+			dup.visible = false
+	var grid := get_node_or_null("Margin/Rows/Grid") as GridContainer
+	if grid != null:
+		grid.add_theme_constant_override("h_separation", 22)
+		grid.add_theme_constant_override("v_separation", 5)
+	for ctrl: Control in [master_volume, music_volume, sfx_volume, window_mode, resolution, language, reduced_motion, screen_shake, tooltip_delay]:
+		if ctrl != null:
+			ctrl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if apply_button != null:
+		apply_button.custom_minimum_size = Vector2(0, 34)
+		apply_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var btn_n := StyleBoxFlat.new()
+		btn_n.bg_color = Color("#10324f")
+		btn_n.border_color = Color("#38bdf8")
+		btn_n.set_border_width_all(1)
+		btn_n.set_corner_radius_all(8)
+		btn_n.content_margin_left = 18.0
+		btn_n.content_margin_right = 18.0
+		btn_n.content_margin_top = 6.0
+		btn_n.content_margin_bottom = 6.0
+		var btn_h := btn_n.duplicate() as StyleBoxFlat
+		btn_h.bg_color = Color("#17466b")
+		btn_h.border_color = Color("#7dd3fc")
+		var btn_p := btn_n.duplicate() as StyleBoxFlat
+		btn_p.bg_color = Color("#0c253b")
+		apply_button.add_theme_stylebox_override("normal", btn_n)
+		apply_button.add_theme_stylebox_override("hover", btn_h)
+		apply_button.add_theme_stylebox_override("pressed", btn_p)
+		apply_button.add_theme_stylebox_override("focus", btn_h)
+
+
+func _on_slider_value_changed(_value: float) -> void:
+	_refresh_slider_readouts()
+
+
+func _refresh_slider_readouts() -> void:
+	var pairs: Array = [
+		["Margin/Rows/Grid/MasterVolumeLabel", "%s · %d%%" % [tr("主音量"), int(round(master_volume.value))]],
+		["Margin/Rows/Grid/MusicVolumeLabel", "%s · %d%%" % [tr("音乐音量"), int(round(music_volume.value))]],
+		["Margin/Rows/Grid/SfxVolumeLabel", "%s · %d%%" % [tr("音效音量"), int(round(sfx_volume.value))]],
+		["Margin/Rows/Grid/TooltipDelayLabel", "%s · %d ms" % [tr("提示延迟（毫秒）").replace(" (ms)", "").replace("（毫秒）", ""), int(round(tooltip_delay.value))]],
+	]
+	for pair in pairs:
+		var lbl := get_node_or_null(str(pair[0])) as Label
+		if lbl != null:
+			lbl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			lbl.text = str(pair[1])
 
 
 func debug_snapshot() -> Dictionary:
@@ -125,6 +203,7 @@ func _apply_snapshot_to_controls() -> void:
 	_select_metadata(window_mode, str(_snapshot.get("window_mode", "windowed")))
 	_select_metadata(resolution, str(_snapshot.get("resolution", "1600x960")))
 	_select_metadata(language, str(_snapshot.get("language", "en")))
+	_refresh_slider_readouts()
 
 
 func _select_metadata(option: OptionButton, value: String) -> void:

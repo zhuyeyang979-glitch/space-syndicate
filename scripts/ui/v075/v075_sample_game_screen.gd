@@ -7848,7 +7848,13 @@ func _sync_dock_title_clip_visibility() -> void:
 	var dock_title := get_node_or_null("RootMargin/Shell/DockPanel/DockMargin/DockRows/DockHeader/DockTitle") as Label
 	if not is_instance_valid(dock_title):
 		return
-	dock_title.self_modulate.a = 0.0 if dock_title.size.x < 56.0 else 1.0
+	var displayed := dock_title.atr(dock_title.text).strip_edges()
+	var min_needed := 56.0
+	var font := dock_title.get_theme_font("font")
+	if font != null and not displayed.is_empty():
+		var fsize := dock_title.get_theme_font_size("font_size")
+		min_needed = maxf(min_needed, font.get_string_size(displayed, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x)
+	dock_title.self_modulate.a = 0.0 if dock_title.size.x < min_needed - 2.0 else 1.0
 
 
 func _polish_modal_dialog_chrome() -> void:

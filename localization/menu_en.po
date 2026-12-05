@@ -1668,7 +1668,7 @@ msgstr "No active combat"
 
 msgctxt "combat_status"
 msgid "公开怪兽 %d · 所有者技能源 %d"
-msgstr "%d visible · %d yours"
+msgstr "Visible %d · Yours %d"
 
 msgid "公开目标"
 msgstr "Public target"
