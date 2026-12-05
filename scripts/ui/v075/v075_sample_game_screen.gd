@@ -1146,6 +1146,14 @@ func _refresh_screen_text_for_language(language: String) -> void:
 			_metadata_option_label(str(req.get("geography_complexity", ""))),
 			_metadata_option_label(str(req.get("land_ocean_profile", ""))),
 		]
+	_refresh_standard_save_notice()
+	for opt_btn: OptionButton in [_complexity_option, _profile_option]:
+		if is_instance_valid(opt_btn):
+			for idx in range(opt_btn.item_count):
+				var meta := str(opt_btn.get_item_metadata(idx))
+				if not meta.is_empty():
+					opt_btn.set_item_text(idx, _metadata_option_label(meta))
+	_update_current_action_panel()
 	if is_instance_valid(_planet_first_layout):
 		_planet_first_layout.call("refresh_panel_language")
 
@@ -7746,7 +7754,10 @@ var _last_combat_projection_status_copy := ""
 
 func _set_combat_projection_status(projection: Dictionary) -> void:
 	_last_combat_projection_status_copy = _projection_status(projection)
+	if is_instance_valid(_combat_title):
+		_combat_title.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_combat_status.text = _last_combat_projection_status_copy
+	_combat_status.tooltip_text = _last_combat_projection_status_copy
 
 
 func _projection_status(projection: Dictionary) -> String:

@@ -196,7 +196,7 @@ func _apply_data() -> void:
 	var starter_mini := dock_mini and card_type == "起始设施牌"
 	if starter_mini:
 		type_label.text = tr("起始", &"compact_starter_card")
-	type_label.tooltip_text = tr(card_type) if starter_mini else (_mini_route_text(display_type) if hand_mini else display_type)
+	type_label.tooltip_text = tr(card_type) if starter_mini else (_mini_route_text(display_type) if hand_mini else tr(display_type))
 	stat_label.text = _mini_rank_text() if hand_mini else stats_text
 	if route_glyph_label != null:
 		route_glyph_label.text = type_glyph
@@ -1156,12 +1156,13 @@ func _mini_status_text() -> String:
 
 
 func _mini_route_text(display_type: String) -> String:
+	var localized_type := tr(display_type)
 	for key in ["route", "lane", "family", "target", "district"]:
 		var value := str(_card_data.get(key, "")).strip_edges()
 		if value != "":
-			var route := _short_card_text(value, 4)
-			return _short_card_text("%s｜%s" % [display_type, route], 10)
-	return _short_card_text(display_type, 10)
+			var route := _short_card_text(tr(value), 4)
+			return _short_card_text("%s｜%s" % [localized_type, route], 12)
+	return _short_card_text(localized_type, 12)
 
 
 func _mini_rank_text() -> String:

@@ -37,3 +37,24 @@ msgstr "音乐"
 
 msgid "Fonts"
 msgstr "字体"
+
+msgid "Thumbnail scan: price, rank, requirements, and target."
+msgstr "缩略图速读：价格、等级、门槛与目标。"
+
+msgid "Table sandglass: shorter bar means the current public window is closer to ending."
+msgstr "牌桌倒计时：进度条越短，当前公开窗口越接近结束。"
+
+msgid "Current timed table window."
+msgstr "当前计时牌桌窗口。"
+
+msgid "Shorter bar means this table window is closer to ending."
+msgstr "进度条越短，当前窗口越接近结束。"
+
+msgid "Open keyboard target list"
+msgstr "展开键盘目标列表"
+
+msgid "Target backup"
+msgstr "目标备选"
+
+msgid "No matching public targets"
+msgstr "暂无匹配的公开目标"

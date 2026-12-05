@@ -1660,7 +1660,7 @@ msgid "终局结果已确认"
 msgstr "Final result confirmed"
 
 msgid "战斗行动"
-msgstr "Combat action"
+msgstr "Combat"
 
 msgctxt "combat_status"
 msgid "等待战斗投影"
@@ -6531,3 +6531,19 @@ msgstr "Toggle keyboard target list"
 
 msgid "暂时无法显示这项信息。请返回后重试。"
 msgstr "Unable to display this information right now. Please go back and try again."
+
+# Milestone 22: Planet selection ring & facility marker tooltips
+msgctxt "table_region"
+msgid "当前焦点｜%s"
+msgstr "Focused | %s"
+
+msgctxt "table_region"
+msgid "· 状态正常"
+msgstr "· Operational"
+
+msgctxt "table_region"
+msgid "· 受损 %d"
+msgstr "· Damaged %d"
+
+msgid "城市"
+msgstr "City"

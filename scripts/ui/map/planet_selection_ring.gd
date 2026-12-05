@@ -6,6 +6,7 @@ const RING_SIZE := Vector2(44.0, 44.0)
 
 var _region_index := -1
 var _accent := Color("#facc15")
+var _last_data: Dictionary = {}
 
 
 func _ready() -> void:
@@ -14,17 +15,40 @@ func _ready() -> void:
 	queue_redraw()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready() and not _last_data.is_empty():
+		_apply_localized_tooltip(_last_data)
+
+
+func _localized_name(raw_name: String) -> String:
+	if raw_name.begins_with("区域 "):
+		return tr("区域 %s", &"public_action_feed") % raw_name.trim_prefix("区域 ")
+	return tr(raw_name)
+
+
+func _localized_detail(raw_detail: String) -> String:
+	if raw_detail.begins_with("当前焦点｜"):
+		var terrain := raw_detail.trim_prefix("当前焦点｜")
+		return tr("当前焦点｜%s", &"table_region") % tr(terrain, &"table_region")
+	return tr(raw_detail)
+
+
+func _apply_localized_tooltip(data: Dictionary) -> void:
+	tooltip_text = "%s\n%s" % [
+		_localized_name(str(data.get("name", "Selected region"))),
+		_localized_detail(str(data.get("detail", "active focus"))),
+	]
+
+
 func configure(data: Dictionary) -> void:
+	_last_data = data.duplicate(true)
 	_region_index = int(data.get("index", -1))
 	_accent = Color(str(data.get("accent", "#facc15")))
 	custom_minimum_size = RING_SIZE
 	size = RING_SIZE
 	position = _as_vector2(data.get("screen_position", Vector2.ZERO)) - RING_SIZE * 0.5
 	name = "PlanetSelectionRing_%02d" % max(0, _region_index)
-	tooltip_text = "%s\n%s" % [
-		str(data.get("name", "Selected region")),
-		str(data.get("detail", "active focus")),
-	]
+	_apply_localized_tooltip(data)
 	queue_redraw()
 
 

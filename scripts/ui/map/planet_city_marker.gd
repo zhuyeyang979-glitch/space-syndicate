@@ -31,6 +31,9 @@ var _facility_id := ""
 var _slot_id := ""
 var _visual_signature := ""
 var _damage_points := 0
+var _last_tag_text := "C"
+var _last_level := 1
+var _last_products_raw: Array = []
 var _lifecycle_state := "PRESENTED"
 var _commit_animation_count := 0
 var _commit_animation_started_msec := -1
@@ -64,6 +67,42 @@ func _ready() -> void:
 	clip_contents = false
 	set_meta("mcp_sceneized_component", "PlanetCityMarker")
 	queue_redraw()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready() and not _visual_signature.is_empty():
+		_apply_localized_tooltip()
+
+
+func _localized_product_token(raw_token: String) -> String:
+	var key := raw_token.strip_edges().to_lower()
+	match key:
+		"life":
+			return tr("生命")
+		"energy":
+			return tr("能源")
+		"industry":
+			return tr("工业")
+		"technology", "tech":
+			return tr("科技")
+		"commerce":
+			return tr("商业")
+		"shipping":
+			return tr("航运")
+	return tr(raw_token)
+
+
+func _apply_localized_tooltip() -> void:
+	var type_key: String = str({"factory": "工厂", "market": "市场", "warehouse": "仓库"}.get(_facility_type, "城市"))
+	var type_label: String = tr(type_key)
+	var damage_label: String = tr("· 受损 %d", &"table_region") % _damage_points if _damage_points > 0 else tr("· 状态正常", &"table_region")
+	var localized_products := PackedStringArray()
+	for item in _last_products_raw:
+		localized_products.append(_localized_product_token(str(item)))
+	var prod_text := " / ".join(localized_products)
+	tooltip_text = "%s · %s · L%d %s\n%s" % [type_label, _last_tag_text, _last_level, damage_label, prod_text]
+	if product_label != null:
+		product_label.text = _short_text(prod_text, 10)
 
 
 func set_facility_lifecycle_trace_enabled(enabled: bool) -> void:
@@ -179,7 +218,10 @@ func configure(data: Dictionary) -> void:
 	name = "PlanetCityMarker_%s" % stable_name.replace("/", "_").replace(":", "_")
 	var tag_text := str(data.get("tag", "C"))
 	var level := maxi(1, int(data.get("level", 1)))
-	var products := _joined_strings(data.get("products", []))
+	_last_tag_text = tag_text
+	_last_level = level
+	var raw_prods: Variant = data.get("products", [])
+	_last_products_raw = (raw_prods as Array).duplicate(true) if raw_prods is Array else []
 	if tag_label != null:
 		tag_label.text = tag_text.left(2)
 		# The code-native silhouette is the primary facility identity.  Keep the
@@ -190,11 +232,7 @@ func configure(data: Dictionary) -> void:
 		detail_rows.visible = not _compact
 	if level_label != null:
 		level_label.text = "L%d" % level
-	if product_label != null:
-		product_label.text = _short_text(products, 10)
-	var type_label: String = str({"factory": "工厂", "market": "市场", "warehouse": "仓库"}.get(_facility_type, "城市"))
-	var damage_label: String = "· 受损 %d" % next_damage if next_damage > 0 else "· 状态正常"
-	tooltip_text = "%s · %s · L%d %s\n%s" % [type_label, tag_text, level, damage_label, products]
+	_apply_localized_tooltip()
 	_refresh_style(Color(str(data.get("accent", "#38bdf8"))), bool(data.get("active", true)))
 	_visual_signature = next_signature
 	queue_redraw()
