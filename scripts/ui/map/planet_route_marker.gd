@@ -10,6 +10,7 @@ const GoodsArt := preload("res://resources/presentation/alpha01_card_illustratio
 @onready var length_label: Label = %RouteMarkerLengthLabel
 
 var _compact_mode := false
+var _diagnostic_product := ""
 var _anchor_local := Vector2.ZERO
 
 
@@ -20,21 +21,27 @@ func _ready() -> void:
 
 func configure(data: Dictionary) -> void:
 	_compact_mode = bool(data.get("compact", false))
-	var target_size := Vector2(88, 26) if _compact_mode else Vector2(120, 50)
-	custom_minimum_size = target_size
 	name = "PlanetRouteMarker_%s" % str(data.get("product", "route"))
 	var product_id := str(data.get("product", "通用商品"))
+	var route_count := int(data.get("route_count", 1))
+	var has_icon := false
 	if product_icon != null:
 		var art_key := GoodsArt.presentation_key_for_commodity_id(product_id)
 		if art_key.is_empty() and product_id.begins_with("commodity."):
 			art_key = GoodsArt.presentation_key_for_card(product_id)
 		product_icon.texture = GoodsArt.texture_for_key(art_key)
-		product_icon.visible = product_icon.texture != null
-		product_icon.custom_minimum_size = Vector2.ONE * (14 if _compact_mode else 18)
+		has_icon = product_icon.texture != null
+		product_icon.visible = has_icon
+		product_icon.custom_minimum_size = Vector2.ONE * 18
 	var product_name := tr(product_id, "deck_zones")
+	var show_group_count := _compact_mode and route_count > 1
+	_diagnostic_product = "%s ×%d" % [product_name, route_count] if show_group_count else product_name
 	if product_label != null:
-		var route_count := int(data.get("route_count", 1))
-		product_label.text = "%s ×%d" % [product_name, route_count] if _compact_mode and route_count > 1 else product_name
+		product_label.visible = not has_icon or show_group_count
+		if show_group_count:
+			product_label.text = ("×%d" % route_count) if has_icon else ("%s ×%d" % [product_name, route_count])
+		else:
+			product_label.text = product_name
 		product_label.add_theme_font_size_override("font_size", 10 if _compact_mode else 12)
 	if status_label != null:
 		status_label.text = _status_text(data)
@@ -46,10 +53,14 @@ func configure(data: Dictionary) -> void:
 		product_name,
 		_status_text(data),
 		_transport_text(data),
-		int(data.get("route_count", 1)),
+		route_count,
 		int(data.get("point_count", 0)),
 	]
 	_refresh_style(Color(str(data.get("accent", "#38bdf8"))), bool(data.get("disrupted", false)), _compact_mode)
+	var target_size := Vector2(88, 26) if _compact_mode else Vector2(120, 50)
+	if _compact_mode and has_icon:
+		target_size.x = 44.0 if show_group_count else 28.0
+	custom_minimum_size = target_size
 	update_minimum_size()
 	reset_size()
 	size = target_size
@@ -78,7 +89,7 @@ func debug_snapshot() -> Dictionary:
 		"kind": "route",
 		"route_anchor": position + _anchor_local,
 		"leader_visible": not Rect2(Vector2.ZERO, size).has_point(_anchor_local),
-		"product": product_label.text if product_label != null else "",
+		"product": _diagnostic_product,
 		"compact": _compact_mode,
 	}
 

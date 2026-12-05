@@ -82,16 +82,16 @@ func _inspect_live_sale(public_row: Dictionary) -> void:
 	small.focus_district(7)
 	for frame in 42:
 		await process_frame
+	var filter_name := popup.get_item_text(selected)
+	_expect(not filter_name.is_empty() and heading.contains(filter_name)
+		and expanded_menu.get_popup().get_item_text(selected) == filter_name,
+		"the two map controls retain the readable name beside the selected catalog art")
+	_check_icon_only_sale_marker(small, button_art, filter_name)
 	await _capture("goods-flow-board")
 	board.open_fullscreen_map()
 	for frame in 4:
 		await process_frame
-	var expected_art := popup.get_item_icon(selected)
-	var visible_art := false
-	for marker: SpaceSyndicatePlanetRouteMarker in large.get("_sceneized_route_marker_nodes"):
-		if marker.is_visible_in_tree() and expected_art != null and marker.product_icon.texture == expected_art:
-			visible_art = true
-	_expect(visible_art, "visible route uses the selected product's catalog art")
+	_check_icon_only_sale_marker(large, button_art, filter_name)
 	await _capture("goods-flow-expanded")
 	var fullscreen_menu := board.get_node("%FullscreenGoodsFlowMenu") as MenuButton
 	fullscreen_menu.show_popup()
@@ -108,6 +108,21 @@ func _inspect_live_sale(public_row: Dictionary) -> void:
 		"hidden flow keeps the filter entry without a stale single-good icon")
 	_expect(small.trade_route_markers.is_empty() and large.trade_route_markers.is_empty(), "hiding removes the actual flow from both maps")
 	print("GOODS_MAP_PUBLIC_ROW|", JSON.stringify({"id":public_row.flow_event_id,"product":public_row.commodity_id,"from":public_row.from_region_id,"to":public_row.to_region_id,"band":public_row.delivered_units_band}))
+
+func _check_icon_only_sale_marker(view: SpaceSyndicatePlanetMapView, art: Texture2D, product_name: String) -> void:
+	for marker: SpaceSyndicatePlanetRouteMarker in view.get("_sceneized_route_marker_nodes"):
+		if not marker.is_visible_in_tree() or art == null or marker.product_icon.texture != art:
+			continue
+		var compact := bool(marker.debug_snapshot().get("compact", false))
+		_expect(marker.product_icon.is_visible_in_tree() and not marker.product_label.is_visible_in_tree()
+			and marker.tooltip_text.contains(product_name) and marker.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+			"single visible settlement shows its catalog icon but not a redundant map name: " + str(view.name))
+		_expect((compact and marker.size.x <= 30.0 and marker.size.y >= 26.0)
+			or (not compact and marker.status_label.is_visible_in_tree() and marker.length_label.is_visible_in_tree()),
+			"compact capsule shrinks without removing local route-state details: " + str(view.name))
+		return
+	_expect(false, "no visible marker showed the selected catalog artwork: " + str(view.name))
+
 
 func _capture(label: String) -> void:
 	if DisplayServer.get_name() == "headless":
