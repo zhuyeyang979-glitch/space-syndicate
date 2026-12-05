@@ -4498,3 +4498,7 @@ msgstr "A neighboring factory and market can trade if both load the same good."
 msgctxt "opening_trade"
 msgid "免费建造 · %s\n目标：%s"
 msgstr "Free build · %s\nTarget: %s"
+
+msgctxt "compact_starter_card"
+msgid "起始"
+msgstr "Starter"

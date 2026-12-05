@@ -192,9 +192,10 @@ func _apply_data() -> void:
 	type_label.text = display_type if dock_mini else (_mini_route_text(display_type) if hand_mini else (_inspector_full_route_text(display_type) if inspector_full else display_type))
 	if owned_goods:
 		type_label.text = card_type
-	if dock_mini and card_type == "起始设施牌":
-		type_label.text = tr(card_type)
-	type_label.tooltip_text = _mini_route_text(display_type) if hand_mini else display_type
+	var starter_mini := dock_mini and card_type == "起始设施牌"
+	if starter_mini:
+		type_label.text = tr("起始", &"compact_starter_card")
+	type_label.tooltip_text = tr(card_type) if starter_mini else (_mini_route_text(display_type) if hand_mini else display_type)
 	stat_label.text = _mini_rank_text() if hand_mini else stats_text
 	if route_glyph_label != null:
 		route_glyph_label.text = type_glyph
@@ -450,7 +451,13 @@ func _apply_starter_dock_layout(margin: MarginContainer, rows: VBoxContainer) ->
 		deficit -= reclaim
 	# Keep the real pointer and keyboard detail actions. Only their repeated
 	# hint and decorations may yield when the translated essential rows need it.
-	for optional: Control in [_dock_detail_hint, art_panel, type_label.get_parent()]:
+	var optional_rows: Array[Control] = [_dock_detail_hint, art_panel]
+	# Once a translated title wraps, the generic legal action repeats the
+	# chooser and full detail. Yield that repetition before hiding rank/type.
+	if not bool(_card_data.get("disabled", false)) and _card_data.get("starter_face_effect") == "建造或修复":
+		optional_rows.append(effect_label)
+	optional_rows.append(type_label.get_parent() as Control)
+	for optional: Control in optional_rows:
 		if deficit <= 0:
 			return
 		if optional.visible:
