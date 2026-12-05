@@ -1110,6 +1110,19 @@ func apply_presentation_settings(snapshot: Dictionary) -> Dictionary:
 		_refresh_public_end_progress(_v075_snapshot)
 		_refresh_commodity_warehouse_preview_text()
 		_refresh_planet_view_header(_planet_first_candidate_enabled())
+		_apply_pacing_state(_pacing_state)
+		if is_instance_valid(_deck_lifecycle_presentation) and _deck_lifecycle_presentation.has_method("_refresh_labels"):
+			_deck_lifecycle_presentation.call("_refresh_labels")
+		var idle_dock_title := get_node_or_null("RootMargin/Shell/DockPanel/DockMargin/DockRows/DockHeader/DockTitle") as Label
+		if is_instance_valid(idle_dock_title) and not bool(_v075_snapshot.get("match_started", false)):
+			idle_dock_title.text = tr("你的手牌", &"player_table")
+		if is_instance_valid(_preview_label) and not _preview_receipt.is_empty():
+			var req := _preview_receipt.get("request", {}) as Dictionary
+			_preview_label.text = tr("%d 个区域 · %s · %s") % [
+				int(_preview_receipt.get("region_count", 0)),
+				_metadata_option_label(str(req.get("geography_complexity", ""))),
+				_metadata_option_label(str(req.get("land_ocean_profile", ""))),
+			]
 		if is_instance_valid(_planet_first_layout):
 			_planet_first_layout.call("refresh_panel_language")
 	_presentation_settings_consumer_status = consumers.duplicate(true)
@@ -7880,6 +7893,34 @@ func _polish_modal_dialog_chrome() -> void:
 		btn.add_theme_stylebox_override("hover", hover)
 		btn.add_theme_stylebox_override("pressed", pressed)
 		btn.add_theme_stylebox_override("focus", hover)
+	for setup_spec: Array in [
+		["StartConfiguredButton", Color("#10324f"), Color("#38bdf8"), Color("#17466b"), 10, 18.0, 9.0],
+		["StartOverlayClose", Color("#0d1829"), Color("#475569"), Color("#16263d"), 8, 16.0, 7.0],
+		["RandomSeedButton", Color("#0f1c2e"), Color("#334155"), Color("#162942"), 6, 12.0, 5.0],
+		["CopySeedButton", Color("#0f1c2e"), Color("#334155"), Color("#162942"), 6, 12.0, 5.0],
+		["RegeneratePreviewButton", Color("#0f1c2e"), Color("#334155"), Color("#162942"), 6, 12.0, 5.0],
+	]:
+		var sbtn := find_child(str(setup_spec[0]), true, false) as Button
+		if not is_instance_valid(sbtn):
+			continue
+		var sn := StyleBoxFlat.new()
+		sn.bg_color = setup_spec[1] as Color
+		sn.border_color = setup_spec[2] as Color
+		sn.set_border_width_all(1)
+		sn.set_corner_radius_all(int(setup_spec[4]))
+		sn.content_margin_left = float(setup_spec[5])
+		sn.content_margin_right = float(setup_spec[5])
+		sn.content_margin_top = float(setup_spec[6])
+		sn.content_margin_bottom = float(setup_spec[6])
+		var sh := sn.duplicate() as StyleBoxFlat
+		sh.bg_color = setup_spec[3] as Color
+		sh.border_color = (setup_spec[2] as Color).lightened(0.24)
+		var sp := sn.duplicate() as StyleBoxFlat
+		sp.bg_color = (setup_spec[1] as Color).darkened(0.18)
+		sbtn.add_theme_stylebox_override("normal", sn)
+		sbtn.add_theme_stylebox_override("hover", sh)
+		sbtn.add_theme_stylebox_override("pressed", sp)
+		sbtn.add_theme_stylebox_override("focus", sh)
 	if is_instance_valid(_current_action_details):
 		_current_action_details.add_theme_font_size_override("font_size", 11)
 		_current_action_details.add_theme_constant_override("line_spacing", 0)
@@ -12534,6 +12575,12 @@ func _refit_root_viewport_height() -> void:
 	root_scroll.position.x = (get_viewport_rect().size.x - root_scroll.size.x) * 0.5
 	root_scroll.position.y = top
 	root_scroll.queue_sort()
+	if is_instance_valid(_marker_panel) and _marker_panel.has_method("apply_safe_layout"):
+		var roster_panel := get_node_or_null("RootMargin/Shell/TableArea/RosterPanel") as Control
+		if is_instance_valid(roster_panel) and roster_panel.visible and roster_panel.size.y > 48.0:
+			var mode := str(_layout_profile.get("mode", "REGULAR_DESKTOP"))
+			var roster_bottom := roster_panel.get_global_rect().end.y
+			_marker_panel.call("apply_safe_layout", get_viewport_rect().size, mode, maxf(12.0, roster_bottom - 38.0))
 	if _v076_ui_process_cpu_profile_enabled:
 		_record_v076_projection_section("frame_viewport_height_refit", Time.get_ticks_usec() - started_usec)
 
@@ -13038,6 +13085,9 @@ func _apply_single_viewport_layout() -> void:
 	header_height = maxf(header_height, header.get_minimum_size().y)
 	track_height = maxf(track_height, track_panel.get_minimum_size().y)
 	target_height = maxf(target_height, target_panel.get_minimum_size().y)
+	# Resolve commodity preview visibility before measuring dock height so tall
+	# 1080p viewports budget table_height from the true dock minimum (0px overflow).
+	_apply_commodity_preview_geometry(viewport_size)
 	# Resolve the dock from the actual hand/commodity content contract.  The
 	# previous fixed 220px shell clipped five production CardUI faces as soon
 	# as the independent commodity preview and current-action row were present.
@@ -13083,7 +13133,8 @@ func _apply_single_viewport_layout() -> void:
 		table_area.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	target_panel.custom_minimum_size.y = target_height
 	dock_panel.custom_minimum_size.y = dock_height
-	_apply_commodity_preview_geometry(viewport_size)
+	if not _v075_snapshot.is_empty():
+		_refresh_roster()
 	# The inherited roster/weather rails carry desktop-width minimums that force
 	# the right-side direct-action panel outside a genuinely narrow viewport.
 	# Narrow play uses the single-table contract: keep the planet map and direct
@@ -13105,8 +13156,8 @@ func _apply_single_viewport_layout() -> void:
 	_planet_board.custom_minimum_size = Vector2(0.0, table_height)
 	_planet_board.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	planet_stage.custom_minimum_size.y = maxf(
-		SINGLE_TABLE_MIN_PLANET_HEIGHT - 32.0,
-		table_height - 32.0
+		SINGLE_TABLE_MIN_PLANET_HEIGHT - 48.0,
+		table_height - 48.0
 	)
 	_right_sidebar.custom_minimum_size.x = (
 		SINGLE_TABLE_COMPACT_SIDEBAR_WIDTH

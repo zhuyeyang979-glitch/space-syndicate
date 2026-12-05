@@ -766,18 +766,25 @@ func _refresh_roster() -> void:
 	_clear_children(_roster_grid)
 	var roster := _snapshot.get("roster", []) as Array
 	_roster_grid.columns = 2 if roster.size() > 4 else 1
+	var viewport_h := get_viewport_rect().size.y if is_inside_tree() else 900.0
+	var tight_laptop := viewport_h <= 780.0
+	var seat_height := 30 if tight_laptop else (44 if (str(_layout_profile.get("mode", "")) == ResponsiveTableLayout.COMPACT_DESKTOP or viewport_h <= 840.0) else 54)
+	_roster_grid.add_theme_constant_override("v_separation", 2 if tight_laptop else 4)
 	for row_variant in roster:
 		var row := row_variant as Dictionary
 		var panel := PanelContainer.new()
-		panel.custom_minimum_size = Vector2(
-			92,
-			44 if str(_layout_profile.get("mode", "")) == ResponsiveTableLayout.COMPACT_DESKTOP else 54
-		)
+		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		panel.custom_minimum_size = Vector2(92, seat_height)
 		var style := StyleBoxFlat.new()
 		style.bg_color = Color("#172236")
 		style.border_color = Color("#49c9b5") 			if bool(row.get("is_local_player", false)) 			else Color("#53647e")
 		style.set_border_width_all(1)
 		style.set_corner_radius_all(4)
+		if tight_laptop:
+			style.content_margin_top = 1.0
+			style.content_margin_bottom = 1.0
+			style.content_margin_left = 4.0
+			style.content_margin_right = 4.0
 		panel.add_theme_stylebox_override("panel", style)
 		var label := Label.new()
 		var role := "AI" if bool(row.get("is_ai", false)) else tr("本席", &"player_roster")
@@ -785,7 +792,9 @@ func _refresh_roster() -> void:
 		label.text = "%s\n%s" % [_standard_roster_display_alias(row), detail]
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label.add_theme_font_size_override("font_size", 11)
+		label.add_theme_font_size_override("font_size", 10 if tight_laptop else 11)
+		if tight_laptop:
+			label.add_theme_constant_override("line_spacing", -1)
 		panel.add_child(label)
 		_roster_grid.add_child(panel)
 	if _settlement_overlay.visible and not _last_settlement_id.is_empty():
