@@ -5411,3 +5411,111 @@ msgstr "Collapse feedback bar"
 
 msgid "展开体验反馈"
 msgstr "Open feedback bar"
+
+msgid "资料库｜返回上级"
+msgstr "Library · Back"
+
+msgid "角色图鉴｜返回上级"
+msgstr "Roles · Back"
+
+msgid "怪兽生态档案｜返回上级"
+msgstr "Bestiary · Back"
+
+msgid "卡牌图鉴｜返回上级"
+msgstr "Card Library · Back"
+
+msgid "商品图鉴｜返回上级"
+msgstr "Goods · Back"
+
+msgid "区域图鉴｜返回上级"
+msgstr "Regions · Back"
+
+msgid "角色、卡牌、商品、区域与怪兽生态。"
+msgstr "Roles, cards, goods, regions, and monster bestiary."
+
+msgid "图鉴入口页：把长资料集中在 Codex，不挤主桌。"
+msgstr "Compendium hub: keep detailed reference data out of the live table."
+
+msgid "资料大厅：角色、卡牌、商品、区域与怪兽生态都在这里查看。怪兽牌属于卡牌图鉴。"
+msgstr "Compendium hub for roles, cards, goods, regions, and bestiary. Monster cards live under Card Library."
+
+msgid "角色/卡牌/商品"
+msgstr "Roles / Cards / Goods"
+
+msgid "公开身份、卡面和商品市场都进资料库。"
+msgstr "Public identities, cards, and commodity markets."
+
+msgid "区域/怪兽生态"
+msgstr "Regions / Bestiary"
+
+msgid "区域图鉴看地图事实；生态档案看场上怪兽行为。"
+msgstr "Inspect region facts and live monster behaviors."
+
+msgid "主桌不放长资料"
+msgstr "Clean Table Focus"
+
+msgid "长说明只在 Codex，主桌只保留当前行动和短解释。"
+msgstr "Long reference entries live here; the table stays focused on actions."
+
+msgid "资料边界"
+msgstr "Reference Scope"
+
+msgid "怪兽牌属于卡牌图鉴；怪兽生态档案看单位行为。"
+msgstr "Monster cards are in Card Library; unit behavior is in Bestiary."
+
+msgid "卡牌/单位分开读。"
+msgstr "Cards and units are separate."
+
+msgid "隐私边界"
+msgstr "Privacy Boundary"
+
+msgid "角色与设施所有者公开；手牌、现金、怪兽归属和内部权重不在图鉴披露。"
+msgstr "Roles and facility owners are public; hands, cash, monster owners, and hidden weights remain private."
+
+msgid "只读取正式公开投影。"
+msgstr "Public projections only."
+
+msgid "返回路径"
+msgstr "Navigation"
+
+msgid "进入子图鉴后，用本页返回按钮回资料大厅。"
+msgstr "Use Back or Esc inside any branch to return to the hub."
+
+msgid "Codex 内部导航不影响牌桌。"
+msgstr "Browsing never alters the match."
+
+msgid "图鉴分支｜选择一个资料板"
+msgstr "Reference Sections · Choose a Catalog"
+
+msgid "角色图鉴"
+msgstr "Roles"
+
+msgid "查看外星辛迪加角色卡、公开身份和开局能力。"
+msgstr "Inspect syndicate roles, public identities, and starting traits."
+
+msgid "怪兽生态档案"
+msgstr "Monster Bestiary"
+
+msgid "查看场上怪兽单位的属性、公开行动类别、资源偏好和破坏数据。"
+msgstr "Inspect monster stats, public action types, affinities, and damage."
+
+msgid "查看卡面、目标、费用、升级效果和预览。"
+msgstr "Browse card art, targets, costs, upgrades, and previews."
+
+msgid "商品图鉴"
+msgstr "Goods Catalog"
+
+msgid "查看外星商品公开价格带、本局供需、天气和运输吞吐。"
+msgstr "Inspect commodity price bands, supply/demand, weather, and flow."
+
+msgid "区域图鉴"
+msgstr "Region Atlas"
+
+msgid "查看共享区域完整度、公开设施、供需、天气、吞吐和牌源。"
+msgstr "Inspect region integrity, facilities, weather, and trade throughput."
+
+msgid "回到星球赌桌大厅。"
+msgstr "Return to the Table Lobby."
+
+msgid "资料大厅只承载长资料；主桌继续只保留当前行动、短解释和可点击入口。"
+msgstr "Detailed reference stays here so the live table stays clean and actionable."

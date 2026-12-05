@@ -2,6 +2,7 @@ extends SceneTree
 
 const CodexLocalizer := preload("res://scripts/ui/codex/codex_text_localizer.gd")
 const RulesSnapshot := preload("res://scripts/viewmodels/rules_quick_reference_snapshot_v06.gd")
+const CompendiumHubSnapshot := preload("res://scripts/viewmodels/compendium_hub_snapshot.gd")
 const MenuLifecycle := preload("res://scripts/runtime/menu_lifecycle_application_flow_controller.gd")
 
 var _checks := 0
@@ -110,6 +111,24 @@ func _run() -> void:
 
 	app.queue_free()
 	await _frames(3)
+	# Compendium Hub snapshot strings translate cleanly in EN with zero CJK
+	TranslationServer.set_locale("en")
+	var hub := CompendiumHubSnapshot.compose(1024.0)
+	var hub_texts: Array[String] = [
+		str(hub.get("title", "")), str(hub.get("action_title", "")), str(hub.get("footer", "")),
+		"资料库｜返回上级", "角色、卡牌、商品、区域与怪兽生态。",
+	]
+	for chip in hub.get("chips", []) as Array:
+		hub_texts.append(str((chip as Dictionary).get("text", "")))
+	for kpi in hub.get("kpis", []) as Array:
+		var kd := kpi as Dictionary
+		hub_texts.append_array([str(kd.get("title", "")), str(kd.get("body", "")), str(kd.get("meta", ""))])
+	for act in hub.get("actions", []) as Array:
+		var ad := act as Dictionary
+		hub_texts.append_array([str(ad.get("title", "")), str(ad.get("body", ""))])
+	for src: String in hub_texts:
+		var tr_en := TranslationServer.translate(src)
+		_expect(not tr_en.is_empty() and not _has_cjk(tr_en), "CompendiumHub EN localized: " + src)
 	print("BILINGUAL_CODEX_RULES_LOBBY_TEST " + JSON.stringify({"checks": _checks, "failures": _failures}))
 	quit(0 if _failures.is_empty() else 1)
 
