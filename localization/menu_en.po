@@ -4478,3 +4478,23 @@ msgstr "High volume"
 msgctxt "goods_flow"
 msgid "大宗货量"
 msgstr "Bulk volume"
+
+msgctxt "opening_trade"
+msgid "装货后生产"
+msgstr "Load to produce"
+
+msgctxt "opening_trade"
+msgid "装货后产生需求"
+msgstr "Load to add demand"
+
+msgctxt "opening_trade"
+msgid "在同色设施装入商品。"
+msgstr "Load goods into a matching-color facility."
+
+msgctxt "opening_trade"
+msgid "相邻工厂与市场装入同款商品后可以交易。"
+msgstr "A neighboring factory and market can trade if both load the same good."
+
+msgctxt "opening_trade"
+msgid "免费建造 · %s\n目标：%s"
+msgstr "Free build · %s\nTarget: %s"

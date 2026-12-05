@@ -14364,6 +14364,14 @@ func _update_current_action_panel() -> void:
 			_current_action_details.text = tr("成本：{cost}｜任务：{action}\n目标：{target}").format({
 				"cost": cost_copy, "action": action_copy, "target": tr(target_label),
 			})
+			var starter_effect := _opening_starter_build_effect(card)
+			if not starter_effect.is_empty():
+				_current_action_details.text = tr("免费建造 · %s\n目标：%s", &"opening_trade") % [starter_effect, tr(target_label)]
+				var trade := _v075_snapshot.get("standard_trade_public", {}) as Dictionary
+				var tip := tr("在同色设施装入商品。", &"opening_trade")
+				if trade.get("available", false):
+					tip += " " + tr("相邻工厂与市场装入同款商品后可以交易。", &"opening_trade")
+				_current_action_details_scroll.tooltip_text = _current_action_details.text + "\n" + tip
 			if str(card.get("card_type", "")) == "warehouse" and _commodity_candidate_enabled() \
 					and ((_v075_snapshot.get("commodity_economy", {}) as Dictionary).get("warehouse_buffers") is Array):
 				_current_action_details.text += "\n试行仓库：缓冲余货，实际售出才计GDP"
@@ -14590,6 +14598,28 @@ func _facility_planet_hint(role_name: String, legal_count: int, affordable: bool
 	if not bound_region.is_empty():
 		return tr("已选%s，可确认或取消。") % bound_region
 	return tr("已选 %s · 请选择地区目标") % tr(role_name)
+
+
+func _opening_starter_build_effect(card: Dictionary) -> String:
+	if _chapter_table or not _standard_goods_placement_visible() \
+			or _v075_snapshot.get("phase") != "submission" or int(_v075_snapshot.get("batch_number", 0)) != 1 \
+			or card.get("primary_asset_cost", -1) != 0 \
+			or not str(card.get("definition_id", "")).begins_with("starter.facility."):
+		return ""
+	var role := str(card.get("card_type", ""))
+	if role not in ["factory", "market"] or _selected_card_id.is_empty():
+		return ""
+	var can_build := false
+	if not _pending_confirm_binding.is_empty():
+		can_build = _pending_confirm_binding.get("facility_action_mode") == "BUILD_NEW"
+	else:
+		for option: Dictionary in _v075_snapshot.get("legal_actions", []):
+			if option.get("card_instance_id") == _selected_card_id and option.get("facility_action_mode") == "BUILD_NEW":
+				can_build = true
+				break
+	if not can_build:
+		return ""
+	return tr("装货后生产", &"opening_trade") if role == "factory" else tr("装货后产生需求", &"opening_trade")
 
 
 func _opening_build_prompt() -> String:
