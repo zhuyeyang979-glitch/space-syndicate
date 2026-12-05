@@ -10,6 +10,21 @@ func _run() -> void:
 		printerr("Visible trade replay requires a disposable goods-map-qa profile.")
 		quit(1)
 		return
+	var qa_args := OS.get_cmdline_user_args()
+	if qa_args.has("--filter-indicator-1280"):
+		root.size = Vector2i(1280, 800)
+		root.content_scale_size = Vector2i(1280, 800)
+	if qa_args.has("--goods-filter-zh"):
+		var language_file := "user://presentation_language.cfg"
+		if FileAccess.file_exists(language_file):
+			printerr("Use a fresh goods-map-qa profile for the Chinese check.")
+			quit(1)
+			return
+		var config := ConfigFile.new()
+		config.set_value("presentation", "language", "zh-Hans")
+		if config.save(language_file) != OK:
+			quit(1)
+			return
 	table = MAIN.instantiate()
 	root.add_child(table)
 	for frame in 3:
@@ -52,7 +67,13 @@ func _inspect_live_sale(public_row: Dictionary) -> void:
 		print("GOODS_MAP_LIVE_STATE|", JSON.stringify({"small":small.optional_route_presentation_snapshot(),"large":large.optional_route_presentation_snapshot(),"region_count":small.districts.size()}))
 		return
 	var heading := menu.text
-	var expanded_heading := (board.get_node("%FullscreenGoodsFlowMenu") as MenuButton).text
+	var expanded_menu := board.get_node("%FullscreenGoodsFlowMenu") as MenuButton
+	var expanded_heading := expanded_menu.text
+	var button_art := popup.get_item_icon(selected)
+	_expect(button_art != null and menu.icon == button_art and expanded_menu.icon == button_art 		and expanded_menu.get_popup().get_item_icon(selected) == button_art and heading.ends_with("▾")
+		and not menu.expand_icon and not expanded_menu.expand_icon
+		and menu.get_theme_constant("icon_max_width") == 18 and expanded_menu.get_theme_constant("icon_max_width") == 18,
+		"both dropdown buttons retain the exact selected catalog icon and disclosure cue")
 	_expect(heading.contains("08 → 11") and expanded_heading == heading, "selected product names the real route before opening details")
 	var caption_rect := menu.get_global_rect()
 	var next_control := (board.get_node("%ResetOverviewButton") as Button).get_global_rect()
@@ -79,7 +100,12 @@ func _inspect_live_sale(public_row: Dictionary) -> void:
 	await _capture("goods-flow-detail")
 	expanded_popup.hide()
 	board.close_fullscreen_map()
+	popup.index_pressed.emit(1)
+	_expect(menu.icon == null and expanded_menu.icon == null and menu.text.ends_with("▾"),
+		"all goods keeps the filter entry without a stale single-good icon")
 	popup.index_pressed.emit(0)
+	_expect(menu.icon == null and expanded_menu.icon == null and menu.text.ends_with("▾"),
+		"hidden flow keeps the filter entry without a stale single-good icon")
 	_expect(small.trade_route_markers.is_empty() and large.trade_route_markers.is_empty(), "hiding removes the actual flow from both maps")
 	print("GOODS_MAP_PUBLIC_ROW|", JSON.stringify({"id":public_row.flow_event_id,"product":public_row.commodity_id,"from":public_row.from_region_id,"to":public_row.to_region_id,"band":public_row.delivered_units_band}))
 
