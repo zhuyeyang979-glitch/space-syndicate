@@ -99,6 +99,7 @@ func _build_scale_questions() -> void:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		row.add_child(label)
 		var scale_row := HBoxContainer.new()
+		scale_row.add_theme_constant_override("separation", 10)
 		var low := Label.new()
 		low.text = "1"
 		scale_row.add_child(low)
@@ -114,7 +115,7 @@ func _build_scale_questions() -> void:
 		high.text = "7"
 		scale_row.add_child(high)
 		var value_label := Label.new()
-		value_label.custom_minimum_size.x = 60
+		value_label.custom_minimum_size.x = 104
 		value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		value_label.text = UNANSWERED
 		scale_row.add_child(value_label)

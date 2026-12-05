@@ -340,6 +340,8 @@ func _show_result(message: String, status: String) -> void:
 	_saved_pace = int((_flow.call("pacing_snapshot") as Dictionary).get("multiplier", 1))
 	_flow.call("submit_intent", _flow.call("issue_intent", "ui.pacing.set", {"multiplier": 0}))
 	_status = status
+	if _result_buttons.has("continue"):
+		(_result_buttons["continue"] as Button).text = "继续练习" if (status == "exit_confirmation" or _active_id in [Catalog.THIRD_CHAPTER_ID, Catalog.FOURTH_CHAPTER_ID, Catalog.FIFTH_CHAPTER_ID]) else "继续本局"
 	_result_text.text = message
 	_result_message_scroll.scroll_vertical = 0
 	_ensure_result_window()
@@ -539,6 +541,7 @@ func _build_ui() -> void:
 	_abort = Button.new()
 	_abort.text = "结束练习"
 	_abort.custom_minimum_size = Vector2(100, 44)
+	_style_chapter_button(_abort, Color("#64748b"), 6)
 	_abort.pressed.connect(_ask_exit)
 	goal_row.add_child(_abort)
 	_hud.hide()
@@ -555,8 +558,14 @@ func _build_ui() -> void:
 	_result.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_result.custom_minimum_size = Vector2(640, 420)
 	var result_style := StyleBoxFlat.new()
-	result_style.bg_color = Color(0.025, 0.045, 0.07, 0.98)
-	result_style.set_content_margin_all(16)
+	result_style.bg_color = Color("#071220")
+	result_style.border_color = Color("#4fd1c5")
+	result_style.set_border_width_all(1)
+	result_style.set_corner_radius_all(10)
+	result_style.content_margin_left = 22.0
+	result_style.content_margin_right = 22.0
+	result_style.content_margin_top = 18.0
+	result_style.content_margin_bottom = 20.0
 	_result.add_theme_stylebox_override("panel", result_style)
 	backdrop.add_child(_result)
 	var column := VBoxContainer.new()
@@ -578,6 +587,7 @@ func _build_ui() -> void:
 		var button := Button.new()
 		button.text = {"retry": "重新挑战（返回章节选择）", "chapters": "返回章节选择", "continue": "继续本局"}[action]
 		button.custom_minimum_size.y = 44
+		_style_chapter_button(button, Color("#38bdf8") if action == "continue" else Color("#475569"), 8)
 		column.add_child(button)
 		_result_buttons[action] = button
 		button.pressed.connect(_continue if action == "continue" else _fresh_chapters)
@@ -702,7 +712,7 @@ func _refresh_goal_text() -> void:
 	if is_instance_valid(_goal_readable_layout):
 		_goal_readable_layout.call("set_compact_progress", "")
 	if _active_variant_id == "warehouse_pressure_v1":
-		_goal_text.text = "错峰仓储练习｜仓库可按策略选择；先积存剩余，再增加同款需求。\n固定种子供牌练习；结束后返回章节选择。"
+		_goal_text.text = tr("错峰仓储练习｜仓库可按策略选择；先积存剩余，再增加同款需求。") + "\n" + tr("固定种子供牌练习；结束后返回章节选择。")
 		if is_instance_valid(_goal_readable_layout):
 			_goal_readable_layout.call("request_layout")
 		return
@@ -767,10 +777,10 @@ func _refresh_goal_text() -> void:
 		if is_instance_valid(_goal_readable_layout):
 			_goal_readable_layout.call("set_compact_progress", tr("购牌 %d · 活跃家族 %d/2") % [bought, families])
 	else:
-		var build_progress := "建成：%d / %d；提交本批后等待完整结算。"
+		var build_progress := tr("建成：%d / %d；提交本批后等待完整结算。")
 		if _requires_paid_acquisition():
-			lines.append("购牌：已确认 %d 张普通设施卡。" % int(acquisition_observation_snapshot().get("acquired_normal_facility_count", 0)))
-			build_progress = "付费建成：%d / %d；抽到购入的普通设施卡后，支付 1 个同色资源建造。整批结算后完成目标。"
+			lines.append(tr("购牌：已确认 %d 张普通设施卡。") % int(acquisition_observation_snapshot().get("acquired_normal_facility_count", 0)))
+			build_progress = tr("付费建成：%d / %d；抽到购入的普通设施卡后，支付 1 个同色资源建造。整批结算后完成目标。")
 		lines.append(build_progress % [int(state.get("committed_action_count", 0)), int(state.get("minimum_committed_actions", 1))])
 	_goal_text.text = "\n".join(lines)
 	if is_instance_valid(_goal_readable_layout):
@@ -897,3 +907,24 @@ func _chapter_lock_reason(chapter: Dictionary) -> String:
 	for id in prerequisites:
 		titles.append(tr(str(Catalog.definition(str(id)).get("title", ""))))
 	return tr("请先完成：%s。") % tr("、").join(titles)
+
+
+func _style_chapter_button(button: Button, accent: Color, radius: int) -> void:
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color("#0d1829")
+	normal.border_color = accent
+	normal.set_border_width_all(1)
+	normal.set_corner_radius_all(radius)
+	normal.content_margin_left = 14.0
+	normal.content_margin_right = 14.0
+	normal.content_margin_top = 6.0
+	normal.content_margin_bottom = 6.0
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color("#152740")
+	hover.border_color = accent.lightened(0.25)
+	var pressed := normal.duplicate() as StyleBoxFlat
+	pressed.bg_color = Color("#091220")
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", pressed)
+	button.add_theme_stylebox_override("focus", hover)

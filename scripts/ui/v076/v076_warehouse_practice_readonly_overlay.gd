@@ -230,21 +230,16 @@ func _update_observed_rate(summary: Dictionary) -> void:
 
 func _render(summary: Dictionary) -> void:
 	var actual := "%.2f" % float(summary.observed_production_units_per_second) \
-		if summary.get("observed_production_rate_known") == true else "待测"
-	_numbers.text = (
-		"实际生产 %s/s · 配置 %d/s\n"
-		+ "本方需求 %d/s（不含对手）\n"
-		+ "手中同款 %d 张 · 已锁定 %d 张\n"
-		+ "工厂 %.2f · 同款仓存 %.2f\n"
-		+ "共享仓占用 %.2f/%.2f\n"
-		+ "进/出 %.1f/%.1f 单位/分\n"
-		+ "仓库已售 %.2f · 本方商品GDP %.2f"
-	) % [actual, summary.nominal_production_units_per_second,
-		summary.own_nominal_demand_units_per_second, summary.held_product_cards,
-		summary.locked_product_cards, summary.factory_stock_units,
-		summary.warehouse_stock_units, summary.warehouse_total_stock_units,
-		summary.warehouse_capacity_units, summary.ingress_units_per_minute,
-		summary.egress_units_per_minute, summary.warehouse_sold_units, summary.sale_gdp_units]
+		if summary.get("observed_production_rate_known") == true else tr("待测")
+	_numbers.text = "\n".join([
+		tr("实际生产 %s/s · 配置 %d/s") % [actual, summary.nominal_production_units_per_second],
+		tr("本方需求 %d/s（不含对手）") % [summary.own_nominal_demand_units_per_second],
+		tr("手中同款 %d 张 · 已锁定 %d 张") % [summary.held_product_cards, summary.locked_product_cards],
+		tr("工厂 %.2f · 同款仓存 %.2f") % [summary.factory_stock_units, summary.warehouse_stock_units],
+		tr("共享仓占用 %.2f/%.2f") % [summary.warehouse_total_stock_units, summary.warehouse_capacity_units],
+		tr("进/出 %.1f/%.1f 单位/分") % [summary.ingress_units_per_minute, summary.egress_units_per_minute],
+		tr("仓库已售 %.2f · 本方商品GDP %.2f") % [summary.warehouse_sold_units, summary.sale_gdp_units],
+	])
 	if int(summary.nominal_production_units_per_second) == 0:
 		_hint.text = "选择同款商品，装进工厂作生产或市场作需求；也可以暂留手中。"
 	elif int(summary.held_product_cards) > 0:

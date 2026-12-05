@@ -5204,3 +5204,183 @@ msgstr "Maintenance complete. Wait for the next batch."
 
 msgid "合成在提交或维护阶段进行"
 msgstr "Merging is available during planning or maintenance."
+
+msgid "该章节尚未解锁。"
+msgstr "This chapter is still locked."
+
+msgid "章节设置尚未就绪。"
+msgstr "Chapter setup is not ready yet."
+
+msgid "请返回主菜单开始全新教学对局。"
+msgstr "Return to the main menu to start a fresh tutorial match."
+
+msgid "无法开始全新教学对局，请重试。"
+msgstr "Could not start a new tutorial match. Please try again."
+
+msgid "新局未能开始，请重试；原对局未被覆盖。"
+msgstr "Could not start the new match. Please retry; your previous table was preserved."
+
+msgid "自由新局仍可从主菜单开始。"
+msgstr "Free games can still be started from the main menu."
+
+msgid "建成：%d / %d；提交本批后等待完整结算。"
+msgstr "Built: %d / %d; lock in and wait for full batch resolution."
+
+msgid "第二章：错峰仓储练习"
+msgstr "Chapter 2: Warehouse Buffer Practice"
+
+msgid "固定供牌练习：先保留同款商品，增加生产，再延后安装需求。仓库按策略选择；练习不记录章节完成。"
+msgstr "Fixed-supply practice: hold matching goods, ramp production first, then add demand later. Warehouses are optional and this practice does not record chapter completion."
+
+msgid "错峰仓储练习｜仓库可按策略选择；先积存剩余，再增加同款需求。"
+msgstr "Warehouse Practice · Buffer surplus, then add demand"
+
+msgid "固定种子供牌练习；结束后返回章节选择。"
+msgstr "Fixed-seed supply practice; return to Chapter Select when done."
+
+msgid "错峰仓储 · 策略练习"
+msgstr "Warehouse Buffer · Strategy Practice"
+
+msgid "选择商品用途与安装时机；建仓只是备选，不是通关要求。"
+msgstr "Choose how and when to install goods; building a warehouse is optional."
+
+msgid "本方实际商品数据。仓库共享容量，自动按真实需求和吞吐出货；库存尚未售出时不计GDP。"
+msgstr "Your live commodity metrics. Warehouses share capacity and ship automatically by real demand and throughput; unsold stock does not count as GDP."
+
+msgid "等待本方实际商品数据。"
+msgstr "Waiting for your live commodity data."
+
+msgid "等待本轮真实商品结算。"
+msgstr "Waiting for this round's commodity settlement."
+
+msgid "等待本轮真实商品结算，保留上次显示。"
+msgstr "Waiting for commodity settlement; showing previous values."
+
+msgid "待测"
+msgstr "Measuring"
+
+msgid "详情"
+msgstr "Details"
+
+msgid "实际生产 %s/s · 配置 %d/s"
+msgstr "Actual output %s/s · Installed %d/s"
+
+msgid "本方需求 %d/s（不含对手）"
+msgstr "Your demand %d/s (excluding rivals)"
+
+msgid "手中同款 %d 张 · 已锁定 %d 张"
+msgstr "Matching cards held %d · Locked %d"
+
+msgid "工厂 %.2f · 同款仓存 %.2f"
+msgstr "Factory %.2f · Matching warehouse %.2f"
+
+msgid "共享仓占用 %.2f/%.2f"
+msgstr "Shared warehouse %.2f / %.2f"
+
+msgid "进/出 %.1f/%.1f 单位/分"
+msgstr "In/Out %.1f / %.1f units/min"
+
+msgid "仓库已售 %.2f · 本方商品GDP %.2f"
+msgstr "Warehouse sold %.2f · Your goods GDP %.2f"
+
+msgid "选择同款商品，装进工厂作生产或市场作需求；也可以暂留手中。"
+msgstr "Install matching goods into a factory for production or a market for demand, or hold them in hand."
+
+msgid "现在装需求可尽早销售；暂留商品会减少当前需求，但留有后续安排。建仓还需现金、资产和抽牌时间，未必更划算。"
+msgstr "Installing demand now earns earlier sales; holding goods delays demand for later setup. Building a warehouse costs cash, assets, and draw time."
+
+msgid "仓库已按真实需求自动售出。比较实际销售、剩余库存与建仓投入；剩余货物还不是GDP。"
+msgstr "Your warehouse sold stock automatically to meet demand. Compare actual sales, remaining stock, and build cost; unsold stock is not GDP yet."
+
+msgid "同款余货已入仓，之后按真实需求与吞吐自动出货。后续取得同款商品可补需求，也可继续观察。"
+msgstr "Surplus goods are buffered in your warehouse and will ship as demand and throughput allow. Add demand later or observe."
+
+msgid "可直接增加需求，或花费建仓缓冲余货。保持相同开局重试另一策略，比较机会成本。"
+msgstr "Add demand directly or invest in a warehouse to buffer surplus. Replay the same seed with the opposite strategy to compare opportunity cost."
+
+msgid "仓库暂为空：先检查生产、需求与实际流量，再决定如何安装商品。"
+msgstr "Warehouse is currently empty: check production, demand, and live flow before installing more goods."
+
+msgid "通用商品"
+msgstr "Commodity"
+
+msgid "路径节点 %d"
+msgstr "Route nodes %d"
+
+msgid "%s｜%s｜%s｜%d 条真实流｜代表路径 %d 个节点。"
+msgstr "%s · %s · %s · %d live flows · %d path nodes."
+
+msgid "当前拥堵"
+msgstr "Congested"
+
+msgid "容量受限"
+msgstr "Capacity-limited"
+
+msgid "仓库入库"
+msgstr "Warehouse inbound"
+
+msgid "仓库出库"
+msgstr "Warehouse outbound"
+
+msgid "区域基础消费"
+msgstr "Local demand"
+
+msgid "当前流量较高"
+msgstr "High flow"
+
+msgid "当前流量中等"
+msgstr "Medium flow"
+
+msgid "当前流量较低"
+msgstr "Low flow"
+
+msgid "相邻陆地直供"
+msgstr "Adjacent land link"
+
+msgid "运输方式未标注"
+msgstr "Standard transit"
+
+msgid "兽×%d"
+msgstr "M×%d"
+
+msgid "未知怪兽"
+msgstr "Unknown Monster"
+
+msgid "场上单位"
+msgstr "Field Unit"
+
+msgid "怪兽 %d：%s；放大查看完整怪兽标牌。"
+msgstr "%d monsters: %s. Zoom in for full monster tags."
+
+msgid "%s｜%s；放大查看完整怪兽标牌。"
+msgstr "%s · %s. Zoom in for full monster tags."
+
+msgid "回到当前受光面，并恢复星球全景缩放"
+msgstr "Return to the sunlit side and reset planet overview zoom"
+
+msgid "场景化星球渲染已启用"
+msgstr "Sceneized planet rendering enabled"
+
+msgid "星球牌桌"
+msgstr "Planet Table"
+
+msgid "拖拽旋转 · 滚轮缩放 · 双击聚焦"
+msgstr "Drag to rotate · Scroll to zoom · Double-click to focus"
+
+msgid "轨道情报"
+msgstr "Orbital Intel"
+
+msgid "公开天气预报将在开局保护期后出现。"
+msgstr "Public weather forecasts appear after the opening grace period."
+
+msgid "外围宇宙"
+msgstr "Deep Space"
+
+msgid "未扫描"
+msgstr "Unscanned"
+
+msgid "未选区"
+msgstr "No Region"
+
+msgid "待查看"
+msgstr "Inspect"

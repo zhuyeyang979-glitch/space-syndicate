@@ -40,16 +40,18 @@ func configure(data: Dictionary) -> void:
 		else:
 			product_label.text = product_name
 		product_label.add_theme_font_size_override("font_size", 10 if _compact_mode else 12)
+	var status_copy := tr(_status_text(data))
+	var transport_copy := tr(_transport_text(data))
 	if status_label != null:
-		status_label.text = _status_text(data)
+		status_label.text = status_copy
 		status_label.visible = not _compact_mode
 	if length_label != null:
-		length_label.text = "路径节点 %d" % int(data.get("point_count", 0))
+		length_label.text = tr("路径节点 %d") % int(data.get("point_count", 0))
 		length_label.visible = not _compact_mode
-	tooltip_text = "%s｜%s｜%s｜%d 条真实流｜代表路径 %d 个节点。" % [
+	tooltip_text = tr("%s｜%s｜%s｜%d 条真实流｜代表路径 %d 个节点。") % [
 		product_name,
-		_status_text(data),
-		_transport_text(data),
+		status_copy,
+		transport_copy,
 		route_count,
 		int(data.get("point_count", 0)),
 	]
