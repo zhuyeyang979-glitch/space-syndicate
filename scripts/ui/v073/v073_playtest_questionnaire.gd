@@ -38,10 +38,48 @@ var _submitted := false
 
 
 func _ready() -> void:
+	_polish_questionnaire_chrome()
 	_build_scale_questions()
 	%QuestionnaireSubmit.pressed.connect(_submit)
 	%QuestionnaireSkip.pressed.connect(_skip)
 	_root.visible = false
+
+
+func _polish_questionnaire_chrome() -> void:
+	var panel := get_node_or_null("QuestionnaireRoot/Margin/Panel") as PanelContainer
+	if panel != null:
+		var pstyle := StyleBoxFlat.new()
+		pstyle.bg_color = Color("#071220", 0.97)
+		pstyle.border_color = Color("#4fd1c5")
+		pstyle.set_border_width_all(2)
+		pstyle.set_corner_radius_all(12)
+		panel.add_theme_stylebox_override("panel", pstyle)
+	for spec: Array in [
+		[%QuestionnaireSkip as Button, Color("#0f1c2e"), Color("#475569"), Color("#1a2c44")],
+		[%QuestionnaireSubmit as Button, Color("#10324f"), Color("#38bdf8"), Color("#17466b")],
+	]:
+		var btn := spec[0] as Button
+		if btn == null:
+			continue
+		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var sn := StyleBoxFlat.new()
+		sn.bg_color = spec[1] as Color
+		sn.border_color = spec[2] as Color
+		sn.set_border_width_all(1)
+		sn.set_corner_radius_all(8)
+		sn.content_margin_left = 18.0
+		sn.content_margin_right = 18.0
+		sn.content_margin_top = 8.0
+		sn.content_margin_bottom = 8.0
+		var sh := sn.duplicate() as StyleBoxFlat
+		sh.bg_color = spec[3] as Color
+		sh.border_color = (spec[2] as Color).lightened(0.24)
+		var sp := sn.duplicate() as StyleBoxFlat
+		sp.bg_color = (spec[1] as Color).darkened(0.18)
+		btn.add_theme_stylebox_override("normal", sn)
+		btn.add_theme_stylebox_override("hover", sh)
+		btn.add_theme_stylebox_override("pressed", sp)
+		btn.add_theme_stylebox_override("focus", sh)
 
 
 func present_after_final_settlement(settlement_id: String) -> bool:

@@ -72,11 +72,53 @@ var _close_generation := 0
 
 
 func _ready() -> void:
+	_polish_coach_chrome()
 	_next_button.pressed.connect(_on_next_pressed)
 	_skip_button.pressed.connect(_skip_all)
 	_close_button.pressed.connect(_close)
 	_root.visible = false
 	get_viewport().size_changed.connect(_on_viewport_size_changed)
+
+
+func _polish_coach_chrome() -> void:
+	if _callout != null:
+		var card := StyleBoxFlat.new()
+		card.bg_color = Color("#071220", 0.96)
+		card.border_color = Color("#38bdf8")
+		card.set_border_width_all(2)
+		card.set_corner_radius_all(10)
+		card.content_margin_left = 14.0
+		card.content_margin_right = 14.0
+		card.content_margin_top = 12.0
+		card.content_margin_bottom = 12.0
+		_callout.add_theme_stylebox_override("panel", card)
+	for spec: Array in [
+		[_skip_button, Color("#0f1c2e"), Color("#475569"), Color("#1a2c44")],
+		[_close_button, Color("#0f1c2e"), Color("#475569"), Color("#1a2c44")],
+		[_next_button, Color("#10324f"), Color("#38bdf8"), Color("#17466b")],
+	]:
+		var btn := spec[0] as Button
+		if btn == null:
+			continue
+		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var sn := StyleBoxFlat.new()
+		sn.bg_color = spec[1] as Color
+		sn.border_color = spec[2] as Color
+		sn.set_border_width_all(1)
+		sn.set_corner_radius_all(7)
+		sn.content_margin_left = 12.0
+		sn.content_margin_right = 12.0
+		sn.content_margin_top = 5.0
+		sn.content_margin_bottom = 5.0
+		var sh := sn.duplicate() as StyleBoxFlat
+		sh.bg_color = spec[3] as Color
+		sh.border_color = (spec[2] as Color).lightened(0.24)
+		var sp := sn.duplicate() as StyleBoxFlat
+		sp.bg_color = (spec[1] as Color).darkened(0.18)
+		btn.add_theme_stylebox_override("normal", sn)
+		btn.add_theme_stylebox_override("hover", sh)
+		btn.add_theme_stylebox_override("pressed", sp)
+		btn.add_theme_stylebox_override("focus", sh)
 	set_process_unhandled_key_input(true)
 	set_process_input(true)
 	set_process(true)

@@ -5384,3 +5384,30 @@ msgstr "No Region"
 
 msgid "待查看"
 msgstr "Inspect"
+
+msgid "备注"
+msgstr "Note"
+
+msgid "困惑"
+msgstr "Confused"
+
+msgid "挫败"
+msgstr "Frustrated"
+
+msgid "有趣"
+msgstr "Fun"
+
+msgid "记录困惑时刻"
+msgstr "Mark confusing moment"
+
+msgid "记录挫败时刻"
+msgstr "Mark frustrating moment"
+
+msgid "记录有趣时刻"
+msgstr "Mark fun moment"
+
+msgid "收起体验反馈"
+msgstr "Collapse feedback bar"
+
+msgid "展开体验反馈"
+msgstr "Open feedback bar"

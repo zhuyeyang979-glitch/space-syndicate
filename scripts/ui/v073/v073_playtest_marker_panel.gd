@@ -58,6 +58,21 @@ func _apply_pill_style() -> void:
 		btn.add_theme_stylebox_override("normal", normal)
 		btn.add_theme_stylebox_override("hover", hover)
 		btn.add_theme_stylebox_override("pressed", hover)
+	if _note != null:
+		_note.add_theme_font_size_override("font_size", 11)
+		var note_box := StyleBoxFlat.new()
+		note_box.bg_color = Color("#0b1324")
+		note_box.border_color = Color("#334155")
+		note_box.set_border_width_all(1)
+		note_box.set_corner_radius_all(5)
+		note_box.content_margin_left = 6.0
+		note_box.content_margin_right = 6.0
+		note_box.content_margin_top = 2.0
+		note_box.content_margin_bottom = 2.0
+		_note.add_theme_stylebox_override("normal", note_box)
+		var note_focus := note_box.duplicate() as StyleBoxFlat
+		note_focus.border_color = Color("#38bdf8")
+		_note.add_theme_stylebox_override("focus", note_focus)
 
 
 func apply_safe_layout(
@@ -69,7 +84,8 @@ func apply_safe_layout(
 	_last_layout_mode = layout_mode
 	_top_inset = maxf(SAFE_MARGIN, top_inset)
 	set_anchors_preset(Control.PRESET_TOP_LEFT)
-	var desired_size := COLLAPSED_SIZE if not _row.visible else EXPANDED_SIZE
+	var expanded_w := maxf(236.0, _row.get_combined_minimum_size().x + 8.0) if _row.visible else EXPANDED_SIZE.x
+	var desired_size := COLLAPSED_SIZE if not _row.visible else Vector2(minf(expanded_w, maxf(236.0, viewport_size.x - SAFE_MARGIN * 2.0)), EXPANDED_SIZE.y)
 	custom_minimum_size = desired_size
 	size = desired_size
 	position = Vector2(

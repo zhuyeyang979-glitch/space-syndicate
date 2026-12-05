@@ -56,6 +56,7 @@ var _expanded_height := 250.0
 
 
 func _ready() -> void:
+	_polish_rail_chrome()
 	_toggle_button.pressed.connect(func() -> void:
 		set_collapsed(not _collapsed)
 	)
@@ -77,6 +78,48 @@ func _ready() -> void:
 	_build_row_pool()
 	set_collapsed(true)
 	_apply_filter()
+
+
+func _polish_rail_chrome() -> void:
+	var shell := StyleBoxFlat.new()
+	shell.bg_color = Color("#081322", 0.96)
+	shell.border_color = Color("#38bdf8", 0.72)
+	shell.set_border_width_all(1)
+	shell.set_corner_radius_all(8)
+	shell.content_margin_left = 10.0
+	shell.content_margin_right = 10.0
+	shell.content_margin_top = 8.0
+	shell.content_margin_bottom = 8.0
+	add_theme_stylebox_override("panel", shell)
+	if _toggle_button != null:
+		var tb := StyleBoxFlat.new()
+		tb.bg_color = Color("#0f1c2e")
+		tb.border_color = Color("#334155")
+		tb.set_border_width_all(1)
+		tb.set_corner_radius_all(5)
+		tb.content_margin_left = 8.0
+		tb.content_margin_right = 8.0
+		tb.content_margin_top = 2.0
+		tb.content_margin_bottom = 2.0
+		var tbh := tb.duplicate() as StyleBoxFlat
+		tbh.border_color = Color("#38bdf8")
+		_toggle_button.add_theme_stylebox_override("normal", tb)
+		_toggle_button.add_theme_stylebox_override("hover", tbh)
+		_toggle_button.add_theme_stylebox_override("focus", tbh)
+	if _search_input != null:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color("#0c1829")
+		sb.border_color = Color("#334155")
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(6)
+		sb.content_margin_left = 8.0
+		sb.content_margin_right = 8.0
+		sb.content_margin_top = 4.0
+		sb.content_margin_bottom = 4.0
+		var sbf := sb.duplicate() as StyleBoxFlat
+		sbf.border_color = Color("#38bdf8")
+		_search_input.add_theme_stylebox_override("normal", sb)
+		_search_input.add_theme_stylebox_override("focus", sbf)
 
 
 static func _authorized_flow_script(script: Script) -> bool:
