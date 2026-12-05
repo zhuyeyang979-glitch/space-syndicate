@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Dream Fragrance</title>
+  <path d="M30 15c2-6 7-9 13-9 7 0 11 3 13 8" fill="none" stroke="#20162f" stroke-width="10" stroke-linecap="round"/>
+  <path d="M30 15c2-6 7-9 13-9 7 0 11 3 13 8" fill="none" stroke="#fff3fb" stroke-width="5" stroke-linecap="round"/>
+  <path d="M19 19h23v8H19z" fill="#fff3fb" stroke="#20162f" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M23 28h15l4 6 8 5 4 15c1 3-1 5-4 5H11c-3 0-5-2-4-5l4-15 8-5z" fill="#f3d8fb" stroke="#20162f" stroke-width="4" stroke-linejoin="round"/>
+  <path d="m31 38 8 8-8 8-8-8z" fill="#44265f"/>
+</svg>

@@ -69,11 +69,16 @@ func _inspect_live_sale(public_row: Dictionary) -> void:
 	var heading := menu.text
 	var expanded_menu := board.get_node("%FullscreenGoodsFlowMenu") as MenuButton
 	var expanded_heading := expanded_menu.text
+	var catalog := preload("res://resources/presentation/alpha01_card_illustration_catalog.tres")
+	var dedicated_icon := catalog.texture_for_key(&"icon.commodity.dream_fragrance")
+	var card_art := catalog.texture_for_key(catalog.presentation_key_for_card("commodity.dream_fragrance.rank_1"))
 	var button_art := popup.get_item_icon(selected)
-	_expect(button_art != null and menu.icon == button_art and expanded_menu.icon == button_art 		and expanded_menu.get_popup().get_item_icon(selected) == button_art and heading.ends_with("▾")
+	_expect(dedicated_icon != null and dedicated_icon.resource_path == "res://assets/art/ui/goods/dream_fragrance.svg" and card_art != null and card_art != dedicated_icon,
+		"dedicated Dream Fragrance icon is distinct from preserved original card art")
+	_expect(button_art != null and button_art == dedicated_icon and menu.icon == button_art and expanded_menu.icon == button_art and expanded_menu.get_popup().get_item_icon(selected) == button_art and heading.ends_with("▾")
 		and not menu.expand_icon and not expanded_menu.expand_icon
 		and menu.get_theme_constant("icon_max_width") == 18 and expanded_menu.get_theme_constant("icon_max_width") == 18,
-		"both dropdown buttons retain the exact selected catalog icon and disclosure cue")
+		"both dropdown buttons retain the exact selected dedicated 18px icon and disclosure cue")
 	_expect(heading.contains("08 → 11") and expanded_heading == heading, "selected product names the real route before opening details")
 	var caption_rect := menu.get_global_rect()
 	var next_control := (board.get_node("%ResetOverviewButton") as Button).get_global_rect()
@@ -114,9 +119,9 @@ func _check_icon_only_sale_marker(view: SpaceSyndicatePlanetMapView, art: Textur
 		if not marker.is_visible_in_tree() or art == null or marker.product_icon.texture != art:
 			continue
 		var compact := bool(marker.debug_snapshot().get("compact", false))
-		_expect(marker.product_icon.is_visible_in_tree() and not marker.product_label.is_visible_in_tree()
+		_expect(marker.product_icon.is_visible_in_tree() and marker.product_icon.custom_minimum_size == Vector2.ONE * 18 and not marker.product_label.is_visible_in_tree()
 			and marker.tooltip_text.contains(product_name) and marker.mouse_filter == Control.MOUSE_FILTER_IGNORE,
-			"single visible settlement shows its catalog icon but not a redundant map name: " + str(view.name))
+			"single visible settlement shows its 18px dedicated icon without a redundant map name: " + str(view.name))
 		_expect((compact and marker.size.x <= 30.0 and marker.size.y >= 26.0)
 			or (not compact and marker.status_label.is_visible_in_tree() and marker.length_label.is_visible_in_tree()),
 			"compact capsule shrinks without removing local route-state details: " + str(view.name))

@@ -2,7 +2,7 @@ extends SceneTree
 
 const CATALOG_RESOURCE_PATH := "res://resources/presentation/alpha01_card_illustration_catalog.tres"
 const CATALOG_SCENE_PATH := "res://scenes/runtime/CardIllustrationCatalog.tscn"
-const EXPECTED_STABLE_ASSET_COUNT := 97
+const EXPECTED_STABLE_ASSET_COUNT := 99
 
 const EXPECTED_KEYS_BY_KIND := {
 	"Texture2D": [
@@ -24,6 +24,7 @@ const EXPECTED_KEYS_BY_KIND := {
 		"vfx.facility.damaged_smoke", "vfx.facility.factory_smoke",
 		"vfx.monster.attack_smoke", "vfx.military.attack_smoke",
 		"vfx.facility.destroyed_smoke",
+		"card.badge.starter", "icon.commodity.dream_fragrance",
 	],
 	"AudioStream": [
 		"audio.ui.hover", "audio.ui.confirm", "audio.ui.cancel", "audio.card.select",
@@ -61,8 +62,9 @@ const EXPECTED_KEYS_BY_SCOPE := {
 	"production_safe_global_presentation": [
 		"ui.panel.primary", "ui.panel.popup", "ui.button.primary", "font.body.zh",
 		"font.body.ja", "font.display", "font.body.zh.bold", "font.body.ja.bold",
-		"font.display.medium", "font.display.bold",
+		"font.display.medium", "font.display.bold", "icon.commodity.dream_fragrance",
 	],
+	"reference_only_until_v072_projection": ["card.badge.starter"],
 	"reference_only_until_v07_projection": [
 		"icon.asset.life", "icon.asset.energy", "icon.asset.industry",
 		"icon.asset.technology", "icon.asset.commerce", "icon.asset.shipping",
@@ -141,11 +143,11 @@ func _run() -> void:
 	_expect(int(original_report.get("stable_asset_count", -1)) == EXPECTED_STABLE_ASSET_COUNT, "all final commercial presentation assets are registered")
 
 	var expected_contract := _build_expected_contract()
-	_expect(expected_contract.size() == EXPECTED_STABLE_ASSET_COUNT, "final test contract defines exactly 97 unique stable keys")
-	_expect(production_catalog.stable_asset_keys.size() == EXPECTED_STABLE_ASSET_COUNT, "catalog exposes exactly 97 stable keys")
+	_expect(expected_contract.size() == EXPECTED_STABLE_ASSET_COUNT, "final test contract defines exactly 99 unique stable keys")
+	_expect(production_catalog.stable_asset_keys.size() == EXPECTED_STABLE_ASSET_COUNT, "catalog exposes exactly 99 stable keys")
 	_expect(production_catalog.stable_asset_resources.size() == EXPECTED_STABLE_ASSET_COUNT \
 		and production_catalog.stable_asset_kinds.size() == EXPECTED_STABLE_ASSET_COUNT \
-		and production_catalog.stable_asset_scopes.size() == EXPECTED_STABLE_ASSET_COUNT, "stable catalog arrays remain parallel at 97 rows")
+		and production_catalog.stable_asset_scopes.size() == EXPECTED_STABLE_ASSET_COUNT, "stable catalog arrays remain parallel at 99 rows")
 	var actual_seen := {}
 	for key_value in production_catalog.stable_asset_keys:
 		var actual_key := str(key_value)
@@ -168,6 +170,23 @@ func _run() -> void:
 	_expect(production_catalog.resource_for_asset_key(legacy_key) == production_catalog.texture_for_key(legacy_key), "legacy texture lookup delegates to the canonical resource resolver")
 	_expect(production_catalog.asset_kind_for_key(legacy_key) == &"Texture2D" \
 		and production_catalog.asset_scope_for_key(legacy_key) == &"legacy_card_illustration", "legacy illustration keys retain typed compatibility metadata")
+
+	var dedicated_fragrance := production_catalog.texture_for_key(&"icon.commodity.dream_fragrance")
+	var fragrance_card_art := production_catalog.texture_for_key(production_catalog.presentation_key_for_card("commodity.dream_fragrance.rank_1"))
+	_expect(dedicated_fragrance != null and dedicated_fragrance.resource_path == "res://assets/art/ui/goods/dream_fragrance.svg", "dream fragrance dedicated icon resolves from catalog")
+	_expect(fragrance_card_art != null and fragrance_card_art != dedicated_fragrance, "dream fragrance retains distinct original card art")
+	_expect(production_catalog.commodity_icon_for_id("梦境香氛") == dedicated_fragrance \
+		and production_catalog.commodity_icon_for_id("commodity.dream_fragrance") == dedicated_fragrance \
+		and production_catalog.commodity_icon_for_id("commodity.dream_fragrance.rank_1") == dedicated_fragrance \
+		and production_catalog.commodity_icon_for_id("commodity.dream_fragrance.rank_4") == dedicated_fragrance, "dream fragrance commodity icon resolves across display id, family id, and ranks")
+	for commodity_id in production_catalog.active_commodity_ids:
+		if commodity_id == "梦境香氛":
+			continue
+		var fallback_art := production_catalog.texture_for_key(production_catalog.presentation_key_for_commodity_id(commodity_id))
+		_expect(fallback_art != null and production_catalog.commodity_icon_for_id(commodity_id) == fallback_art, "other commodity falls back to original art: %s" % commodity_id)
+	_expect(production_catalog.commodity_icon_for_id("未知商品") == null \
+		and production_catalog.commodity_icon_for_id("supply_demand.near_land_supply.rank_1") == null \
+		and production_catalog.commodity_icon_for_id("") == null, "unknown and non-commodity ids return null icon")
 
 	var fixture := production_catalog.duplicate(true) as CardIllustrationCatalogResource
 	var texture := GradientTexture1D.new()
@@ -223,7 +242,7 @@ func _build_expected_contract() -> Dictionary:
 			scoped_keys[asset_key] = true
 			if contract.has(asset_key):
 				contract[asset_key]["scope"] = str(expected_scope)
-	_expect(scoped_keys.size() == EXPECTED_STABLE_ASSET_COUNT, "scope contract covers exactly 97 stable keys")
+	_expect(scoped_keys.size() == EXPECTED_STABLE_ASSET_COUNT, "scope contract covers exactly 99 stable keys")
 	for asset_key in contract:
 		_expect(not str(contract[asset_key].get("scope", "")).is_empty(), "stable key has an expected scope: %s" % asset_key)
 	return contract

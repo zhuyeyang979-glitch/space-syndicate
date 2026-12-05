@@ -50,6 +50,25 @@ func presentation_key_for_commodity_family(family_id: String) -> StringName:
 	return presentation_key_for_card("%s.rank_1" % normalized)
 
 
+func commodity_icon_for_id(commodity_id: String) -> Texture2D:
+	var normalized := commodity_id.strip_edges()
+	var active_index := active_commodity_ids.find(normalized)
+	var family_id := ""
+	if active_index >= 0 and active_index < active_commodity_family_ids.size():
+		family_id = active_commodity_family_ids[active_index]
+	elif active_commodity_family_ids.has(normalized):
+		family_id = normalized
+	else:
+		var rank_one := _active_commodity_rank_one_id(normalized)
+		if rank_one.is_empty():
+			return null
+		family_id = rank_one.trim_suffix(".rank_1")
+	var icon := texture_for_key(StringName("icon." + family_id))
+	if icon != null:
+		return icon
+	return texture_for_key(presentation_key_for_commodity_family(family_id))
+
+
 func ranked_active_commodity_card_ids() -> PackedStringArray:
 	var result := PackedStringArray()
 	for family_id in active_commodity_family_ids:

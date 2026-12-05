@@ -137,7 +137,7 @@ func enable_goods_flow_menu() -> void:
 			if index >= 2:
 				var card_id := product_ids[index - 2]
 				popup.set_item_metadata(index, card_id)
-				var artwork := GoodsArt.texture_for_key(GoodsArt.presentation_key_for_card(card_id))
+				var artwork := GoodsArt.commodity_icon_for_id(card_id)
 				popup.set_item_icon(index, artwork)
 				popup.set_item_icon_max_width(index, 20)
 		popup.about_to_popup.connect(_open_goods_menu.bind(button))

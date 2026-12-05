@@ -629,12 +629,23 @@ func _test_bilingual_ui_and_dual_map_projection(locale: String) -> void:
 	_expect(popup.item_count == 14 and other_popup.item_count == 14, "[%s] both filters offer twelve goods and two scopes" % locale)
 	for menu: PopupMenu in [popup, other_popup]:
 		_expect(menu.get_item_icon(0) == null and menu.get_item_icon(1) == null, "[%s] scope rows do not impersonate a commodity" % locale)
+	var dedicated_fragrance := catalog.texture_for_key(&"icon.commodity.dream_fragrance")
+	var fragrance_card_art := catalog.texture_for_key(catalog.presentation_key_for_card("commodity.dream_fragrance.rank_1"))
+	_expect(dedicated_fragrance != null and dedicated_fragrance.resource_path == "res://assets/art/ui/goods/dream_fragrance.svg" and fragrance_card_art != null and fragrance_card_art != dedicated_fragrance,
+		"[%s] Dream Fragrance uses its dedicated icon while preserving original card art" % locale)
 	for item in range(2, mini(popup.item_count, other_popup.item_count)):
 		var card_id := str(popup.get_item_metadata(item))
 		var icon := popup.get_item_icon(item)
-		var expected := catalog.texture_for_key(catalog.presentation_key_for_card(card_id))
+		var expected := catalog.commodity_icon_for_id(card_id)
+		var card_art := catalog.texture_for_key(catalog.presentation_key_for_card(card_id))
+		if card_id == "commodity.dream_fragrance.rank_1":
+			_expect(expected == dedicated_fragrance and expected != card_art,
+				"[%s] Dream Fragrance menu icon uses dedicated artwork distinct from card face" % locale)
+		else:
+			_expect(expected != null and expected == card_art,
+				"[%s] %s falls back to its original card art" % [locale, card_id])
 		_expect(icon != null and icon == expected and other_popup.get_item_icon(item) == expected,
-			"[%s] both maps use canonical art for %s" % [locale, card_id])
+			"[%s] both maps use canonical icon for %s" % [locale, card_id])
 		_expect(card_id.begins_with("commodity.") and card_id.ends_with(".rank_1") and other_popup.get_item_metadata(item) == card_id,
 			"[%s] maps share the stable commodity identity %s" % [locale, card_id])
 		_expect(not popup.get_item_text(item).is_empty() and popup.get_item_text(item) == other_popup.get_item_text(item)
@@ -664,7 +675,8 @@ func _test_bilingual_ui_and_dual_map_projection(locale: String) -> void:
 			"[%s] one public route, directed endpoints and disclosed volume band" % locale)
 	var narrow_line := "08 → 11 · Low volume" if locale == "en" else "08 → 11 · 低货量"
 	for button: MenuButton in [board.get_node("%GoodsFlowMenu"), board.get_node("%FullscreenGoodsFlowMenu")]:
-		_expect(button.text.contains(narrow_line), "[%s] directed volume is visible with the menu closed" % locale)
+		_expect(button.text.contains(narrow_line) and button.icon == dedicated_fragrance and button.get_theme_constant("icon_max_width") == 18,
+			"[%s] directed volume and 18px dedicated icon are visible with the menu closed" % locale)
 	(board.get_node("%GoodsFlowMenu") as MenuButton).show_popup()
 	popup.set_focused_item(other_idx)
 	_expect(popup.visible, "[%s] current route report remains open during the next public delivery" % locale)
@@ -685,11 +697,15 @@ func _test_bilingual_ui_and_dual_map_projection(locale: String) -> void:
 	var marker := (load("res://scenes/ui/map/PlanetRouteMarker.tscn") as PackedScene).instantiate() as SpaceSyndicatePlanetRouteMarker
 	root.add_child(marker)
 	marker.configure(maps[0].trade_route_markers[0])
-	_expect(marker.product_icon.texture == popup.get_item_icon(df_idx) and marker.mouse_filter == Control.MOUSE_FILTER_IGNORE,
-		"[%s] public route and menu identify the same commodity without intercepting map input" % locale)
-	for invalid_id in ["unreported", "supply_demand.near_land_supply.rank_1"]:
-		marker.configure({"product":invalid_id})
-		_expect(not marker.product_icon.visible, "[%s] noncommodity cannot impersonate a catalogued good: %s" % [locale, invalid_id])
+	_expect(marker.product_icon.texture == popup.get_item_icon(df_idx) and marker.product_icon.texture == dedicated_fragrance and marker.product_icon.custom_minimum_size == Vector2.ONE * 18 and marker.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+		"[%s] public route and menu share the 18px Dream Fragrance icon without intercepting map input" % locale)
+	marker.configure({"product": "钛壳贝", "compact": true})
+	_expect(marker.product_icon.visible and marker.product_icon.texture == catalog.texture_for_key(catalog.presentation_key_for_commodity_id("钛壳贝")) and marker.product_icon.texture == popup.get_item_icon(other_idx),
+		"[%s] other commodities fall back to their original art on map route markers" % locale)
+	for invalid_id in ["unreported", "supply_demand.near_land_supply.rank_1", "未知商品"]:
+		marker.configure({"product": invalid_id, "compact": true})
+		_expect(not marker.product_icon.visible and marker.product_label.visible and marker.product_label.text == marker.tr(invalid_id, "deck_zones"),
+			"[%s] unknown or noncommodity retains text fallback without icon: %s" % [locale, invalid_id])
 	marker.queue_free()
 	var embedded := maps[0] as SpaceSyndicatePlanetMapView
 	var expanded := maps[1] as SpaceSyndicatePlanetMapView

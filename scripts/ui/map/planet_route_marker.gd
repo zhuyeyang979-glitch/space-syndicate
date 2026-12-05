@@ -26,10 +26,7 @@ func configure(data: Dictionary) -> void:
 	var route_count := int(data.get("route_count", 1))
 	var has_icon := false
 	if product_icon != null:
-		var art_key := GoodsArt.presentation_key_for_commodity_id(product_id)
-		if art_key.is_empty() and product_id.begins_with("commodity."):
-			art_key = GoodsArt.presentation_key_for_card(product_id)
-		product_icon.texture = GoodsArt.texture_for_key(art_key)
+		product_icon.texture = GoodsArt.commodity_icon_for_id(product_id)
 		has_icon = product_icon.texture != null
 		product_icon.visible = has_icon
 		product_icon.custom_minimum_size = Vector2.ONE * 18
