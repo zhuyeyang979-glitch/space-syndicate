@@ -97,7 +97,12 @@ func _apply_profile() -> void:
 		return
 	var fit_mode := str(_profile.get("fit_mode", "cover")).strip_edges().to_lower()
 	source_texture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED if fit_mode == "contain" else TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	var filter_mode := str(_profile.get("texture_filter", "linear")).strip_edges().to_lower()
+	var auto_nearest := (
+		source_texture.texture != null
+		and source_texture.texture.get_width() <= 64
+		and source_texture.texture.get_height() <= 64
+	)
+	var filter_mode := str(_profile.get("texture_filter", "nearest" if auto_nearest else "linear")).strip_edges().to_lower()
 	source_texture.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if filter_mode == "nearest" else CanvasItem.TEXTURE_FILTER_LINEAR
 	var tint_mode := str(_profile.get("tint_mode", "preserve")).strip_edges().to_lower()
 	var shader_material := source_texture.material as ShaderMaterial

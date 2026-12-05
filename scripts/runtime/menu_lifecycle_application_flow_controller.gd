@@ -107,7 +107,7 @@ func _restore_language_preference() -> void:
 			if stored in PRESENTATION_LANGUAGES:
 				loaded["language"] = str(stored)
 				_saved_language = str(stored)
-			for key: String in ["master_volume", "music_volume", "sfx_volume", "reduced_motion", "screen_shake", "tooltip_delay_ms"]:
+			for key: String in ["master_volume", "music_volume", "sfx_volume", "window_mode", "resolution", "reduced_motion", "screen_shake", "tooltip_delay_ms"]:
 				if config.has_section_key("presentation", key):
 					loaded[key] = config.get_value("presentation", key)
 	_presentation_settings_snapshot = _normalized_presentation_settings(loaded, DEFAULT_PRESENTATION_SETTINGS)
@@ -115,18 +115,48 @@ func _restore_language_preference() -> void:
 		_saved_presentation_signature = _presentation_persistence_signature(_presentation_settings_snapshot)
 	_apply_language(str(_presentation_settings_snapshot.get("language", "en")))
 	_apply_audio_bus_levels(_presentation_settings_snapshot)
+	_apply_display_preferences(_presentation_settings_snapshot)
 
 
 func _presentation_persistence_signature(snapshot: Dictionary) -> String:
-	return "%s|%.3f|%.3f|%.3f|%s|%s|%d" % [
+	return "%s|%.3f|%.3f|%.3f|%s|%s|%s|%s|%d" % [
 		str(snapshot.get("language", "en")),
 		float(snapshot.get("master_volume", 1.0)),
 		float(snapshot.get("music_volume", 0.75)),
 		float(snapshot.get("sfx_volume", 0.85)),
+		str(snapshot.get("window_mode", "windowed")),
+		str(snapshot.get("resolution", "1600x960")),
 		str(bool(snapshot.get("reduced_motion", false))),
 		str(bool(snapshot.get("screen_shake", true))),
 		int(snapshot.get("tooltip_delay_ms", 420)),
 	]
+
+
+func _can_mutate_os_window() -> bool:
+	if Engine.is_editor_hint() or DisplayServer.get_name() == "headless":
+		return false
+	var args := OS.get_cmdline_args()
+	for flag: String in ["--script", "--headless", "--position"]:
+		if args.has(flag):
+			return false
+	return true
+
+
+func _apply_display_preferences(snapshot: Dictionary) -> void:
+	if not _can_mutate_os_window():
+		return
+	var window_mode := str(snapshot.get("window_mode", "windowed"))
+	if window_mode == "fullscreen":
+		if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_FULLSCREEN:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		return
+	if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	var parts := str(snapshot.get("resolution", "1600x960")).split("x")
+	if parts.size() == 2 and parts[0].is_valid_int() and parts[1].is_valid_int():
+		var target_size := Vector2i(parts[0].to_int(), parts[1].to_int())
+		if target_size.x >= 1280 and target_size.y >= 720 and DisplayServer.window_get_size() != target_size:
+			DisplayServer.window_set_size(target_size)
 
 
 func _apply_audio_bus_levels(snapshot: Dictionary) -> void:
@@ -150,6 +180,8 @@ func _save_language_preference(language: String) -> Error:
 	config.set_value("presentation", "master_volume", float(_presentation_settings_snapshot.get("master_volume", 1.0)))
 	config.set_value("presentation", "music_volume", float(_presentation_settings_snapshot.get("music_volume", 0.75)))
 	config.set_value("presentation", "sfx_volume", float(_presentation_settings_snapshot.get("sfx_volume", 0.85)))
+	config.set_value("presentation", "window_mode", str(_presentation_settings_snapshot.get("window_mode", "windowed")))
+	config.set_value("presentation", "resolution", str(_presentation_settings_snapshot.get("resolution", "1600x960")))
 	config.set_value("presentation", "reduced_motion", bool(_presentation_settings_snapshot.get("reduced_motion", false)))
 	config.set_value("presentation", "screen_shake", bool(_presentation_settings_snapshot.get("screen_shake", true)))
 	config.set_value("presentation", "tooltip_delay_ms", int(_presentation_settings_snapshot.get("tooltip_delay_ms", 420)))
@@ -1097,6 +1129,7 @@ func _on_commercial_settings_changed(snapshot: Dictionary) -> void:
 	if language != prior_language:
 		_apply_language(language)
 	_apply_audio_bus_levels(_presentation_settings_snapshot)
+	_apply_display_preferences(_presentation_settings_snapshot)
 	var sig := _presentation_persistence_signature(_presentation_settings_snapshot)
 	if language != _saved_language or sig != _saved_presentation_signature:
 		if _save_language_preference(language) == OK:
