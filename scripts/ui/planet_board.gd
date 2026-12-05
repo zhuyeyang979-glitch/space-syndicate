@@ -128,6 +128,9 @@ func enable_goods_flow_menu() -> void:
 			_goods_name_keys.append(name_key)
 	for button in _goods_buttons:
 		button.visible = true
+		# Keep room for the icon in the button minimum even when its report text is long.
+		button.expand_icon = false
+		button.add_theme_constant_override("icon_max_width", 18)
 		var popup := button.get_popup()
 		for index in range(_goods_name_keys.size()):
 			popup.add_radio_check_item(_goods_name_keys[index])
@@ -242,15 +245,18 @@ func _select_goods_flow(index: int) -> void:
 
 
 func _update_goods_button(count: int, button: MenuButton) -> void:
+	var popup := button.get_popup()
+	button.icon = popup.get_item_icon(_goods_mode) if _goods_mode >= 2 and _goods_mode < popup.item_count else null
+	const MENU_CUE := " ▾"
 	if _goods_mode == 0:
-		button.text = tr("商品流")
+		button.text = tr("商品流") + MENU_CUE
 		button.tooltip_text = tr("查看地图上已公开的商品流向。")
 		return
 	var key := _goods_name_keys[_goods_mode]
 	var selected := tr(key, "deck_zones") if _goods_mode >= 2 else tr(key)
 	var view := (get_embedded_map_view() if button == _goods_buttons[0] else fullscreen_map_view) as SpaceSyndicatePlanetMapView
 	if count == 0 and (view == null or not view.has_goods_flow_report()):
-		button.text = tr("%s · 无流向数据") % selected
+		button.text = (tr("%s · 无流向数据") % selected) + MENU_CUE
 		button.tooltip_text = tr("当前视图没有已公开的运输报告。")
 		return
 	if _goods_mode >= 2 and count > 0:
@@ -259,6 +265,7 @@ func _update_goods_button(count: int, button: MenuButton) -> void:
 			button.text = "%s · %s" % [selected, reports[0]]
 			if reports.size() > 1:
 				button.text += " …"
+			button.text += MENU_CUE
 			button.tooltip_text = "\n".join(_goods_report_lines(view))
 			return
 	if count == 0:
@@ -267,6 +274,7 @@ func _update_goods_button(count: int, button: MenuButton) -> void:
 		button.text = tr("%s · 1 条流向") % selected
 	else:
 		button.text = tr("%s · %d 条流向") % [selected, count]
+	button.text += MENU_CUE
 	button.tooltip_text = tr("仅显示已公开的实际流量。可按图鉴商品筛选。")
 
 

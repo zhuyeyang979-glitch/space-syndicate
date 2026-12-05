@@ -197,8 +197,8 @@ func _check_goods_report_availability() -> void:
 	var full := board.get_node("%FullscreenGoodsFlowMenu") as MenuButton
 	table.get_popup().index_pressed.emit(1)
 	var selected := board.tr("全部商品")
-	var missing := board.tr("%s · 无流向数据") % selected
-	var empty := board.tr("%s · 暂无公开流向") % selected
+	var missing := (board.tr("%s · 无流向数据") % selected) + " ▾"
+	var empty := (board.tr("%s · 暂无公开流向") % selected) + " ▾"
 	_expect(table.text == missing and full.text == missing, "an unreported board cannot assert zero transfers")
 	var report := {"available":true,"public_revision":2,"selected_commodity_id":"","rows":[]}
 	var map := board.get_embedded_map_view()
@@ -213,7 +213,7 @@ func _check_goods_report_availability() -> void:
 	board.fullscreen_map_view.call("clear_optional_route_public_snapshot")
 	_expect(full.text == missing, "withdrawing the report restores the unavailable state immediately")
 	table.get_popup().index_pressed.emit(0)
-	_expect(table.text == board.tr("商品流") and full.text == table.text, "closing resets both goods menus")
+	_expect(table.text == board.tr("商品流") + " ▾" and full.text == table.text, "closing resets both goods menus")
 	board.queue_free()
 
 
