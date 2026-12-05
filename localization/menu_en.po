@@ -1664,7 +1664,7 @@ msgstr "Combat action"
 
 msgctxt "combat_status"
 msgid "等待战斗投影"
-msgstr "Waiting for combat status"
+msgstr "No active combat"
 
 msgctxt "combat_status"
 msgid "公开怪兽 %d · 所有者技能源 %d"

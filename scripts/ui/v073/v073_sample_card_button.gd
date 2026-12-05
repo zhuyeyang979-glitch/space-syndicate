@@ -8,6 +8,7 @@ signal hover_summary(payload: Dictionary)
 var _payload: Dictionary = {}
 var _selected := false
 var _accent := Color("#42d6c6")
+var _art_frame: PanelContainer
 var _art: TextureRect
 var _badge: Label
 var _title: Label
@@ -39,6 +40,7 @@ func configure(
 	_badge.text = badge_text
 	_badge.visible = not badge_text.is_empty()
 	_art.texture = art_texture
+	_configure_art_presentation(art_texture)
 	tooltip_text = "%s
 %s" % [title_text, meta_text]
 	_apply_style()
@@ -65,22 +67,15 @@ func _build_content() -> void:
 	rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rows.add_theme_constant_override("separation", 2)
 	margin.add_child(rows)
-	var art_frame := PanelContainer.new()
-	art_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	art_frame.custom_minimum_size = Vector2(0, 48)
-	var art_style := StyleBoxFlat.new()
-	art_style.bg_color = Color("#121a2b")
-	art_style.corner_radius_top_left = 4
-	art_style.corner_radius_top_right = 4
-	art_style.corner_radius_bottom_left = 4
-	art_style.corner_radius_bottom_right = 4
-	art_frame.add_theme_stylebox_override("panel", art_style)
-	rows.add_child(art_frame)
+	_art_frame = PanelContainer.new()
+	_art_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_art_frame.custom_minimum_size = Vector2(0, 48)
+	rows.add_child(_art_frame)
 	_art = TextureRect.new()
 	_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	art_frame.add_child(_art)
+	_art_frame.add_child(_art)
 	_badge = Label.new()
 	_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -153,6 +148,27 @@ func _animate_scale(target: Vector2) -> void:
 	_hover_tween.tween_property(self, "scale", target, 0.12)
 
 
+func _configure_art_presentation(art_texture: Texture2D) -> void:
+	if _art == null:
+		return
+	if art_texture == null:
+		_art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		_art.self_modulate = Color.WHITE
+		return
+	var tex_size := art_texture.get_size()
+	_art.texture_filter = (
+		CanvasItem.TEXTURE_FILTER_NEAREST
+		if tex_size.x <= 64.0 and tex_size.y <= 64.0
+		else CanvasItem.TEXTURE_FILTER_LINEAR
+	)
+	var path := str(art_texture.resource_path)
+	_art.self_modulate = (
+		_accent.lightened(0.32)
+		if path.ends_with("/spaceship.svg")
+		else Color.WHITE
+	)
+
+
 func _apply_style() -> void:
 	_normal_style = StyleBoxFlat.new()
 	_normal_style.bg_color = Color("#172033")
@@ -162,3 +178,11 @@ func _apply_style() -> void:
 	_normal_style.shadow_color = Color(0.0, 0.0, 0.0, 0.35)
 	_normal_style.shadow_size = 5
 	add_theme_stylebox_override("panel", _normal_style)
+	if _art_frame != null:
+		var art_style := StyleBoxFlat.new()
+		art_style.bg_color = Color("#080f1d").lerp(_accent, 0.12)
+		art_style.border_color = _accent.darkened(0.45)
+		art_style.set_border_width_all(1)
+		art_style.set_corner_radius_all(4)
+		art_style.set_content_margin_all(2.0)
+		_art_frame.add_theme_stylebox_override("panel", art_style)

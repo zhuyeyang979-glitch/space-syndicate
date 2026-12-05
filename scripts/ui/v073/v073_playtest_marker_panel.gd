@@ -24,7 +24,40 @@ func _ready() -> void:
 	%FunButton.pressed.connect(_emit_marker.bind("fun"))
 	%MarkerClose.pressed.connect(_set_collapsed.bind(true))
 	_reopen_button.pressed.connect(_set_collapsed.bind(false))
+	_apply_pill_style()
 	_set_collapsed(true)
+
+
+func _apply_pill_style() -> void:
+	var shell := StyleBoxFlat.new()
+	shell.bg_color = Color("#080f1d", 0.90)
+	shell.border_color = Color("#334155")
+	shell.set_border_width_all(1)
+	shell.set_corner_radius_all(6)
+	shell.set_content_margin_all(2.0)
+	add_theme_stylebox_override("panel", shell)
+	for btn: Button in [_reopen_button, %ConfusedButton as Button, %FrustratedButton as Button, %FunButton as Button, %MarkerClose as Button]:
+		if btn == null:
+			continue
+		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		btn.add_theme_font_size_override("font_size", 11)
+		btn.add_theme_color_override("font_color", Color("#94a3b8"))
+		btn.add_theme_color_override("font_hover_color", Color("#e2e8f0"))
+		var normal := StyleBoxFlat.new()
+		normal.bg_color = Color("#0f172a")
+		normal.border_color = Color("#334155")
+		normal.set_border_width_all(1)
+		normal.set_corner_radius_all(5)
+		normal.content_margin_left = 6.0
+		normal.content_margin_right = 6.0
+		normal.content_margin_top = 3.0
+		normal.content_margin_bottom = 3.0
+		var hover := normal.duplicate() as StyleBoxFlat
+		hover.bg_color = Color("#1e293b")
+		hover.border_color = Color("#38bdf8")
+		btn.add_theme_stylebox_override("normal", normal)
+		btn.add_theme_stylebox_override("hover", hover)
+		btn.add_theme_stylebox_override("pressed", hover)
 
 
 func apply_safe_layout(

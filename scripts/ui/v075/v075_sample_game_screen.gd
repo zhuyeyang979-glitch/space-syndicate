@@ -126,6 +126,9 @@ const V075_FACILITY_ART_PATHS := [
 	+ "PaintedMetal007/PaintedMetal007_1K-JPG_Color.jpg",
 	"res://assets/third_party/commercial/materials/ambientcg/"
 	+ "SheetMetal003/SheetMetal003_1K-JPG_Color.jpg",
+	"res://assets/presentation/current_codex/model.facility.factory.base.png",
+	"res://assets/presentation/current_codex/model.facility.market.base.png",
+	"res://assets/presentation/current_codex/model.facility.warehouse.base.png",
 ]
 const COMBAT_LAYOUT_MAX_WIDTH := 668.0
 const COMBAT_LAYOUT_NARROW_MAX_WIDTH := 720.0
@@ -15501,6 +15504,10 @@ func _card_art(item: Dictionary) -> Texture2D:
 		# Known combat definitions fail closed when their typed presentation
 		# resource cannot be loaded; facility art must never mask that failure.
 		return V075CardDefinitionRegistry.presentation_texture(definition_id)
+	if domain == "facility":
+		var facility_art := V075CardCodexProjection.illustration_texture(definition_id)
+		if facility_art != null:
+			return facility_art
 	return super._card_art(item)
 
 
