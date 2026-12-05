@@ -165,6 +165,9 @@ func _draw_melee(alpha: float, progress: float) -> void:
 
 
 func _draw_local(alpha: float, progress: float) -> void:
+	if _motion_family == "monster_trample" and _effect_layer == "combat" and _kind in ["impact", "stomp"]:
+		_draw_trample_stamp(alpha, progress)
+		return
 	var ring := _accent
 	ring.a = 0.22 + alpha * 0.48
 	var fill := _accent
@@ -189,6 +192,35 @@ func _draw_local(alpha: float, progress: float) -> void:
 		_:
 			draw_arc(_position, _radius_px * (0.70 + progress * 0.70), 0.0, TAU, 48, ring, 2.2 + alpha * 1.4, true)
 	_draw_card_style(alpha, progress)
+
+
+func _draw_trample_stamp(alpha: float, progress: float) -> void:
+	# The stamp is pinned to the committed impact region, never to the travel route.
+	var radius := clampf(_radius_px * 0.65, 14.0, 30.0)
+	var backdrop := Color("#101521", alpha * 0.82)
+	var ink := _accent.lightened(0.48)
+	ink.a = alpha * 0.95
+	draw_circle(_position, radius * 0.69, backdrop, true)
+	draw_circle(_position + Vector2(0.0, radius * 0.14), radius * 0.24, ink, true)
+	for finger in range(3):
+		var offset := float(finger - 1)
+		var toe := _position + Vector2(offset * radius * 0.28, -radius * (0.32 - absf(offset) * 0.08))
+		draw_circle(toe, radius * 0.115, ink, true)
+	if _reduced_motion or _instant_test_mode:
+		draw_arc(_position, radius * 0.69, 0.0, TAU, 32, ink, 1.4, true)
+		return
+	# A local shock fades out first; the footprint and existing damage label linger.
+	var shock_phase := minf(progress * 3.0, 1.0)
+	var shock := ink
+	shock.a *= (1.0 - shock_phase) * 0.74
+	if shock.a <= 0.0:
+		return
+	var spread := radius * (0.72 + shock_phase * 0.95)
+	draw_arc(_position, spread, 0.0, TAU, 42, shock, 1.8, true)
+	for i in range(6):
+		var ray := Vector2.from_angle(float(i) * TAU / 6.0 + 0.34)
+		var drift := _position + ray * spread
+		draw_line(drift, drift + ray * radius * (0.10 + 0.16 * (1.0 - shock_phase)), shock, 1.5, true)
 
 
 func _draw_card_style(alpha: float, progress: float) -> void:
