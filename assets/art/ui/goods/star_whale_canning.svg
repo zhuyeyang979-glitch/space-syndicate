@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Canned Star Whale</title>
+  <path d="M12 18h40v28c0 5-9 9-20 9s-20-4-20-9z" fill="#bae6fd" stroke="#0f2233" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M14 29h36v14H14z" fill="#2dd4bf"/>
+  <path d="M12 18h40v28c0 5-9 9-20 9s-20-4-20-9z" fill="none" stroke="#0f2233" stroke-width="4" stroke-linejoin="round"/>
+  <ellipse cx="32" cy="18" rx="20" ry="7" fill="#e0f2fe" stroke="#0f2233" stroke-width="4"/>
+  <path d="M32 45v-7c-5-2-10-1-12-6 5-2 9 0 12 4 3-4 7-6 12-4-2 5-7 4-12 6v7z" fill="#0f2233"/>
+</svg>

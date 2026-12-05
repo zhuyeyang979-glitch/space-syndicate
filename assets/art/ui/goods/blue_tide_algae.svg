@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Blue Tide Algae</title>
+  <path d="M18 50h28l-4 8H22z" fill="#22d3ee" stroke="#0c2430" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M21 50c-8-10-9-22-1-34 5 8 7 18 4 34z" fill="#34d399" stroke="#0c2430" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M31 50c-4-15-1-30 11-43 5 11 4 27-2 43z" fill="#67e8f9" stroke="#0c2430" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M41 50c2-11 8-19 15-26 2 10-2 19-9 26z" fill="#2dd4bf" stroke="#0c2430" stroke-width="4" stroke-linejoin="round"/>
+  <circle cx="38" cy="24" r="3" fill="#ecfeff"/>
+</svg>

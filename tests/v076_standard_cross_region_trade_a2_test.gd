@@ -638,12 +638,10 @@ func _test_bilingual_ui_and_dual_map_projection(locale: String) -> void:
 		var icon := popup.get_item_icon(item)
 		var expected := catalog.commodity_icon_for_id(card_id)
 		var card_art := catalog.texture_for_key(catalog.presentation_key_for_card(card_id))
-		if card_id == "commodity.dream_fragrance.rank_1":
-			_expect(expected == dedicated_fragrance and expected != card_art,
-				"[%s] Dream Fragrance menu icon uses dedicated artwork distinct from card face" % locale)
-		else:
-			_expect(expected != null and expected == card_art,
-				"[%s] %s falls back to its original card art" % [locale, card_id])
+		var family_id := card_id.trim_suffix(".rank_1")
+		var dedicated := catalog.texture_for_key(StringName("icon." + family_id))
+		_expect(dedicated != null and expected == dedicated and expected.resource_path.begins_with("res://assets/art/ui/goods/") and card_art != null and expected != card_art,
+			"[%s] %s menu icon uses its dedicated 18px artwork distinct from card face" % [locale, card_id])
 		_expect(icon != null and icon == expected and other_popup.get_item_icon(item) == expected,
 			"[%s] both maps use canonical icon for %s" % [locale, card_id])
 		_expect(card_id.begins_with("commodity.") and card_id.ends_with(".rank_1") and other_popup.get_item_metadata(item) == card_id,
@@ -700,8 +698,8 @@ func _test_bilingual_ui_and_dual_map_projection(locale: String) -> void:
 	_expect(marker.product_icon.texture == popup.get_item_icon(df_idx) and marker.product_icon.texture == dedicated_fragrance and marker.product_icon.custom_minimum_size == Vector2.ONE * 18 and marker.mouse_filter == Control.MOUSE_FILTER_IGNORE,
 		"[%s] public route and menu share the 18px Dream Fragrance icon without intercepting map input" % locale)
 	marker.configure({"product": "钛壳贝", "compact": true})
-	_expect(marker.product_icon.visible and marker.product_icon.texture == catalog.texture_for_key(catalog.presentation_key_for_commodity_id("钛壳贝")) and marker.product_icon.texture == popup.get_item_icon(other_idx),
-		"[%s] other commodities fall back to their original art on map route markers" % locale)
+	_expect(marker.product_icon.visible and marker.product_icon.texture == catalog.commodity_icon_for_id("钛壳贝") and marker.product_icon.texture == catalog.texture_for_key(&"icon.commodity.titanium_shell_clam") and marker.product_icon.texture == popup.get_item_icon(other_idx) and marker.product_icon.custom_minimum_size == Vector2.ONE * 18,
+		"[%s] other commodities share their dedicated 18px icons across map markers and menus" % locale)
 	for invalid_id in ["unreported", "supply_demand.near_land_supply.rank_1", "未知商品"]:
 		marker.configure({"product": invalid_id, "compact": true})
 		_expect(not marker.product_icon.visible and marker.product_label.visible and marker.product_label.text == marker.tr(invalid_id, "deck_zones"),

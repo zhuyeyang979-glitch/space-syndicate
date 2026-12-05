@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Deep-Sea Fungal Mat</title>
+  <path d="M16 46V35" stroke="#0d261a" stroke-width="8" stroke-linecap="round"/>
+  <path d="M33 46V24" stroke="#0d261a" stroke-width="10" stroke-linecap="round"/>
+  <path d="M33 46V24" stroke="#bbf7d0" stroke-width="4" stroke-linecap="round"/>
+  <path d="M49 46v-7" stroke="#0d261a" stroke-width="8" stroke-linecap="round"/>
+  <path d="M8 46c10-5 38-5 48 0l2 9c-14 4-38 4-52 0z" fill="#22c55e" stroke="#0d261a" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M9 38c0-10 15-10 15 0z" fill="#4ade80" stroke="#0d261a" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M18 28c0-17 30-17 30 0z" fill="#86efac" stroke="#0d261a" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M41 41c0-9 15-9 15 0z" fill="#34d399" stroke="#0d261a" stroke-width="4" stroke-linejoin="round"/>
+  <circle cx="27" cy="21" r="2.6" fill="#0891b2"/>
+  <circle cx="34" cy="18" r="3" fill="#0e7490"/>
+  <circle cx="40" cy="22" r="2.4" fill="#0891b2"/>
+</svg>

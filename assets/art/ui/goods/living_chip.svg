@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Living Chip</title>
+  <path d="M24 7v9M40 7v9M24 48v9M40 48v9M7 24h9M7 40h9M48 24h9M48 40h9" stroke="#0e172a" stroke-width="7" stroke-linecap="round"/>
+  <path d="M24 7v9M40 7v9M24 48v9M40 48v9M7 24h9M7 40h9M48 24h9M48 40h9" stroke="#93c5fd" stroke-width="3" stroke-linecap="round"/>
+  <rect x="14" y="14" width="36" height="36" rx="6" fill="#1e3a8a" stroke="#0e172a" stroke-width="4"/>
+  <path d="M21 43c0-13 9-22 22-22 0 13-9 22-22 22z" fill="#4ade80" stroke="#0e172a" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M23 41 40 24" stroke="#ecfeff" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="32" cy="32" r="3.2" fill="#ecfeff"/>
+</svg>

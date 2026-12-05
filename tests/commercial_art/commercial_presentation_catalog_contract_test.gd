@@ -2,7 +2,7 @@ extends SceneTree
 
 const CATALOG_RESOURCE_PATH := "res://resources/presentation/alpha01_card_illustration_catalog.tres"
 const CATALOG_SCENE_PATH := "res://scenes/runtime/CardIllustrationCatalog.tscn"
-const EXPECTED_STABLE_ASSET_COUNT := 99
+const EXPECTED_STABLE_ASSET_COUNT := 110
 
 const EXPECTED_KEYS_BY_KIND := {
 	"Texture2D": [
@@ -24,7 +24,7 @@ const EXPECTED_KEYS_BY_KIND := {
 		"vfx.facility.damaged_smoke", "vfx.facility.factory_smoke",
 		"vfx.monster.attack_smoke", "vfx.military.attack_smoke",
 		"vfx.facility.destroyed_smoke",
-		"card.badge.starter", "icon.commodity.dream_fragrance",
+		"card.badge.starter", "icon.commodity.blue_tide_algae", "icon.commodity.deep_sea_fungal_mat", "icon.commodity.dream_fragrance", "icon.commodity.gravity_ceramic", "icon.commodity.living_chip", "icon.commodity.photosynthetic_gel", "icon.commodity.ring_crystal_battery", "icon.commodity.solar_scale", "icon.commodity.star_whale_canning", "icon.commodity.storm_pearl", "icon.commodity.titanium_shell_clam", "icon.commodity.trajectory_ink",
 	],
 	"AudioStream": [
 		"audio.ui.hover", "audio.ui.confirm", "audio.ui.cancel", "audio.card.select",
@@ -62,7 +62,8 @@ const EXPECTED_KEYS_BY_SCOPE := {
 	"production_safe_global_presentation": [
 		"ui.panel.primary", "ui.panel.popup", "ui.button.primary", "font.body.zh",
 		"font.body.ja", "font.display", "font.body.zh.bold", "font.body.ja.bold",
-		"font.display.medium", "font.display.bold", "icon.commodity.dream_fragrance",
+		"font.display.medium", "font.display.bold",
+		"icon.commodity.blue_tide_algae", "icon.commodity.deep_sea_fungal_mat", "icon.commodity.dream_fragrance", "icon.commodity.gravity_ceramic", "icon.commodity.living_chip", "icon.commodity.photosynthetic_gel", "icon.commodity.ring_crystal_battery", "icon.commodity.solar_scale", "icon.commodity.star_whale_canning", "icon.commodity.storm_pearl", "icon.commodity.titanium_shell_clam", "icon.commodity.trajectory_ink",
 	],
 	"reference_only_until_v072_projection": ["card.badge.starter"],
 	"reference_only_until_v07_projection": [
@@ -143,11 +144,11 @@ func _run() -> void:
 	_expect(int(original_report.get("stable_asset_count", -1)) == EXPECTED_STABLE_ASSET_COUNT, "all final commercial presentation assets are registered")
 
 	var expected_contract := _build_expected_contract()
-	_expect(expected_contract.size() == EXPECTED_STABLE_ASSET_COUNT, "final test contract defines exactly 99 unique stable keys")
-	_expect(production_catalog.stable_asset_keys.size() == EXPECTED_STABLE_ASSET_COUNT, "catalog exposes exactly 99 stable keys")
+	_expect(expected_contract.size() == EXPECTED_STABLE_ASSET_COUNT, "final test contract defines exactly 110 unique stable keys")
+	_expect(production_catalog.stable_asset_keys.size() == EXPECTED_STABLE_ASSET_COUNT, "catalog exposes exactly 110 stable keys")
 	_expect(production_catalog.stable_asset_resources.size() == EXPECTED_STABLE_ASSET_COUNT \
 		and production_catalog.stable_asset_kinds.size() == EXPECTED_STABLE_ASSET_COUNT \
-		and production_catalog.stable_asset_scopes.size() == EXPECTED_STABLE_ASSET_COUNT, "stable catalog arrays remain parallel at 99 rows")
+		and production_catalog.stable_asset_scopes.size() == EXPECTED_STABLE_ASSET_COUNT, "stable catalog arrays remain parallel at 110 rows")
 	var actual_seen := {}
 	for key_value in production_catalog.stable_asset_keys:
 		var actual_key := str(key_value)
@@ -179,11 +180,31 @@ func _run() -> void:
 		and production_catalog.commodity_icon_for_id("commodity.dream_fragrance") == dedicated_fragrance \
 		and production_catalog.commodity_icon_for_id("commodity.dream_fragrance.rank_1") == dedicated_fragrance \
 		and production_catalog.commodity_icon_for_id("commodity.dream_fragrance.rank_4") == dedicated_fragrance, "dream fragrance commodity icon resolves across display id, family id, and ranks")
-	for commodity_id in production_catalog.active_commodity_ids:
-		if commodity_id == "梦境香氛":
-			continue
-		var fallback_art := production_catalog.texture_for_key(production_catalog.presentation_key_for_commodity_id(commodity_id))
-		_expect(fallback_art != null and production_catalog.commodity_icon_for_id(commodity_id) == fallback_art, "other commodity falls back to original art: %s" % commodity_id)
+	var dedicated_paths := {}
+	for index in range(production_catalog.active_commodity_ids.size()):
+		var commodity_id := production_catalog.active_commodity_ids[index]
+		var family_id := production_catalog.active_commodity_family_ids[index]
+		var icon_tex := production_catalog.texture_for_key(StringName("icon." + family_id))
+		var card_art := production_catalog.texture_for_key(production_catalog.presentation_key_for_commodity_id(commodity_id))
+		_expect(icon_tex != null and icon_tex.resource_path.begins_with("res://assets/art/ui/goods/") and icon_tex.resource_path.ends_with(".svg"), "dedicated 18px commodity icon resolves for %s" % family_id)
+		_expect(card_art != null and card_art != icon_tex, "original card art remains distinct from dedicated icon for %s" % family_id)
+		_expect(production_catalog.commodity_icon_for_id(commodity_id) == icon_tex \
+			and production_catalog.commodity_icon_for_id(family_id) == icon_tex \
+			and production_catalog.commodity_icon_for_id("%s.rank_1" % family_id) == icon_tex \
+			and production_catalog.commodity_icon_for_id("%s.rank_4" % family_id) == icon_tex, "commodity_icon_for_id resolves all id forms for %s" % family_id)
+		if icon_tex != null:
+			dedicated_paths[icon_tex.resource_path] = true
+	_expect(dedicated_paths.size() == 12, "all 12 active commodities have independent dedicated icon files")
+	var fallback_fixture := production_catalog.duplicate(true) as CardIllustrationCatalogResource
+	var remove_idx := fallback_fixture.stable_asset_keys.find("icon.commodity.titanium_shell_clam")
+	_expect(remove_idx >= 0, "fallback fixture locates icon.commodity.titanium_shell_clam")
+	if remove_idx >= 0:
+		fallback_fixture.stable_asset_keys.remove_at(remove_idx)
+		fallback_fixture.stable_asset_resources.remove_at(remove_idx)
+		fallback_fixture.stable_asset_kinds.remove_at(remove_idx)
+		fallback_fixture.stable_asset_scopes.remove_at(remove_idx)
+		var expected_card_fallback := fallback_fixture.texture_for_key(fallback_fixture.presentation_key_for_commodity_id("钛壳贝"))
+		_expect(expected_card_fallback != null and fallback_fixture.commodity_icon_for_id("钛壳贝") == expected_card_fallback, "missing dedicated icon still falls back to original card art")
 	_expect(production_catalog.commodity_icon_for_id("未知商品") == null \
 		and production_catalog.commodity_icon_for_id("supply_demand.near_land_supply.rank_1") == null \
 		and production_catalog.commodity_icon_for_id("") == null, "unknown and non-commodity ids return null icon")
@@ -242,7 +263,7 @@ func _build_expected_contract() -> Dictionary:
 			scoped_keys[asset_key] = true
 			if contract.has(asset_key):
 				contract[asset_key]["scope"] = str(expected_scope)
-	_expect(scoped_keys.size() == EXPECTED_STABLE_ASSET_COUNT, "scope contract covers exactly 99 stable keys")
+	_expect(scoped_keys.size() == EXPECTED_STABLE_ASSET_COUNT, "scope contract covers exactly 110 stable keys")
 	for asset_key in contract:
 		_expect(not str(contract[asset_key].get("scope", "")).is_empty(), "stable key has an expected scope: %s" % asset_key)
 	return contract

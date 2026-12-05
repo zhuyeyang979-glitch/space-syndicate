@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Storm Pearl</title>
+  <circle cx="32" cy="32" r="21" fill="#ede9fe" stroke="#1c1238" stroke-width="4"/>
+  <circle cx="32" cy="32" r="14" fill="#6d28d9"/>
+  <path d="M9 39c11 6 35 2 46-11" fill="none" stroke="#1c1238" stroke-width="7" stroke-linecap="round"/>
+  <path d="M9 39c11 6 35 2 46-11" fill="none" stroke="#fbbf24" stroke-width="3" stroke-linecap="round"/>
+  <path d="M37 13 22 33h10l-5 18 16-22H33z" fill="#fde047" stroke="#1c1238" stroke-width="3" stroke-linejoin="round"/>
+</svg>

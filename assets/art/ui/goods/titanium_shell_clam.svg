@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Titanium Shell Clam</title>
+  <path d="M8 38C8 19 18 10 32 10s24 9 24 28l-9 14H17z" fill="#e2e8f0" stroke="#18202c" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M13 34c2-11 9-17 19-17s17 6 19 17" fill="none" stroke="#fb923c" stroke-width="4" stroke-linecap="round"/>
+  <path d="M32 45 18 22M32 45V16M32 45l14-23" stroke="#18202c" stroke-width="3.5" stroke-linecap="round"/>
+  <circle cx="32" cy="46" r="8.5" fill="#38bdf8" stroke="#18202c" stroke-width="4"/>
+  <circle cx="30" cy="44" r="2.5" fill="#f0f9ff"/>
+</svg>
