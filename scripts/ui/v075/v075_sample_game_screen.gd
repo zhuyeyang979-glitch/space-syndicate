@@ -4344,6 +4344,7 @@ func _on_coach_activity_changed(active: bool, _reason_code: String) -> void:
 		_coach_close_fence_release_scheduled = false
 		_schedule_coach_close_fence_release(_coach_close_fence_generation)
 		_coach_pacing_gate_active = false
+	_sync_hand_keyboard_access()
 	call_deferred("_reconcile_coach_pacing_gate")
 	_update_pacing_button_state()
 
@@ -8566,6 +8567,7 @@ func _render_commodity_inventory(facts: Dictionary) -> void:
 
 
 func _sync_commodity_card_rail(rail: Control, inventory: Array, preview := false) -> int:
+	var blocked := not inventory.is_empty() and (_v076_screen_steps_blocks_input() or not _table_keyboard_shortcuts_allowed() or _coach_pacing_gate_active or _v076_publication_controls_pending)
 	var existing_cards: Dictionary = {}
 	for child in rail.get_children():
 		if not child is V075InteractiveCardFace:
@@ -8593,6 +8595,7 @@ func _sync_commodity_card_rail(rail: Control, inventory: Array, preview := false
 		var card := _commodity_card_face(commodity, "dock_mini", existing)
 		if card == null:
 			continue
+		card.set_hand_keyboard_blocked(blocked)
 		if card.get_parent() != rail:
 			if preview:
 				card.scale = Vector2(0.86, 0.86)
@@ -10716,6 +10719,8 @@ func _gate_v076_publication_controls(pending: bool) -> void:
 		_planet_first_layout.call("refresh_supply_command_focus")
 	var publication_changed := _v076_publication_controls_pending != pending
 	_v076_publication_controls_pending = pending
+	if publication_changed:
+		_sync_hand_keyboard_access()
 	if publication_changed and _current_action_mode == "card_play" and _v075_card_domain(_selected_card_definition_id) == "facility":
 		_update_current_action_panel()
 
@@ -11144,9 +11149,14 @@ func _sync_hand_keyboard_access() -> void:
 	if not table_open:
 		_keyboard_withdraw_return.clear()
 	var blocked := _v076_screen_steps_blocks_input() or not table_open
-	for child in _hand_rail.get_children():
-		if child is V075InteractiveCardFace:
-			(child as V075InteractiveCardFace).set_hand_keyboard_blocked(blocked)
+	var goods_blocked := blocked or _coach_pacing_gate_active or _v076_publication_controls_pending
+	for rail: Control in [_hand_rail, _commodity_hand_preview_rail]:
+		if not is_instance_valid(rail):
+			continue
+		for child in rail.get_children():
+			var card := child as V075InteractiveCardFace
+			if card != null:
+				card.set_hand_keyboard_blocked(goods_blocked if card.is_owned_goods_face() else blocked)
 
 
 func _table_keyboard_shortcuts_allowed() -> bool:
@@ -16301,8 +16311,7 @@ func _v076_screen_steps_gate_cards() -> void:
 				continue
 			var payload: Dictionary = child.call("payload") as Dictionary
 			var display: Dictionary = child.call("presentation_data") as Dictionary
-			if rail == _hand_rail:
-				(child as V075InteractiveCardFace).set_hand_keyboard_blocked(true)
+			(child as V075InteractiveCardFace).set_hand_keyboard_blocked(true)
 			display["disabled"] = true
 			display["disabled_reason"] = "界面正在同步，请稍候"
 			child.call("configure", payload, display, false)

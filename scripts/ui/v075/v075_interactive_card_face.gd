@@ -250,6 +250,8 @@ func set_hand_keyboard_blocked(blocked: bool) -> void:
 	if _hand_keyboard_blocked == blocked:
 		return
 	_hand_keyboard_blocked = blocked
+	if blocked and is_owned_goods_face():
+		ReadableCardDetail.close_owned_by(self)
 	_update_hand_keyboard_focus_mode()
 
 
@@ -267,8 +269,19 @@ func _hand_keyboard_inspectable() -> bool:
 		and _payload.get("projection_role") == "private_hand_card"
 
 
+func is_owned_goods_face() -> bool:
+	return _payload.get("authority_zone") == "commodity_hand" \
+		and _payload.get("projection_role") == "private_commodity_card" \
+		and not str(_payload.get("instance_id", "")).is_empty() \
+		and _presentation_data.get("owned_inventory_face") == true
+
+
+func _keyboard_detail_allowed() -> bool:
+	return _hand_keyboard_inspectable() or (not _hand_keyboard_blocked and is_owned_goods_face())
+
+
 func _update_hand_keyboard_focus_mode() -> void:
-	var enabled := _hand_keyboard_inspectable()
+	var enabled := _keyboard_detail_allowed()
 	var next_mode := Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
 	if focus_mode == next_mode:
 		return
@@ -302,9 +315,15 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventKey and has_focus() and focus_mode == Control.FOCUS_ALL:
 		var key := event as InputEventKey
 		if key.pressed and key.keycode == KEY_F10 and key.shift_pressed \
-				and not key.ctrl_pressed and not key.alt_pressed and not key.meta_pressed and _hand_keyboard_inspectable():
+				and not key.ctrl_pressed and not key.alt_pressed and not key.meta_pressed and _keyboard_detail_allowed():
 			if not key.echo:
-				ReadableCardDetail.open_for(self, _presentation_data, false, true)
+				var active_panel: PanelContainer = ReadableCardDetail.active_for(self) if is_owned_goods_face() else null
+				if not is_instance_valid(active_panel) or not active_panel.is_visible_in_tree() \
+						or int(active_panel.get("_source_instance_id")) != get_instance_id():
+					ReadableCardDetail.open_for(self, _presentation_data, false, true)
+			accept_event()
+			return
+		if is_owned_goods_face() and key.is_action(&"ui_accept"):
 			accept_event()
 			return
 		if key.is_action_pressed(&"ui_accept") and not key.is_echo():
