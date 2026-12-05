@@ -153,24 +153,25 @@ static func open_for(
 	panel.add_theme_stylebox_override("panel", style)
 	var margin := MarginContainer.new()
 	for edge in ["left", "top", "right", "bottom"]:
-		margin.add_theme_constant_override("margin_" + edge, 6)
+		margin.add_theme_constant_override("margin_" + edge, 5)
 	panel.add_child(margin)
 	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 4)
+	rows.add_theme_constant_override("separation", 2)
 	margin.add_child(rows)
 	var header := HBoxContainer.new()
 	rows.add_child(header)
 	var title := Label.new()
 	title.name = "ReadableCardDetailTitle"
 	title.text = "卡牌详情 · ↑↓滚动" if from_keyboard else "卡牌详情 · 滚轮阅读全文"
-	title.add_theme_font_size_override("font_size", 16)
+	title.add_theme_font_size_override("font_size", 13)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 	var close_button := Button.new()
 	close_button.name = "ReadableCardDetailCloseButton"
 	close_button.text = "关闭"
 	close_button.tooltip_text = "关闭详情，继续选择或拖动卡牌（Esc）"
-	close_button.custom_minimum_size = Vector2(54, 24)
+	close_button.custom_minimum_size = Vector2(54, 22)
+	close_button.add_theme_font_size_override("font_size", 12)
 	if from_keyboard:
 		close_button.pressed.connect(panel._dismiss_keyboard_detail)
 	else:
@@ -188,7 +189,8 @@ static func open_for(
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
-	body.add_theme_font_size_override("font_size", 16)
+	body.add_theme_font_size_override("font_size", 13)
+	body.add_theme_constant_override("line_spacing", 0)
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.text = authorized_text(presentation)
 	scroll.add_child(body)
@@ -199,7 +201,7 @@ static func open_for(
 	scope.resized.connect(panel._queue_bounds_refresh)
 	hand.resized.connect(panel._queue_bounds_refresh)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	panel.size = Vector2(minf(520.0, safe_rect.size.x), safe_rect.size.y)
+	panel.size = Vector2(minf(580.0, safe_rect.size.x), safe_rect.size.y)
 	panel.global_position = safe_rect.position
 	if from_keyboard:
 		panel._keyboard_scroll = scroll
@@ -241,7 +243,7 @@ func _sync_bounds() -> void:
 		hide()
 		queue_free()
 		return
-	size = Vector2(minf(520.0, safe_rect.size.x), safe_rect.size.y)
+	size = Vector2(minf(580.0, safe_rect.size.x), safe_rect.size.y)
 	global_position = safe_rect.position
 
 

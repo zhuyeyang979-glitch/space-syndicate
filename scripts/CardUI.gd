@@ -417,7 +417,7 @@ func _apply_starter_dock_layout(margin: MarginContainer, rows: VBoxContainer) ->
 	if not bool(_card_data.get("disabled", false)) and _card_data.get("starter_face_effect") == "建造或修复":
 		optional_rows.append(effect_label)
 	optional_rows.append(type_label.get_parent() as Control)
-	_fit_dock_rows_to_height(margin, rows, available, optional_rows, false)
+	_fit_dock_rows_to_height(margin, rows, available, optional_rows, true)
 
 
 func _fit_dock_card_to_height(margin: MarginContainer, rows: VBoxContainer) -> void:
@@ -481,22 +481,31 @@ func _fit_dock_rows_to_height(margin: MarginContainer, rows: VBoxContainer, avai
 		var reclaim := mini(deficit, maxi(0, floori(art_panel.custom_minimum_size.y) - 12))
 		art_panel.custom_minimum_size.y -= reclaim
 		deficit -= reclaim
+	var footer_row := type_label.get_parent() as Control
+	var deferred_footer: Control = null
 	for optional: Control in optional_rows:
 		if deficit <= 0:
 			return
+		if optional == footer_row and allow_name_step_down:
+			deferred_footer = optional
+			continue
 		if is_instance_valid(optional) and optional.visible:
 			deficit -= floori(optional.get_combined_minimum_size().y) + gap
 			optional.hide()
-	# If a multi-word translated title still overflows a compact 116px card
-	# after yielding optional decoration, step name font down cleanly to >=12px
-	# so the full title, cost, state chip, and footer all stay unclipped.
+	# If a multi-word translated title still overflows a compact card after
+	# yielding optional decoration, step name font down cleanly before hiding
+	# the footer row (keeping readable-dock floor >=12px and compact floor >=11px).
 	if allow_name_step_down and deficit > 0:
+		var min_name_px := 12 if readable_profile_enabled() else 11
 		var name_px := name_label.get_theme_font_size("font_size")
-		while name_px > 12:
+		while name_px > min_name_px:
 			name_px -= 1
 			name_label.add_theme_font_size_override("font_size", name_px)
-			if int(_measure_dock_rows_deficit(margin, rows, available)["deficit"]) <= 0:
+			deficit = int(_measure_dock_rows_deficit(margin, rows, available)["deficit"])
+			if deficit <= 0:
 				return
+	if deficit > 0 and is_instance_valid(deferred_footer) and deferred_footer.visible:
+		deferred_footer.hide()
 
 
 func _starter_chip_height(width: float) -> float:

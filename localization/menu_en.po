@@ -1668,7 +1668,7 @@ msgstr "No active combat"
 
 msgctxt "combat_status"
 msgid "公开怪兽 %d · 所有者技能源 %d"
-msgstr "Visible %d · Your sources %d"
+msgstr "%d visible · %d yours"
 
 msgid "公开目标"
 msgstr "Public target"
@@ -4979,3 +4979,228 @@ msgstr "5"
 
 msgid "主动合并"
 msgstr "Manual Merge"
+
+msgid "军队牌已不在手牌，请重新选择可用卡牌。"
+msgstr "That military card is no longer in your hand. Choose an available card."
+
+msgid "军队行动尚不可用，请等待对局准备完成或进入出牌阶段。"
+msgstr "Military actions are not available yet. Wait until the match is ready or the play phase begins."
+
+msgid "军队行动尚未准备完成，请稍候再试。"
+msgstr "Military action is not ready yet. Please try again shortly."
+
+msgid "卡牌或目标状态已变化，请重新选择。"
+msgstr "Card or target state changed. Please choose again."
+
+msgid "卡牌或目标选择已失效，请重新选择。"
+msgstr "Card or target selection is no longer valid. Please choose again."
+
+msgid "卡牌状态已变化，请重新选择。"
+msgstr "Card state changed. Please choose again."
+
+msgid "卡牌获取完成。"
+msgstr "Card acquired."
+
+msgid "合成已完成，请查看手牌。"
+msgstr "Merge complete. Check your hand."
+
+msgid "商品已领取。"
+msgstr "Goods claimed."
+
+msgid "商品库存已满（5/5），暂时不能免费领取新商品。"
+msgstr "Goods inventory is full (5/5). You cannot claim another free commodity right now."
+
+msgid "对局准备未完成，请关闭并重新打开试玩。"
+msgstr "Match setup did not finish. Close and reopen the table to retry."
+
+msgid "对局尚未准备完成，请稍候。"
+msgstr "Match is still preparing. Please wait."
+
+msgid "对局已开始，请选择行动。"
+msgstr "Match started. Choose your actions."
+
+msgid "对局运行遇到问题，请重新打开试玩后重试。"
+msgstr "Match runtime encountered an issue. Reopen the table to retry."
+
+msgid "当前不在维护阶段，请等待下一阶段。"
+msgstr "Not currently in the maintenance phase. Wait for the next phase."
+
+msgid "当前不能提交行动，请等待出牌阶段。"
+msgstr "Actions cannot be submitted right now. Wait for the play phase."
+
+msgid "待处理行动已满，请稍候再试。"
+msgstr "Pending action queue is full. Please try again shortly."
+
+msgid "暂时无法执行，请检查当前行动和目标。"
+msgstr "Unable to perform that action right now. Check your selection and target."
+
+msgid "暂时无法获取这张卡，请重新选择。"
+msgstr "Unable to acquire this card right now. Choose another card."
+
+msgid "暂时无法锁定，请检查行动和可用资产。"
+msgstr "Unable to lock in right now. Check your queued actions and available assets."
+
+msgid "本局已结束。"
+msgstr "This match has ended."
+
+msgid "本局结算已完成。"
+msgstr "Final settlement complete."
+
+msgid "正在准备对局，请稍候。"
+msgstr "Preparing the match. Please wait."
+
+msgid "维护已完成。"
+msgstr "Maintenance complete."
+
+msgid "行动已提交，等待结算。"
+msgstr "Action queued. Waiting for resolution."
+
+msgid "行动已撤回，卡牌返回手牌。"
+msgstr "Action removed. Card returned to hand."
+
+msgid "行动已撤回，请查看手牌。"
+msgstr "Action removed. Check your hand."
+
+msgid "行动已锁定，暂时不能撤回或更改。"
+msgstr "Actions are locked and cannot be edited or removed right now."
+
+msgid "行动已锁定，暂时不能调整顺序。"
+msgstr "Actions are locked and cannot be reordered right now."
+
+msgid "行动栏已满，请先撤回一项行动。"
+msgstr "Action queue is full. Remove an action first."
+
+msgid "行动顺序已变化，请重新选择。"
+msgstr "Action order changed. Please select again."
+
+msgid "行动顺序已调整。"
+msgstr "Action order updated."
+
+msgid "该供牌位暂未开放，等供牌轨移动后再试。"
+msgstr "This supply slot is locked until the supply track rotates."
+
+msgid "该技能目前没有合法目标。"
+msgstr "This skill has no legal targets right now."
+
+msgid "该目标不可用，请重新选择。"
+msgstr "That target is unavailable. Please choose another."
+
+msgid "请在维护阶段合成卡牌。"
+msgstr "Cards can only be merged during the maintenance phase."
+
+msgid "请选择卡牌和合法目标。"
+msgstr "Select a card and a legal target."
+
+msgid "购买完成，卡牌已进入弃牌堆。"
+msgstr "Purchase complete. Card moved to discard pile."
+
+msgid "资产不足，卡牌保留在手牌中。"
+msgstr "Not enough assets. Card remains in your hand."
+
+msgid "资产不足，请选择其他卡牌。"
+msgstr "Not enough assets. Choose another card."
+
+msgid "这张军队牌已有派遣任务，请等待本次攻击结束。"
+msgstr "This military card is already dispatched. Wait for the current strike to finish."
+
+msgid "这张卡不能作用于该目标，请重新选择。"
+msgstr "This card cannot target that selection. Please choose another."
+
+msgid "这张卡已不在你的可见供牌区，请重新选卡。"
+msgstr "This card is no longer in your visible supply segment. Choose another card."
+
+msgid "这张卡已提交，等待结算。"
+msgstr "This card is already queued for resolution."
+
+msgid "这张卡暂时不能领取，请选择其他卡牌。"
+msgstr "This card cannot be claimed right now. Choose another card."
+
+msgid "这项军队选择已失效，请重新选择卡牌和合法目标。"
+msgstr "That military order is stale. Select the card and a legal target again."
+
+msgid "这项操作只能使用你的卡牌。"
+msgstr "You can only perform this action with your own cards."
+
+msgid "这项行动已变化，请重新选择。"
+msgstr "This action changed. Please select again."
+
+msgid "%s商品 · L%d + L%d｜零资产费，不占行动槽"
+msgstr "%s Goods · L%d + L%d · Free, no action slot"
+
+msgid "试行仓库：缓冲余货，实际售出才计GDP"
+msgstr "Preview Warehouse: buffers surplus; GDP counts on sale"
+
+msgid "试行仓库只缓冲己方同色同区的实际未售存货；进出库受真实吞吐和容量约束。建造仍按普通批次结算，搬运不计GDP。"
+msgstr "Preview warehouses buffer your unsold same-industry cargo in this region under throughput and capacity limits. Construction resolves in normal batches; transfers do not count toward GDP."
+
+msgid "两张商品将按现有规则合成，确认前可取消"
+msgstr "Both goods will merge under standard rules. You may cancel before confirming."
+
+msgid "免费商品合成"
+msgstr "Free Goods Merge"
+
+msgid "初始牌特权将永久消耗。"
+msgstr "Starter privilege will be permanently consumed."
+
+msgid "普通手牌合成"
+msgstr "Merge Normal Cards"
+
+msgid "正在加入本轮队列"
+msgstr "Queueing for this batch..."
+
+msgid "正在合成"
+msgstr "Merging..."
+
+msgid "确认免费合成"
+msgstr "Confirm Free Merge"
+
+msgid "确认合成"
+msgstr "Confirm Merge"
+
+msgid "确认后消耗这两张手牌。"
+msgstr "Both hand cards will be consumed upon confirmation."
+
+msgid "请先选择要合成的两张手牌"
+msgstr "Choose two hand cards to merge first."
+
+msgid "请在弹窗中选择规则允许的合成组合"
+msgstr "Select an eligible pair in the popup."
+
+msgid "商品或设施条件已变化，请重新选择"
+msgstr "Goods or facility availability changed. Please choose again."
+
+msgid "卡牌或目标授权已过期，请重新选择"
+msgstr "Card or target authorization expired. Please select again."
+
+msgid "请先选择一个合法目标"
+msgstr "Choose a legal target first."
+
+msgid "当前技能请求处理中｜另一技能结果：%s"
+msgstr "Skill request in progress · Other skill result: %s"
+
+msgid "技能请求已提交，等待结果"
+msgstr "Skill request submitted. Waiting for result."
+
+msgid "已选怪兽牌 · 请选择预绑定模式"
+msgstr "Monster selected · Choose a deployment mode"
+
+msgid "已取消当前行动"
+msgstr "Current action canceled."
+
+msgid "候选模式无效，请重新选择经济模式。"
+msgstr "Invalid preview mode. Please choose an economy mode again."
+
+msgid "候选标准局不能与教学设置混用，请返回菜单重新选择。"
+msgstr "Preview economy matches cannot be combined with tutorial chapters. Return to the menu."
+
+msgid "候选配置无效，请重新开始新局配置。"
+msgstr "Invalid preview configuration. Please restart match setup."
+
+msgid "已锁定本轮；等待维护阶段或下一轮"
+msgstr "Locked in for this batch. Wait for maintenance or the next batch."
+
+msgid "已完成本轮维护；等待下一轮"
+msgstr "Maintenance complete. Wait for the next batch."
+
+msgid "合成在提交或维护阶段进行"
+msgstr "Merging is available during planning or maintenance."

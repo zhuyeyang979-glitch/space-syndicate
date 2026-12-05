@@ -862,6 +862,7 @@ func _ready() -> void:
 	playtest_feedback_skipped.connect(_update_current_action_panel)
 	_merge_button.gui_input.connect(_on_merge_opener_gui_input)
 	_dock_target_rail_in_production_flow()
+	_polish_modal_dialog_chrome()
 	_set_v075_chrome()
 	_configure_standard_economic_mode_setup()
 	_combat_title.text = tr("战斗行动")
@@ -3782,7 +3783,7 @@ func apply_owner_private_receipt(receipt: Dictionary) -> void:
 		_refresh_action_submission_pending()
 		_update_current_action_panel()
 	elif skill and _private_pending:
-		_action_status.text = "当前技能请求处理中｜另一技能结果：" + _action_status.text
+		_action_status.text = tr("当前技能请求处理中｜另一技能结果：%s") % tr(_action_status.text)
 	if military_completed:
 		_military_pending_id = ""
 		_refresh_action_submission_pending()
@@ -7824,6 +7825,64 @@ func _set_v075_chrome() -> void:
 	dock_title.clip_text = true
 	dock_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	dock_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sync_title := Callable(self, "_sync_dock_title_clip_visibility")
+	if not dock_title.resized.is_connected(sync_title):
+		dock_title.resized.connect(sync_title)
+	call_deferred("_sync_dock_title_clip_visibility")
+
+
+func _sync_dock_title_clip_visibility() -> void:
+	var dock_title := get_node_or_null("RootMargin/Shell/DockPanel/DockMargin/DockRows/DockHeader/DockTitle") as Label
+	if not is_instance_valid(dock_title):
+		return
+	dock_title.self_modulate.a = 0.0 if dock_title.size.x < 56.0 else 1.0
+
+
+func _polish_modal_dialog_chrome() -> void:
+	for panel_path: String in [
+		"OverlayLayer/RegionPopup/Center/Panel",
+		"OverlayLayer/SettlementOverlay/Center/Panel",
+	]:
+		var panel := get_node_or_null(panel_path) as PanelContainer
+		if not is_instance_valid(panel):
+			continue
+		var panel_style := StyleBoxFlat.new()
+		panel_style.bg_color = Color("#071220")
+		panel_style.border_color = Color("#4fd1c5")
+		panel_style.set_border_width_all(2)
+		panel_style.set_corner_radius_all(12)
+		panel_style.content_margin_left = 24.0
+		panel_style.content_margin_right = 24.0
+		panel_style.content_margin_top = 18.0
+		panel_style.content_margin_bottom = 20.0
+		panel.add_theme_stylebox_override("panel", panel_style)
+	if is_instance_valid(_region_popup_body):
+		_region_popup_body.custom_minimum_size = Vector2(440.0, 0.0)
+	for button_name: String in ["RegionPopupClose", "SettlementClose"]:
+		var btn := find_child(button_name, true, false) as Button
+		if not is_instance_valid(btn):
+			continue
+		var normal := StyleBoxFlat.new()
+		normal.bg_color = Color("#0f2238")
+		normal.border_color = Color("#38bdf8")
+		normal.set_border_width_all(1)
+		normal.set_corner_radius_all(8)
+		normal.content_margin_left = 18.0
+		normal.content_margin_right = 18.0
+		normal.content_margin_top = 7.0
+		normal.content_margin_bottom = 7.0
+		var hover := normal.duplicate() as StyleBoxFlat
+		hover.bg_color = Color("#16314f")
+		hover.border_color = Color("#67e8f9")
+		var pressed := normal.duplicate() as StyleBoxFlat
+		pressed.bg_color = Color("#0b1a2c")
+		btn.add_theme_stylebox_override("normal", normal)
+		btn.add_theme_stylebox_override("hover", hover)
+		btn.add_theme_stylebox_override("pressed", pressed)
+		btn.add_theme_stylebox_override("focus", hover)
+	if is_instance_valid(_current_action_details):
+		_current_action_details.add_theme_font_size_override("font_size", 11)
+		_current_action_details.add_theme_constant_override("line_spacing", 0)
 
 
 func _refresh_assets() -> void:
@@ -8194,6 +8253,7 @@ func _refresh_hand() -> void:
 	))
 	_apply_planet_first_card_readability(_planet_first_candidate_enabled())
 	_update_current_action_panel()
+	_sync_dock_title_clip_visibility()
 	_schedule_hand_layout_refresh()
 
 
@@ -14377,8 +14437,8 @@ func _update_current_action_panel() -> void:
 				_current_action_details_scroll.tooltip_text = _current_action_details.text + "\n" + tip
 			if str(card.get("card_type", "")) == "warehouse" and _commodity_candidate_enabled() \
 					and ((_v075_snapshot.get("commodity_economy", {}) as Dictionary).get("warehouse_buffers") is Array):
-				_current_action_details.text += "\n试行仓库：缓冲余货，实际售出才计GDP"
-				_current_action_details.tooltip_text = "试行仓库只缓冲己方同色同区的实际未售存货；进出库受真实吞吐和容量约束。建造仍按普通批次结算，搬运不计GDP。\n" + _commodity_warehouse_status_text(color_id)
+				_current_action_details.text += "\n" + tr("试行仓库：缓冲余货，实际售出才计GDP")
+				_current_action_details.tooltip_text = tr("试行仓库只缓冲己方同色同区的实际未售存货；进出库受真实吞吐和容量约束。建造仍按普通批次结算，搬运不计GDP。") + "\n" + _commodity_warehouse_status_text(color_id)
 			var legal_count := _selected_card_legal_option_count()
 			var asset_affordability := _card_submission_asset_affordability(_selected_card_id)
 			var assets_affordable := bool(asset_affordability.get("accepted", true))
@@ -14485,10 +14545,10 @@ func _update_current_action_panel() -> void:
 			var right := _commodity_card_by_id(str(pair.get("right_instance_id", "")))
 			_current_action_title.text = "免费商品合成"
 			_current_action_details.text = (
-				"%s商品 · L%d + L%d｜零资产费，不占行动槽" % [
-					_combat_color_label(str(left.get("primary_color", ""))),
+				tr("%s商品 · L%d + L%d｜零资产费，不占行动槽") % [
+					tr(_combat_color_label(str(left.get("primary_color", "")))),
 					int(left.get("level", 1)), int(right.get("level", 1)),
-				] if not pair.is_empty() else "请在弹窗中选择规则允许的合成组合"
+				] if not pair.is_empty() else tr("请在弹窗中选择规则允许的合成组合")
 			)
 			var phase_reason := _commodity_merge_phase_reason()
 			var input_blocked := _merge_input_blocked(_v076_facility_publication_busy())
