@@ -861,8 +861,8 @@ func _ready() -> void:
 	_dock_target_rail_in_production_flow()
 	_set_v075_chrome()
 	_configure_standard_economic_mode_setup()
-	_combat_title.text = "战斗行动"
-	_combat_status.text = "等待战斗投影"
+	_combat_title.text = tr("战斗行动")
+	_set_combat_projection_status({})
 	_set_combat_surface_visibility()
 	_update_current_action_panel()
 	_apply_single_viewport_layout()
@@ -1099,6 +1099,10 @@ func apply_presentation_settings(snapshot: Dictionary) -> Dictionary:
 		_refresh_existing_card_language()
 		_refresh_opening_feedback()
 		_refresh_stance_copy()
+		_ruleset_label.text = tr("教学章节") if _chapter_table else tr("标准局")
+		_combat_title.text = tr("战斗行动")
+		if _combat_status.text == _last_combat_projection_status_copy:
+			_set_combat_projection_status(_combat_projection)
 		_refresh_public_end_progress(_v075_snapshot)
 		_refresh_commodity_warehouse_preview_text()
 		_refresh_planet_view_header(_planet_first_candidate_enabled())
@@ -2356,7 +2360,7 @@ func bind_application_flow(
 		flow.call("bind_bounded_ui_render_port", self)
 	call_deferred("_reconcile_coach_pacing_gate")
 	_set_v075_chrome()
-	_combat_status.text = "等待战斗投影"
+	_set_combat_projection_status({})
 	_update_acceptance_state()
 
 
@@ -5408,7 +5412,7 @@ func apply_combat_projection(
 			_preferred_source_instance_id
 		)
 	_combat_overlay.visible = true
-	_combat_status.text = _projection_status(normalized)
+	_set_combat_projection_status(normalized)
 	_set_combat_surface_visibility()
 	_sync_combat_map_projection()
 	combat_projection_applied.emit(normalized.duplicate(true))
@@ -7706,16 +7710,25 @@ func _first_owned_source_id(projection: Dictionary) -> String:
 	return ""
 
 
+# Remember only copy this presenter owns. Existing public action and private
+# skill feedback can replace the label, and a locale flip must not erase it.
+var _last_combat_projection_status_copy := ""
+
+func _set_combat_projection_status(projection: Dictionary) -> void:
+	_last_combat_projection_status_copy = _projection_status(projection)
+	_combat_status.text = _last_combat_projection_status_copy
+
+
 func _projection_status(projection: Dictionary) -> String:
 	if _private_pending:
 		return _skill_feedback_for_pending_monster(PRIVATE_SKILL_WAITING)
 	if projection.is_empty():
-		return "等待战斗投影"
+		return tr("等待战斗投影", &"combat_status")
 	var public_count := int(projection.get("public_monster_count", 0))
 	var own_count := int(
 		projection.get("own_private_skill_source_count", 0)
 	)
-	return "公开怪兽 %d · 所有者技能源 %d" % [public_count, own_count]
+	return tr("公开怪兽 %d · 所有者技能源 %d", &"combat_status") % [public_count, own_count]
 
 
 func _projection_for_phase(
@@ -12100,7 +12113,7 @@ func _clear_combat_projection() -> void:
 			},
 			""
 		)
-	_combat_status.text = _projection_status(_combat_projection)
+	_set_combat_projection_status(_combat_projection)
 	_set_combat_surface_visibility()
 	_sync_combat_map_projection()
 
