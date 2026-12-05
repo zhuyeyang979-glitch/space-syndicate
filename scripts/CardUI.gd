@@ -154,7 +154,7 @@ func set_interaction_state(state: Dictionary) -> void:
 	set_meta("card_interaction_state", _interaction_state.duplicate(true))
 	set_meta("card_visual_state", _card_visual_state_label())
 	_apply_frame_style()
-	var fit_border: bool = _card_data.get("owned_inventory_face") == true or _card_data.has("starter_face_effect")
+	var fit_border: bool = _card_data.get("owned_inventory_face") == true or _card_data.has("starter_face_effect") or readable_profile_enabled()
 	if previous_border != _interaction_border_width() and fit_border and _is_dock_mini_card() and size.y <= 156.0:
 		_apply_density_for_size()
 
@@ -382,6 +382,8 @@ func _apply_density_for_size() -> void:
 	(type_label.get_parent() as Control).show()
 	if starter:
 		_apply_starter_dock_layout(margin, rows)
+	elif dock_mini and margin != null and rows != null and size.y <= 156.0 and (readable_profile_enabled() or _card_data.get("owned_inventory_face") == true):
+		_fit_dock_card_to_height(margin, rows)
 
 
 func _apply_starter_dock_layout(margin: MarginContainer, rows: VBoxContainer) -> void:
@@ -407,8 +409,29 @@ func _apply_starter_dock_layout(margin: MarginContainer, rows: VBoxContainer) ->
 	if not readable_profile_enabled() and font.get_string_size(effect_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, pixels).x <= available:
 		if size.x >= 132.0 and size.y >= 156.0:
 			return
-	# Preserve the normal layout when it fits. A translated title can acquire
-	# a second line from the selected border before the containers settle.
+	# Keep the real pointer and keyboard detail actions. Only their repeated
+	# hint and decorations may yield when the translated essential rows need it.
+	var optional_rows: Array[Control] = [_dock_detail_hint, art_panel]
+	# Once a translated title wraps, the generic legal action repeats the
+	# chooser and full detail. Yield that repetition before hiding rank/type.
+	if not bool(_card_data.get("disabled", false)) and _card_data.get("starter_face_effect") == "建造或修复":
+		optional_rows.append(effect_label)
+	optional_rows.append(type_label.get_parent() as Control)
+	_fit_dock_rows_to_height(margin, rows, available, optional_rows, false)
+
+
+func _fit_dock_card_to_height(margin: MarginContainer, rows: VBoxContainer) -> void:
+	var available := size.x - 2.0 * _interaction_border_width() - margin.get_theme_constant("margin_left") - margin.get_theme_constant("margin_right")
+	if available <= 0.0 or size.y <= 0.0:
+		return
+	var optional_rows: Array[Control] = []
+	if is_instance_valid(_dock_detail_hint):
+		optional_rows.append(_dock_detail_hint)
+	optional_rows.append(art_panel)
+	_fit_dock_rows_to_height(margin, rows, available, optional_rows, true)
+
+
+func _measure_dock_rows_deficit(margin: MarginContainer, rows: VBoxContainer, available: float) -> Dictionary:
 	var gap := rows.get_theme_constant("separation")
 	var required := float(2 * _interaction_border_width() + margin.get_theme_constant("margin_top") + margin.get_theme_constant("margin_bottom"))
 	var visible_count := 0
@@ -430,7 +453,16 @@ func _apply_starter_dock_layout(margin: MarginContainer, rows: VBoxContainer) ->
 		else:
 			required += row.get_combined_minimum_size().y
 	var gaps := maxi(0, visible_count - 1)
-	var deficit := ceili(required + gaps * gap - size.y)
+	return {"deficit": ceili(required + gaps * gap - size.y), "gaps": gaps, "gap": gap}
+
+
+func _fit_dock_rows_to_height(margin: MarginContainer, rows: VBoxContainer, available: float, optional_rows: Array[Control], allow_name_step_down: bool) -> void:
+	# Preserve the normal layout when it fits. A translated title can acquire
+	# a second line from the selected border before the containers settle.
+	var measured := _measure_dock_rows_deficit(margin, rows, available)
+	var deficit := int(measured["deficit"])
+	var gaps := int(measured["gaps"])
+	var gap := int(measured["gap"])
 	if deficit <= 0:
 		return
 	if gaps > 0:
@@ -449,20 +481,22 @@ func _apply_starter_dock_layout(margin: MarginContainer, rows: VBoxContainer) ->
 		var reclaim := mini(deficit, maxi(0, floori(art_panel.custom_minimum_size.y) - 12))
 		art_panel.custom_minimum_size.y -= reclaim
 		deficit -= reclaim
-	# Keep the real pointer and keyboard detail actions. Only their repeated
-	# hint and decorations may yield when the translated essential rows need it.
-	var optional_rows: Array[Control] = [_dock_detail_hint, art_panel]
-	# Once a translated title wraps, the generic legal action repeats the
-	# chooser and full detail. Yield that repetition before hiding rank/type.
-	if not bool(_card_data.get("disabled", false)) and _card_data.get("starter_face_effect") == "建造或修复":
-		optional_rows.append(effect_label)
-	optional_rows.append(type_label.get_parent() as Control)
 	for optional: Control in optional_rows:
 		if deficit <= 0:
 			return
-		if optional.visible:
+		if is_instance_valid(optional) and optional.visible:
 			deficit -= floori(optional.get_combined_minimum_size().y) + gap
 			optional.hide()
+	# If a multi-word translated title still overflows a compact 116px card
+	# after yielding optional decoration, step name font down cleanly to >=12px
+	# so the full title, cost, state chip, and footer all stay unclipped.
+	if allow_name_step_down and deficit > 0:
+		var name_px := name_label.get_theme_font_size("font_size")
+		while name_px > 12:
+			name_px -= 1
+			name_label.add_theme_font_size_override("font_size", name_px)
+			if int(_measure_dock_rows_deficit(margin, rows, available)["deficit"]) <= 0:
+				return
 
 
 func _starter_chip_height(width: float) -> float:
@@ -487,6 +521,9 @@ func _starter_label_height(label: Label, width: float) -> float:
 	paragraph.width = width
 	paragraph.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
 	paragraph.line_spacing = label.get_theme_constant("line_spacing")
+	if label.max_lines_visible > 0:
+		paragraph.max_lines_visible = label.max_lines_visible
+		paragraph.text_overrun_behavior = label.text_overrun_behavior
 	paragraph.add_string(label.tr(label.text), label.get_theme_font("font"), label.get_theme_font_size("font_size"))
 	return maxf(label.custom_minimum_size.y, ceilf(paragraph.get_size().y))
 
