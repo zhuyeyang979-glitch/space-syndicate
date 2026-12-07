@@ -1857,7 +1857,7 @@ msgid "仓库受损"
 msgstr "Warehouse damaged"
 
 msgid "拖牌时，在「拖到这里出牌」处松手。"
-msgstr "Release the card over “Drag a card here”."
+msgstr "Release the card over \"Drag a card here\"."
 
 msgid "在牌轨按 H 到手牌，Shift+F10 看全文。"
 msgstr "From the supply, press H for your hand. Shift+F10 opens card details."

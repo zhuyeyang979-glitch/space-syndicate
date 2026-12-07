@@ -605,9 +605,10 @@ func _apply_dock_text_layout(dock_mini: bool, wrapped_goods_title: bool) -> void
 			var footer := rows.get_node_or_null("Footer")
 			if footer != null:
 				rows.move_child(_dock_detail_hint, footer.get_index())
-		# Keep the full title at 12px. A wrapped goods name uses the space
-		# otherwise occupied by the repeated detail hint and compact row gaps.
-		_dock_detail_hint.visible = size.y > 116.0 and not wrapped_goods_title
+		var is_public_back := str(_card_data.get("kind", "")) == "public_projection"
+		# Keep the full title at 12px. A wrapped goods name or public face-down
+		# back uses the vertical budget cleanly without clipping the detail hint.
+		_dock_detail_hint.visible = size.y > 116.0 and not wrapped_goods_title and not is_public_back
 		if not _dock_name_in_rows:
 			_dock_name_in_rows = true
 			name_label.reparent(rows, false)
@@ -629,10 +630,12 @@ func _apply_dock_text_layout(dock_mini: bool, wrapped_goods_title: bool) -> void
 		cost_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cost_label.size_flags_vertical = Control.SIZE_FILL
 		cost_label.text = cost_text
-		cost_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		cost_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
-		cost_label.max_lines_visible = -1
-		cost_label.add_theme_font_size_override("font_size", 10)
+		var compact_cost := size.x <= 104.0 and cost_label.atr(cost_text).length() >= 8
+		cost_label.autowrap_mode = TextServer.AUTOWRAP_OFF if compact_cost else TextServer.AUTOWRAP_WORD_SMART
+		cost_label.clip_text = compact_cost
+		cost_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS if compact_cost else TextServer.OVERRUN_NO_TRIMMING
+		cost_label.max_lines_visible = 1 if compact_cost else -1
+		cost_label.add_theme_font_size_override("font_size", 9 if compact_cost else 10)
 		cost_badge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cost_badge.custom_minimum_size = Vector2(0, 20)
 		if route_glyph_badge != null:
@@ -642,13 +645,17 @@ func _apply_dock_text_layout(dock_mini: bool, wrapped_goods_title: bool) -> void
 			restriction = PlayerActionFeedback.display_message(restriction, false)
 		var has_restriction := bool(_card_data.get("disabled", false)) and not restriction.is_empty()
 		# At 116px tall, textual semantics take priority over decorative art.
-		var text_reserve := 148.0 if has_restriction else 132.0
+		var text_reserve := 148.0 if has_restriction else (136.0 if is_public_back else 132.0)
 		art_panel.visible = size.y > text_reserve
 		art_panel.custom_minimum_size = Vector2(0, maxf(0.0, size.y - text_reserve))
-		effect_label.add_theme_font_size_override("font_size", 10 if size.y <= 132.0 else 12)
+		effect_label.add_theme_font_size_override("font_size", 10 if (size.y <= 132.0 or is_public_back) else 12)
 		if has_restriction:
 			effect_label.text = restriction
 			effect_label.max_lines_visible = -1
+			effect_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+		elif is_public_back:
+			effect_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			effect_label.max_lines_visible = 2
 			effect_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	else:
 		if is_instance_valid(_dock_detail_hint):
