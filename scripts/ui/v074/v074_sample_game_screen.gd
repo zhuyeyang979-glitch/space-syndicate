@@ -48,6 +48,7 @@ const TRACK_PRESENTATION_MARKERS := ["静止", "交接中", "已交接"]
 @onready var _virtual_target_rail: Control = %V074VirtualizedTargetRail
 var _open_target_list_button: Button
 var _region_display_id := ""
+var _region_preview_display_id := ""
 var _region_display_body := ""
 var _region_display_fingerprint := ""
 var _region_display_work_bps := -1
@@ -2179,11 +2180,18 @@ func _render_preview_region_popup(region_id: String) -> void:
 		"terrain_by_region",
 		{}
 	) as Dictionary).get(region_id, ""))
+	_region_preview_display_id = region_id
 	_region_popup.visible = true
 	_region_popup_title.text = _region_label(region_id)
 	_region_popup_body.text = (
-		"[b]地形[/b]  %s\n[b]设施槽[/b]  18\n[b]状态[/b]  地图预览"
-		% ["陆地" if terrain == "land" else "海洋"]
+		"[b]%s[/b]  %s\n[b]%s[/b]  18\n[b]%s[/b]  %s"
+		% [
+			tr("地形", &"target_rail"),
+			V074VirtualizedTargetRail.terrain_name(terrain),
+			tr("设施槽"),
+			tr("状态"),
+			tr("地图预览"),
+		]
 	)
 	_clear_children(_region_popup_choices)
 
@@ -2264,6 +2272,8 @@ func _notification(what: int) -> void:
 		var current := _flow.call("region_popup", _region_display_id) as Dictionary
 		if not current.is_empty():
 			_set_public_region_copy(current)
+	elif _region_popup.is_visible_in_tree() and not bool(_snapshot.get("match_started", false)) and not _region_preview_display_id.is_empty():
+		_render_preview_region_popup(_region_preview_display_id)
 
 
 func _prepare_region_rail_background() -> void:

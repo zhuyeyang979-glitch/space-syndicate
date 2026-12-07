@@ -6451,6 +6451,12 @@ msgstr "Combat View"
 msgid "维护阶段：可合成卡牌或点击「完成维护」。"
 msgstr "Upkeep: merge cards or click Finish Maintenance."
 
+msgid "设施槽"
+msgstr "Facility Slots"
+
+msgid "地图预览"
+msgstr "Map Preview"
+
 msgid "打开菜单。对局中可继续游戏或返回主菜单。"
 msgstr "Open menu. Resume match or return to Main Menu."
 

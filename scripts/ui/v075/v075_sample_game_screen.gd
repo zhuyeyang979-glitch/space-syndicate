@@ -1254,6 +1254,10 @@ func _refresh_screen_text_for_language(language: String) -> void:
 			if is_instance_valid(choose_btn):
 				choose_btn.text = tr("预览所选组合")
 			_sync_normal_merge_menu(_normal_merge_pairs())
+		elif not _monster_mode_popup_card_id.is_empty() and not _monster_mode_popup_payload.is_empty():
+			_render_monster_card_mode_popup(_monster_mode_popup_payload, false)
+		elif _is_military_target_popup_open() and not _selected_card_id.is_empty():
+			_sync_military_target_popup(_hand_card_by_id(_selected_card_id))
 		else:
 			_refresh_facility_choice_copy()
 	if is_instance_valid(_planet_first_layout):
@@ -14541,6 +14545,7 @@ func _cancel_current_action() -> void:
 	_action_submission_pending = false
 	_region_popup.visible = false
 	_monster_mode_popup_card_id = ""
+	_monster_mode_popup_payload = {}
 	if not _selected_card_id.is_empty():
 		_clear_selected_card()
 	_restore_public_arrangement_after_target_selection()
@@ -14553,6 +14558,8 @@ func _cancel_current_action() -> void:
 
 
 func _on_region_popup_closed_for_action() -> void:
+	_monster_mode_popup_card_id = ""
+	_monster_mode_popup_payload = {}
 	if _current_action_mode != "idle" and not _action_submission_pending:
 		_cancel_current_action()
 
@@ -15526,12 +15533,16 @@ func _track_acquisition_rejection_reason(item: Dictionary) -> String:
 	))
 
 
+var _monster_mode_popup_payload: Dictionary = {}
+
+
 func _render_monster_card_mode_popup(payload: Dictionary, focus_deployment := false) -> void:
 	var card_id := str(payload.get("instance_id", ""))
 	var options := _monster_card_options_for_card(card_id)
 	_monster_mode_popup_card_id = card_id
+	_monster_mode_popup_payload = payload.duplicate(true)
 	_region_popup.visible = true
-	_region_popup_title.text = "怪兽牌 · 预绑定模式"
+	_region_popup_title.text = tr("怪兽牌 · 预绑定模式")
 	_clear_children(_region_popup_choices)
 	var available_mode_count := 0
 	for mode in MONSTER_CARD_MODES:
@@ -15562,10 +15573,10 @@ func _render_monster_card_mode_popup(payload: Dictionary, focus_deployment := fa
 			target_menu.select(0)
 			var choose_button := Button.new()
 			choose_button.custom_minimum_size = Vector2(132.0, 42.0)
-			choose_button.text = str(MONSTER_CARD_MODE_LABELS.get(mode, mode))
-			choose_button.tooltip_text = str(
+			choose_button.text = tr(str(MONSTER_CARD_MODE_LABELS.get(mode, mode)))
+			choose_button.tooltip_text = tr(str(
 				MONSTER_CARD_MODE_HINTS.get(mode, "")
-			)
+			))
 			_apply_monster_mode_button_style(choose_button, mode)
 			choose_button.pressed.connect(func() -> void:
 				var selected := target_menu.get_item_metadata(

@@ -5,7 +5,7 @@ signal sound_cue_routed(result: Dictionary)
 signal sound_cue_silenced(result: Dictionary)
 signal sound_cue_rejected(result: Dictionary)
 
-const MENU_CANCEL_BUTTON_TOKENS := ["back", "cancel", "close"]
+const MENU_CANCEL_BUTTON_TOKENS := ["back", "cancel", "close", "skip", "withdraw", "remove"]
 const SOUND_CUE_ROUTE_PATH := "res://data/presentation/v076_sound_cue_routes.json"
 const CANONICAL_EVENT_ROUTE := "CANONICAL_EVENT"
 const SILENT_REGISTERED_PLACEHOLDER := "SILENT_REGISTERED_PLACEHOLDER"
@@ -278,9 +278,12 @@ func _bind_menu_overlay() -> void:
 	_bind_menu_subtree(_menu_overlay)
 	var parent_screen := get_parent()
 	if parent_screen != null:
-		var start_overlay := parent_screen.get_node_or_null("OverlayLayer/StartOverlay")
-		if start_overlay != null:
-			_bind_menu_subtree(start_overlay)
+		var overlay_layer := parent_screen.get_node_or_null("OverlayLayer")
+		if overlay_layer != null:
+			_bind_menu_subtree(overlay_layer)
+		var table_shell := parent_screen.get_node_or_null("RootMargin/Shell")
+		if table_shell != null:
+			_bind_menu_subtree(table_shell)
 
 
 func _bind_menu_subtree(node: Node) -> void:
