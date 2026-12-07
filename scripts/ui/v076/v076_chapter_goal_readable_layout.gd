@@ -10,7 +10,7 @@ const PLANET_PATH := "RootMargin/Shell/TableArea/PlanetBoard"
 const CHIP_HEIGHT := 38.0
 const COMPACT_WIDTH := 560.0
 const DETAIL_WIDTH := 400.0
-const DETAIL_HEIGHT := 220.0
+const DETAIL_HEIGHT := 264.0
 
 var _screen: Control
 var _hud: PanelContainer
@@ -261,16 +261,25 @@ func _build_surface() -> void:
 	_toggle.clip_text = true
 	_toggle.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_toggle.add_theme_font_size_override("font_size", 14)
+	_toggle.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	var chip_style := StyleBoxFlat.new()
-	chip_style.bg_color = Color(0.025, 0.045, 0.07, 0.98)
+	chip_style.bg_color = Color("#081322")
+	chip_style.border_color = Color("#38bdf8", 0.45)
+	chip_style.set_border_width_all(1)
 	chip_style.content_margin_left = 10.0
 	chip_style.content_margin_right = 10.0
 	chip_style.content_margin_top = 4.0
 	chip_style.content_margin_bottom = 4.0
 	chip_style.set_corner_radius_all(6)
+	var chip_hover := chip_style.duplicate() as StyleBoxFlat
+	chip_hover.bg_color = Color("#0f2238")
+	chip_hover.border_color = Color("#38bdf8", 0.80)
+	var chip_pressed := chip_style.duplicate() as StyleBoxFlat
+	chip_pressed.bg_color = Color("#122a45")
+	chip_pressed.border_color = Color("#7dd3fc", 0.92)
 	_toggle.add_theme_stylebox_override("normal", chip_style)
-	_toggle.add_theme_stylebox_override("hover", chip_style)
-	_toggle.add_theme_stylebox_override("pressed", chip_style)
+	_toggle.add_theme_stylebox_override("hover", chip_hover)
+	_toggle.add_theme_stylebox_override("pressed", chip_pressed)
 	_toggle.custom_minimum_size.y = CHIP_HEIGHT
 	_toggle.pressed.connect(_on_toggle_pressed)
 	_toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -281,9 +290,13 @@ func _build_surface() -> void:
 	_detail.mouse_filter = Control.MOUSE_FILTER_STOP
 	_detail.clip_contents = true
 	var detail_style := StyleBoxFlat.new()
-	detail_style.bg_color = Color(0.025, 0.045, 0.07, 0.98)
-	detail_style.set_content_margin_all(10.0)
-	detail_style.set_corner_radius_all(6)
+	detail_style.bg_color = Color("#071220")
+	detail_style.border_color = Color("#38bdf8", 0.62)
+	detail_style.set_border_width_all(1)
+	detail_style.set_content_margin_all(12.0)
+	detail_style.set_corner_radius_all(8)
+	detail_style.shadow_size = 12
+	detail_style.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
 	_detail.add_theme_stylebox_override("panel", detail_style)
 	add_child(_detail)
 	_detail.set_as_top_level(true)
@@ -345,6 +358,8 @@ func _input(event: InputEvent) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_DRAG_BEGIN and _expanded:
 		set_expanded(false)
+	elif what == NOTIFICATION_TRANSLATION_CHANGED and _enabled:
+		request_layout()
 
 
 func _capture_original() -> void:

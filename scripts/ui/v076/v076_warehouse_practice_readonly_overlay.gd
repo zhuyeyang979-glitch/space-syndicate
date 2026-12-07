@@ -31,6 +31,14 @@ func _ready() -> void:
 	_timer.timeout.connect(_refresh_once)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		if not _current.is_empty():
+			_render(_current)
+		if is_instance_valid(_toggle) and is_instance_valid(_scroll):
+			_toggle.text = "收起" if _scroll.visible else "详情"
+
+
 func configure(flow: Node, coordinator: Node) -> void:
 	_flow = flow
 	_coordinator = coordinator

@@ -148,6 +148,11 @@ func activate(dock_parent: Control) -> bool:
 	return true
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_instance_valid(_preferences):
+		_preferences.text = tr("补给偏好", &"player_table")
+
+
 func _set_preferences_open(open: bool) -> void:
 	for key in _preference_visibility:
 		(_header.get_node(key) as Control).visible = open and bool(_preference_visibility[key])

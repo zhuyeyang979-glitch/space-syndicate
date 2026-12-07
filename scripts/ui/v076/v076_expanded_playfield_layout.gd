@@ -165,6 +165,7 @@ func set_candidate_enabled(enabled: bool) -> void:
 		((_nodes["assets"] as Control).get_parent() as Control).update_minimum_size()
 		if _player_table:
 			_apply_table_surfaces()
+		refresh_panel_language()
 		_wallet_button.visible = _player_table
 		_toolbar.get_node("RestoreOriginalLayoutButton").visible = not _player_table
 		_toolbar.visible = true
@@ -360,6 +361,8 @@ func _retire_hand_drop_target() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_DRAG_END and _temporary_public_drop:
 		call_deferred("_retire_hand_drop_target")
+	elif what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		refresh_panel_language()
 
 
 func show_panel(panel: String, show: bool = true) -> void:

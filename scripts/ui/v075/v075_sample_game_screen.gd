@@ -1136,9 +1136,42 @@ func _refresh_screen_text_for_language(language: String) -> void:
 	_apply_pacing_state(_pacing_state)
 	if is_instance_valid(_deck_lifecycle_presentation) and _deck_lifecycle_presentation.has_method("_refresh_labels"):
 		_deck_lifecycle_presentation.call("_refresh_labels")
-	var idle_dock_title := get_node_or_null("RootMargin/Shell/DockPanel/DockMargin/DockRows/DockHeader/DockTitle") as Label
-	if is_instance_valid(idle_dock_title) and not bool(_v075_snapshot.get("match_started", false)):
-		idle_dock_title.text = tr("你的手牌", &"player_table")
+	if not _snapshot.is_empty():
+		_refresh_phase()
+		if _standard_supply_meta_style.is_empty() and is_instance_valid(_track_meta):
+			var track_pub := ((_snapshot.get("unified_track", {}) as Dictionary).get("public_facts", {}) as Dictionary)
+			_track_meta_base_text = (
+				tr("补给 %d/%d · 空位 %d · 60%% 普通 / 40%% 商品 · 第 %d 次轮换 · %s → %s", &"supply_rotation")
+				% [
+					_track_real_card_count,
+					V074_TRACK_VISIBLE_CAPACITY,
+					_track_vacancy_slot_count,
+					int(track_pub.get("scroll_sequence", 0)),
+					_track_player_cue(_track_direction_source_player_id, "当前可领区"),
+					_track_player_cue(_track_direction_target_player_id, "下位玩家"),
+				]
+			)
+			_track_meta.text = "%s · %s" % [
+				_track_meta_base_text,
+				tr(TRACK_PRESENTATION_MARKERS[_track_motion_marker_index], &"supply_rotation"),
+			]
+	var dock_title_lbl := get_node_or_null("RootMargin/Shell/DockPanel/DockMargin/DockRows/DockHeader/DockTitle") as Label
+	if bool(_v075_snapshot.get("match_started", false)):
+		var hand_facts := ((_v075_snapshot.get("personal_dbg", {}) as Dictionary).get("facts", {}) as Dictionary)
+		var hand_count := int(hand_facts.get("hand_count", (hand_facts.get("hand", []) as Array).size()))
+		var commodity_count := int(hand_facts.get("commodity_inventory_count", (hand_facts.get("commodity_inventory", []) as Array).size()))
+		if is_instance_valid(dock_title_lbl):
+			if _active_hand_category == "commodity":
+				var inv_title := tr("商品库存 %d/5 · 配置占普通行动槽", &"owned_goods") if _goods_installation_enabled() else tr("商品库存 %d/5 · 独立库存", &"owned_goods")
+				dock_title_lbl.text = inv_title % commodity_count
+			else:
+				dock_title_lbl.text = tr("你的手牌 · %d", &"player_table") % hand_count
+		if is_instance_valid(_general_hand_tab_button):
+			_general_hand_tab_button.text = tr("手牌 %d/5", &"deck_zones") % hand_count
+		if is_instance_valid(_commodity_hand_tab_button):
+			_commodity_hand_tab_button.text = tr("商品 %d/5", &"deck_zones") % commodity_count
+	elif is_instance_valid(dock_title_lbl):
+		dock_title_lbl.text = tr("你的手牌", &"player_table")
 	if is_instance_valid(_preview_label) and not _preview_receipt.is_empty():
 		var req := _preview_receipt.get("request", {}) as Dictionary
 		_preview_label.text = tr("%d 个区域 · %s · %s") % [
@@ -4816,7 +4849,7 @@ func _apply_human_flow_receipt(
 			if pacing_target == 0:
 				_show_toast("已暂停", true)
 			elif pacing_target == 1:
-				_show_toast(tr("计时已恢复"), true)
+				_show_toast("计时已恢复", true)
 			if (
 				_coach_pacing_gate_active and pacing_target != 0
 			) or (

@@ -712,6 +712,15 @@ func acquisition_observation_snapshot() -> Dictionary:
 	return {"active_chapter_id": _active_id, "match_id": _objective_match_id, "acquired_normal_facility_count": facilities, "acquired_monster_count": monsters, "acquired_military_count": military, "drawn_military_count": drawn_military, "drawn_monster_count": drawn_monsters, "last_reason_code": _last_acquisition_reason, "writes_gameplay_authority": false}
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_refresh_goal_text()
+		if is_instance_valid(_result_window):
+			_result_window.title = tr("章节反馈")
+		if is_instance_valid(_selector) and _selector.visible:
+			_selector.call("set_chapters", _selection_projection())
+
+
 func _refresh_goal_text() -> void:
 	if _objective == null or _active_id.is_empty():
 		return
