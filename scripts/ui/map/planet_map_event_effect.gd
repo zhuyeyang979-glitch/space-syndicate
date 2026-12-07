@@ -211,43 +211,62 @@ func _trample_crest_accent() -> Color:
 
 
 func _draw_trample_stamp(alpha: float, progress: float) -> void:
-	# The stamp is pinned to the committed impact region, never to the travel route.
+	# Multi-beat tabletop globe trample choreography pinned strictly to the committed impact region:
+	# 0.00-0.16 converging landing-zone reticle -> 0.14-0.55 heavy impact shockwave & radial sparks -> 0.55-1.00 brass trample crest.
 	var radius := _trample_crest_radius()
 	var crest_accent := _trample_crest_accent()
-	var outer_shadow := Color("#050810", clampf(0.38 + alpha * 0.54, 0.0, 0.92))
-	var inner_disk := Color("#160e19", clampf(0.45 + alpha * 0.50, 0.0, 0.95))
-	var rim := Color(crest_accent.r, crest_accent.g, crest_accent.b, clampf(0.46 + alpha * 0.52, 0.0, 0.98))
-	var paw_ink := Color("#fffbeb", clampf(0.40 + alpha * 0.58, 0.0, 0.98))
+	var brass_rim := Color("#d8b464", clampf(0.44 + alpha * 0.50, 0.0, 0.96))
+	var outer_shadow := Color("#050912", clampf(0.42 + alpha * 0.50, 0.0, 0.92))
+	var inner_disk := Color("#121a26", clampf(0.50 + alpha * 0.46, 0.0, 0.96))
+	var rim := Color(crest_accent.r, crest_accent.g, crest_accent.b, clampf(0.48 + alpha * 0.50, 0.0, 0.98))
+	var paw_ink := Color("#fffbeb", clampf(0.44 + alpha * 0.54, 0.0, 0.98))
 	if not _reduced_motion and not _instant_test_mode:
-		# Primary local ground shock decays past the late capture window while staying regional.
-		var shock_phase := minf(progress * 2.15, 1.0)
-		var shock_alpha := (1.0 - shock_phase) * 0.92 * alpha
+		# Beat 1 (0.00..0.18): Converging Into-the-Breach landing-zone reticle locking onto the region plinth.
+		if progress < 0.20:
+			var lock_t := clampf(progress / 0.18, 0.0, 1.0)
+			var lock_r := radius * lerpf(1.78, 0.94, lock_t)
+			var lock_col := Color("#fbbf24", (1.0 - lock_t * 0.45) * 0.90)
+			draw_arc(_position, lock_r, 0.0, TAU, 36, Color("#050912", lock_col.a * 0.70), 3.6, true)
+			draw_arc(_position, lock_r, 0.0, TAU, 36, lock_col, 1.8, true)
+			for c in range(4):
+				var ang := float(c) * (PI * 0.5) + PI * 0.25
+				var dir := Vector2.from_angle(ang)
+				draw_line(_position + dir * (lock_r + 6.0), _position + dir * (lock_r - 3.0), lock_col, 2.2, true)
+		# Beat 2 (0.12..0.58): Heavy stomp shockwave ring + ground fracture fissures + restrained outward spark ticks.
+		var shock_phase := clampf((progress - 0.06) * 2.15, 0.0, 1.0)
+		var shock_alpha := (1.0 - shock_phase) * 0.94 * alpha
 		if shock_alpha > 0.01:
-			var spread := radius * (0.86 + shock_phase * 1.15)
+			var spread := radius * (0.86 + shock_phase * 1.24)
 			var shock_shadow := Color("#050810", shock_alpha * 0.85)
 			var shock_color := Color(crest_accent.r, crest_accent.g, crest_accent.b, shock_alpha)
-			draw_arc(_position, spread, 0.0, TAU, 44, shock_shadow, 5.2, true)
+			var hot_spark := Color("#fff6d6", shock_alpha)
+			draw_arc(_position, spread, 0.0, TAU, 44, shock_shadow, 5.4, true)
 			draw_arc(_position, spread, 0.0, TAU, 44, shock_color, 2.6, true)
-			var spike_len := radius * (0.14 + 0.22 * (1.0 - shock_phase))
-			for i in range(6):
-				var ray := Vector2.from_angle(float(i) * TAU / 6.0 + 0.34)
+			var spike_len := radius * (0.15 + 0.24 * (1.0 - shock_phase))
+			for i in range(8):
+				var ray := Vector2.from_angle(float(i) * TAU / 8.0 + 0.28)
 				var drift := _position + ray * spread
-				draw_line(drift, drift + ray * spike_len, shock_shadow, 4.2, true)
-				draw_line(drift, drift + ray * spike_len, shock_color, 2.0, true)
-		# Lingering segmented ground-impact brackets keep the trampled site readable in dense combat.
-		var bracket_alpha := alpha * 0.76
+				draw_line(drift, drift + ray * spike_len, shock_shadow, 4.0, true)
+				draw_line(drift, drift + ray * spike_len, shock_color, 1.9, true)
+				# Restrained contact debris spark strictly accenting the impact rim.
+				var spark_pt := _position + ray * (spread + spike_len * (1.05 + shock_phase * 0.65))
+				draw_circle(spark_pt, 1.8 * (1.0 - shock_phase * 0.6), hot_spark, true)
+		# Beat 3: Persistent segmented nautical-brass hazard brackets keep the trampled site readable in dense combat.
+		var bracket_alpha := alpha * 0.82
 		if bracket_alpha > 0.02:
-			var bracket_r := radius * 1.02
+			var bracket_r := radius * 1.04
 			var bracket_shadow := Color("#050810", bracket_alpha * 0.85)
 			var bracket_color := Color(crest_accent.r, crest_accent.g, crest_accent.b, bracket_alpha)
 			for q in range(4):
 				var start_a := float(q) * (PI * 0.5) + 0.28
 				var end_a := start_a + 0.72
-				draw_arc(_position, bracket_r, start_a, end_a, 12, bracket_shadow, 4.0, true)
-				draw_arc(_position, bracket_r, start_a, end_a, 12, bracket_color, 1.8, true)
-	draw_circle(_position, radius * 0.86, outer_shadow, true)
-	draw_circle(_position, radius * 0.76, inner_disk, true)
-	draw_arc(_position, radius * 0.78, 0.0, TAU, 36, rim, 2.5, true)
+				draw_arc(_position, bracket_r, start_a, end_a, 12, bracket_shadow, 4.2, true)
+				draw_arc(_position, bracket_r, start_a, end_a, 12, bracket_color, 2.0, true)
+	# Tabletop stamped trample crest medallion (maritime slate + brushed brass double bezel + paw emblem).
+	draw_circle(_position, radius * 0.88, outer_shadow, true)
+	draw_circle(_position, radius * 0.77, inner_disk, true)
+	draw_arc(_position, radius * 0.81, 0.0, TAU, 36, rim, 2.4, true)
+	draw_arc(_position, radius * 0.71, 0.0, TAU, 36, brass_rim, 1.1, true)
 	draw_circle(_position + Vector2(0.0, radius * 0.16), radius * 0.27, paw_ink, true)
 	for finger in range(3):
 		var offset := float(finger - 1)

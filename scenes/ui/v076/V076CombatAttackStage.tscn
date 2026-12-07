@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://scripts/presentation/v076_combat_attack_stage.gd" id="1_stage"]
 
 [sub_resource type="Shader" id="Shader_hit"]
-code = "shader_type canvas_item;\nuniform float art_zoom = 1.0;\nuniform float flash_amount : hint_range(0.0, 1.0) = 0.0;\nuniform bool hit_target = false;\nvoid vertex() {\n\tUV = (UV - vec2(0.5)) / art_zoom + vec2(0.5);\n}\nvoid fragment() {\n\tif (any(lessThan(UV, vec2(0.0))) || any(greaterThan(UV, vec2(1.0)))) {\n\t\tdiscard;\n\t}\n\tif (hit_target) {\n\t\tvec4 base = texture(TEXTURE, UV) * COLOR;\n\t\tCOLOR = vec4(mix(base.rgb, vec3(1.0), flash_amount), base.a);\n\t}\n}\n"
+code = "shader_type canvas_item;\nuniform float art_zoom = 1.0;\nuniform float flash_amount : hint_range(0.0, 1.0) = 0.0;\nuniform bool hit_target = false;\nvoid vertex() {\n\tUV = (UV - vec2(0.5)) / art_zoom + vec2(0.5);\n}\nvoid fragment() {\n\tif (any(lessThan(UV, vec2(0.0))) || any(greaterThan(UV, vec2(1.0)))) {\n\t\tdiscard;\n\t}\n\tif (hit_target) {\n\t\tvec4 base = texture(TEXTURE, UV) * COLOR;\n\t\tCOLOR = vec4(mix(base.rgb, vec3(1.0, 0.96, 0.86), flash_amount), base.a);\n\t}\n}\n"
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_hit"]
 resource_local_to_scene = true
@@ -25,6 +25,9 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("1_stage")
+
+[node name="ChoreographyPlayer" type="AnimationPlayer" parent="."]
+unique_name_in_owner = true
 
 [node name="Margin" type="MarginContainer" parent="."]
 layout_mode = 1
@@ -52,7 +55,7 @@ mouse_filter = 2
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.64, 0.93, 1, 1)
+theme_override_colors/font_color = Color(0.96, 0.91, 0.81, 1)
 theme_override_font_sizes/font_size = 15
 text = "战斗"
 text_overrun_behavior = 3
@@ -60,7 +63,7 @@ text_overrun_behavior = 3
 [node name="Phase" type="Label" parent="Margin/Rows/Header"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.83, 0.52, 1)
+theme_override_colors/font_color = Color(0.92, 0.76, 0.43, 1)
 theme_override_font_sizes/font_size = 12
 text = "准备"
 
@@ -85,7 +88,7 @@ layout_mode = 1
 anchor_right = 1.0
 offset_bottom = 32.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.67, 0.92, 1, 1)
+theme_override_colors/font_color = Color(0.91, 0.94, 0.96, 1)
 theme_override_font_sizes/font_size = 12
 text = "攻击方"
 horizontal_alignment = 1
@@ -123,7 +126,7 @@ anchor_right = 1.0
 offset_top = 128.0
 offset_bottom = 149.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.7, 0.87, 0.94, 1)
+theme_override_colors/font_color = Color(0.75, 0.85, 0.9, 1)
 theme_override_font_sizes/font_size = 10
 text = "准备行动"
 horizontal_alignment = 1
@@ -143,7 +146,7 @@ layout_mode = 1
 anchor_right = 1.0
 offset_bottom = 32.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(1, 0.78, 0.65, 1)
+theme_override_colors/font_color = Color(0.98, 0.84, 0.69, 1)
 theme_override_font_sizes/font_size = 12
 text = "目标"
 horizontal_alignment = 1
@@ -181,7 +184,7 @@ anchor_right = 1.0
 offset_top = 128.0
 offset_bottom = 149.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.9, 0.82, 0.72, 1)
+theme_override_colors/font_color = Color(0.92, 0.83, 0.72, 1)
 theme_override_font_sizes/font_size = 10
 text = "公开目标"
 horizontal_alignment = 1
@@ -197,6 +200,23 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
+[node name="ImpactParticles" type="CPUParticles2D" parent="Margin/Rows/Arena/Effects"]
+unique_name_in_owner = true
+emitting = false
+amount = 14
+lifetime = 0.34
+one_shot = true
+explosiveness = 0.92
+spread = 180.0
+gravity = Vector2(0, 145)
+initial_velocity_min = 48.0
+initial_velocity_max = 128.0
+damping_min = 68.0
+damping_max = 115.0
+scale_amount_min = 2.2
+scale_amount_max = 4.6
+color = Color(1, 0.86, 0.54, 1)
+
 [node name="DamageNumber" type="Label" parent="Margin/Rows/Arena"]
 unique_name_in_owner = true
 visible = false
@@ -204,8 +224,8 @@ layout_mode = 0
 offset_right = 80.0
 offset_bottom = 32.0
 mouse_filter = 2
-theme_override_colors/font_color = Color(1, 0.89, 0.64, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_colors/font_color = Color(1, 0.89, 0.62, 1)
+theme_override_colors/font_outline_color = Color(0.03, 0.05, 0.09, 1)
 theme_override_constants/outline_size = 6
 theme_override_font_sizes/font_size = 22
 text = ""
@@ -215,7 +235,7 @@ horizontal_alignment = 1
 unique_name_in_owner = true
 layout_mode = 2
 custom_minimum_size = Vector2(0, 24)
-theme_override_colors/font_color = Color(0.88, 0.95, 1, 1)
+theme_override_colors/font_color = Color(0.95, 0.91, 0.82, 1)
 theme_override_font_sizes/font_size = 12
 text = ""
 horizontal_alignment = 1

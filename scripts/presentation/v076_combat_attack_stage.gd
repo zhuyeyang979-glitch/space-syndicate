@@ -1,9 +1,11 @@
 extends Control
 class_name V076CombatAttackStage
 
-## A receipt-driven, presentation-only battle stage. No rule owner, RNG or
-## command port is referenced here. Missing HP stays unknown rather than being
-## inferred from a damage amount. The caller retains receipt/queue ownership.
+## A receipt-driven, presentation-only battle stage powered by a reusable native
+## Godot AnimationPlayer choreography template + restrained CPUParticles2D impact
+## sparks. No rule owner, RNG or command port is referenced here. Missing HP
+## stays unknown rather than being inferred from a damage amount. The caller
+## retains receipt/queue ownership.
 
 signal embedded_wheel(event: InputEventMouseButton, origin: Window)
 
@@ -21,6 +23,9 @@ const CARD_REGISTRY := preload(
 const COMBAT_CATALOG := preload(
 	"res://scripts/v075/combat/v075_combat_catalog.gd"
 )
+const TABLETOP_TOKENS := preload(
+	"res://scripts/ui/v076/v076_tabletop_theme_tokens.gd"
+)
 const COLOR_FAMILIES := {
 	"life": "spore_tide_emperor",
 	"energy": "meteor_sentinel",
@@ -37,6 +42,14 @@ const FAMILY_COLORS := {
 	"prism_blade_colossus": "commerce",
 	"mirror_hunter": "shipping",
 }
+const FAMILY_ACCENTS := {
+	"spore_tide_emperor": Color("#52d69a"),
+	"meteor_sentinel": Color("#f3cd68"),
+	"sand_armor_rover": Color("#f08a74"),
+	"blue_edge_knight": Color("#68b8ff"),
+	"prism_blade_colossus": Color("#d993ef"),
+	"mirror_hunter": Color("#67d8d5"),
+}
 const EFFECT_LABELS := {
 	"combat.effect.single_facility_damage": "光束突击",
 	"combat.effect.single_monster_damage": "光束突击",
@@ -50,7 +63,9 @@ const NON_ATTACK_EVENTS := [
 	"monster_upgraded", "monster_moved", "military_withdrawn",
 	"monster_withdrawn", "monster_skill_cooldown_started", "monster_skill_ready",
 ]
+const CHOREOGRAPHY_LIB := &"combat_choreography"
 
+@onready var _choreography_player: AnimationPlayer = %ChoreographyPlayer
 @onready var _arena: Control = %Arena
 @onready var _source_actor: Control = %SourceActor
 @onready var _target_actor: Control = %TargetActor
@@ -67,6 +82,18 @@ const NON_ATTACK_EVENTS := [
 @onready var _outcome: Label = %Outcome
 @onready var _damage: Label = %DamageNumber
 @onready var _effects: Control = %Effects
+@onready var _impact_particles: CPUParticles2D = %ImpactParticles
+
+# AnimationPlayer-driven relative choreography tracks (resolution-independent).
+var anim_src_offset := Vector2.ZERO
+var anim_src_scale := Vector2.ONE
+var anim_src_rot := 0.0
+var anim_tgt_offset := Vector2.ZERO
+var anim_tgt_scale := Vector2.ONE
+var anim_tgt_rot := 0.0
+var anim_telegraph := 0.0
+var anim_action_arc := 0.0
+var anim_impact_wave := 0.0
 
 var _cue: Dictionary = {}
 var _payload: Dictionary = {}
@@ -74,6 +101,8 @@ var _source_facts: Dictionary = {}
 var _target_facts: Dictionary = {}
 var _event_kind := ""
 var _receipt_id := ""
+var _choreography_archetype := "melee_lunge"
+var _active_clip_name := ""
 var _tween: Tween
 var _finished := false
 var _outcome_template := ""
@@ -94,9 +123,11 @@ var _beam := 0.0
 var _impact := 0.0
 var _flash := 0.0
 var _accent := Color("#68dbe9")
+var _impact_accent := Color("#f59e0b")
 var _phase_samples: Array[Dictionary] = []
 var _hp_transition: Dictionary = {}
 var _public_monsters_by_id: Dictionary = {}
+var _cached_backdrop_style: StyleBoxFlat
 
 
 func _ready() -> void:
@@ -105,7 +136,437 @@ func _ready() -> void:
 	_arena.gui_input.connect(_on_arena_gui_input)
 	_effects.draw.connect(_draw_effects)
 	_arena.resized.connect(_layout_actors)
+	_style_tabletop_bars()
+	_build_choreography_library()
+	set_process(false)
 	_layout_actors()
+
+
+func _process(_delta: float) -> void:
+	if not _playing:
+		set_process(false)
+		return
+	_apply_choreography_pose()
+
+
+func _style_tabletop_bars() -> void:
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color("#08111b")
+	bg.border_color = Color("#2e4756")
+	bg.set_border_width_all(1)
+	bg.set_corner_radius_all(3)
+	var src_fill := StyleBoxFlat.new()
+	src_fill.bg_color = Color("#4ec994")
+	src_fill.set_corner_radius_all(2)
+	var tgt_fill := StyleBoxFlat.new()
+	tgt_fill.bg_color = Color("#e09f4c")
+	tgt_fill.set_corner_radius_all(2)
+	if is_instance_valid(_source_hp):
+		_source_hp.add_theme_stylebox_override("background", bg)
+		_source_hp.add_theme_stylebox_override("fill", src_fill)
+	if is_instance_valid(_target_hp):
+		_target_hp.add_theme_stylebox_override("background", bg.duplicate())
+		_target_hp.add_theme_stylebox_override("fill", tgt_fill)
+
+
+func _build_choreography_library() -> void:
+	if not is_instance_valid(_choreography_player):
+		return
+	if _choreography_player.has_animation_library(CHOREOGRAPHY_LIB):
+		return
+	var lib := AnimationLibrary.new()
+	lib.add_animation(&"trample_slam", _make_trample_slam_animation())
+	lib.add_animation(&"melee_lunge", _make_melee_lunge_animation())
+	lib.add_animation(&"artillery_salvo", _make_artillery_salvo_animation())
+	lib.add_animation(&"support_surge", _make_support_surge_animation())
+	lib.add_animation(&"impact_only", _make_impact_only_animation())
+	lib.add_animation(&"reduced_step", _make_reduced_step_animation())
+	_choreography_player.add_animation_library(CHOREOGRAPHY_LIB, lib)
+
+
+func _add_track(anim: Animation, prop: String, keys: Array) -> void:
+	var idx := anim.add_track(Animation.TYPE_VALUE)
+	anim.track_set_path(idx, NodePath(".:" + prop))
+	anim.value_track_set_update_mode(idx, Animation.UPDATE_CONTINUOUS)
+	anim.track_set_interpolation_type(idx, Animation.INTERPOLATION_LINEAR)
+	for entry in keys:
+		var t := float(entry[0])
+		var val: Variant = entry[1]
+		var trans := float(entry[2]) if entry.size() >= 3 else 1.0
+		anim.track_insert_key(idx, t, val, trans)
+
+
+func _make_trample_slam_animation() -> Animation:
+	# Normalized 1.0s signature choreography:
+	# 0.00-0.30 Telegraph coil + rear-up & Into-the-Breach landing zone lock
+	# 0.30-0.56 Parabolic heavy leap + downward crushing slam arc
+	# 0.56-0.72 Contact squash, shockwave & target recoil impact beat
+	# 0.72-1.00 Damped recovery onto tabletop brass plinths
+	var a := Animation.new()
+	a.length = 1.0
+	a.step = 0.01
+	_add_track(a, "anim_src_offset", [
+		[0.00, Vector2.ZERO, 0.45],
+		[0.14, Vector2(-10.0, 5.0), 0.50],
+		[0.29, Vector2(-6.0, -5.0), 1.85],
+		[0.44, Vector2(20.0, -11.0), 2.20],
+		[0.56, Vector2(38.0, 5.0), 0.35],
+		[0.64, Vector2(35.0, 3.0), 0.55],
+		[0.84, Vector2(0.0, 0.0), 0.40],
+		[1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_src_scale", [
+		[0.00, Vector2.ONE, 0.50],
+		[0.14, Vector2(1.09, 0.88), 0.50],
+		[0.29, Vector2(0.93, 1.13), 1.60],
+		[0.44, Vector2(0.97, 1.09), 2.00],
+		[0.56, Vector2(1.16, 0.83), 0.35],
+		[0.68, Vector2(1.03, 0.97), 0.50],
+		[0.84, Vector2.ONE, 1.0],
+		[1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_src_rot", [
+		[0.00, 0.0, 0.50],
+		[0.14, -0.11, 0.50],
+		[0.29, -0.18, 1.80],
+		[0.44, 0.08, 2.00],
+		[0.56, 0.21, 0.35],
+		[0.68, 0.06, 0.50],
+		[0.84, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	_add_track(a, "anim_tgt_offset", [
+		[0.00, Vector2.ZERO, 1.0],
+		[0.55, Vector2.ZERO, 0.25],
+		[0.61, Vector2(13.0, 5.0), 0.45],
+		[0.71, Vector2(-3.0, 1.0), 0.50],
+		[0.83, Vector2.ZERO, 1.0],
+		[1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_tgt_scale", [
+		[0.00, Vector2.ONE, 1.0],
+		[0.55, Vector2.ONE, 0.25],
+		[0.60, Vector2(1.12, 0.86), 0.45],
+		[0.72, Vector2(0.97, 1.03), 0.50],
+		[0.84, Vector2.ONE, 1.0],
+		[1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_tgt_rot", [
+		[0.00, 0.0, 1.0],
+		[0.55, 0.0, 0.25],
+		[0.61, 0.14, 0.45],
+		[0.72, -0.04, 0.50],
+		[0.84, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	_add_track(a, "anim_telegraph", [
+		[0.00, 0.0, 0.45],
+		[0.18, 1.0, 1.0],
+		[0.54, 1.0, 0.35],
+		[0.62, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	_add_track(a, "anim_action_arc", [
+		[0.00, 0.0, 1.0],
+		[0.29, 0.0, 1.60],
+		[0.56, 1.0, 0.45],
+		[0.74, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	_add_track(a, "anim_impact_wave", [
+		[0.00, 0.0, 1.0],
+		[0.55, 0.0, 0.25],
+		[0.57, 1.0, 0.45],
+		[0.79, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	return a
+
+
+func _make_melee_lunge_animation() -> Animation:
+	var a := Animation.new()
+	a.length = 1.0
+	a.step = 0.01
+	_add_track(a, "anim_src_offset", [
+		[0.00, Vector2.ZERO, 0.45],
+		[0.24, Vector2(-10.0, 2.0), 1.90],
+		[0.54, Vector2(30.0, -5.0), 0.35],
+		[0.66, Vector2(26.0, -2.0), 0.50],
+		[0.84, Vector2.ZERO, 1.0],
+		[1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_src_scale", [
+		[0.00, Vector2.ONE, 0.50],
+		[0.24, Vector2(1.06, 0.93), 1.70],
+		[0.54, Vector2(1.11, 0.92), 0.40],
+		[0.84, Vector2.ONE, 1.0],
+		[1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_src_rot", [
+		[0.00, 0.0, 0.50],
+		[0.24, -0.10, 1.80],
+		[0.54, 0.14, 0.40],
+		[0.84, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	_add_track(a, "anim_tgt_offset", [
+		[0.00, Vector2.ZERO, 1.0],
+		[0.54, Vector2.ZERO, 0.25],
+		[0.61, Vector2(11.0, 2.0), 0.45],
+		[0.72, Vector2(-2.0, 0.0), 0.50],
+		[0.84, Vector2.ZERO, 1.0],
+		[1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_tgt_scale", [
+		[0.00, Vector2.ONE, 1.0],
+		[0.54, Vector2.ONE, 0.25],
+		[0.60, Vector2(0.93, 1.07), 0.45],
+		[0.84, Vector2.ONE, 1.0],
+		[1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_tgt_rot", [
+		[0.00, 0.0, 1.0],
+		[0.54, 0.0, 0.25],
+		[0.61, 0.10, 0.45],
+		[0.84, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	_add_track(a, "anim_telegraph", [
+		[0.00, 0.0, 0.45],
+		[0.20, 1.0, 1.0],
+		[0.52, 1.0, 0.35],
+		[0.60, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	_add_track(a, "anim_action_arc", [
+		[0.00, 0.0, 1.0],
+		[0.26, 0.0, 1.50],
+		[0.54, 1.0, 0.45],
+		[0.74, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	_add_track(a, "anim_impact_wave", [
+		[0.00, 0.0, 1.0],
+		[0.54, 0.0, 0.25],
+		[0.57, 1.0, 0.45],
+		[0.78, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	return a
+
+
+func _make_artillery_salvo_animation() -> Animation:
+	var a := Animation.new()
+	a.length = 1.0
+	a.step = 0.01
+	_add_track(a, "anim_src_offset", [
+		[0.00, Vector2.ZERO, 0.50],
+		[0.24, Vector2(-3.0, 0.0), 0.50],
+		[0.34, Vector2(-9.0, 1.5), 0.45],
+		[0.50, Vector2(-5.0, 0.5), 0.50],
+		[0.78, Vector2.ZERO, 1.0],
+		[1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_src_scale", [
+		[0.00, Vector2.ONE, 1.0],
+		[0.34, Vector2(0.95, 1.05), 0.45],
+		[0.78, Vector2.ONE, 1.0],
+		[1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_src_rot", [
+		[0.00, 0.0, 1.0],
+		[0.34, -0.06, 0.45],
+		[0.78, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	_add_track(a, "anim_tgt_offset", [
+		[0.00, Vector2.ZERO, 1.0],
+		[0.55, Vector2.ZERO, 0.25],
+		[0.62, Vector2(9.0, 3.0), 0.45],
+		[0.72, Vector2(-2.0, 0.5), 0.50],
+		[0.84, Vector2.ZERO, 1.0],
+		[1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_tgt_scale", [
+		[0.00, Vector2.ONE, 1.0],
+		[0.55, Vector2.ONE, 0.25],
+		[0.61, Vector2(1.08, 0.91), 0.45],
+		[0.84, Vector2.ONE, 1.0],
+		[1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_tgt_rot", [
+		[0.00, 0.0, 1.0],
+		[0.55, 0.0, 0.25],
+		[0.61, 0.08, 0.45],
+		[0.84, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	_add_track(a, "anim_telegraph", [
+		[0.00, 0.0, 0.45],
+		[0.18, 1.0, 1.0],
+		[0.55, 1.0, 0.35],
+		[0.62, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	_add_track(a, "anim_action_arc", [
+		[0.00, 0.0, 1.0],
+		[0.26, 0.0, 1.40],
+		[0.56, 1.0, 0.45],
+		[0.75, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	_add_track(a, "anim_impact_wave", [
+		[0.00, 0.0, 1.0],
+		[0.55, 0.0, 0.25],
+		[0.58, 1.0, 0.45],
+		[0.79, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	return a
+
+
+func _make_support_surge_animation() -> Animation:
+	var a := Animation.new()
+	a.length = 1.0
+	a.step = 0.01
+	_add_track(a, "anim_src_offset", [
+		[0.00, Vector2.ZERO, 0.50],
+		[0.32, Vector2(0.0, -7.0), 0.50],
+		[0.66, Vector2(0.0, -3.0), 0.50],
+		[0.86, Vector2.ZERO, 1.0],
+		[1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_src_scale", [
+		[0.00, Vector2.ONE, 0.50],
+		[0.32, Vector2(1.06, 1.06), 0.50],
+		[0.84, Vector2.ONE, 1.0],
+		[1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_src_rot", [[0.00, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_tgt_offset", [[0.00, Vector2.ZERO, 1.0], [1.00, Vector2.ZERO, 1.0]])
+	_add_track(a, "anim_tgt_scale", [[0.00, Vector2.ONE, 1.0], [1.00, Vector2.ONE, 1.0]])
+	_add_track(a, "anim_tgt_rot", [[0.00, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_telegraph", [[0.00, 0.0, 0.50], [0.28, 1.0, 0.50], [0.76, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_action_arc", [[0.00, 0.0, 1.0], [0.25, 0.0, 0.50], [0.58, 1.0, 0.50], [0.84, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_impact_wave", [[0.00, 0.0, 1.0], [0.52, 0.0, 0.40], [0.60, 0.85, 0.50], [0.84, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	return a
+
+
+func _make_impact_only_animation() -> Animation:
+	var a := Animation.new()
+	a.length = 1.0
+	a.step = 0.01
+	_add_track(a, "anim_src_offset", [[0.00, Vector2.ZERO, 1.0], [1.00, Vector2.ZERO, 1.0]])
+	_add_track(a, "anim_src_scale", [[0.00, Vector2.ONE, 1.0], [1.00, Vector2.ONE, 1.0]])
+	_add_track(a, "anim_src_rot", [[0.00, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_tgt_offset", [
+		[0.00, Vector2.ZERO, 1.0],
+		[0.54, Vector2.ZERO, 0.25],
+		[0.61, Vector2(10.0, 3.0), 0.45],
+		[0.72, Vector2(-2.0, 0.5), 0.50],
+		[0.84, Vector2.ZERO, 1.0],
+		[1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_tgt_scale", [
+		[0.00, Vector2.ONE, 1.0],
+		[0.54, Vector2.ONE, 0.25],
+		[0.60, Vector2(1.09, 0.90), 0.45],
+		[0.84, Vector2.ONE, 1.0],
+		[1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_tgt_rot", [
+		[0.00, 0.0, 1.0],
+		[0.54, 0.0, 0.25],
+		[0.61, 0.11, 0.45],
+		[0.84, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	_add_track(a, "anim_telegraph", [[0.00, 0.0, 0.50], [0.22, 0.85, 1.0], [0.54, 0.85, 0.40], [0.60, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_action_arc", [[0.00, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_impact_wave", [[0.00, 0.0, 1.0], [0.54, 0.0, 0.25], [0.57, 1.0, 0.45], [0.78, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	return a
+
+
+func _make_reduced_step_animation() -> Animation:
+	# Calm, legible, zero-leap, zero-shake step sequence for reduced_motion.
+	var a := Animation.new()
+	a.length = 1.0
+	a.step = 0.02
+	_add_track(a, "anim_src_offset", [[0.00, Vector2.ZERO, 1.0], [1.00, Vector2.ZERO, 1.0]])
+	_add_track(a, "anim_src_scale", [[0.00, Vector2.ONE, 1.0], [1.00, Vector2.ONE, 1.0]])
+	_add_track(a, "anim_src_rot", [[0.00, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_tgt_offset", [[0.00, Vector2.ZERO, 1.0], [1.00, Vector2.ZERO, 1.0]])
+	_add_track(a, "anim_tgt_scale", [[0.00, Vector2.ONE, 1.0], [1.00, Vector2.ONE, 1.0]])
+	_add_track(a, "anim_tgt_rot", [[0.00, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_telegraph", [[0.00, 0.85, 1.0], [0.55, 0.85, 1.0], [0.62, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_action_arc", [[0.00, 0.0, 1.0], [0.28, 0.75, 1.0], [0.62, 0.75, 1.0], [0.76, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_impact_wave", [[0.00, 0.0, 1.0], [0.55, 0.0, 1.0], [0.58, 0.72, 1.0], [0.80, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	return a
+
+
+func _reset_choreography_tracks() -> void:
+	anim_src_offset = Vector2.ZERO
+	anim_src_scale = Vector2.ONE
+	anim_src_rot = 0.0
+	anim_tgt_offset = Vector2.ZERO
+	anim_tgt_scale = Vector2.ONE
+	anim_tgt_rot = 0.0
+	anim_telegraph = 0.0
+	anim_action_arc = 0.0
+	anim_impact_wave = 0.0
+	if is_instance_valid(_choreography_player):
+		_choreography_player.stop()
+	if is_instance_valid(_impact_particles):
+		_impact_particles.emitting = false
+
+
+func _select_choreography_archetype() -> String:
+	var effect_id := str(_payload.get("public_effect_id", ""))
+	if _is_support or _is_non_attack:
+		return "support_surge"
+	if _impact_only:
+		return "impact_only"
+	if _event_kind == "monster_trample_resolved" or effect_id in [
+		"combat.effect.current_region_facility_damage_budget",
+		"combat.effect.region_facility_damage_budget",
+	]:
+		return "trample_slam"
+	if _event_kind.begins_with("military_"):
+		return "artillery_salvo"
+	return "melee_lunge"
+
+
+func _apply_choreography_pose() -> void:
+	if not is_instance_valid(_source_actor) or not is_instance_valid(_target_actor):
+		return
+	var allow_target_recoil := (
+		not _reduced_motion
+		and not _is_support
+		and not _is_non_attack
+		and not _is_fizzle
+		and not _no_damage
+	)
+	if _reduced_motion:
+		_source_actor.position = _source_home
+		_source_actor.scale = Vector2.ONE
+		_source_actor.rotation = 0.0
+		_target_actor.position = _target_home
+		_target_actor.scale = Vector2.ONE
+		_target_actor.rotation = 0.0
+	else:
+		_source_actor.position = _source_home + anim_src_offset
+		_source_actor.scale = anim_src_scale
+		_source_actor.rotation = anim_src_rot
+		if allow_target_recoil:
+			_target_actor.position = _target_home + anim_tgt_offset
+			_target_actor.scale = anim_tgt_scale
+			_target_actor.rotation = anim_tgt_rot
+		else:
+			_target_actor.position = _target_home
+			_target_actor.scale = Vector2.ONE
+			_target_actor.rotation = 0.0
+	if is_instance_valid(_effects):
+		_effects.queue_redraw()
 
 
 func _input(event: InputEvent) -> void:
@@ -160,6 +621,7 @@ func play(
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
 	_tween = null
+	_reset_choreography_tracks()
 	_payload = public_payload.duplicate(true)
 	_event_kind = event_kind
 	_receipt_id = str(public_payload.get("presentation_receipt_id", public_payload.get("receipt_id", "")))
@@ -172,6 +634,7 @@ func play(
 	_impact = 0.0
 	_flash = 0.0
 	_source_actor.scale = Vector2.ONE
+	_source_actor.rotation = 0.0
 	_target_actor.scale = Vector2.ONE
 	_target_actor.rotation = 0.0
 	_source_image.modulate = Color.WHITE
@@ -187,53 +650,64 @@ func play(
 	_is_non_attack = _event_kind in NON_ATTACK_EVENTS
 	_no_damage = not _is_support and not _is_non_attack and _public_amount() == 0
 	_impact_only = _event_kind in ["monster_damaged", "monster_downed", "monster_destroyed", "armor_absorbed", "facility_combat_damaged"]
-	_accent = Color("#84e5ae") if _is_support else Color("#68dbe9")
 	_configure_combatants()
+	_choreography_archetype = _select_choreography_archetype()
+	_accent = _resolve_stage_accent()
+	_impact_accent = Color("#f59e0b") if _choreography_archetype == "trample_slam" else _accent.lightened(0.18)
 	_layout_actors()
 	_skill.text = _skill_label()
 	var duration := maxf(0.8, float(duration_ms) / 1000.0)
 	if _reduced_motion:
 		duration = clampf(duration, 0.4, 0.7)
 	_duration_ms = roundi(duration * 1000.0)
+	_start_choreography_clip(duration)
+	set_process(true)
 	_tween = create_tween()
 	_tween.set_trans(Tween.TRANS_SINE)
 	_tween.set_ease(Tween.EASE_IN_OUT)
 	_tween.tween_callback(_set_phase.bind("蓄力", "windup"))
-	_tween.tween_method(_set_windup, 0.0, 1.0, duration * 0.22)
-	if not _reduced_motion:
-		_tween.parallel().tween_property(
-			_source_actor, "scale", Vector2(1.08, 1.08), duration * 0.22
-		)
+	_tween.tween_method(_set_windup, 0.0, 1.0, duration * 0.28)
 	_tween.tween_callback(_set_phase.bind("施放", "attack"))
-	_tween.tween_method(_set_beam, 0.0, 1.0, duration * 0.24)
-	if not _reduced_motion and not _is_non_attack and not _is_support and not _impact_only:
-		var advance := 6.0 if _event_kind.begins_with("military_") else 18.0
-		_tween.parallel().tween_property(
-			_source_actor, "position", _source_home + Vector2(advance, -3.0),
-			duration * 0.24
-		)
+	_tween.tween_method(_set_beam, 0.0, 1.0, duration * 0.28)
 	_tween.tween_callback(_show_impact)
-	_tween.tween_method(_set_impact, 1.0, 0.0, duration * 0.17)
-	_tween.parallel().tween_method(_set_flash, 0.55, 0.0, duration * 0.17)
-	if not _reduced_motion and not _is_support and not _is_non_attack and not _is_fizzle and not _no_damage:
-		_tween.parallel().tween_property(
-			_target_actor, "position", _target_home + Vector2(12.0, 2.0),
-			duration * 0.17
-		)
+	var peak_flash := 0.22 if _reduced_motion else 0.56
+	_tween.tween_method(_set_impact, 1.0, 0.0, duration * 0.16)
+	_tween.parallel().tween_method(_set_flash, peak_flash, 0.0, duration * 0.16)
 	if not _hp_transition.is_empty():
 		_tween.parallel().tween_property(
 			_target_hp, "value", float(_hp_transition.get("after", 0)),
-			duration * 0.17
+			duration * 0.16
 		)
 	_tween.tween_callback(_show_state)
-	_tween.tween_property(_source_actor, "position", _source_home, duration * 0.17)
-	_tween.parallel().tween_property(_source_actor, "scale", Vector2.ONE, duration * 0.17)
-	_tween.parallel().tween_property(_target_actor, "position", _target_home, duration * 0.17)
-	_tween.parallel().tween_method(_set_beam, 1.0, 0.0, duration * 0.17)
+	_tween.tween_method(_set_beam, 1.0, 0.0, duration * 0.14)
 	_tween.tween_callback(_settle_visuals)
-	_tween.tween_interval(duration * 0.20)
+	_tween.tween_interval(duration * 0.14)
 	_tween.tween_callback(_complete.bind("tween_completed"))
 	return _tween
+
+
+func _start_choreography_clip(duration: float) -> void:
+	if not is_instance_valid(_choreography_player):
+		return
+	_build_choreography_library()
+	var clip_id := "reduced_step" if _reduced_motion else _choreography_archetype
+	_active_clip_name = "%s/%s" % [String(CHOREOGRAPHY_LIB), clip_id]
+	if _choreography_player.has_animation(_active_clip_name):
+		_choreography_player.speed_scale = 1.0 / maxf(0.1, duration)
+		_choreography_player.play(_active_clip_name)
+
+
+func _resolve_stage_accent() -> Color:
+	if _is_support:
+		return Color("#5fd39f")
+	if _choreography_archetype == "artillery_salvo":
+		return Color("#e8b058")
+	var fam := _family_id(_source_facts)
+	if FAMILY_ACCENTS.has(fam):
+		return FAMILY_ACCENTS[fam]
+	if _choreography_archetype == "trample_slam":
+		return Color("#f0944d")
+	return Color("#7ec7d8")
 
 
 func finish_now(reason: String = "skip_to_end") -> bool:
@@ -241,6 +715,7 @@ func finish_now(reason: String = "skip_to_end") -> bool:
 		return false
 	if _tween != null and _tween.is_valid():
 		_tween.kill()
+	_reset_choreography_tracks()
 	_show_state()
 	_settle_visuals()
 	_complete(reason)
@@ -253,6 +728,8 @@ func presentation_snapshot() -> Dictionary:
 		"receipt_id": _receipt_id,
 		"event_kind": _event_kind,
 		"visual_motion_mode": "combatant_cast_beam_hit_state",
+		"choreography_archetype": _choreography_archetype,
+		"animation_player_clip": _active_clip_name,
 		"duration_ms": _duration_ms,
 		"presentation_only": true,
 		"public_only": true,
@@ -363,8 +840,6 @@ func _assign_art(image: TextureRect, facts: Dictionary, military: bool) -> void:
 		var descriptor := CARD_REGISTRY.presentation_descriptor(definition_id)
 		art_path = str(descriptor.get("resource_path", ""))
 	elif military:
-		# The public event does not always disclose a military definition. Use
-		# the established generic military silhouette, without guessing a unit.
 		art_path = "res://assets/third_party/commercial/icons/game_icons/source/spaceship.svg"
 		if ResourceLoader.exists(art_path, "Texture2D"):
 			texture = load(art_path) as Texture2D
@@ -499,6 +974,8 @@ func _v076_cpu_body_layout_actors() -> void:
 	if not _playing or _tween == null:
 		_source_actor.position = _source_home
 		_target_actor.position = _target_home
+	else:
+		_apply_choreography_pose()
 	_effects.queue_redraw()
 	queue_redraw()
 
@@ -571,10 +1048,27 @@ func _v076_cpu_body_set_impact(value: float) -> void:
 	_effects.queue_redraw()
 
 
+func _trigger_impact_particles() -> void:
+	if not is_instance_valid(_impact_particles):
+		return
+	if _reduced_motion or _is_fizzle or _is_non_attack or _no_damage:
+		_impact_particles.emitting = false
+		return
+	var contact := _target_home + Vector2(_target_actor.size.x * 0.5, 78.0 if _choreography_archetype == "trample_slam" else 62.0)
+	if _is_support:
+		contact = _source_home + Vector2(_source_actor.size.x * 0.5, 68.0)
+	_impact_particles.position = contact
+	_impact_particles.color = _impact_accent.lightened(0.22)
+	_impact_particles.amount = 16 if _choreography_archetype == "trample_slam" else 12
+	_impact_particles.restart()
+	_impact_particles.emitting = true
+
+
 func _show_impact() -> void:
 	_windup = 0.0
 	_set_impact(1.0)
-	_set_flash(0.55)
+	_set_flash(0.22 if _reduced_motion else 0.56)
+	_trigger_impact_particles()
 	var impact_caption := "命中"
 	if _is_fizzle:
 		impact_caption = "目标失效"
@@ -588,8 +1082,9 @@ func _show_impact() -> void:
 		_damage.visible = damage > 0
 		_damage.text = ("+%d" if _is_support else "−%d") % damage if damage > 0 else ""
 		var portrait := _target_image.get_rect()
-		_damage.position = _target_home + portrait.get_center() - _damage.size * 0.5
-		_damage.modulate = Color("#84e5ae") if _is_support else Color("#ffe4a3")
+		var anchor_home := _source_home if _is_support else _target_home
+		_damage.position = anchor_home + portrait.get_center() - _damage.size * 0.5 - Vector2(0.0, 8.0)
+		_damage.modulate = Color("#7be0ae") if _is_support else Color("#ffe49e")
 
 
 func _public_amount() -> int:
@@ -615,8 +1110,6 @@ func _show_state() -> void:
 	elif _is_fizzle:
 		_target_state.text = "目标失效"
 	elif _event_kind in ["military_monster_assault", "military_region_assault"]:
-		# The mission's withdrawal describes the attacker. Its public allocation
-		# describes the attack target without inventing an HP or status change.
 		var dealt := V075CombatPresentationConsumer.observed_damage(_payload)
 		if dealt > 0:
 			var pattern := "总伤害 %d" if _event_kind == "military_region_assault" else "伤害 %d"
@@ -635,10 +1128,13 @@ func _show_state() -> void:
 
 
 func _settle_visuals() -> void:
+	_reset_choreography_tracks()
 	_source_actor.position = _source_home
 	_target_actor.position = _target_home
 	_source_actor.scale = Vector2.ONE
+	_source_actor.rotation = 0.0
 	_target_actor.scale = Vector2.ONE
+	_target_actor.rotation = 0.0
 	_windup = 0.0
 	_set_beam(0.0)
 	_set_impact(0.0)
@@ -664,8 +1160,6 @@ func _settle_visuals() -> void:
 
 
 func _observe_settled_outcome(template: String, values: Array = []) -> void:
-	# Keep the existing stage's source label and evidence. Native Window titles
-	# can render the same settled public observations in the player's language.
 	_outcome_template = template
 	_outcome_values = values
 	_outcome.text = localized_settled_outcome()
@@ -686,8 +1180,8 @@ func _complete(_reason: String) -> void:
 		return
 	_finished = true
 	_playing = false
-	# The caller appends its single receipt-finish callback to the returned
-	# Tween. This stage never emits or consumes the Director's completion.
+	set_process(false)
+	_reset_choreography_tracks()
 
 
 func _draw() -> void:
@@ -700,15 +1194,19 @@ func _draw() -> void:
 
 func _v076_cpu_body_draw() -> void:
 	draw_style_box(_backdrop_style(), Rect2(Vector2.ZERO, size))
+	# Subtle top brushed-brass nautical header rule.
+	draw_line(Vector2(8.0, 26.0), Vector2(maxf(8.0, size.x - 8.0), 26.0), Color("#c4a258", 0.30), 1.0)
 
 
 func _backdrop_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#071724")
-	style.border_color = Color("#214557")
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(5)
-	return style
+	if _cached_backdrop_style == null:
+		var style := StyleBoxFlat.new()
+		style.bg_color = TABLETOP_TOKENS.BG_CHART_DEEP if TABLETOP_TOKENS != null else Color("#0b1526")
+		style.border_color = Color("#c4a258", 0.62)
+		style.set_border_width_all(1)
+		style.set_corner_radius_all(6)
+		_cached_backdrop_style = style
+	return _cached_backdrop_style
 
 
 func _draw_effects() -> void:
@@ -720,48 +1218,207 @@ func _draw_effects() -> void:
 	_v076_record_motion_cpu("attack_effects_draw_cpu", Time.get_ticks_usec() - started_usec)
 
 func _v076_cpu_body_draw_effects() -> void:
-	var source := _source_actor.position + Vector2(_source_actor.size.x * 0.5, 58.0)
-	var target := _target_actor.position + Vector2(_target_actor.size.x * 0.5, 58.0)
-	for index in range(14):
+	var arena_w := maxf(1.0, _arena.size.x)
+	var source_base := _source_home + Vector2(_source_actor.size.x * 0.5, 108.0)
+	var target_base := _target_home + Vector2(_target_actor.size.x * 0.5, 108.0)
+	var source := _source_actor.position + Vector2(_source_actor.size.x * 0.5, 64.0)
+	var target := _target_actor.position + Vector2(_target_actor.size.x * 0.5, 64.0)
+
+	# 1. Nautical Star-Chart Tabletop Stage Grid & Brass Standee Plinths.
+	var brass_faint := Color("#c4a258", 0.14)
+	var chart_center := Vector2(arena_w * 0.5, 76.0)
+	_effects.draw_arc(chart_center, minf(arena_w * 0.38, 72.0), 0.0, TAU, 40, brass_faint, 1.0, true)
+	for index in range(10):
 		var star := Vector2(
-			fposmod(float(index * 59 + 13), maxf(1.0, _arena.size.x)),
-			8.0 + fposmod(float(index * 31), 110.0)
+			fposmod(float(index * 67 + 19), arena_w),
+			10.0 + fposmod(float(index * 29 + 7), 96.0)
 		)
-		_effects.draw_circle(star, 0.8, Color(0.7, 0.85, 1.0, 0.22))
-	_effects.draw_line(Vector2(6.0, 110.0), Vector2(_arena.size.x - 6.0, 110.0), Color("#224353"), 1.0)
-	if _windup > 0.0 and not _impact_only:
-		var glow := _accent
-		glow.a = _windup * 0.55
-		_effects.draw_arc(source, 22.0 + _windup * 12.0, 0.0, TAU, 32, glow, 2.0, true)
-		_effects.draw_arc(source, 16.0 + _windup * 5.0, -PI * 0.6, PI * 0.3, 20, glow, 3.0, true)
-	if _beam > 0.0 and not _is_non_attack and not _impact_only:
-		var beam_target := target if not _is_support else source
-		var endpoint := source.lerp(beam_target, minf(1.0, _beam * 2.0))
-		var glow := _accent
-		glow.a = _beam * (0.30 if _reduced_motion else 0.5)
-		_effects.draw_line(source, endpoint, glow, 9.0, true)
-		var core := _accent.lightened(0.45)
-		core.a = _beam
-		_effects.draw_line(source, endpoint, core, 2.5, true)
-	if _impact > 0.0:
-		var hit_point := target if not _is_support else source
-		var impact_color := _accent.lightened(0.45)
-		impact_color.a = _impact * 0.72
-		var radius := 14.0 + (1.0 - _impact) * 24.0
-		_effects.draw_arc(hit_point, radius, 0.0, TAU, 32, impact_color, 3.0, true)
+		_effects.draw_circle(star, 0.9, Color(0.88, 0.84, 0.72, 0.18))
+	_effects.draw_line(Vector2(6.0, 112.0), Vector2(arena_w - 6.0, 112.0), Color("#c4a258", 0.28), 1.0)
+	_draw_tabletop_plinth(source_base, Color("#8cc4d4", 0.36))
+	_draw_tabletop_plinth(target_base, Color("#d4a056", 0.36))
+
+	# 2. Beat 1 — Telegraph / Wind-up + Into-the-Breach Landing Zone Reticle.
+	var telegraph := maxf(anim_telegraph, _windup)
+	if telegraph > 0.01 and not _is_non_attack:
+		if not _is_support and not _is_fizzle:
+			_draw_landing_zone_reticle(target_base, target, telegraph)
+			if not _impact_only:
+				_draw_telegraph_trajectory(source, target_base, telegraph)
+		if not _impact_only:
+			var charge_color := _accent
+			charge_color.a = telegraph * 0.58
+			_effects.draw_arc(source, 20.0 + (1.0 - telegraph) * 14.0, 0.0, TAU, 28, charge_color, 2.0, true)
+			_effects.draw_arc(source, 14.0 + telegraph * 8.0, -PI * 0.72, PI * 0.28, 18, charge_color.lightened(0.25), 2.4, true)
+
+	# 3. Beat 2 — Purposeful Action Arc (archetype-distinct, never generic line).
+	var action_t := maxf(anim_action_arc, _beam)
+	if action_t > 0.01 and not _is_non_attack and not _impact_only and not _is_fizzle:
+		match _choreography_archetype:
+			"trample_slam":
+				_draw_trample_leap_arc(source_base, target_base, action_t)
+			"artillery_salvo":
+				_draw_artillery_salvo_arcs(source, target, action_t)
+			"support_surge":
+				_draw_support_surge_rings(source, action_t)
+			_:
+				_draw_melee_strike_wake(source, target, action_t)
+
+	# 4. Beat 3 — Impact Moment (shockwave ring + ground fracture fissures).
+	var wave := maxf(_impact, anim_impact_wave) if (not _is_fizzle and not _is_non_attack and not _no_damage) else 0.0
+	if wave > 0.01:
+		var hit_point := target_base if _choreography_archetype == "trample_slam" else (source if _is_support else target)
+		_draw_impact_shockwave(hit_point, wave)
+
+
+func _draw_tabletop_plinth(center: Vector2, rim_color: Color) -> void:
+	var pts := PackedVector2Array()
+	var steps := 24
+	for i in range(steps + 1):
+		var ang := TAU * float(i) / float(steps)
+		pts.append(center + Vector2(cos(ang) * 32.0, sin(ang) * 6.5))
+	_effects.draw_colored_polygon(pts, Color("#050a11", 0.52))
+	_effects.draw_polyline(pts, rim_color, 1.2, true)
+
+
+func _draw_landing_zone_reticle(base_pt: Vector2, body_pt: Vector2, strength: float) -> void:
+	# Into-the-Breach inspired converging hazard brackets + ground landing tile.
+	var danger := Color("#f59e0b") if _choreography_archetype == "trample_slam" else Color("#fb7185")
+	var pad := 34.0 + (1.0 - strength) * (0.0 if _reduced_motion else 12.0)
+	var half_h := 28.0 + (1.0 - strength) * (0.0 if _reduced_motion else 8.0)
+	var bracket_len := 10.0
+	var b_col := Color(danger.r, danger.g, danger.b, strength * 0.88)
+	var corners := [
+		[Vector2(-pad, -half_h), Vector2(1, 0), Vector2(0, 1)],
+		[Vector2(pad, -half_h), Vector2(-1, 0), Vector2(0, 1)],
+		[Vector2(-pad, half_h), Vector2(1, 0), Vector2(0, -1)],
+		[Vector2(pad, half_h), Vector2(-1, 0), Vector2(0, -1)],
+	]
+	for item in corners:
+		var c: Vector2 = body_pt + item[0]
+		var dx: Vector2 = item[1]
+		var dy: Vector2 = item[2]
+		_effects.draw_line(c, c + dx * bracket_len, b_col, 2.2, true)
+		_effects.draw_line(c, c + dy * bracket_len, b_col, 2.2, true)
+	# Pulsing landing ellipse under target feet.
+	var ell_pts := PackedVector2Array()
+	var rx := 24.0 + strength * 12.0
+	var ry := 6.0 + strength * 3.5
+	for i in range(25):
+		var a := TAU * float(i) / 24.0
+		ell_pts.append(base_pt + Vector2(cos(a) * rx, sin(a) * ry))
+	_effects.draw_colored_polygon(ell_pts, Color(danger.r, danger.g, danger.b, strength * 0.16))
+	_effects.draw_polyline(ell_pts, Color(danger.r, danger.g, danger.b, strength * 0.78), 1.8, true)
+
+
+func _draw_telegraph_trajectory(from_pt: Vector2, to_pt: Vector2, strength: float) -> void:
+	var ctrl := (from_pt + to_pt) * 0.5 + Vector2(0.0, -44.0 if _choreography_archetype == "trample_slam" else -22.0)
+	var dash_col := Color(_impact_accent.r, _impact_accent.g, _impact_accent.b, strength * 0.62)
+	var segments := 10
+	for i in range(segments):
+		if i % 2 == 1:
+			continue
+		var t0 := float(i) / float(segments)
+		var t1 := float(i + 1) / float(segments)
+		var p0 := from_pt.bezier_interpolate(ctrl, ctrl, to_pt, t0)
+		var p1 := from_pt.bezier_interpolate(ctrl, ctrl, to_pt, t1)
+		_effects.draw_line(p0, p1, dash_col, 1.8, true)
+
+
+func _draw_trample_leap_arc(from_base: Vector2, to_base: Vector2, progress: float) -> void:
+	var start := from_base + Vector2(0.0, -34.0)
+	var ctrl := (start + to_base) * 0.5 + Vector2(0.0, -64.0)
+	var tip_t := clampf(progress * 1.15, 0.0, 1.0)
+	var tail_t := maxf(0.0, tip_t - 0.52)
+	var pts := PackedVector2Array()
+	var steps := 14
+	for i in range(steps + 1):
+		var t := lerpf(tail_t, tip_t, float(i) / float(steps))
+		pts.append(start.bezier_interpolate(ctrl, ctrl, to_base, t))
+	if pts.size() >= 2:
+		var wake := Color(_impact_accent.r, _impact_accent.g, _impact_accent.b, progress * 0.38)
+		var core := Color("#fff3d1", progress * 0.84)
+		_effects.draw_polyline(pts, wake, 11.0, true)
+		_effects.draw_polyline(pts, core, 2.8, true)
+	# Landing compression chevron right above impact point.
+	var tip := start.bezier_interpolate(ctrl, ctrl, to_base, tip_t)
+	_effects.draw_circle(tip, 4.5 + progress * 3.0, Color("#fff7e0", progress * 0.90))
+
+
+func _draw_melee_strike_wake(from_pt: Vector2, to_pt: Vector2, progress: float) -> void:
+	var tip := from_pt.lerp(to_pt, minf(1.0, progress * 1.35))
+	var glow := Color(_accent.r, _accent.g, _accent.b, progress * 0.44)
+	var core := _accent.lightened(0.50)
+	core.a = progress * 0.92
+	_effects.draw_line(from_pt, tip, glow, 8.0, true)
+	_effects.draw_line(from_pt, tip, core, 2.4, true)
+	if progress > 0.35:
+		var slash_r := 18.0 + progress * 18.0
+		_effects.draw_arc(to_pt, slash_r, -PI * 0.72, PI * 0.42, 20, core, 3.0, true)
+
+
+func _draw_artillery_salvo_arcs(from_pt: Vector2, to_pt: Vector2, progress: float) -> void:
+	for shell in range(2):
+		var lift := -48.0 - float(shell) * 18.0
+		var ctrl := (from_pt + to_pt) * 0.5 + Vector2(0.0, lift)
+		var local_t := clampf(progress * 1.25 - float(shell) * 0.14, 0.0, 1.0)
+		if local_t <= 0.02:
+			continue
+		var tail_t := maxf(0.0, local_t - 0.34)
+		var pts := PackedVector2Array()
+		for i in range(9):
+			var t := lerpf(tail_t, local_t, float(i) / 8.0)
+			pts.append(from_pt.bezier_interpolate(ctrl, ctrl, to_pt, t))
+		_effects.draw_polyline(pts, Color(_accent.r, _accent.g, _accent.b, 0.45), 5.0, true)
+		_effects.draw_polyline(pts, Color("#fff5d8", 0.90), 2.0, true)
+
+
+func _draw_support_surge_rings(center: Vector2, progress: float) -> void:
+	for ring in range(2):
+		var r := 16.0 + progress * 24.0 + float(ring) * 9.0
+		var col := Color(_accent.r, _accent.g, _accent.b, (1.0 - progress * 0.4) * 0.65)
+		_effects.draw_arc(center, r, 0.0, TAU, 28, col, 2.2, true)
+
+
+func _draw_impact_shockwave(hit_point: Vector2, strength: float) -> void:
+	var spread := 1.0 - strength
+	var col := _impact_accent.lightened(0.28)
+	col.a = strength * 0.88
+	var hot := Color("#fff8e1", strength * 0.92)
+	if _choreography_archetype == "trample_slam":
+		# Heavy elliptical tabletop ground-slam shockwave + radiating fracture cracks.
+		var rx := 18.0 + spread * 42.0
+		var ry := 6.0 + spread * 14.0
+		var ring_pts := PackedVector2Array()
+		for i in range(33):
+			var ang := TAU * float(i) / 32.0
+			ring_pts.append(hit_point + Vector2(cos(ang) * rx, sin(ang) * ry))
+		_effects.draw_polyline(ring_pts, Color("#050810", strength * 0.65), 5.0, true)
+		_effects.draw_polyline(ring_pts, col, 2.8, true)
+		for crack in range(8):
+			var ang := float(crack) * TAU / 8.0 + 0.22
+			var dir := Vector2(cos(ang), sin(ang) * 0.45)
+			var p0 := hit_point + dir * (10.0 + spread * 12.0)
+			var p1 := hit_point + dir * (24.0 + spread * 26.0)
+			_effects.draw_line(p0, p1, hot, 2.0, true)
+	else:
+		var radius := 14.0 + spread * 28.0
+		_effects.draw_arc(hit_point, radius, 0.0, TAU, 32, col, 3.0, true)
 		for index in range(8):
 			var direction := Vector2.from_angle(float(index) * TAU / 8.0)
-			_effects.draw_line(hit_point + direction * radius * 0.65, hit_point + direction * (radius + 10.0), impact_color, 2.0, true)
+			_effects.draw_line(
+				hit_point + direction * radius * 0.60,
+				hit_point + direction * (radius + 11.0),
+				hot, 2.0, true
+			)
 
 
 func _notification(what: int) -> void:
-	# Reparenting a live panel briefly exits the tree; preserve its current
-	# Node-bound Tween so the Surface's existing finish callback still runs.
-	# Actual deletion keeps explicit cleanup. Node.create_tween also binds
-	# lifetime to this stage and automatically kills the Tween when freed.
 	if what == NOTIFICATION_PREDELETE:
 		if _tween != null and _tween.is_valid():
 			_tween.kill()
+		if is_instance_valid(_choreography_player):
+			_choreography_player.stop()
 	elif what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready() and (not _payload.is_empty() or not _event_kind.is_empty()):
 		refresh_language()
 
