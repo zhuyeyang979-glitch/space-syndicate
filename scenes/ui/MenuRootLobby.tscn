@@ -26,32 +26,15 @@ script = ExtResource("3_planet_art")
 
 [node name="MainMenuPlanetLobbyMargin" type="MarginContainer" parent="."]
 layout_mode = 2
-theme_override_constants/margin_left = 34
-theme_override_constants/margin_top = 24
-theme_override_constants/margin_right = 34
-theme_override_constants/margin_bottom = 24
+theme_override_constants/margin_left = 40
+theme_override_constants/margin_top = 34
+theme_override_constants/margin_right = 56
+theme_override_constants/margin_bottom = 34
 
 [node name="MainMenuPlanetLobbyStack" type="VBoxContainer" parent="MainMenuPlanetLobbyMargin"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 12
-
-[node name="MainMenuPlanetLobbyHeader" type="HBoxContainer" parent="MainMenuPlanetLobbyMargin/MainMenuPlanetLobbyStack"]
-layout_mode = 2
-theme_override_constants/separation = 10
-
-[node name="MainMenuLobbyTitle" type="Label" parent="MainMenuPlanetLobbyMargin/MainMenuPlanetLobbyStack/MainMenuPlanetLobbyHeader"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-text = "SPACE SYNDICATE"
-text_overrun_behavior = 3
-
-[node name="MainMenuLobbyStatus" type="Label" parent="MainMenuPlanetLobbyMargin/MainMenuPlanetLobbyStack/MainMenuPlanetLobbyHeader"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "星球赌桌｜控区、GDP与公开审计"
-text_overrun_behavior = 3
+theme_override_constants/separation = 0
 
 [node name="MainMenuPlanetLobbyBody" type="HBoxContainer" parent="MainMenuPlanetLobbyMargin/MainMenuPlanetLobbyStack"]
 layout_mode = 2
@@ -60,31 +43,27 @@ theme_override_constants/separation = 24
 
 [node name="MainMenuPlanetMedallion" type="PanelContainer" parent="MainMenuPlanetLobbyMargin/MainMenuPlanetLobbyStack/MainMenuPlanetLobbyBody"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(440, 330)
+custom_minimum_size = Vector2(360, 320)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-size_flags_stretch_ratio = 1.7
+size_flags_stretch_ratio = 1.55
+mouse_filter = 2
 
 [node name="MainMenuPlanetMedallionMargin" type="MarginContainer" parent="MainMenuPlanetLobbyMargin/MainMenuPlanetLobbyStack/MainMenuPlanetLobbyBody/MainMenuPlanetMedallion"]
+visible = false
 layout_mode = 2
-theme_override_constants/margin_left = 16
-theme_override_constants/margin_top = 14
-theme_override_constants/margin_right = 16
-theme_override_constants/margin_bottom = 14
+mouse_filter = 2
 
 [node name="MainMenuPlanetMedallionStack" type="VBoxContainer" parent="MainMenuPlanetLobbyMargin/MainMenuPlanetLobbyStack/MainMenuPlanetLobbyBody/MainMenuPlanetMedallion/MainMenuPlanetMedallionMargin"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 10
+mouse_filter = 2
 
 [node name="MainMenuPlanetArt" type="Control" parent="MainMenuPlanetLobbyMargin/MainMenuPlanetLobbyStack/MainMenuPlanetLobbyBody/MainMenuPlanetMedallion/MainMenuPlanetMedallionMargin/MainMenuPlanetMedallionStack"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(300, 210)
 layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
 script = ExtResource("3_planet_art")
 
 [node name="MainMenuPlanetMark" type="Label" parent="MainMenuPlanetLobbyMargin/MainMenuPlanetLobbyStack/MainMenuPlanetLobbyBody/MainMenuPlanetMedallion/MainMenuPlanetMedallionMargin/MainMenuPlanetMedallionStack"]
@@ -92,54 +71,77 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 text = "◎"
-horizontal_alignment = 1
 
 [node name="MainMenuPlanetTitle" type="Label" parent="MainMenuPlanetLobbyMargin/MainMenuPlanetLobbyStack/MainMenuPlanetLobbyBody/MainMenuPlanetMedallion/MainMenuPlanetMedallionMargin/MainMenuPlanetMedallionStack"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
 text = "星球赌桌大厅"
-horizontal_alignment = 1
 
 [node name="MainMenuPlanetHint" type="Label" parent="MainMenuPlanetLobbyMargin/MainMenuPlanetLobbyStack/MainMenuPlanetLobbyBody/MainMenuPlanetMedallion/MainMenuPlanetMedallionMargin/MainMenuPlanetMedallionStack"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 2
-text = "建城｜怪兽｜下注｜推理"
-horizontal_alignment = 1
-autowrap_mode = 3
+text = ""
 
 [node name="MainMenuLobbyChipRail" type="VBoxContainer" parent="MainMenuPlanetLobbyMargin/MainMenuPlanetLobbyStack/MainMenuPlanetLobbyBody/MainMenuPlanetMedallion/MainMenuPlanetMedallionMargin/MainMenuPlanetMedallionStack"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(172, 0)
+visible = false
 layout_mode = 2
-size_flags_horizontal = 0
-theme_override_constants/separation = 6
 
 [node name="MainMenuLobbyRightColumn" type="VBoxContainer" parent="MainMenuPlanetLobbyMargin/MainMenuPlanetLobbyStack/MainMenuPlanetLobbyBody"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(430, 0)
+custom_minimum_size = Vector2(390, 0)
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_vertical = 3
-size_flags_stretch_ratio = 0.72
-theme_override_constants/separation = 11
+size_flags_vertical = 4
+size_flags_stretch_ratio = 0.85
+theme_override_constants/separation = 14
+
+[node name="MastheadBox" type="VBoxContainer" parent="MainMenuPlanetLobbyMargin/MainMenuPlanetLobbyStack/MainMenuPlanetLobbyBody/MainMenuLobbyRightColumn"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="MainMenuLobbyStatus" type="Label" parent="MainMenuPlanetLobbyMargin/MainMenuPlanetLobbyStack/MainMenuPlanetLobbyBody/MainMenuLobbyRightColumn/MastheadBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "星球赌桌｜控区、GDP与公开审计"
+text_overrun_behavior = 3
+
+[node name="MainMenuLobbyTitle" type="Label" parent="MainMenuPlanetLobbyMargin/MainMenuPlanetLobbyStack/MainMenuPlanetLobbyBody/MainMenuLobbyRightColumn/MastheadBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "SPACE SYNDICATE"
+text_overrun_behavior = 3
+
+[node name="MastheadBrassRule" type="ColorRect" parent="MainMenuPlanetLobbyMargin/MainMenuPlanetLobbyStack/MainMenuPlanetLobbyBody/MainMenuLobbyRightColumn/MastheadBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 2)
+layout_mode = 2
+color = Color(0.898039, 0.709804, 0.352941, 0.72)
 
 [node name="MainMenuLobbyTableLine" type="Label" parent="MainMenuPlanetLobbyMargin/MainMenuPlanetLobbyStack/MainMenuPlanetLobbyBody/MainMenuLobbyRightColumn"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "选择你的下一步"
+autowrap_mode = 3
 
 [node name="MainMenuLobbyActionGrid" type="GridContainer" parent="MainMenuPlanetLobbyMargin/MainMenuPlanetLobbyStack/MainMenuPlanetLobbyBody/MainMenuLobbyRightColumn"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_vertical = 3
 columns = 1
 theme_override_constants/h_separation = 10
 theme_override_constants/v_separation = 10
+
+[node name="UtilityDivider" type="ColorRect" parent="MainMenuPlanetLobbyMargin/MainMenuPlanetLobbyStack/MainMenuPlanetLobbyBody/MainMenuLobbyRightColumn"]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+color = Color(0.898039, 0.709804, 0.352941, 0.24)
 
 [node name="MainMenuUtilityRail" type="HFlowContainer" parent="MainMenuPlanetLobbyMargin/MainMenuPlanetLobbyStack/MainMenuPlanetLobbyBody/MainMenuLobbyRightColumn"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/h_separation = 7
-theme_override_constants/v_separation = 6
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8

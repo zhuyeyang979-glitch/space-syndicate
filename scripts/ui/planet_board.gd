@@ -34,6 +34,7 @@ signal fullscreen_changed(open: bool)
 const GoodsManifest := preload("res://resources/content/alpha01/alpha01_content_manifest.tres")
 const GoodsCatalog := preload("res://resources/cards/runtime/card_runtime_catalog_v06.tres")
 const GoodsArt := preload("res://resources/presentation/alpha01_card_illustration_catalog.tres")
+const CargoTransitOverlayScript := preload("res://scripts/ui/map/planet_cargo_transit_overlay.gd")
 const GOODS_VOLUME_LABELS := {
 	"trace":"微量", "low":"低货量", "medium":"中货量", "high":"高货量", "bulk":"大宗货量",
 }
@@ -64,6 +65,7 @@ var _map_action_hint := ""
 var _reset_overview_count := 0
 var _fullscreen_open_count := 0
 var _fullscreen_close_count := 0
+var _cargo_overlays: Array[Control] = []
 
 
 func _ready() -> void:
@@ -81,9 +83,13 @@ func _ready() -> void:
 		stage_viewport.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_configure_pointer_passthrough_layers()
 	_connect_map_signals(embedded_map_view)
+	_ensure_cargo_overlay(embedded_map_view as SpaceSyndicatePlanetMapView)
 	if fullscreen_map_view != null:
 		bind_fullscreen_map_target(fullscreen_map_view as SpaceSyndicatePlanetMapView)
 		_connect_map_signals(fullscreen_map_view)
+		_ensure_cargo_overlay(fullscreen_map_view as SpaceSyndicatePlanetMapView)
+		if not fullscreen_map_view.gui_input.is_connected(_on_fullscreen_map_gui_input):
+			fullscreen_map_view.gui_input.connect(_on_fullscreen_map_gui_input)
 		fullscreen_map_view.process_mode = Node.PROCESS_MODE_DISABLED
 	if reset_overview_button != null:
 		reset_overview_button.pressed.connect(reset_to_planet_overview)
@@ -217,7 +223,44 @@ func _goods_region_name(region_id: String, compact: bool) -> String:
 	return region_id
 
 
+func _ensure_cargo_overlay(view: SpaceSyndicatePlanetMapView) -> void:
+	if not is_instance_valid(view):
+		return
+	var existing := view.get_node_or_null("PlanetCargoTransitOverlay") as Control
+	if is_instance_valid(existing):
+		if not _cargo_overlays.has(existing):
+			_cargo_overlays.append(existing)
+		return
+	var overlay := CargoTransitOverlayScript.new() as Control
+	view.add_child(overlay)
+	overlay.call("bind_map_view", view)
+	_cargo_overlays.append(overlay)
+
+
+func play_real_cargo_transit(event: Dictionary) -> void:
+	_ensure_cargo_overlay(get_embedded_map_view() as SpaceSyndicatePlanetMapView)
+	_ensure_cargo_overlay(_fullscreen_map_target)
+	for overlay in _cargo_overlays:
+		if is_instance_valid(overlay) and overlay.has_method("play_real_cargo_event"):
+			overlay.call("play_real_cargo_event", event)
+
+
+func set_cargo_transit_reduced_motion(enabled: bool) -> void:
+	for overlay in _cargo_overlays:
+		if is_instance_valid(overlay) and overlay.has_method("set_reduced_motion"):
+			overlay.call("set_reduced_motion", enabled)
+	for view_v in [get_embedded_map_view(), _fullscreen_map_target]:
+		var view := view_v as SpaceSyndicatePlanetMapView
+		if is_instance_valid(view):
+			for seg in view.get("_sceneized_route_segment_nodes"):
+				if is_instance_valid(seg) and seg.has_method("set_presentation_motion_policy"):
+					seg.call("set_presentation_motion_policy", enabled)
+
+
 func reset_goods_flow_menu() -> void:
+	for overlay in _cargo_overlays:
+		if is_instance_valid(overlay) and overlay.has_method("reset_for_new_run"):
+			overlay.call("reset_for_new_run")
 	if _goods_buttons.is_empty():
 		return
 	for view: Control in [get_embedded_map_view(), fullscreen_map_view]:
@@ -537,10 +580,27 @@ func _carry_map_orientation(source: SpaceSyndicatePlanetMapView, target: SpaceSy
 	if source.map_width_m != target.map_width_m or source.map_height_m != target.map_height_m:
 		return
 	target._view_center_m = source._view_center_m
+	target._view_zoom = source._view_zoom
+	target._target_view_zoom = source._target_view_zoom
+	target.selected_district = source.selected_district
 	target._cancel_focus_rotation()
 	target._mark_interaction_detail_dirty()
 	target.queue_redraw()
 	target.call_deferred("_update_sceneized_projection_nodes")
+
+
+func _on_fullscreen_map_gui_input(event: InputEvent) -> void:
+	if fullscreen_overlay == null or not fullscreen_overlay.visible or _fullscreen_map_target == null:
+		return
+	if not (event is InputEventMouseButton):
+		return
+	var mouse := event as InputEventMouseButton
+	if mouse.pressed and mouse.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		var proj := _fullscreen_map_target.get_projection_debug_snapshot()
+		var zoom_min := float(proj.get("zoom_min", 0.72))
+		var cur_target := float(proj.get("target_view_zoom", 1.0))
+		if cur_target <= zoom_min + 0.01:
+			call_deferred("close_fullscreen_map")
 
 
 func open_fullscreen_map() -> void:
@@ -662,7 +722,12 @@ func _visible_rail_entry_count(left_side: bool) -> int:
 
 
 func _style_board() -> void:
-	add_theme_stylebox_override("panel", _panel_style(Color("#38bdf8"), Color("#020617"), 1, 6))
+	var board_style := _panel_style(Color("#c9a255", 0.55), Color("#070f1d"), 1, 8)
+	board_style.content_margin_left = 8.0
+	board_style.content_margin_right = 8.0
+	board_style.content_margin_top = 6.0
+	board_style.content_margin_bottom = 6.0
+	add_theme_stylebox_override("panel", board_style)
 	if left_space_rail != null:
 		var left_fill := Color("#020617").lerp(Color("#38bdf8"), 0.05)
 		left_fill.a = 0.78
@@ -1028,7 +1093,7 @@ func _draw_stage_space() -> void:
 	if size.x <= 1.0 or size.y <= 1.0:
 		return
 	var rect := Rect2(Vector2.ZERO, size)
-	draw_rect(rect, Color("#020617"), true)
+	draw_rect(rect, Color("#070f1d"), true)
 	for i in range(STAGE_STAR_COUNT):
 		var star_position := rect.position + Vector2(
 			fposmod(float(i * 113 + 31), maxf(1.0, rect.size.x)),

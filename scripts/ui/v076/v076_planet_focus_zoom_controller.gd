@@ -148,11 +148,15 @@ func leave_focus(reason: String = "requested") -> bool:
 	if is_instance_valid(_layout) and _layout.has_method("set_planet_focus_enabled"):
 		_layout.call("set_planet_focus_enabled", false)
 	if is_instance_valid(_map_view):
-		# MapView exposes a read snapshot but no camera restore API. Restore only
-		# its temporary presentation fields; keep live district/target selections.
-		for field in CAMERA_FIELDS:
-			if _saved_camera.has(field):
-				_map_view.set(field, _saved_camera[field])
+		# Continuous zoom return: preserve the player's navigated camera position
+		# (_view_center_m), live selected region, and active commodity flow filter.
+		# Smoothly settle zoom to an ergonomic embedded distance if needed.
+		var proj := _projection()
+		var zoom_min := float(proj.get("zoom_min", 0.72))
+		var zoom_max := float(proj.get("zoom_max", 1.85))
+		var cur_zoom := clampf(float(proj.get("target_view_zoom", 1.15)), zoom_min, zoom_max * 0.92)
+		_map_view.set("_view_zoom", cur_zoom)
+		_map_view.set("_target_view_zoom", cur_zoom)
 		if _map_view.has_method("_mark_interaction_detail_dirty"):
 			_map_view.call("_mark_interaction_detail_dirty")
 		_map_view.queue_redraw()
@@ -315,8 +319,8 @@ func _ensure_return_button() -> void:
 		return
 	_return_button = Button.new()
 	_return_button.name = "PlanetFocusReturnButton"
-	_return_button.text = "返回桌面 · Esc"
-	_return_button.tooltip_text = "返回桌面；向下滚动三次也可返回"
+	_return_button.text = tr("返回桌面 · Esc")
+	_return_button.tooltip_text = tr("返回桌面；向下滚动也可返回")
 	_return_button.mouse_filter = Control.MOUSE_FILTER_STOP
 	_return_button.focus_mode = Control.FOCUS_ALL
 	_return_button.add_theme_font_size_override("font_size", 14)

@@ -54,12 +54,15 @@ func configure(data: Dictionary) -> void:
 	var terrain := tr(_terrain_label(str(data.get("terrain", "地表区"))), &"table_region")
 	var product_text := _product_caption(data)
 	_compact_mode = bool(data.get("compact", false)) and not is_selected
+	var show_plate := is_selected
 	modulate = Color.WHITE if is_legal_target else Color(0.62, 0.67, 0.74, 0.58)
-	var target_size := Vector2(92, 28) if _compact_mode else Vector2(128, 58)
+	var target_size := Vector2(24, 24) if not show_plate else Vector2(174, 58)
 	name = "PlanetDistrictNode_%02d" % max(0, _region_index)
 	if name_label != null:
 		name_label.text = str(data.get("name", "未命名区域"))
-		name_label.add_theme_font_size_override("font_size", 11 if _compact_mode else 12)
+		name_label.add_theme_font_size_override("font_size", 12)
+		name_label.add_theme_color_override("font_color", Color("#f7f1e3"))
+		name_label.visible = show_plate
 	if integrity_status == "legacy":
 		_configure_legacy_text(data, is_selected, is_sunlit, terrain, product_text)
 	else:
@@ -71,13 +74,16 @@ func configure(data: Dictionary) -> void:
 			product_text
 		)
 	if meta_label != null:
-		meta_label.visible = not _compact_mode
+		meta_label.visible = show_plate
+		meta_label.add_theme_color_override("font_color", Color("#cbd5e1"))
 	if product_label != null:
 		product_label.text = product_text
-		product_label.visible = not _compact_mode
+		product_label.visible = show_plate
+		product_label.add_theme_color_override("font_color", Color("#e5b55a"))
 	if state_label != null:
-		state_label.visible = not _compact_mode
-	_refresh_style(Color(str(data.get("accent", "#38bdf8"))), is_selected, _compact_mode)
+		state_label.visible = show_plate
+		state_label.add_theme_color_override("font_color", Color("#93e5c7"))
+	_refresh_style(Color(str(data.get("accent", "#e5b55a"))), is_selected, not show_plate)
 	if is_selected and product_label != null and not product_text.is_empty():
 		var face := product_label.get_theme_font("font")
 		var font_size := product_label.get_theme_font_size("font_size")
@@ -235,19 +241,22 @@ func debug_snapshot() -> Dictionary:
 	}
 
 
-func _refresh_style(accent: Color, is_selected: bool, compact: bool) -> void:
+func _refresh_style(accent: Color, is_selected: bool, hidden_plate: bool) -> void:
+	if hidden_plate:
+		add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		return
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#0f172a", 0.72 if compact else 0.82)
-	style.border_color = accent.lightened(0.2) if is_selected else Color("#334155", 0.88)
+	style.bg_color = Color("#0a1526", 0.90)
+	style.border_color = Color("#f5d68a") if is_selected else accent.lightened(0.18)
 	style.set_border_width_all(2 if is_selected else 1)
-	style.corner_radius_top_left = 6
-	style.corner_radius_top_right = 6
-	style.corner_radius_bottom_left = 6
-	style.corner_radius_bottom_right = 6
-	style.content_margin_left = 6 if compact else 8
-	style.content_margin_right = 6 if compact else 8
-	style.content_margin_top = 3 if compact else 6
-	style.content_margin_bottom = 3 if compact else 6
+	style.set_corner_radius_all(7)
+	style.shadow_color = Color(0.0, 0.02, 0.06, 0.56)
+	style.shadow_size = 10
+	style.shadow_offset = Vector2(0.0, 3.0)
+	style.content_margin_left = 9
+	style.content_margin_right = 9
+	style.content_margin_top = 5
+	style.content_margin_bottom = 5
 	add_theme_stylebox_override("panel", style)
 
 

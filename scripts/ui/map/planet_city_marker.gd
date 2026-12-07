@@ -687,54 +687,110 @@ func _motion_duration(full_seconds: float, reduced_seconds: float) -> float:
 
 
 func _draw() -> void:
-	# Small code-native silhouettes keep the existing marker identity and avoid a
-	# second facility state/asset owner.  The letter remains a secondary label.
-	var center := size * 0.5
-	var accent := Color("#f59e0b")
+	# Tactile tabletop standee piece: grounded contact shadow + chamfered brass plinth
+	# + unmistakable architectural silhouette + level pips. Zero authority ownership.
+	var center := Vector2(size.x * 0.5, size.y * 0.54) if _compact else Vector2(22.0, size.y * 0.55)
+	var brass := Color("#e5b55a")
+	var ivory := Color("#fff3d6")
+	# 1. Grounded contact shadow & chamfered tabletop plinth base
+	_draw_ellipse(center + Vector2(0.0, 9.5), 15.5, 5.2, Color(0.01, 0.03, 0.08, 0.68))
+	_draw_ellipse(center + Vector2(0.0, 7.2), 13.0, 4.4, Color("#152538", 0.96))
+	_draw_ellipse_outline(center + Vector2(0.0, 7.2), 13.0, 4.4, brass, 1.5)
+	# 2. Architectural standee body
 	match _facility_type:
 		"factory":
-			accent = Color("#f97316")
-			draw_rect(Rect2(center + Vector2(-9, -4), Vector2(18, 13)), accent, false, 2.0)
-			draw_line(center + Vector2(-5, -4), center + Vector2(-5, -13), accent, 2.0)
-			draw_line(center + Vector2(1, -4), center + Vector2(1, -16), accent, 2.0)
-			draw_circle(center + Vector2(7, 5), 3.0, accent)
-		"market":
-			accent = Color("#facc15")
+			var body := Color("#d96b38")
+			var dark := Color("#8c3b1c")
+			draw_rect(Rect2(center + Vector2(-7.0, -16.0), Vector2(4.2, 12.0)), dark, true)
+			draw_rect(Rect2(center + Vector2(-7.0, -16.0), Vector2(4.2, 12.0)), ivory.darkened(0.18), false, 1.0)
+			draw_rect(Rect2(center + Vector2(0.5, -20.0), Vector2(4.5, 16.0)), body.lightened(0.06), true)
+			draw_rect(Rect2(center + Vector2(0.5, -20.0), Vector2(4.5, 16.0)), ivory, false, 1.0)
 			draw_colored_polygon(PackedVector2Array([
-				center + Vector2(-12, -4), center + Vector2(0, -14),
-				center + Vector2(12, -4), center + Vector2(9, 8),
-				center + Vector2(-9, 8),
-			]), accent.darkened(0.2))
-			draw_line(center + Vector2(-12, -4), center + Vector2(12, -4), accent, 2.0)
-			draw_line(center + Vector2(-5, -3), center + Vector2(-5, 8), accent, 2.0)
-			draw_line(center + Vector2(5, -3), center + Vector2(5, 8), accent, 2.0)
+				center + Vector2(-10.0, -5.0), center + Vector2(-3.0, -9.0),
+				center + Vector2(4.0, -5.0), center + Vector2(10.0, -8.0),
+				center + Vector2(10.0, 6.5), center + Vector2(-10.0, 6.5),
+			]), body)
+			draw_polyline(PackedVector2Array([
+				center + Vector2(-10.0, 6.5), center + Vector2(-10.0, -5.0),
+				center + Vector2(-3.0, -9.0), center + Vector2(4.0, -5.0),
+				center + Vector2(10.0, -8.0), center + Vector2(10.0, 6.5),
+			]), ivory, 1.3, true)
+			draw_rect(Rect2(center + Vector2(-5.0, -1.0), Vector2(10.0, 4.5)), Color("#ffe8a3"), true)
+		"market":
+			var gold := Color("#eab949")
+			var pavilion := Color("#1a3452")
+			# Golden domed trading pavilion
+			var dome := PackedVector2Array()
+			for step in range(13):
+				var ang := PI + PI * float(step) / 12.0
+				dome.append(center + Vector2(cos(ang) * 11.0, -6.5 + sin(ang) * 9.5))
+			draw_colored_polygon(dome, gold)
+			draw_polyline(dome, ivory, 1.3, true)
+			draw_line(center + Vector2(0.0, -16.0), center + Vector2(0.0, -21.0), ivory, 1.8, true)
+			draw_circle(center + Vector2(0.0, -21.5), 2.0, Color("#fff5cf"))
+			draw_rect(Rect2(center + Vector2(-9.5, -6.5), Vector2(19.0, 13.0)), pavilion, true)
+			draw_rect(Rect2(center + Vector2(-9.5, -6.5), Vector2(19.0, 13.0)), gold.lightened(0.2), false, 1.4)
+			draw_line(center + Vector2(-4.0, -6.5), center + Vector2(-4.0, 6.5), gold.lightened(0.24), 1.6, true)
+			draw_line(center + Vector2(4.0, -6.5), center + Vector2(4.0, 6.5), gold.lightened(0.24), 1.6, true)
+			draw_rect(Rect2(center + Vector2(-2.2, -1.5), Vector2(4.4, 7.5)), Color("#ffe8a3", 0.92), true)
 		"warehouse":
-			accent = Color("#60a5fa")
-			draw_rect(Rect2(center + Vector2(-11, -8), Vector2(22, 18)), accent.darkened(0.25), true)
-			draw_rect(Rect2(center + Vector2(-11, -8), Vector2(22, 18)), accent, false, 2.0)
-			draw_line(center + Vector2(-7, -3), center + Vector2(7, -3), accent, 2.0)
-			draw_line(center + Vector2(-7, 3), center + Vector2(7, 3), accent, 2.0)
+			var steel := Color("#3d9cb8")
+			draw_colored_polygon(PackedVector2Array([
+				center + Vector2(-11.0, -6.0), center + Vector2(0.0, -13.0),
+				center + Vector2(11.0, -6.0), center + Vector2(11.0, 6.5),
+				center + Vector2(-11.0, 6.5),
+			]), steel.darkened(0.28))
+			draw_polyline(PackedVector2Array([
+				center + Vector2(-11.0, 6.5), center + Vector2(-11.0, -6.0),
+				center + Vector2(0.0, -13.0), center + Vector2(11.0, -6.0),
+				center + Vector2(11.0, 6.5),
+			]), Color("#b6e8f6"), 1.5, true)
+			draw_line(center + Vector2(-7.0, -2.0), center + Vector2(7.0, -2.0), brass, 1.6, true)
+			draw_line(center + Vector2(-7.0, 2.5), center + Vector2(7.0, 2.5), Color("#9fdff2"), 1.6, true)
 		_:
-			draw_circle(center, 9.0, Color("#38bdf8"))
+			draw_circle(center + Vector2(0.0, -3.0), 8.5, Color("#56c6d8"))
+			draw_arc(center + Vector2(0.0, -3.0), 8.5, 0.0, TAU, 24, ivory, 1.4, true)
+	# 3. Brass level pips along plinth front
+	var pips := clampi(_last_level, 1, 3)
+	for p in range(pips):
+		var px := center.x + (float(p) - float(pips - 1) * 0.5) * 5.2
+		draw_circle(Vector2(px, center.y + 8.6), 1.8, Color("#ffe8a3"))
+	# 4. Crisp damage fracture cue when damaged
 	if _damage_points > 0:
-		draw_line(center + Vector2(-10, -10), center + Vector2(10, 10), Color("#ef4444"), 2.0)
-		draw_line(center + Vector2(10, -10), center + Vector2(-10, 10), Color("#ef4444"), 2.0)
+		draw_arc(center + Vector2(0.0, -2.0), 13.5, 0.0, TAU, 28, Color("#f06449", 0.88), 2.0, true)
+		draw_line(center + Vector2(-8.0, -11.0), center + Vector2(8.0, 5.0), Color("#ff7b61"), 2.2, true)
+		draw_line(center + Vector2(8.0, -11.0), center + Vector2(-8.0, 5.0), Color("#ff7b61"), 2.2, true)
+
+
+func _draw_ellipse(c: Vector2, rx: float, ry: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in range(20):
+		var a := TAU * float(i) / 20.0
+		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
+	draw_colored_polygon(pts, col)
+
+
+func _draw_ellipse_outline(c: Vector2, rx: float, ry: float, col: Color, width: float) -> void:
+	var pts := PackedVector2Array()
+	for i in range(21):
+		var a := TAU * float(i) / 20.0
+		pts.append(c + Vector2(cos(a) * rx, sin(a) * ry))
+	draw_polyline(pts, col, width, true)
 
 
 func _refresh_style(accent: Color, active: bool) -> void:
+	if _compact:
+		add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		return
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#082f49", 0.88) if active else Color("#1e293b", 0.80)
-	style.border_color = accent if active else Color("#64748b", 0.72)
+	style.bg_color = Color("#0c182a", 0.90) if active else Color("#142032", 0.84)
+	style.border_color = Color("#e5b55a").lerp(accent, 0.35) if active else Color("#4a627a", 0.72)
 	style.set_border_width_all(1)
-	style.corner_radius_top_left = 7
-	style.corner_radius_top_right = 7
-	style.corner_radius_bottom_left = 7
-	style.corner_radius_bottom_right = 7
-	var margin := 3.0 if _compact else 5.0
-	style.content_margin_left = margin
-	style.content_margin_right = margin
-	style.content_margin_top = margin
-	style.content_margin_bottom = margin
+	style.set_corner_radius_all(7)
+	style.content_margin_left = 42.0
+	style.content_margin_right = 6.0
+	style.content_margin_top = 4.0
+	style.content_margin_bottom = 4.0
 	add_theme_stylebox_override("panel", style)
 
 

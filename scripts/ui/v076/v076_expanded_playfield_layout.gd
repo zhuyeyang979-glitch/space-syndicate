@@ -66,7 +66,7 @@ var _supply_bottom_id: int = 0
 var _supply_header_id: int = 0
 var _panel_frames: Dictionary = {}
 var _panel_buttons: Dictionary = {}
-var _opened := {"roster": false, "feed": false, "public": false, "combat": true}
+var _opened := {"roster": false, "feed": false, "public": false, "combat": false}
 var _panel_positions: Dictionary = {}
 var _temporary_public_drop := false
 var _drag_panel := ""
@@ -215,8 +215,23 @@ func _apply_table_surfaces() -> void:
 			continue
 		_surface_styles[key] = panel.get_theme_stylebox("panel") if panel.has_theme_stylebox_override("panel") else null
 		var style := StyleBoxFlat.new()
-		style.bg_color = Color("#18232d") if key == "target" else Color("#101923")
-		style.set_corner_radius_all(6)
+		if key == "target":
+			style.bg_color = Color("#0a1423", 0.72)
+			style.border_color = Color("#2e4863", 0.50)
+			style.set_border_width_all(1)
+			style.set_corner_radius_all(5)
+			style.content_margin_left = 8.0
+			style.content_margin_right = 8.0
+			style.content_margin_top = 2.0
+			style.content_margin_bottom = 2.0
+		else:
+			style.bg_color = Color("#0b1526", 0.96)
+			style.border_color = Color("#c9a255", 0.36) if key == "header" else Color("#28415a", 0.85)
+			style.set_border_width_all(1)
+			style.set_corner_radius_all(8)
+			style.shadow_color = Color(0.0, 0.02, 0.06, 0.42)
+			style.shadow_size = 8
+			style.shadow_offset = Vector2(0.0, 3.0)
 		panel.add_theme_stylebox_override("panel", style)
 
 
@@ -790,12 +805,13 @@ func _build_panel(panel: String) -> void:
 	frame.z_as_relative = false
 	frame.z_index = 81
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.026, 0.044, 0.073, 0.97)
-	style.border_color = Color(0.26, 0.65, 0.67, 0.86)
+	style.bg_color = Color("#0b1526", 0.97)
+	style.border_color = Color("#c9a255", 0.78)
 	style.set_border_width_all(1)
-	style.set_corner_radius_all(6)
-	style.shadow_size = 10
-	style.shadow_color = Color(0.0, 0.0, 0.0, 0.35)
+	style.set_corner_radius_all(8)
+	style.shadow_size = 14
+	style.shadow_offset = Vector2(0.0, 5.0)
+	style.shadow_color = Color(0.0, 0.02, 0.06, 0.56)
 	frame.add_theme_stylebox_override("panel", style)
 	add_child(frame)
 	var header := HBoxContainer.new()

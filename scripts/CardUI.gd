@@ -233,48 +233,51 @@ func _apply_frame_style() -> void:
 		return
 	var state_accent := _interaction_accent()
 	var state_border_width := _interaction_border_width()
+	var is_selected := bool(_interaction_state.get("selected", false))
+	var is_hovered := bool(_interaction_state.get("hovered", false))
+	var is_disabled := bool(_interaction_state.get("disabled", false))
 	var frame := get_node_or_null("CardFrame") as PanelContainer
 	if frame != null:
 		var frame_style := StyleBoxFlat.new()
-		var base_fill := Color("#030914") if _is_premium_skin() else Color("#020617")
-		frame_style.bg_color = base_fill.lerp(state_accent, _interaction_fill_weight())
-		frame_style.border_color = Color("#334155").lerp(state_accent, _interaction_border_weight())
-		frame_style.set_border_width_all(state_border_width)
-		frame_style.set_corner_radius_all(9 if _is_premium_skin() else (7 if _is_mini_hand_card() else 8))
-		if _is_premium_skin():
-			frame_style.shadow_color = Color(0.0, 0.02, 0.06, 0.82)
-			frame_style.shadow_size = 12 if _is_mini_hand_card() else 18
-			frame_style.shadow_offset = Vector2(0, 8)
+		var base_fill := Color("#111f34") if not is_disabled else Color("#09111e")
+		frame_style.bg_color = base_fill.lerp(state_accent, minf(0.24, _interaction_fill_weight() + 0.06))
+		var brass_edge := Color("#f5d68a") if (is_selected or is_hovered) else Color("#7d6c48").lerp(state_accent, 0.58)
+		frame_style.border_color = Color("#2e4054") if is_disabled else brass_edge
+		frame_style.border_width_left = state_border_width
+		frame_style.border_width_right = state_border_width
+		frame_style.border_width_top = maxi(state_border_width, 3 if not is_disabled else 1)
+		frame_style.border_width_bottom = state_border_width
+		frame_style.set_corner_radius_all(9)
+		frame_style.shadow_color = Color(0.898, 0.710, 0.353, 0.30) if is_selected else Color(0.0, 0.02, 0.06, 0.72)
+		frame_style.shadow_size = 16 if is_selected else (13 if is_hovered else 9)
+		frame_style.shadow_offset = Vector2(0, 2 if is_selected else 5)
 		frame.add_theme_stylebox_override("panel", frame_style)
 	_apply_commercial_frame_texture()
+	if commercial_accent_strip != null:
+		commercial_accent_strip.visible = true
+		commercial_accent_strip.color = state_accent.lightened(0.14) if not is_disabled else Color("#334155")
 	var art_style := StyleBoxFlat.new()
-	art_style.bg_color = Color(state_accent.r, state_accent.g, state_accent.b, 0.42 if _is_mini_hand_card() else 0.28)
-	art_style.border_color = Color(state_accent.r, state_accent.g, state_accent.b, 0.82)
-	art_style.border_width_left = 1
-	art_style.border_width_top = 1
-	art_style.border_width_right = 1
-	art_style.border_width_bottom = 1
-	art_style.corner_radius_top_left = 8
-	art_style.corner_radius_top_right = 8
-	art_style.corner_radius_bottom_left = 8
-	art_style.corner_radius_bottom_right = 8
+	art_style.bg_color = Color("#0a1424").lerp(state_accent, 0.28 if _is_mini_hand_card() else 0.22)
+	art_style.border_color = Color(state_accent.r, state_accent.g, state_accent.b, 0.78)
+	art_style.set_border_width_all(1)
+	art_style.set_corner_radius_all(6)
 	art_panel.add_theme_stylebox_override("panel", art_style)
 	var cost_badge := get_node_or_null("CardFrame/CardMargin/CardRows/Header/CostBadge") as PanelContainer
 	if cost_badge != null:
 		var cost_style := StyleBoxFlat.new()
-		cost_style.bg_color = Color("#020617").lerp(state_accent, 0.24)
-		cost_style.border_color = state_accent
+		cost_style.bg_color = Color("#1d170c").lerp(state_accent, 0.22)
+		cost_style.border_color = Color("#e5b55a").lerp(state_accent, 0.35)
 		cost_style.set_border_width_all(1)
 		cost_style.set_corner_radius_all(5)
 		cost_badge.add_theme_stylebox_override("panel", cost_style)
 	if route_glyph_badge != null:
 		var glyph_style := StyleBoxFlat.new()
-		glyph_style.bg_color = Color("#020617").lerp(state_accent, 0.34)
-		glyph_style.border_color = state_accent.lightened(0.12)
+		glyph_style.bg_color = Color("#0c1829").lerp(state_accent, 0.36)
+		glyph_style.border_color = Color("#f5d68a").lerp(state_accent, 0.5)
 		glyph_style.set_border_width_all(1)
 		glyph_style.set_corner_radius_all(6)
 		route_glyph_badge.add_theme_stylebox_override("panel", glyph_style)
-	modulate = Color(0.58, 0.64, 0.72, 0.82) if bool(_interaction_state.get("disabled", false)) else Color.WHITE
+	modulate = Color(0.56, 0.63, 0.72, 0.78) if is_disabled else Color.WHITE
 
 
 func _apply_commercial_frame_texture() -> void:
@@ -567,8 +570,9 @@ func _apply_readable_dock_layout() -> void:
 	stat_label.add_theme_font_size_override("font_size", 12)
 	keyword_chip_rail.custom_minimum_size.y = 20.0
 	_refresh_readable_keyword_widths()
-	art_panel.visible = size.y >= 150.0
-	art_panel.custom_minimum_size = Vector2(0.0, 16.0 if art_panel.visible else 0.0)
+	var is_starter_dock := _card_data.has("starter_face_effect")
+	art_panel.visible = (not is_starter_dock and size.y >= 152.0) or (is_starter_dock and size.y >= 186.0)
+	art_panel.custom_minimum_size = Vector2(0.0, 32.0 if art_panel.visible else 0.0)
 	effect_label.visible = size.y >= 132.0
 	effect_label.text = _dock_effect_line()
 	effect_label.add_theme_font_size_override("font_size", 12)

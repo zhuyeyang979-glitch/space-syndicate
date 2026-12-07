@@ -54,10 +54,15 @@ func configure(data: Dictionary) -> void:
 
 func _draw() -> void:
 	var center := size * 0.5
-	draw_circle(center, 18.0, Color("#020617", 0.22))
-	draw_arc(center, 18.0, 0.0, TAU, 64, Color(_accent, 0.95), 3.0, true)
-	draw_arc(center, 13.0, 0.0, TAU, 48, Color(_accent, 0.34), 1.0, true)
-	draw_circle(center, 3.0, Color(_accent, 0.92))
+	var brass := Color("#f5d68a").lerp(_accent, 0.25)
+	draw_circle(center, 20.0, Color(brass.r, brass.g, brass.b, 0.12))
+	draw_arc(center, 19.0, 0.0, TAU, 64, Color(brass, 0.94), 2.4, true)
+	draw_arc(center, 13.5, 0.0, TAU, 48, Color(brass, 0.42), 1.1, true)
+	for idx in range(4):
+		var ang := float(idx) * PI * 0.5
+		var dir := Vector2(cos(ang), sin(ang))
+		draw_line(center + dir * 15.0, center + dir * 22.0, Color("#fff3cf", 0.94), 2.0, true)
+	draw_circle(center, 3.2, Color("#fff5d6", 0.96))
 
 
 func debug_snapshot() -> Dictionary:

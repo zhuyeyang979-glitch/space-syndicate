@@ -40,10 +40,18 @@ func set_action_hint(value: String) -> void:
 
 
 func _apply_labels() -> void:
+	var has_action_hint := not _action_hint.strip_edges().is_empty()
 	if mode_label != null:
 		mode_label.text = str(_payload.get("scale_hint_text", _fallback_mode_text()))
+		mode_label.add_theme_font_size_override("font_size", 11)
+		mode_label.add_theme_color_override("font_color", Color("#e5b55a"))
+		mode_label.visible = has_action_hint
 	if detail_label != null:
-		detail_label.text = _action_hint if not _action_hint.is_empty() else "点选区域查看详情"
+		detail_label.text = _action_hint if has_action_hint else ""
+		detail_label.add_theme_font_size_override("font_size", 11)
+		detail_label.add_theme_color_override("font_color", Color("#f5f0e6"))
+		detail_label.visible = has_action_hint
+	self_modulate = Color.WHITE if has_action_hint else Color(1.0, 1.0, 1.0, 0.0)
 
 
 func _fallback_mode_text() -> String:
@@ -58,18 +66,12 @@ func _fallback_mode_text() -> String:
 
 func _apply_panel_style() -> void:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#020617", 0.76)
-	style.border_color = Color("#38bdf8", 0.28)
-	style.border_width_left = 1
-	style.border_width_top = 1
-	style.border_width_right = 1
-	style.border_width_bottom = 1
-	style.corner_radius_top_left = 6
-	style.corner_radius_top_right = 6
-	style.corner_radius_bottom_left = 6
-	style.corner_radius_bottom_right = 6
+	style.bg_color = Color("#0a1526", 0.86)
+	style.border_color = Color("#e5b55a", 0.65)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(6)
 	style.content_margin_left = 10
-	style.content_margin_top = 6
+	style.content_margin_top = 5
 	style.content_margin_right = 10
-	style.content_margin_bottom = 6
+	style.content_margin_bottom = 5
 	add_theme_stylebox_override("panel", style)

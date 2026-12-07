@@ -52,16 +52,29 @@ func debug_snapshot() -> Dictionary:
 func _draw() -> void:
 	if _screen_points.size() < 3:
 		return
-	var solar_tint := Color("#fde68a") if _sunlit else Color("#1e293b")
-	var fill := _accent.lerp(solar_tint, 0.20 if _sunlit else 0.34)
-	if not _legal_target:
-		fill = fill.lerp(Color("#020617"), 0.68)
-	fill.a = 0.23 if _selected else (0.13 if _legal_target else 0.055)
-	var outline := _accent.lightened(0.25) if _legal_target else Color("#475569")
-	outline.a = 0.88 if _selected else (0.48 if _legal_target else 0.24)
+	var brass := Color("#f5d68a")
+	var fill: Color
+	var outline: Color
+	if _selected:
+		fill = brass.lerp(_accent, 0.32)
+		fill.a = 0.24
+		outline = brass
+		outline.a = 0.96
+	elif _legal_target:
+		var solar_tint := Color("#f6dca0") if _sunlit else Color("#284664")
+		fill = _accent.lerp(solar_tint, 0.28 if _sunlit else 0.38)
+		fill.a = 0.105 if _sunlit else 0.075
+		outline = Color("#d8b66c").lerp(_accent.lightened(0.18), 0.45)
+		outline.a = 0.56
+	else:
+		fill = Color("#050c17", 0.16)
+		outline = Color("#344a62", 0.24)
 	if _can_fill_polygon(_screen_points):
 		draw_colored_polygon(_screen_points, fill)
-	draw_polyline(_closed_points(_screen_points), outline, 2.2 if _selected else 1.2, true)
+	var closed := _closed_points(_screen_points)
+	if _selected:
+		draw_polyline(closed, Color(brass.r, brass.g, brass.b, 0.28), 6.0, true)
+	draw_polyline(closed, outline, 2.4 if _selected else (1.3 if _legal_target else 0.9), true)
 
 
 func _packed_points(value: Variant) -> PackedVector2Array:

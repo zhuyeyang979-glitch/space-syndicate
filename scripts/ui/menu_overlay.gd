@@ -47,6 +47,8 @@ var _body_detail_expanded := false
 func _ready() -> void:
 	_style_shell()
 	_connect_buttons()
+	if not resized.is_connected(refresh_current_layout):
+		resized.connect(refresh_current_layout)
 
 
 func present_menu_shell(data: Dictionary) -> void:
@@ -245,8 +247,8 @@ func refresh_menu_layout(viewport_size: Vector2 = Vector2.ZERO, root_table_menu:
 	surface_panel.anchor_top = vertical_anchor
 	surface_panel.anchor_bottom = (0.72 if wide else (0.82 if compact else 0.74)) if pause_dialog else ((0.78 if wide else (0.96 if compact_height else 0.84)) if compact_page else 1.0 - vertical_anchor)
 	surface_panel.custom_minimum_size = Vector2(540, 320) if pause_dialog else (Vector2(760, 430) if compact_page else (Vector2(760, 500) if root_table_menu or compact else Vector2(760, 520)))
-	var horizontal_margin := 18 if root_table_menu and compact else (44 if root_table_menu and wide else (30 if root_table_menu else (14 if compact_page else (14 if compact else (28 if wide else 22)))))
-	var vertical_margin := 14 if root_table_menu and compact else (34 if root_table_menu and wide else (22 if root_table_menu else (10 if compact_page else (12 if compact else (22 if wide else 18)))))
+	var horizontal_margin := 0 if root_table_menu else (14 if compact_page else (14 if compact else (28 if wide else 22)))
+	var vertical_margin := 0 if root_table_menu else (10 if compact_page else (12 if compact else (22 if wide else 18)))
 	shell_margin.add_theme_constant_override("margin_left", horizontal_margin)
 	shell_margin.add_theme_constant_override("margin_right", horizontal_margin)
 	shell_margin.add_theme_constant_override("margin_top", vertical_margin)
@@ -257,7 +259,9 @@ func refresh_menu_layout(viewport_size: Vector2 = Vector2.ZERO, root_table_menu:
 	body_label.add_theme_font_size_override("font_size", 16 if compact else 17)
 	content_box.size_flags_vertical = Control.SIZE_EXPAND_FILL if root_table_menu else Control.SIZE_FILL
 	preview_box.size_flags_vertical = Control.SIZE_EXPAND_FILL if root_table_menu else Control.SIZE_FILL
-	preview_box.custom_minimum_size = Vector2(0, maxf(430.0, viewport_size.y - 210.0)) if root_table_menu else Vector2.ZERO
+	preview_box.custom_minimum_size = Vector2(0, maxf(520.0, viewport_size.y)) if root_table_menu else Vector2.ZERO
+	if content_scroll != null:
+		content_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if root_table_menu else ScrollContainer.SCROLL_MODE_AUTO
 	nav_row.add_theme_constant_override("separation", 6 if compact else 10)
 	quick_nav_row.add_theme_constant_override("separation", 4 if compact else 8)
 	if quick_navigation != null and quick_navigation.has_method("set_compact"):
@@ -313,14 +317,24 @@ func _style_shell() -> void:
 
 
 func _style_button(button: Button, accent: Color, primary: bool = false) -> void:
-	var fill := Color("#0b1220").lerp(accent, 0.18 if primary else 0.09)
+	var fill := Color("#101d30").lerp(accent, 0.20 if primary else 0.10)
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	button.add_theme_stylebox_override("normal", _card_style(accent, fill, 1, 8))
-	button.add_theme_stylebox_override("hover", _card_style(accent.lightened(0.18), fill.lightened(0.08), 1, 8))
-	button.add_theme_stylebox_override("pressed", _card_style(accent.lightened(0.28), fill.darkened(0.08), 1, 8))
-	button.add_theme_stylebox_override("disabled", _card_style(Color("#334155"), Color("#020617"), 1, 8))
-	button.add_theme_color_override("font_color", Color("#f8fafc"))
-	button.add_theme_color_override("font_disabled_color", Color("#64748b"))
+	button.add_theme_stylebox_override("normal", _card_style(accent if primary else Color("#2e4863"), fill, 1, 7))
+	button.add_theme_stylebox_override("hover", _card_style(Color("#e5b55a").lerp(accent, 0.35), fill.lightened(0.09), 1, 7))
+	button.add_theme_stylebox_override("pressed", _card_style(Color("#f5d68a"), fill.darkened(0.08), 1, 7))
+	button.add_theme_stylebox_override("disabled", _card_style(Color("#21354a"), Color("#070e1a"), 1, 7))
+	var focus_style := StyleBoxFlat.new()
+	focus_style.draw_center = false
+	focus_style.border_color = Color("#f5d68a")
+	focus_style.set_border_width_all(2)
+	focus_style.set_corner_radius_all(8)
+	focus_style.expand_margin_left = 2.0
+	focus_style.expand_margin_right = 2.0
+	focus_style.expand_margin_top = 2.0
+	focus_style.expand_margin_bottom = 2.0
+	button.add_theme_stylebox_override("focus", focus_style)
+	button.add_theme_color_override("font_color", Color("#f5f0e6"))
+	button.add_theme_color_override("font_disabled_color", Color("#556678"))
 	button.add_theme_font_size_override("font_size", 15)
 
 
@@ -334,11 +348,15 @@ func _card_style(accent: Color, fill: Color, border_width: int, radius: int) -> 
 
 
 func _surface_style() -> StyleBoxFlat:
-	return _card_style(Color("#38bdf8"), Color("#08101f"), 2, 8)
+	var style := _card_style(Color("#c9a255"), Color("#0b1526"), 2, 10)
+	style.shadow_color = Color(0.0, 0.02, 0.05, 0.65)
+	style.shadow_size = 16
+	style.shadow_offset = Vector2(0, 6)
+	return style
 
 
 func _root_surface_style() -> StyleBoxFlat:
-	var style := _card_style(Color("#020617"), Color("#020617"), 0, 0)
+	var style := _card_style(Color("#070e1a"), Color("#070e1a"), 0, 0)
 	style.set_content_margin(SIDE_LEFT, 0.0)
 	style.set_content_margin(SIDE_RIGHT, 0.0)
 	style.set_content_margin(SIDE_TOP, 0.0)

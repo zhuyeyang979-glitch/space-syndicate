@@ -1,115 +1,104 @@
 extends Control
 class_name SpaceSyndicateMenuPlanetArt
 
-const STAR_COUNT := 120
-const CITY_LIGHT_COUNT := 34
-const CLOUD_BAND_COUNT := 4
+const COVER_ART_TEXTURE: Texture2D = preload("res://assets/art/ui/cover/space_syndicate_cover_key_art.png")
 
-var accent: Color = Color("#f59e0b")
+var accent: Color = Color("#e5b55a")
+var _elapsed := 0.0
+var _reduced_motion := false
 
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(300, 210)
+	_sync_motion_preference()
+	set_process(not _reduced_motion)
 
 
 func set_art(data: Dictionary) -> void:
 	var value: Variant = data.get("accent", accent)
 	if value is Color:
 		accent = value as Color
+	if data.has("reduced_motion"):
+		_reduced_motion = bool(data.get("reduced_motion", false))
+	else:
+		_sync_motion_preference()
+	set_process(not _reduced_motion)
+	queue_redraw()
+
+
+func _sync_motion_preference() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load("user://presentation_settings.cfg") == OK:
+		_reduced_motion = bool(cfg.get_value("presentation", "reduced_motion", false))
+
+
+func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
+	_elapsed += delta
 	queue_redraw()
 
 
 func _draw() -> void:
-	var rect := Rect2(Vector2.ZERO, size)
-	draw_rect(rect, Color("#020617"), true)
-	_draw_stars()
-	_draw_planet()
-
-
-func _draw_stars() -> void:
 	if size.x <= 1.0 or size.y <= 1.0:
 		return
-	for i in range(STAR_COUNT):
-		var star_position := Vector2(
-			fposmod(float(i * 97 + 23), size.x),
-			fposmod(float(i * 53 + 41), size.y)
-		)
-		var star := Color("#e0f2fe")
-		star.a = 0.22 + float((i * 17) % 7) * 0.07
-		draw_circle(star_position, 0.8 + float(i % 3) * 0.35, star)
-
-func _draw_planet() -> void:
-	var center := _planet_center()
-	var radius: float = minf(size.x, size.y) * 0.37
-	var atmosphere := accent.lightened(0.20)
-	atmosphere.a = 0.16
-	draw_circle(center, radius * 1.13, atmosphere)
-	var shadow := Color("#020617")
-	shadow.a = 0.66
-	draw_circle(center + Vector2(radius * 0.06, radius * 0.10), radius * 1.20, shadow)
-	var ocean := Color("#082f49").lerp(accent, 0.14)
-	draw_circle(center, radius, ocean)
-	var day_glow := accent.lightened(0.18)
-	day_glow.a = 0.28
-	draw_circle(center - Vector2(radius * 0.24, radius * 0.18), radius * 0.76, day_glow)
-	_draw_landmass(center, radius, -0.24, Color("#14532d").lerp(accent, 0.16), 0)
-	_draw_landmass(center, radius, 0.20, Color("#164e63").lerp(accent, 0.10), 1)
-	_draw_cloud_bands(center, radius)
-	var terminator := Color("#020617")
-	terminator.a = 0.36
-	draw_circle(center + Vector2(radius * 0.36, radius * 0.02), radius * 0.88, terminator)
-	_draw_city_lights(center, radius)
-	var rim := accent.lightened(0.18)
-	rim.a = 0.74
-	draw_arc(center, radius, 0.0, TAU, 160, rim, 2.2, true)
-	for lane in range(3):
-		var line := Color("#bae6fd")
-		line.a = 0.08 + float(lane) * 0.035
-		var y: float = center.y - radius * 0.36 + float(lane) * radius * 0.34
-		draw_line(Vector2(center.x - radius * 0.74, y), Vector2(center.x + radius * 0.70, y + radius * 0.08), line, 1.0, true)
+	draw_rect(Rect2(Vector2.ZERO, size), Color("#070e1a"), true)
+	if COVER_ART_TEXTURE != null:
+		var cover_rect := _cover_aspect_rect(COVER_ART_TEXTURE.get_size(), size)
+		draw_texture_rect(COVER_ART_TEXTURE, cover_rect, false)
+		_draw_live_nautical_accents(cover_rect)
 
 
-func _draw_landmass(center: Vector2, radius: float, phase: float, color: Color, index_offset: int) -> void:
-	color.a = 0.44
-	for island in range(3):
-		var points := PackedVector2Array()
-		var island_phase := phase + float(island + index_offset) * 0.62
-		var island_center := center + Vector2(cos(island_phase) * radius * 0.22, sin(island_phase * 1.4) * radius * 0.30)
-		var island_width: float = radius * (0.25 + float(island % 2) * 0.09)
-		var island_height: float = radius * (0.13 + float((island + 1) % 2) * 0.06)
-		for step in range(12):
-			var angle := TAU * float(step) / 12.0
-			var wobble := 0.78 + 0.22 * sin(angle * 3.0 + island_phase * 5.0)
-			var point := island_center + Vector2(cos(angle) * island_width, sin(angle) * island_height) * wobble
-			if point.distance_to(center) <= radius * 0.94:
-				points.append(point)
-		if points.size() >= 3:
-			draw_colored_polygon(points, color)
+func _cover_aspect_rect(tex_size: Vector2, view_size: Vector2) -> Rect2:
+	if tex_size.x <= 0.0 or tex_size.y <= 0.0:
+		return Rect2(Vector2.ZERO, view_size)
+	var scale_factor := maxf(view_size.x / tex_size.x, view_size.y / tex_size.y)
+	var drawn_size := tex_size * scale_factor
+	var offset := (view_size - drawn_size) * 0.5
+	return Rect2(offset, drawn_size)
 
 
-func _draw_cloud_bands(center: Vector2, radius: float) -> void:
-	for band in range(CLOUD_BAND_COUNT):
-		var cloud := Color("#f8fafc")
-		cloud.a = 0.075 + float(band) * 0.014
-		var y: float = center.y - radius * 0.42 + float(band) * radius * 0.26
-		var from := Vector2(center.x - radius * 0.62, y)
-		var to := Vector2(center.x + radius * 0.58, y + radius * (0.05 if band % 2 == 0 else -0.04))
-		draw_line(from, to, cloud, 2.0, true)
+func _draw_live_nautical_accents(cover_rect: Rect2) -> void:
+	# Subtle alive astrolabe sweep & traveling golden cargo beacons matching the cover's exact planet coordinates.
+	var planet_center := cover_rect.position + Vector2(cover_rect.size.x * 0.365, cover_rect.size.y * 0.51)
+	var planet_r := cover_rect.size.y * (352.0 / 1080.0)
+	var phase := 0.0 if _reduced_motion else _elapsed
+
+	# Slowly drifting outer brass astrolabe arc segment
+	var arc_r := planet_r * 1.19
+	var base_angle := -0.45 + phase * 0.055
+	var brass_sweep := Color(0.953, 0.812, 0.478, 0.42)
+	draw_arc(planet_center, arc_r, base_angle, base_angle + 0.52, 28, brass_sweep, 1.8, true)
+	draw_arc(planet_center, arc_r, base_angle + PI, base_angle + PI + 0.38, 22, Color(0.337, 0.776, 0.847, 0.34), 1.4, true)
+	var needle_pt := planet_center + Vector2.from_angle(base_angle + 0.52) * arc_r
+	draw_circle(needle_pt, 2.8, Color(0.98, 0.88, 0.62, 0.85))
+
+	# Two subtle glowing cargo shuttles gliding along the cover's primary nautical shipping arcs
+	var sx := cover_rect.size.x / 1920.0
+	var sy := cover_rect.size.y / 1080.0
+	var p_factory := planet_center + Vector2(-182.0 * sx, -112.0 * sy)
+	var p_market_top := planet_center + Vector2(148.0 * sx, -142.0 * sy)
+	var p_market_bot := planet_center + Vector2(108.0 * sx, 58.0 * sy)
+
+	_draw_arc_cargo_spark(p_factory, p_market_top, -94.0 * sy, fposmod(phase * 0.14 + 0.18, 1.0), Color("#f6d788"))
+	_draw_arc_cargo_spark(p_factory, p_market_bot, 76.0 * sy, fposmod(phase * 0.11 + 0.62, 1.0), Color("#6be0f0"))
 
 
-func _draw_city_lights(center: Vector2, radius: float) -> void:
-	var light := Color("#fde68a")
-	for i in range(CITY_LIGHT_COUNT):
-		var angle: float = TAU * float((i * 7) % CITY_LIGHT_COUNT) / float(CITY_LIGHT_COUNT)
-		var distance: float = radius * (0.28 + float((i * 11) % 9) * 0.062)
-		var pos := center + Vector2(cos(angle), sin(angle) * 0.78) * distance
-		if pos.x < center.x + radius * 0.08 or pos.distance_to(center) > radius * 0.90:
-			continue
-		light.a = 0.14 + float((i * 5) % 5) * 0.04
-		draw_circle(pos, 0.9 + float(i % 2) * 0.35, light)
+func _draw_arc_cargo_spark(p0: Vector2, p1: Vector2, lift: float, t: float, col: Color) -> void:
+	var delta := p1 - p0
+	var dist := maxf(1.0, delta.length())
+	var normal := Vector2(-delta.y, delta.x) / dist
+	var ctrl := (p0 + p1) * 0.5 + normal * lift
+	var pos := _quad_bezier(p0, ctrl, p1, t)
+	var tail := _quad_bezier(p0, ctrl, p1, maxf(0.0, t - 0.06))
+	var fade := sin(clampf(t, 0.0, 1.0) * PI)
+	if fade <= 0.05:
+		return
+	draw_line(tail, pos, Color(col.r, col.g, col.b, 0.55 * fade), 2.4, true)
+	draw_circle(pos, 6.2, Color(col.r, col.g, col.b, 0.24 * fade))
+	draw_circle(pos, 2.8, Color(1.0, 0.98, 0.90, 0.92 * fade))
 
 
-func _planet_center() -> Vector2:
-	if size.x >= 900.0:
-		return Vector2(size.x * 0.42, size.y * 0.55)
-	return size * 0.5
+func _quad_bezier(p0: Vector2, ctrl: Vector2, p1: Vector2, t: float) -> Vector2:
+	var inv := 1.0 - t
+	return inv * inv * p0 + 2.0 * inv * t * ctrl + t * t * p1

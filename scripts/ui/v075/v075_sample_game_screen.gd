@@ -7,6 +7,9 @@ const StandardRoutePublicSnapshot := preload("res://scripts/viewmodels/optional_
 
 var _shown_standard_goods: Array = []
 var _last_standard_trade_flow_signature: String = ""
+var _seen_cargo_transit_ids: Dictionary = {}
+var _cargo_reduced_motion := false
+var _cash_pulse_tween: Tween
 var _shown_region_commodity_gdp_cents: int = -1
 var _shown_standard_trade_price_revision: int = -1
 var _planet_first_layout: Node
@@ -1076,6 +1079,9 @@ func apply_presentation_settings(snapshot: Dictionary) -> Dictionary:
 		and _central_public_action_arrangement.has_method("set_public_resolution_reduced_motion")
 	):
 		_central_public_action_arrangement.call("set_public_resolution_reduced_motion", reduced_motion)
+	_cargo_reduced_motion = reduced_motion
+	if is_instance_valid(_planet_board) and _planet_board.has_method("set_cargo_transit_reduced_motion"):
+		_planet_board.call("set_cargo_transit_reduced_motion", reduced_motion)
 		consumers["public_resolution"] = true
 	if (
 		is_instance_valid(_commercial_audio_presentation_host)
@@ -2856,9 +2862,13 @@ func apply_receipt(receipt: Dictionary) -> void:
 		str(receipt.get("intent_kind", "")) == "new_game.start"
 		and bool(receipt.get("accepted", false))
 	):
-		if receipt.has("standard_resume_view") and is_instance_valid(_planet_first_layout):
-			_planet_first_layout.call("open_player_table")
-			_planet_first_layout.call("set_candidate_enabled", bool(receipt.standard_resume_view.planet))
+		if is_instance_valid(_planet_first_layout):
+			if receipt.has("standard_resume_view"):
+				_planet_first_layout.call("open_player_table")
+				_planet_first_layout.call("set_candidate_enabled", bool(receipt.standard_resume_view.planet))
+			elif OS.get_environment("V076_EXPANDED_PLAYFIELD_LAYOUT") != "0":
+				_planet_first_layout.call("open_player_table")
+		_seen_cargo_transit_ids.clear()
 		_reset_combat_state()
 		_pending_deck_acquisition_contexts = {}
 		_pending_deck_discard_receipts = {}
@@ -9904,6 +9914,69 @@ func _sync_standard_trade_map_surface(snapshot: Dictionary) -> void:
 		if map_view.has_method("set_optional_route_public_snapshot"):
 			map_view.call("set_optional_route_public_snapshot", normalized.get("public_flow_snapshot", {}), float(normalized.get("world_effective_seconds", -1.0)))
 	board.refresh_selected_goods_report()
+	_dispatch_real_cargo_transit_events(snapshot, board)
+
+
+func _dispatch_real_cargo_transit_events(snapshot: Dictionary, board: SpaceSyndicatePlanetBoard) -> void:
+	if not is_instance_valid(board) or not board.has_method("play_real_cargo_transit"):
+		return
+	var own_sales_v: Variant = snapshot.get("standard_goods_own_sales", [])
+	var own_matched_routes: Dictionary = {}
+	if own_sales_v is Array:
+		for sale_v in (own_sales_v as Array):
+			if not (sale_v is Dictionary):
+				continue
+			var sale := sale_v as Dictionary
+			var rid := str(sale.get("receipt_id", "")).strip_edges()
+			if rid.is_empty():
+				continue
+			var route_key := "%s|%s|%s" % [str(sale.get("product_id", "")), str(sale.get("from_region_id", "")), str(sale.get("to_region_id", ""))]
+			own_matched_routes[route_key] = true
+			if _seen_cargo_transit_ids.has(rid):
+				continue
+			_seen_cargo_transit_ids[rid] = true
+			board.play_real_cargo_transit({
+				"event_id": rid,
+				"from_region_id": str(sale.get("from_region_id", "")),
+				"to_region_id": str(sale.get("to_region_id", "")),
+				"product_id": str(sale.get("product_id", sale.get("commodity_id", ""))),
+				"gross_cents": int(sale.get("gross_cents", 0)),
+				"is_own_sale": true,
+			})
+			_pulse_cash_heading_on_sale()
+	var trade_public := snapshot.get("standard_trade_public", {}) as Dictionary
+	var flow_snap := trade_public.get("public_flow_snapshot", {}) as Dictionary
+	var rows_v: Variant = flow_snap.get("rows", [])
+	if rows_v is Array:
+		for row_v in (rows_v as Array):
+			if not (row_v is Dictionary):
+				continue
+			var row := row_v as Dictionary
+			var fid := str(row.get("flow_event_id", "")).strip_edges()
+			if fid.is_empty() or _seen_cargo_transit_ids.has(fid):
+				continue
+			_seen_cargo_transit_ids[fid] = true
+			var rkey := "%s|%s|%s" % [str(row.get("commodity_id", "")), str(row.get("from_region_id", "")), str(row.get("to_region_id", ""))]
+			if own_matched_routes.has(rkey):
+				continue
+			board.play_real_cargo_transit({
+				"event_id": fid,
+				"from_region_id": str(row.get("from_region_id", "")),
+				"to_region_id": str(row.get("to_region_id", "")),
+				"product_id": str(row.get("commodity_id", "")),
+				"gross_cents": 0,
+				"is_own_sale": false,
+			})
+
+
+func _pulse_cash_heading_on_sale() -> void:
+	if not is_instance_valid(_track_heading) or not is_inside_tree():
+		return
+	if is_instance_valid(_cash_pulse_tween) and _cash_pulse_tween.is_valid():
+		_cash_pulse_tween.kill()
+	_track_heading.modulate = Color("#ffe599")
+	_cash_pulse_tween = create_tween()
+	_cash_pulse_tween.tween_property(_track_heading, "modulate", Color.WHITE, 0.25 if _cargo_reduced_motion else 0.95)
 
 
 func _refresh_live_standard_trade_surface() -> void:

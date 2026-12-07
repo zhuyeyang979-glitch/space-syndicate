@@ -286,24 +286,70 @@ func _draw() -> void:
 	var center := _as_vector2(_payload.get("globe_center", viewport_size * 0.5))
 	var radius := maxf(24.0, float(_payload.get("globe_radius", minf(viewport_size.x, viewport_size.y) * 0.43)))
 	var globe_blend := clampf(float(_payload.get("globe_blend", 1.0)), 0.0, 1.0)
+	draw_rect(Rect2(Vector2.ZERO, viewport_size), Color("#070f1d"), true)
+	draw_circle(center, radius * 1.62, Color(0.08, 0.20, 0.32, 0.22 * globe_blend))
+	draw_circle(center, radius * 1.24, Color(0.11, 0.29, 0.42, 0.18 * globe_blend))
+	_draw_nautical_chart_lines(viewport_size, center, radius, globe_blend)
 	_draw_stars(viewport_size)
-	var shadow := Color("#020617")
-	shadow.a = 0.82 * globe_blend
-	draw_circle(center + Vector2(0.0, radius * 0.035), radius + 5.0, shadow)
-	var atmosphere := Color("#38bdf8")
-	atmosphere.a = (0.12 + globe_blend * 0.28) * globe_blend
-	draw_arc(center, radius + 1.5, 0.0, TAU, 144, atmosphere, 1.8 + globe_blend * 1.8, true)
+	var shadow := Color("#030812")
+	shadow.a = 0.76 * globe_blend
+	draw_circle(center + Vector2(0.0, radius * 0.032), radius + 5.0, shadow)
+	var atmosphere := Color("#6ecce0")
+	atmosphere.a = (0.14 + globe_blend * 0.30) * globe_blend
+	draw_arc(center, radius + 1.8, 0.0, TAU, 144, atmosphere, 1.8 + globe_blend * 1.6, true)
+	if globe_blend > 0.35:
+		_draw_astrolabe_bezel(center, radius, globe_blend)
+
+
+func _draw_nautical_chart_lines(viewport_size: Vector2, center: Vector2, radius: float, globe_blend: float) -> void:
+	var max_span := viewport_size.length()
+	var r_start := radius * 1.08
+	for idx in range(12):
+		var ang := float(idx) * TAU / 12.0
+		var dir := Vector2(cos(ang), sin(ang))
+		var col := Color(0.898, 0.710, 0.353, (0.15 if idx % 3 == 0 else 0.065) * globe_blend)
+		draw_line(center + dir * r_start, center + dir * max_span, col, 1.0, true)
+	# Subtle outer star-chart inset rule
+	var frame_rect := Rect2(Vector2(6.0, 6.0), viewport_size - Vector2(12.0, 12.0))
+	if frame_rect.size.x > 40.0 and frame_rect.size.y > 40.0:
+		draw_rect(frame_rect, Color(0.898, 0.710, 0.353, 0.14), false, 1.0)
+
+
+func _draw_astrolabe_bezel(center: Vector2, radius: float, globe_blend: float) -> void:
+	var brass_main := Color(0.898, 0.710, 0.353, 0.42 * globe_blend)
+	var brass_soft := Color(0.898, 0.710, 0.353, 0.18 * globe_blend)
+	var cyan_ring := Color(0.337, 0.776, 0.847, 0.18 * globe_blend)
+	var r1 := radius * 1.065
+	var r2 := radius * 1.115
+	var r3 := radius * 1.22
+	draw_arc(center, r1, 0.0, TAU, 128, brass_main, 1.4, true)
+	draw_arc(center, r2, 0.0, TAU, 128, brass_soft, 1.0, true)
+	draw_arc(center, r3, 0.0, TAU, 128, cyan_ring, 1.0, true)
+	for step in range(72):
+		var ang := float(step) * TAU / 72.0
+		var major := step % 6 == 0
+		var dir := Vector2(cos(ang), sin(ang))
+		var tick_end := radius * (1.132 if major else 1.096)
+		var tick_col := Color(0.953, 0.812, 0.478, (0.52 if major else 0.22) * globe_blend)
+		draw_line(center + dir * r1, center + dir * tick_end, tick_col, 1.5 if major else 1.0, true)
+		if step % 18 == 0:
+			var tip := center + dir * (radius * 1.148)
+			draw_colored_polygon(PackedVector2Array([
+				tip + Vector2(0.0, -4.0), tip + Vector2(4.0, 0.0),
+				tip + Vector2(0.0, 4.0), tip + Vector2(-4.0, 0.0),
+			]), Color(0.96, 0.84, 0.54, 0.68 * globe_blend))
 
 
 func _draw_stars(viewport_size: Vector2) -> void:
-	for i in range(72):
+	for i in range(84):
 		var star_position := Vector2(
 			fposmod(float(i * 137 + 31), maxf(1.0, viewport_size.x)),
 			fposmod(float(i * 73 + 43), maxf(1.0, viewport_size.y))
 		)
-		var star := Color("#e0f2fe")
-		star.a = 0.16 + float((i * 19) % 7) * 0.042
-		draw_circle(star_position, 0.7 + float(i % 3) * 0.24, star)
+		var warm := i % 7 == 0
+		var star := Color("#f5e6c4") if warm else Color("#d2e8f8")
+		star.a = 0.14 + float((i * 19) % 7) * 0.04
+		draw_circle(star_position, 0.85 + float(i % 3) * 0.24, star)
 
 
 func _unit_to_uv(unit: Vector3) -> Vector2:
