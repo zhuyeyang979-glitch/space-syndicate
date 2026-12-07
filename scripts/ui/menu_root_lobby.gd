@@ -74,16 +74,26 @@ func set_lobby(data: Dictionary) -> void:
 	action_grid.columns = columns
 
 
+func _is_compact_height_viewport() -> bool:
+	var vp_height := get_viewport().get_visible_rect().size.y if get_viewport() != null else 800.0
+	return vp_height > 0.0 and vp_height < 760.0
+
+
 func _configure_commercial_lobby_layout() -> void:
+	var compact_h := _is_compact_height_viewport()
+	var lobby_margin := get_node_or_null("MainMenuPlanetLobbyMargin") as MarginContainer
+	if lobby_margin != null:
+		lobby_margin.add_theme_constant_override("margin_top", 12 if compact_h else 24)
+		lobby_margin.add_theme_constant_override("margin_bottom", 12 if compact_h else 24)
 	if right_column != null:
 		right_column.custom_minimum_size = Vector2(430, 0)
-		right_column.add_theme_constant_override("separation", 11)
+		right_column.add_theme_constant_override("separation", 7 if compact_h else 11)
 	if action_grid != null:
 		action_grid.add_theme_constant_override("h_separation", 10)
-		action_grid.add_theme_constant_override("v_separation", 10)
+		action_grid.add_theme_constant_override("v_separation", 7 if compact_h else 10)
 	if utility_rail != null:
 		utility_rail.add_theme_constant_override("h_separation", 8)
-		utility_rail.add_theme_constant_override("v_separation", 7)
+		utility_rail.add_theme_constant_override("v_separation", 6 if compact_h else 7)
 	if chip_rail != null:
 		chip_rail.add_theme_constant_override("separation", 7)
 
@@ -123,10 +133,12 @@ func _render_actions(entries_variant: Variant, primary: bool) -> void:
 func _add_command_card(entry: Dictionary) -> void:
 	var accent := _dictionary_color(entry, "accent", Color("#38bdf8"))
 	var featured := bool(entry.get("featured", false))
+	var compact_h := _is_compact_height_viewport()
+	var card_h := (122 if compact_h else MAIN_MENU_FEATURED_CARD_HEIGHT) if featured else (98 if compact_h else MAIN_MENU_COMMAND_CARD_HEIGHT)
 	var panel := PanelContainer.new()
 	panel.name = "MainMenuCommandCard"
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.custom_minimum_size = Vector2(0, MAIN_MENU_FEATURED_CARD_HEIGHT if featured else MAIN_MENU_COMMAND_CARD_HEIGHT)
+	panel.custom_minimum_size = Vector2(0, card_h)
 	panel.tooltip_text = str(entry.get("tooltip", entry.get("detail", "")))
 	panel.add_theme_stylebox_override("panel", _command_card_style(accent, featured, false))
 	action_grid.add_child(panel)
@@ -157,7 +169,8 @@ func _add_command_card(entry: Dictionary) -> void:
 	kicker.add_theme_color_override("font_color", accent.lightened(0.20))
 	header.add_child(kicker)
 	var button := _action_button(entry, accent, true)
-	button.custom_minimum_size = Vector2(0, 56 if featured else 46)
+	var btn_h := (44 if compact_h else 56) if featured else (38 if compact_h else 46)
+	button.custom_minimum_size = Vector2(0, btn_h)
 	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(button)
 	var meta := Label.new()

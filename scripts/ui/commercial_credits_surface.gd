@@ -17,7 +17,9 @@ var _entry_count := 0
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(720.0, 380.0)
+	_sync_responsive_height()
+	if get_viewport() != null and not get_viewport().size_changed.is_connected(_sync_responsive_height):
+		get_viewport().size_changed.connect(_sync_responsive_height)
 	var inner_title := get_node_or_null("Rows/Title") as Control
 	if inner_title != null:
 		inner_title.visible = false
@@ -25,6 +27,12 @@ func _ready() -> void:
 	_data = _load_json(CREDITS_DATA_PATH)
 	_render()
 	set_meta("presentation_only", true)
+
+
+func _sync_responsive_height() -> void:
+	var vp_height := get_viewport().get_visible_rect().size.y if get_viewport() != null else 800.0
+	var target_height := clampf(vp_height - 408.0, 276.0, 400.0)
+	custom_minimum_size = Vector2(720.0, target_height)
 
 
 func _apply_commercial_chrome() -> void:

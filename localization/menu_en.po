@@ -844,7 +844,7 @@ msgstr "Moved along the shortest regional route"
 
 msgctxt "public_action_feed"
 msgid "践踏伤害预算 %d"
-msgstr "Trample damage budget: %d"
+msgstr "Trample damage pool: %d"
 
 msgctxt "public_action_feed"
 msgid "践踏已结算"
@@ -880,7 +880,7 @@ msgstr "Monster destroyed"
 
 msgctxt "public_action_feed"
 msgid "区域总伤害预算已分配"
-msgstr "Region damage budget allocated"
+msgstr "Region assault damage dealt"
 
 msgctxt "public_action_feed"
 msgid "锁定怪兽受到一次攻击"
@@ -6185,7 +6185,7 @@ msgid "正在校验商品配置，尚未确认生效"
 msgstr "Validating commodity setup; not yet confirmed"
 
 msgid "商品配置等待权威结算，尚未确认生效"
-msgstr "Commodity setup awaiting authoritative resolution"
+msgstr "Commodity setup pending batch resolution"
 
 msgid "合成商品已被预留，请先撤回对应行动"
 msgstr "Synthesis commodity is reserved; withdraw its action first"
@@ -6464,7 +6464,7 @@ msgid "打开菜单。对局中可继续游戏或返回主菜单。"
 msgstr "Open menu. Resume match or return to Main Menu."
 
 msgid "选择一个含敌方设施的地区，按固定总伤害预算攻击"
-msgstr "Select a region containing enemy facilities to assault with a fixed damage budget"
+msgstr "Select a region with enemy facilities for a shared-damage assault"
 
 msgid "选择一个公开敌方怪兽，攻击一次后撤离"
 msgstr "Select a revealed enemy monster to strike once and withdraw"
