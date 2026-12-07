@@ -943,7 +943,7 @@ func _refresh_hand() -> void:
 			special,
 			"战术支援",
 			"独立特殊行动 · 不占手牌上限",
-			_texture("res://assets/third_party/night_patrol/ui/card-frame-power.png"),
+			_texture("res://assets/third_party/commercial/icons/game_icons/source/spaceship.svg"),
 			Color("#f18f62"),
 			"SPECIAL"
 		)

@@ -83,10 +83,12 @@ func _ready() -> void:
 func _polish_coach_chrome() -> void:
 	if _callout != null:
 		var card := StyleBoxFlat.new()
-		card.bg_color = Color("#071220", 0.96)
+		card.bg_color = Color("#071220", 1.0)
 		card.border_color = Color("#38bdf8")
 		card.set_border_width_all(2)
 		card.set_corner_radius_all(10)
+		card.shadow_size = 16
+		card.shadow_color = Color(0.0, 0.0, 0.0, 0.65)
 		card.content_margin_left = 14.0
 		card.content_margin_right = 14.0
 		card.content_margin_top = 12.0

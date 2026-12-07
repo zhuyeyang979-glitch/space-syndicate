@@ -673,8 +673,34 @@ func _attach_pause_summary() -> void:
 	host.visible = true
 	var board := PAUSE_SUMMARY_SCENE.instantiate() as Control
 	if board != null:
+		_polish_pause_summary_board(board)
 		host.add_child(board)
 		_add_standard_save_button(board)
+
+
+func _polish_pause_summary_board(board: Control) -> void:
+	if board is VBoxContainer:
+		(board as VBoxContainer).add_theme_constant_override("separation", 10)
+	for spec: Array in [
+		["ContinueCard", Color("#22c55e")],
+		["LobbyCard", Color("#38bdf8")],
+	]:
+		var card := board.get_node_or_null(str(spec[0])) as PanelContainer
+		if card == null:
+			continue
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color("#081424", 0.92)
+		style.border_color = spec[1] as Color
+		style.border_width_left = 3
+		style.border_width_top = 1
+		style.border_width_right = 1
+		style.border_width_bottom = 1
+		style.set_corner_radius_all(8)
+		card.add_theme_stylebox_override("panel", style)
+		var body := card.get_node_or_null("Margin/Body") as Label
+		if body != null:
+			body.add_theme_color_override("font_color", Color("#cbd5e1"))
+			body.add_theme_font_size_override("font_size", 14)
 
 
 func _on_root_lobby_action_requested(action_id: String) -> void:
@@ -887,6 +913,28 @@ func _add_standard_save_button(board: Control) -> void:
 	var button := Button.new()
 	button.name = "SaveStandardGame"
 	button.text = tr("保存本局")
+	button.custom_minimum_size = Vector2(0.0, 44.0)
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.add_theme_font_size_override("font_size", 16)
+	button.add_theme_color_override("font_color", Color("#e0f2fe"))
+	var sn := StyleBoxFlat.new()
+	sn.bg_color = Color("#0d263b")
+	sn.border_color = Color("#38bdf8")
+	sn.set_border_width_all(1)
+	sn.set_corner_radius_all(8)
+	sn.content_margin_left = 16.0
+	sn.content_margin_right = 16.0
+	sn.content_margin_top = 8.0
+	sn.content_margin_bottom = 8.0
+	var sh := sn.duplicate() as StyleBoxFlat
+	sh.bg_color = Color("#143957")
+	sh.border_color = Color("#7dd3fc")
+	var sp := sn.duplicate() as StyleBoxFlat
+	sp.bg_color = Color("#091b2b")
+	button.add_theme_stylebox_override("normal", sn)
+	button.add_theme_stylebox_override("hover", sh)
+	button.add_theme_stylebox_override("pressed", sp)
+	button.add_theme_stylebox_override("focus", sh)
 	board.add_child(button)
 	button.pressed.connect(func() -> void:
 		var screen := _game_screen()

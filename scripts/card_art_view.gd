@@ -72,18 +72,23 @@ var night_patrol_default_frame_texture: Texture2D
 var moth_kaijuice_textures := {}
 
 
+static func is_release_noncommercial_guard_active(release_override: bool = false) -> bool:
+	return release_override or OS.has_feature("space_syndicate_release")
+
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_meta("card_art_external_asset_theme", CARD_ART_EXTERNAL_THEME)
 	set_meta("card_art_open_source_sprite_theme", MOTH_KAIJUICE_SPRITE_THEME)
-	night_patrol_sigil_texture = _load_optional_texture(NIGHT_PATROL_SIGIL_PATH)
-	night_patrol_panel_texture = _load_optional_texture(NIGHT_PATROL_PANEL_PATH)
-	night_patrol_button_red_texture = _load_optional_texture(NIGHT_PATROL_BUTTON_RED_PATH)
-	night_patrol_button_blue_texture = _load_optional_texture(NIGHT_PATROL_BUTTON_BLUE_PATH)
-	night_patrol_default_frame_texture = _load_optional_texture(NIGHT_PATROL_DEFAULT_FRAME_PATH)
-	for kind_variant in NIGHT_PATROL_FRAME_PATHS.keys():
-		var kind := String(kind_variant)
-		night_patrol_frame_textures[kind] = _load_optional_texture(String(NIGHT_PATROL_FRAME_PATHS[kind]))
+	if not is_release_noncommercial_guard_active():
+		night_patrol_sigil_texture = _load_optional_texture(NIGHT_PATROL_SIGIL_PATH)
+		night_patrol_panel_texture = _load_optional_texture(NIGHT_PATROL_PANEL_PATH)
+		night_patrol_button_red_texture = _load_optional_texture(NIGHT_PATROL_BUTTON_RED_PATH)
+		night_patrol_button_blue_texture = _load_optional_texture(NIGHT_PATROL_BUTTON_BLUE_PATH)
+		night_patrol_default_frame_texture = _load_optional_texture(NIGHT_PATROL_DEFAULT_FRAME_PATH)
+		for kind_variant in NIGHT_PATROL_FRAME_PATHS.keys():
+			var kind := String(kind_variant)
+			night_patrol_frame_textures[kind] = _load_optional_texture(String(NIGHT_PATROL_FRAME_PATHS[kind]))
 	moth_kaijuice_textures = {
 		"kaiju": _load_optional_texture(MOTH_KAIJUICE_KAIJU_PATH),
 		"atfield": _load_optional_texture(MOTH_KAIJUICE_ATFIELD_PATH),
