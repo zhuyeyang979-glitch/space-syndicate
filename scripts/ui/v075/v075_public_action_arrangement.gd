@@ -2641,9 +2641,11 @@ func _update_popout_geometry() -> void:
 		)
 	if is_instance_valid(_popout_handle):
 		var handle_height := _popout_host.size.y if is_instance_valid(_popout_host) else 0.0
+		var centered_y := maxf(DRAWER_SAFE_EDGE_MARGIN, (handle_height - COLLAPSED_HANDLE_HEIGHT) * 0.5)
+		var handle_y := maxf(DRAWER_SAFE_EDGE_MARGIN, handle_height - COLLAPSED_HANDLE_HEIGHT - DRAWER_SAFE_EDGE_MARGIN) if handle_height > 0.0 and handle_height < 260.0 else centered_y
 		_popout_handle.position = Vector2(
 			DRAWER_SAFE_EDGE_MARGIN,
-			maxf(DRAWER_SAFE_EDGE_MARGIN, (handle_height - COLLAPSED_HANDLE_HEIGHT) * 0.5)
+			handle_y
 		)
 		_popout_handle.size = Vector2(COLLAPSED_HANDLE_WIDTH, COLLAPSED_HANDLE_HEIGHT)
 	if _popout_expanded:

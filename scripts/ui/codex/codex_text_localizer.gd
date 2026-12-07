@@ -229,7 +229,7 @@ static func _localize_segment(seg: String) -> String:
 
 	m = _re_military_stats.search(s)
 	if m != null:
-		return "Region Damage Budget %s; Monster Damage %s." % [m.get_string(1), m.get_string(2)]
+		return "Region Assault Damage %s; Monster Damage %s." % [m.get_string(1), m.get_string(2)]
 
 	m = _re_asset_cost.search(s)
 	if m != null:

@@ -762,13 +762,42 @@ func _refresh_phase() -> void:
 	_accelerate_button.disabled = phase in ["idle", "settled", "failed"]
 
 
+func _ensure_roster_scroll() -> ScrollContainer:
+	if not is_instance_valid(_roster_grid):
+		return null
+	var parent := _roster_grid.get_parent()
+	if parent is ScrollContainer and parent.name == "RosterScroll":
+		return parent as ScrollContainer
+	if parent == null:
+		return null
+	var idx := _roster_grid.get_index()
+	var scroll := ScrollContainer.new()
+	scroll.name = "RosterScroll"
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.follow_focus = true
+	scroll.clip_contents = true
+	parent.add_child(scroll)
+	parent.move_child(scroll, idx)
+	_roster_grid.reparent(scroll, false)
+	_roster_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_roster_grid.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	return scroll
+
+
 func _refresh_roster() -> void:
+	_ensure_roster_scroll()
 	_clear_children(_roster_grid)
 	var roster := _snapshot.get("roster", []) as Array
 	var short_720 := get_viewport_rect().size.y > 0.0 and get_viewport_rect().size.y < 756.0
 	_roster_grid.columns = 2 if (roster.size() > 4 or (short_720 and roster.size() >= 3)) else 1
 	var viewport_h := get_viewport_rect().size.y if is_inside_tree() else 900.0
 	var tight_laptop := viewport_h <= 780.0
+	var roster_margin := get_node_or_null("RootMargin/Shell/TableArea/RosterPanel/RosterMargin") as MarginContainer
+	if roster_margin != null:
+		roster_margin.add_theme_constant_override("margin_bottom", 38 if (short_720 and roster.size() > 4) else 7)
 	var seat_height := 30 if tight_laptop else (44 if (str(_layout_profile.get("mode", "")) == ResponsiveTableLayout.COMPACT_DESKTOP or viewport_h <= 840.0) else 54)
 	_roster_grid.add_theme_constant_override("v_separation", 2 if tight_laptop else 4)
 	for row_variant in roster:
