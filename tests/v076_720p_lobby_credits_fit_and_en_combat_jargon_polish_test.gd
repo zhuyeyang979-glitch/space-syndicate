@@ -73,6 +73,16 @@ func _run() -> void:
 	var credits_tabs := main.find_child("CreditsTabs", true, false) as TabContainer
 	_expect(credits_tabs != null and vp.encloses(credits_tabs.get_global_rect()), "1280x720 CreditsTabs fully enclosed in viewport")
 
+	# 3b. Settings Modal at 1280x720 fits Apply button & status 100% above the fold with ZERO scrollbar overflow
+	menu.call("_open_settings")
+	await _wait(6)
+	var settings_overflow := vbar.max_value - vbar.page
+	_expect(not vbar.visible or settings_overflow <= 1.0, "1280x720 Settings Modal has 0 scrollbar overflow (vis=%s max=%.1f page=%.1f)" % [str(vbar.visible), vbar.max_value, vbar.page])
+	var apply_btn := main.find_child("ApplySettingsButton", true, false) as Button
+	var settings_status := main.find_child("SettingsStatus", true, false) as Label
+	_expect(apply_btn != null and apply_btn.is_visible_in_tree() and vp.encloses(apply_btn.get_global_rect()), "1280x720 Settings Apply button fully enclosed inside viewport")
+	_expect(settings_status != null and settings_status.is_visible_in_tree() and vp.encloses(settings_status.get_global_rect()), "1280x720 Settings status label fully enclosed inside viewport")
+
 	# 4. EN combat & commodity jargon polish (no "damage budget" or "authoritative" leaks)
 	var assault_en := TranslationServer.translate("区域总伤害预算已分配", &"public_action_feed")
 	var trample_en := TranslationServer.translate("践踏伤害预算 %d", &"public_action_feed") % 4

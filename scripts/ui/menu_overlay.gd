@@ -225,6 +225,7 @@ func refresh_menu_layout(viewport_size: Vector2 = Vector2.ZERO, root_table_menu:
 	if viewport_size == Vector2.ZERO:
 		viewport_size = Vector2(960, 640)
 	var compact := viewport_size.x < 900.0 or viewport_size.y < 620.0
+	var compact_height := viewport_size.y < 760.0
 	var wide := viewport_size.x >= 1400.0 and viewport_size.y >= 780.0
 	surface_panel.add_theme_stylebox_override("panel", _root_surface_style() if root_table_menu else _surface_style())
 	var pause_dialog := not root_table_menu and title_label.text == "暂停菜单"
@@ -238,11 +239,11 @@ func refresh_menu_layout(viewport_size: Vector2 = Vector2.ZERO, root_table_menu:
 		vertical_anchor = 0.22 if wide else (0.12 if compact else 0.19)
 	elif compact_page:
 		side_anchor = 0.18 if wide else (0.12 if compact else 0.14)
-		vertical_anchor = 0.12 if wide else (0.06 if compact else 0.09)
+		vertical_anchor = 0.12 if wide else (0.04 if compact_height else 0.09)
 	surface_panel.anchor_left = side_anchor
 	surface_panel.anchor_right = 1.0 - side_anchor
 	surface_panel.anchor_top = vertical_anchor
-	surface_panel.anchor_bottom = (0.72 if wide else (0.82 if compact else 0.74)) if pause_dialog else ((0.78 if wide else (0.90 if compact else 0.84)) if compact_page else 1.0 - vertical_anchor)
+	surface_panel.anchor_bottom = (0.72 if wide else (0.82 if compact else 0.74)) if pause_dialog else ((0.78 if wide else (0.96 if compact_height else 0.84)) if compact_page else 1.0 - vertical_anchor)
 	surface_panel.custom_minimum_size = Vector2(540, 320) if pause_dialog else (Vector2(760, 430) if compact_page else (Vector2(760, 500) if root_table_menu or compact else Vector2(760, 520)))
 	var horizontal_margin := 18 if root_table_menu and compact else (44 if root_table_menu and wide else (30 if root_table_menu else (14 if compact_page else (14 if compact else (28 if wide else 22)))))
 	var vertical_margin := 14 if root_table_menu and compact else (34 if root_table_menu and wide else (22 if root_table_menu else (10 if compact_page else (12 if compact else (22 if wide else 18)))))
