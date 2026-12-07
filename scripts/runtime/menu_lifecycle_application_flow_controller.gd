@@ -943,13 +943,38 @@ func _add_standard_save_button(board: Control) -> void:
 		var result: Dictionary = flow.call("submit_intent", intent)
 		if result.get("accepted") == true:
 			button.text = tr("本局已保存")
+			_tint_standard_save_button(button, Color("#0d3324"), Color("#22c55e"), Color("#bbf7d0"))
 		elif result.get("reason_code") == "standard_save_manual_continuation":
 			button.text = tr("手动维护模式无法保存，原存档已保留")
+			_tint_standard_save_button(button, Color("#33240d"), Color("#f59e0b"), Color("#fde68a"))
 		elif result.get("reason_code") == "standard_save_publication_pending":
 			button.text = tr("行动结算后，再点一次保存")
+			_tint_standard_save_button(button, Color("#33240d"), Color("#f59e0b"), Color("#fde68a"))
 		else:
 			button.text = tr("保存失败，原存档已保留")
+			_tint_standard_save_button(button, Color("#36131c"), Color("#fb7185"), Color("#fecdd3"))
 	)
+
+func _tint_standard_save_button(button: Button, bg: Color, border: Color, text_color: Color) -> void:
+	if not is_instance_valid(button):
+		return
+	button.add_theme_color_override("font_color", text_color)
+	var sn := StyleBoxFlat.new()
+	sn.bg_color = bg
+	sn.border_color = border
+	sn.set_border_width_all(1)
+	sn.set_corner_radius_all(8)
+	sn.content_margin_left = 16.0
+	sn.content_margin_right = 16.0
+	sn.content_margin_top = 8.0
+	sn.content_margin_bottom = 8.0
+	var sh := sn.duplicate() as StyleBoxFlat
+	sh.bg_color = bg.lightened(0.08)
+	sh.border_color = border.lightened(0.18)
+	button.add_theme_stylebox_override("normal", sn)
+	button.add_theme_stylebox_override("hover", sh)
+	button.add_theme_stylebox_override("focus", sh)
+
 
 func _on_standard_restore_finished(result: Dictionary) -> void:
 	if result.get("accepted") == true:

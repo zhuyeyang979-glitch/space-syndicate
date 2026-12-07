@@ -42,6 +42,7 @@ var _silent_placeholder_registered := false
 var _receipt_conditioned_route_count := 0
 var _bound_menu_button_count := 0
 var _menu_has_been_presented := false
+var _last_hover_sfx_msec := -100
 var _director_bind_count := 0
 var _director_bind_rejection_count := 0
 var _sound_cue_request_count := 0
@@ -181,8 +182,10 @@ func apply_presentation_settings(snapshot: Dictionary) -> Dictionary:
 		var bus_name := str(bus_name_variant)
 		var setting_key := str(AUDIO_SETTINGS_BUS_KEYS.get(bus_name_variant, ""))
 		var linear := float(normalized.get(setting_key, 1.0))
+		var bus_index := AudioServer.get_bus_index(bus_name)
+		AudioServer.set_bus_mute(bus_index, linear <= 0.0001)
 		AudioServer.set_bus_volume_db(
-			AudioServer.get_bus_index(bus_name),
+			bus_index,
 			linear_to_db(maxf(linear, 0.0001))
 		)
 	_audio_settings_apply_count += 1
@@ -272,17 +275,31 @@ func _bind_menu_overlay() -> void:
 		return
 	if not _menu_overlay.visibility_changed.is_connected(_sync_menu_music):
 		_menu_overlay.visibility_changed.connect(_sync_menu_music)
-	for node in _menu_overlay.find_children("*", "Button", true, false):
-		var button := node as Button
-		if button == null:
-			continue
-		var hover_callback := Callable(self, "_on_menu_button_hovered")
+	_bind_menu_subtree(_menu_overlay)
+	var parent_screen := get_parent()
+	if parent_screen != null:
+		var start_overlay := parent_screen.get_node_or_null("OverlayLayer/StartOverlay")
+		if start_overlay != null:
+			_bind_menu_subtree(start_overlay)
+
+
+func _bind_menu_subtree(node: Node) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	var child_cb := Callable(self, "_bind_menu_subtree")
+	if not node.child_entered_tree.is_connected(child_cb):
+		node.child_entered_tree.connect(child_cb)
+	if node is BaseButton:
+		var button := node as BaseButton
+		var hover_callback := Callable(self, "_on_menu_button_hovered").bind(button)
 		if not button.mouse_entered.is_connected(hover_callback):
 			button.mouse_entered.connect(hover_callback)
 		var pressed_callback := Callable(self, "_on_menu_button_pressed").bind(button.name)
 		if not button.pressed.is_connected(pressed_callback):
 			button.pressed.connect(pressed_callback)
 		_bound_menu_button_count += 1
+	for child in node.get_children():
+		_bind_menu_subtree(child)
 
 
 func _bind_configured_animation_director() -> void:
@@ -547,7 +564,13 @@ func _on_sound_cue_requested(sound_cue_id: String, cue: Dictionary) -> void:
 	route_sound_cue(sound_cue_id, cue)
 
 
-func _on_menu_button_hovered() -> void:
+func _on_menu_button_hovered(button: BaseButton = null) -> void:
+	if button != null and (not is_instance_valid(button) or button.disabled):
+		return
+	var now_msec := Time.get_ticks_msec()
+	if now_msec - _last_hover_sfx_msec < 45:
+		return
+	_last_hover_sfx_msec = now_msec
 	emit_presentation_event("ui.hover", {"surface": "menu_overlay"})
 
 
