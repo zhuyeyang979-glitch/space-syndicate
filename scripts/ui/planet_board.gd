@@ -580,8 +580,6 @@ func _carry_map_orientation(source: SpaceSyndicatePlanetMapView, target: SpaceSy
 	if source.map_width_m != target.map_width_m or source.map_height_m != target.map_height_m:
 		return
 	target._view_center_m = source._view_center_m
-	target._view_zoom = source._view_zoom
-	target._target_view_zoom = source._target_view_zoom
 	target.selected_district = source.selected_district
 	target._cancel_focus_rotation()
 	target._mark_interaction_detail_dirty()
