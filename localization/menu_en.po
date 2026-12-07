@@ -6445,6 +6445,12 @@ msgstr "Close current combat observatory window; combat resolves normally"
 msgid "重开已关闭的战斗观测窗口；保留原战斗结果，不重新结算"
 msgstr "Reopen closed combat observatory windows; preserves results without re-resolving"
 
+msgid "战斗观测窗"
+msgstr "Combat View"
+
+msgid "维护阶段：可合成卡牌或点击「完成维护」。"
+msgstr "Upkeep: merge cards or click Finish Maintenance."
+
 msgid "打开菜单。对局中可继续游戏或返回主菜单。"
 msgstr "Open menu. Resume match or return to Main Menu."
 

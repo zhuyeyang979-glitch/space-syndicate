@@ -912,6 +912,7 @@ func _add_standard_save_button(board: Control) -> void:
 		return
 	var button := Button.new()
 	button.name = "SaveStandardGame"
+	button.set_meta(&"save_btn_raw_key", "保存本局")
 	button.text = tr("保存本局")
 	button.custom_minimum_size = Vector2(0.0, 44.0)
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -942,18 +943,31 @@ func _add_standard_save_button(board: Control) -> void:
 		var intent: Dictionary = flow.call("issue_intent", "persistence.save", {"view":view})
 		var result: Dictionary = flow.call("submit_intent", intent)
 		if result.get("accepted") == true:
+			button.set_meta(&"save_btn_raw_key", "本局已保存")
 			button.text = tr("本局已保存")
 			_tint_standard_save_button(button, Color("#0d3324"), Color("#22c55e"), Color("#bbf7d0"))
 		elif result.get("reason_code") == "standard_save_manual_continuation":
+			button.set_meta(&"save_btn_raw_key", "手动维护模式无法保存，原存档已保留")
 			button.text = tr("手动维护模式无法保存，原存档已保留")
 			_tint_standard_save_button(button, Color("#33240d"), Color("#f59e0b"), Color("#fde68a"))
 		elif result.get("reason_code") == "standard_save_publication_pending":
+			button.set_meta(&"save_btn_raw_key", "行动结算后，再点一次保存")
 			button.text = tr("行动结算后，再点一次保存")
 			_tint_standard_save_button(button, Color("#33240d"), Color("#f59e0b"), Color("#fde68a"))
 		else:
+			button.set_meta(&"save_btn_raw_key", "保存失败，原存档已保留")
 			button.text = tr("保存失败，原存档已保留")
 			_tint_standard_save_button(button, Color("#36131c"), Color("#fb7185"), Color("#fecdd3"))
 	)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		var overlay := _menu_overlay()
+		if is_instance_valid(overlay):
+			var save_btn := overlay.find_child("SaveStandardGame", true, false) as Button
+			if is_instance_valid(save_btn) and save_btn.has_meta(&"save_btn_raw_key"):
+				save_btn.text = tr(str(save_btn.get_meta(&"save_btn_raw_key")))
+
 
 func _tint_standard_save_button(button: Button, bg: Color, border: Color, text_color: Color) -> void:
 	if not is_instance_valid(button):

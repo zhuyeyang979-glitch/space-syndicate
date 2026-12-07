@@ -3028,6 +3028,33 @@ func _notification(what: int) -> void:
 		_visible_rail_render_signature = ""
 	if what == NOTIFICATION_RESIZED and is_node_ready():
 		call_deferred("_update_popout_geometry")
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_v076_bounded_invalidation += 1
+		_legacy_track_materialization_dirty = true
+		_compatibility_rail_render_signature = ""
+		_visible_rail_render_signature = ""
+		if is_instance_valid(_popout_count):
+			_popout_count.text = tr("1 张") if _last_entries.size() == 1 else tr("%d 张") % _last_entries.size()
+		if is_instance_valid(_popout_handle):
+			_popout_handle.tooltip_text = tr("公开排列 · 展开")
+		_update_resolution_header()
+		call_deferred("_refresh_transition_layer_language")
+		if not _last_entries.is_empty():
+			call_deferred("_render_card_faces", _last_entries)
+
+
+func _refresh_transition_layer_language() -> void:
+	if not is_instance_valid(_transition_layer):
+		return
+	for child in _transition_layer.get_children():
+		if not (child is V075InteractiveCardFace):
+			continue
+		var face := child as V075InteractiveCardFace
+		if not is_instance_valid(face) or not face.visible:
+			continue
+		var entry: Dictionary = face.payload()
+		if not entry.is_empty():
+			face.refresh_language_copy(_face_data_for_entry(entry))
 
 
 func _on_slot_hovered(entry: Dictionary) -> void:

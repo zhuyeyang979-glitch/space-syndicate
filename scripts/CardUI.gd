@@ -102,6 +102,13 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
 		_apply_density_for_size()
+	elif what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready() and not _card_data.is_empty():
+		var wrapper := get_parent()
+		var preserve_wrapper_tooltip := wrapper != null and wrapper.has_method("card_face")
+		var authorized_tooltip := tooltip_text
+		_apply_data()
+		if preserve_wrapper_tooltip and not authorized_tooltip.is_empty():
+			tooltip_text = authorized_tooltip
 
 
 func set_card_data(data: Dictionary) -> void:
@@ -187,7 +194,7 @@ func _apply_data() -> void:
 	# leaves the card looking blank/garbled. Keep the full source value for the
 	# tooltip and inspector, but use one compact, typed token in hand density.
 	cost_label.text = _compact_cost_text() if (hand_mini or _is_codex_full_card()) else cost_text
-	cost_label.tooltip_text = cost_text
+	cost_label.tooltip_text = tr(cost_text)
 	name_label.text = _short_card_text(card_name, 12) if hand_mini else card_name
 	effect_label.text = _dock_effect_line() if dock_mini else (_mini_effect_line() if hand_mini else (_inspector_full_effect_text() if inspector_full else effect_text))
 	type_label.text = display_type if dock_mini else (_mini_route_text(display_type) if hand_mini else (_inspector_full_route_text(display_type) if inspector_full else display_type))
@@ -203,7 +210,7 @@ func _apply_data() -> void:
 		route_glyph_label.tooltip_text = tr("牌型：%s") % tr(display_type)
 	if route_glyph_badge != null:
 		route_glyph_badge.tooltip_text = tr("牌型：%s") % tr(display_type)
-	tooltip_text = "%s\n%s\n%s" % [card_name, tr(display_type), effect_text]
+	tooltip_text = "%s\n%s\n%s" % [tr(card_name), tr(display_type), tr(effect_text)]
 	art_label.text = _mini_status_text() if hand_mini else (_inspector_status_text() if inspector_full else _art_hint_for_type(card_type))
 	_apply_card_art(display_type, hand_mini)
 	if art_view != null:

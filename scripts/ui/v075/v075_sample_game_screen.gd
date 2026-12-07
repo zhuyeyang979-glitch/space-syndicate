@@ -10871,6 +10871,8 @@ func _refresh_phase() -> void:
 			_merge_button.disabled = not _normal_merge_available() or merge_blocked
 		_merge_button.text = "合成"
 	_gate_v076_publication_controls(publication_pending)
+	if _snapshot.get("phase") == "maintenance" and is_instance_valid(_action_status) and _action_status.text in ["行动已锁定，等待结算。", tr("行动已锁定，等待结算。")]:
+		_action_status.text = "维护阶段：可合成卡牌或点击「完成维护」。"
 	_refresh_opening_feedback()
 	if _region_popup.visible:
 		if _current_action_mode == "commodity_info":

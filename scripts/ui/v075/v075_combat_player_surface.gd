@@ -1994,6 +1994,7 @@ func _notification(what: int) -> void:
 			if is_instance_valid(popup):
 				popup.title = _observatory_popup_caption(record, bool(record.get("automatic_summary_collapsed", false)))
 			_refresh_observatory_select_copy(record)
+		_refresh_combat_observatory_header()
 
 
 func _refresh_observatory_select_copy(record: Dictionary) -> void:
