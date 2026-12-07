@@ -78,6 +78,7 @@ var _tween: Tween
 var _finished := false
 var _outcome_template := ""
 var _outcome_values: Array = []
+var _phase_text_key := ""
 var _playing := false
 var _reduced_motion := false
 var _is_support := false
@@ -423,7 +424,7 @@ func _configure_hp(bar: ProgressBar, label: Label, facts: Dictionary, is_target:
 	elif not str(facts.get("status", "")).is_empty():
 		label.text = tr(_status_text(str(facts.get("status"))), &"battle_status")
 	else:
-		label.text = "公开目标" if is_target else "准备行动"
+		label.text = tr("公开目标") if is_target else tr("准备行动")
 
 
 func _valid_hp_transition() -> bool:
@@ -503,6 +504,7 @@ func _v076_cpu_body_layout_actors() -> void:
 
 
 func _set_phase(label: String, phase: String) -> void:
+	_phase_text_key = label
 	_phase_label.text = tr(label, &"battle_phase")
 	_phase_samples.append({
 		"phase": phase,
@@ -760,6 +762,59 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
 		if _tween != null and _tween.is_valid():
 			_tween.kill()
+	elif what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready() and (not _payload.is_empty() or not _event_kind.is_empty()):
+		refresh_language()
+
+
+func refresh_language() -> void:
+	if (_payload.is_empty() and _event_kind.is_empty()) or not is_node_ready():
+		return
+	var military := _event_kind.begins_with("military_")
+	if is_instance_valid(_source_name):
+		_source_name.text = "来袭攻击" if _source_facts.is_empty() else _public_name(_source_facts, "军队" if military else "怪兽")
+	if is_instance_valid(_target_name):
+		_target_name.text = _target_label()
+	if is_instance_valid(_skill):
+		_skill.text = _skill_label()
+	if is_instance_valid(_phase_label) and not _phase_text_key.is_empty():
+		_phase_label.text = tr(_phase_text_key, &"battle_phase")
+	if is_instance_valid(_source_hp) and is_instance_valid(_source_state):
+		_configure_hp(_source_hp, _source_state, _source_facts, false)
+	if is_instance_valid(_target_hp) and is_instance_valid(_target_state):
+		if _finished:
+			_refresh_settled_target_state_copy()
+		elif not _hp_transition.is_empty():
+			_target_state.text = "HP %d/%d" % [int(_hp_transition.get("before")), int(_hp_transition.get("max_hp"))]
+		else:
+			_configure_hp(_target_hp, _target_state, _target_facts, true)
+	if is_instance_valid(_outcome) and not _outcome_template.is_empty():
+		_outcome.text = localized_settled_outcome()
+
+
+func _refresh_settled_target_state_copy() -> void:
+	if not _hp_transition.is_empty():
+		_target_state.text = "HP %d/%d" % [int(_hp_transition.get("after")), int(_hp_transition.get("max_hp"))]
+	elif _valid_nonnegative_int(_payload, "damage_after"):
+		_target_state.text = tr("损伤 %d", &"battle_stage") % int(_payload.get("damage_after"))
+	elif _is_fizzle:
+		_target_state.text = "目标失效"
+	elif _event_kind in ["military_monster_assault", "military_region_assault"]:
+		var dealt := V075CombatPresentationConsumer.observed_damage(_payload)
+		if dealt > 0:
+			var pattern := "总伤害 %d" if _event_kind == "military_region_assault" else "伤害 %d"
+			_target_state.text = tr(pattern, &"battle_stage") % dealt
+		elif dealt == 0:
+			_target_state.text = tr("未造成伤害")
+		else:
+			_target_state.text = tr("未公布伤害", &"battle_stage")
+	elif _payload.has("status"):
+		_target_state.text = tr(_status_text(str(_payload.get("status"))), &"battle_status")
+	elif _payload.has("facility_damage_state"):
+		_target_state.text = tr(_status_text(str(_payload.get("facility_damage_state"))), &"battle_status")
+	elif _public_amount() >= 0:
+		_target_state.text = tr("效果 %d" if _is_support else "伤害 %d", &"battle_stage") % _public_amount() if _public_amount() > 0 else tr("未造成伤害")
+	else:
+		_configure_hp(_target_hp, _target_state, _target_facts, true)
 
 
 # Development-only bounded CPU counters. No scene, authority, RNG, receipt,

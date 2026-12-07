@@ -15,7 +15,7 @@ const SCALE_QUESTIONS := [
 	["unified_track_clear", "统一轨是否容易理解"],
 	["target_selection_clear", "出牌目标是否容易选择"],
 	["action_order_strategic", "行动排序是否有策略感"],
-	["fizzle_fair", "Fizzle 是否公平"],
+	["fizzle_fair", "卡牌未生效时是否感觉公平"],
 	["hidden_lead_fair", "隐藏首位是否公平"],
 	["submission_window_sufficient", "30 秒是否足够"],
 	["resolution_wait_acceptable", "我能接受本局的结算等待时间"],

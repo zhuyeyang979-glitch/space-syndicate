@@ -765,7 +765,8 @@ func _refresh_phase() -> void:
 func _refresh_roster() -> void:
 	_clear_children(_roster_grid)
 	var roster := _snapshot.get("roster", []) as Array
-	_roster_grid.columns = 2 if roster.size() > 4 else 1
+	var short_720 := get_viewport_rect().size.y > 0.0 and get_viewport_rect().size.y < 756.0
+	_roster_grid.columns = 2 if (roster.size() > 4 or (short_720 and roster.size() >= 3)) else 1
 	var viewport_h := get_viewport_rect().size.y if is_inside_tree() else 900.0
 	var tight_laptop := viewport_h <= 780.0
 	var seat_height := 30 if tight_laptop else (44 if (str(_layout_profile.get("mode", "")) == ResponsiveTableLayout.COMPACT_DESKTOP or viewport_h <= 840.0) else 54)

@@ -3483,7 +3483,7 @@ msgstr "I could choose a target for my cards easily."
 msgid "行动排序是否有策略感"
 msgstr "The order of my actions mattered."
 
-msgid "Fizzle 是否公平"
+msgid "卡牌未生效时是否感觉公平"
 msgstr "It felt fair when a card had no effect."
 
 msgid "隐藏首位是否公平"
@@ -6456,6 +6456,9 @@ msgstr "Facility Slots"
 
 msgid "地图预览"
 msgstr "Map Preview"
+
+msgid "准备行动"
+msgstr "Ready to act"
 
 msgid "打开菜单。对局中可继续游戏或返回主菜单。"
 msgstr "Open menu. Resume match or return to Main Menu."

@@ -9717,9 +9717,10 @@ func _v076_dock_available_height() -> float:
 				table_intrinsic_height,
 				table_child.get_minimum_size().y
 			)
+	var min_planet_h := _single_table_min_planet_height(viewport_size)
 	var table_height := maxf(
-		SINGLE_TABLE_MIN_PLANET_HEIGHT,
-		table_intrinsic_height
+		min_planet_h,
+		minf(table_intrinsic_height, min_planet_h) if viewport_size.y < 756.0 else table_intrinsic_height
 	)
 	var target_height := maxf(
 		34.0 if compact else 38.0,
@@ -13201,6 +13202,12 @@ func _apply_responsive_layout() -> void:
 	call_deferred("_resolve_combat_layout")
 
 
+func _single_table_min_planet_height(viewport_size: Vector2) -> float:
+	if viewport_size.y > 0.0 and viewport_size.y < 756.0:
+		return 156.0
+	return SINGLE_TABLE_MIN_PLANET_HEIGHT
+
+
 func _apply_single_viewport_layout() -> void:
 	if _planet_first_candidate_enabled():
 		_update_hand_dock_minimum_height()
@@ -13250,8 +13257,9 @@ func _apply_single_viewport_layout() -> void:
 	)
 	var compact := viewport_size.x < 1500.0 or viewport_size.y < 880.0
 	var wide := viewport_size.x >= 1840.0 and viewport_size.y >= 1000.0
-	var header_height := 82.0 if compact else 88.0
-	var track_height := 144.0 if compact else (154.0 if wide else 148.0)
+	var short_720 := viewport_size.y > 0.0 and viewport_size.y < 756.0
+	var header_height := (74.0 if short_720 else 82.0) if compact else 88.0
+	var track_height := (136.0 if short_720 else 144.0) if compact else (154.0 if wide else 148.0)
 	var target_height := 34.0 if compact else 38.0
 	header_height = maxf(header_height, header.get_minimum_size().y)
 	track_height = maxf(track_height, track_panel.get_minimum_size().y)
@@ -13273,8 +13281,9 @@ func _apply_single_viewport_layout() -> void:
 		header_height + track_height + target_height + dock_height
 		+ shell_separation * 4.0
 	)
+	var min_planet_h := _single_table_min_planet_height(viewport_size)
 	var table_height := maxf(
-		SINGLE_TABLE_MIN_PLANET_HEIGHT,
+		min_planet_h,
 		available_height - fixed_height
 	)
 	root_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -13327,7 +13336,7 @@ func _apply_single_viewport_layout() -> void:
 	_planet_board.custom_minimum_size = Vector2(0.0, table_height)
 	_planet_board.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	planet_stage.custom_minimum_size.y = maxf(
-		SINGLE_TABLE_MIN_PLANET_HEIGHT - 48.0,
+		min_planet_h - 48.0,
 		table_height - 48.0
 	)
 	_right_sidebar.custom_minimum_size.x = (

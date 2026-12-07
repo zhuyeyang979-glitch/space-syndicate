@@ -1460,6 +1460,7 @@ func _create_combat_observatory_window(
 		"event_kind": event_kind,
 		"summary": summary,
 		"animation_cue": animation_cue.duplicate(true),
+		"animation_projection": animation_projection.duplicate(true),
 		"public_payload": payload.duplicate(true),
 		"stage_payload": _combat_attack_stage_payload(
 			event_kind,
@@ -1990,6 +1991,20 @@ func _notification(what: int) -> void:
 				for control in [panel] + panel.find_children("*", "Button", true, false):
 					if control.has_meta(&"observatory_tooltip_source"):
 						control.tooltip_text = tr(str(control.get_meta(&"observatory_tooltip_source")))
+				var details_box := panel.find_child("PublicDetails", true, false) as Control
+				if is_instance_valid(details_box):
+					var sum_lbl := details_box.get_node_or_null("PublicSummary") as Label
+					if is_instance_valid(sum_lbl):
+						sum_lbl.text = _cue_summary(str(record.get("event_kind", "")), record.get("public_payload", {}) as Dictionary)
+					var tgt_lbl := details_box.get_node_or_null("PublicTarget") as Label
+					if is_instance_valid(tgt_lbl):
+						tgt_lbl.text = _combat_observatory_public_target(
+							record.get("public_payload", {}) as Dictionary,
+							record.get("animation_projection", {}) as Dictionary
+						)
+			var stage := record.get("attack_stage") as V076CombatAttackStage
+			if is_instance_valid(stage) and stage.has_method("refresh_language"):
+				stage.refresh_language()
 			var popup := record.get("popup_window") as Window
 			if is_instance_valid(popup):
 				popup.title = _observatory_popup_caption(record, bool(record.get("automatic_summary_collapsed", false)))
