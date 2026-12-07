@@ -1029,21 +1029,23 @@ func _card_keyword_entries() -> Array:
 		return entries
 	var use_case := _card_use_case_text()
 	if use_case != "":
-		_append_keyword_entry_if_new(entries, {"text": "◎%s" % _short_card_text(use_case, 4), "tooltip": "用途：%s" % use_case, "accent": Color("#fde68a")})
+		var localized_use := _localized_keyword_value(use_case)
+		_append_keyword_entry_if_new(entries, {"text": "◎%s" % _short_card_text(localized_use, 4), "tooltip": tr("用途：%s") % localized_use, "accent": Color("#fde68a")})
 	var target := str(_card_data.get("target", _card_data.get("target_type", ""))).strip_edges()
 	if target != "":
-		_append_keyword_entry_if_new(entries, {"text": _keyword_target_text(target), "tooltip": "目标：%s" % target, "accent": Color("#bfdbfe")})
+		_append_keyword_entry_if_new(entries, {"text": _keyword_target_text(target), "tooltip": tr("目标：%s") % tr(target), "accent": Color("#bfdbfe")})
 	var flow_required := int(_card_data.get("required_city_flow", _card_data.get("flow_required", _card_data.get("required_flow", 0))))
 	var product := str(_card_data.get("required_product", _card_data.get("product", ""))).strip_edges()
 	if flow_required > 0:
-		_append_keyword_entry_if_new(entries, {"text": "◇%s %d" % [_short_card_text(product if product != "" else "流动", 4), flow_required], "tooltip": "打出门槛：需要对应商品流动，商品不消耗。", "accent": Color("#86efac")})
+		var localized_product := tr(product, &"deck_zones") if product != "" else tr("流动")
+		_append_keyword_entry_if_new(entries, {"text": "◇%s %d" % [_short_card_text(localized_product, 4), flow_required], "tooltip": tr("打出门槛：需要对应商品流动，商品不消耗。"), "accent": Color("#86efac")})
 	else:
-		_append_keyword_entry_if_new(entries, {"text": "免门槛", "tooltip": "打出时不需要商品流动。", "accent": Color("#cbd5e1")})
+		_append_keyword_entry_if_new(entries, {"text": tr("免门槛"), "tooltip": tr("打出时不需要商品流动。"), "accent": Color("#cbd5e1")})
 	var duration := int(_card_data.get("seconds", _card_data.get("duration_seconds", 0)))
 	if duration > 0:
-		_append_keyword_entry_if_new(entries, {"text": "%ds" % duration, "tooltip": "按秒生效或观察，不按回合结算。", "accent": Color("#fde68a")})
+		_append_keyword_entry_if_new(entries, {"text": "%ds" % duration, "tooltip": tr("按秒生效或观察，不按回合结算。"), "accent": Color("#fde68a")})
 	var persistent := bool(_card_data.get("persistent", _card_data.get("reusable", false)))
-	_append_keyword_entry_if_new(entries, {"text": "固定" if persistent else "一次", "tooltip": "固定技能可重复使用；一次性牌结算后离手。", "accent": Color("#fef3c7") if persistent else Color("#94a3b8")})
+	_append_keyword_entry_if_new(entries, {"text": tr("固定", &"card_keyword") if persistent else tr("一次", &"card_keyword"), "tooltip": tr("固定技能可重复使用；一次性牌结算后离手。"), "accent": Color("#fef3c7") if persistent else Color("#94a3b8")})
 	if provided is Array:
 		for entry_variant in provided:
 			var entry := _normalize_keyword_entry(entry_variant)
@@ -1079,14 +1081,29 @@ func _normalize_keyword_entry(entry_variant: Variant) -> Dictionary:
 	return {"text": text, "tooltip": "", "accent": Color("#cbd5e1")}
 
 
+func _localized_keyword_value(raw: String) -> String:
+	const INDUSTRY_LABELS := {
+		"life": "生命",
+		"energy": "能源",
+		"industry": "工业",
+		"technology": "科技",
+		"commerce": "商业",
+		"shipping": "航运",
+	}
+	var lower := raw.to_lower()
+	if INDUSTRY_LABELS.has(lower):
+		return tr(str(INDUSTRY_LABELS[lower]), &"public_action_feed")
+	return tr(raw)
+
+
 func _keyword_target_text(target: String) -> String:
 	if target.contains("怪兽"):
-		return "◆怪兽"
+		return tr("◆怪兽")
 	if target.contains("玩家"):
-		return "◎玩家"
+		return tr("◎玩家")
 	if target.contains("区") or target.contains("城市"):
-		return "▣区域"
-	return _short_card_text(target, 5)
+		return tr("▣区域")
+	return _short_card_text(tr(target), 5)
 
 
 func _add_keyword_chip(entry: Dictionary, hand_mini: bool) -> void:

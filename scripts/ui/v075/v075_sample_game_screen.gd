@@ -10479,9 +10479,12 @@ func _normal_merge_pairs() -> Array[Dictionary]:
 
 
 func _normal_merge_card_label(card: Dictionary) -> String:
-	return "%s%s · L%d · %s" % [
-		_combat_color_label(str(card.get("primary_color", ""))),
-		_card_type_label(str(card.get("definition_id", ""))),
+	var name_text := tr("%s%s", &"merge_card_name") % [
+		tr(_combat_color_label(str(card.get("primary_color", ""))), &"public_action_feed"),
+		tr(_card_type_label(str(card.get("definition_id", "")))),
+	]
+	return "%s · L%d · %s" % [
+		name_text,
 		int(card.get("level", 1)),
 		tr("初始牌") if card.get("origin_class") == V075CardDefinitionRegistry.ORIGIN_STARTER else tr("标准牌"),
 	]
@@ -10514,9 +10517,9 @@ func _compact_normal_merge_preview(left: Dictionary, right: Dictionary, result_t
 	var sources := "%s + %s" % [_normal_merge_card_label(left), _normal_merge_card_label(right)]
 	if left.get("primary_color") == right.get("primary_color") and left.get("card_type") == right.get("card_type") \
 			and left.get("level") == right.get("level"):
-		var shared_name := "%s%s" % [
-			_combat_color_label(str(left.get("primary_color", ""))),
-			_card_type_label(str(left.get("definition_id", ""))),
+		var shared_name := tr("%s%s", &"merge_card_name") % [
+			tr(_combat_color_label(str(left.get("primary_color", ""))), &"public_action_feed"),
+			tr(_card_type_label(str(left.get("definition_id", "")))),
 		]
 		var left_origin := tr("初始牌") if left.get("origin_class") == V075CardDefinitionRegistry.ORIGIN_STARTER else tr("标准牌")
 		var right_origin := tr("初始牌") if right.get("origin_class") == V075CardDefinitionRegistry.ORIGIN_STARTER else tr("标准牌")
@@ -10579,8 +10582,9 @@ func _sync_normal_merge_menu(pairs: Array[Dictionary]) -> void:
 		return
 	var menu := row.get_node("NormalMergePairOption") as OptionButton
 	var choose := row.get_node("NormalMergeChooseButton") as Button
+	choose.text = tr("预览所选组合")
 	var selected := menu.get_selected_metadata() as Dictionary if menu.selected > 0 else {}
-	var matches := menu.item_count == pairs.size() + 1
+	var matches := menu.item_count == pairs.size() + 1 and menu.get_item_text(0) == tr("请选择合成组合")
 	if matches:
 		for index in range(pairs.size()):
 			if menu.get_item_metadata(index + 1) != pairs[index] or menu.get_item_text(index + 1) != _normal_merge_pair_label(pairs[index]):
@@ -15390,11 +15394,12 @@ func _binding_target_label(binding: Dictionary) -> String:
 func _track_item_public_name(item: Dictionary) -> String:
 	var kind := str(item.get("card_kind", "normal_card"))
 	var color_id := str(item.get("primary_color", ""))
+	var color_text := tr(_combat_color_label(color_id), &"public_action_feed")
 	if kind == "commodity_card":
-		return "%s商品" % _combat_color_label(color_id)
+		return tr("%s商品", &"public_action_feed") % color_text
 	return "%s · %s" % [
-		_card_type_label(str(item.get("card_definition_id", ""))),
-		_combat_color_label(color_id),
+		tr(_card_type_label(str(item.get("card_definition_id", "")))),
+		color_text,
 	]
 
 

@@ -10,14 +10,31 @@ static var _v076_close_prefilter_skips: int = 0
 var _source_instance_id := 0
 var _hand_ref: WeakRef
 var _detail_body: Label
+var _title_label: Label
+var _close_button: Button
 var _keyboard_scroll: ScrollContainer
 var _readable_profile: bool = false
+var _from_keyboard: bool = false
+var _last_presentation: Dictionary = {}
 var _bounds_refresh_scheduled := false
 
 
 static func _display_text(data: Dictionary, key: String, fallback := "") -> String:
 	var value: Variant = data.get(key, fallback)
 	return value.strip_edges() if value is String else ""
+
+
+static func _translate_display(raw: String) -> String:
+	if raw.is_empty():
+		return ""
+	var translated := TranslationServer.translate(raw)
+	if translated != raw:
+		return translated
+	for ctx in [&"deck_zones", &"public_action_feed", &"standard_install"]:
+		var contextual := TranslationServer.translate(raw, ctx)
+		if contextual != raw:
+			return contextual
+	return raw
 
 
 static func authorized_text(data: Dictionary) -> String:
@@ -27,11 +44,11 @@ static func authorized_text(data: Dictionary) -> String:
 	var lines: Array[String] = []
 	var name := _display_text(data, "name")
 	if not name.is_empty():
-		lines.append(TranslationServer.translate(name))
+		lines.append(_translate_display(name))
 	for field in [["费用", "cost"], ["类型", "type"], ["等级", "rank"], ["路线", "route"]]:
 		var value := _display_text(data, str(field[1]))
 		if not value.is_empty():
-			lines.append(TranslationServer.translate("%s：%s") % [TranslationServer.translate(str(field[0])), TranslationServer.translate(value)])
+			lines.append(TranslationServer.translate("%s：%s") % [TranslationServer.translate(str(field[0])), _translate_display(value)])
 	for field in [
 		["用途", "use_case", "purpose"], ["目标", "target", "target_type"],
 		["状态", "legality_state", "action_state"],
@@ -48,14 +65,14 @@ static func authorized_text(data: Dictionary) -> String:
 		if str(field[1]) == "disabled_reason" and not value.is_empty():
 			value = PlayerActionFeedback.display_message(value, false)
 		if not value.is_empty():
-			lines.append(TranslationServer.translate("%s：%s") % [TranslationServer.translate(str(field[0])), TranslationServer.translate(value)])
+			lines.append(TranslationServer.translate("%s：%s") % [TranslationServer.translate(str(field[0])), _translate_display(value)])
 	var effect := _display_text(data, "full_effect")
 	if effect.is_empty():
 		effect = _display_text(data, "effect")
 	if effect.is_empty():
 		effect = _display_text(data, "summary")
 	if not effect.is_empty():
-		lines.append(TranslationServer.translate("效果：%s") % TranslationServer.translate(effect))
+		lines.append(TranslationServer.translate("效果：%s") % _translate_display(effect))
 	return "\n".join(lines)
 
 
@@ -82,6 +99,7 @@ static func refresh_open_for(source: Control, presentation: Dictionary) -> void:
 	var active := active_for(source) as V076ReadableCardDetail
 	if not is_instance_valid(active) or not active.is_visible_in_tree() or active._source_instance_id != source.get_instance_id():
 		return
+	active._last_presentation = presentation.duplicate(true)
 	if is_instance_valid(active._detail_body):
 		# Keep this panel, its focused Control and its ScrollContainer. Godot
 		# clamps the existing offset only if the new content ends sooner.
@@ -142,6 +160,8 @@ static func open_for(
 	panel._source_instance_id = source.get_instance_id()
 	panel._hand_ref = weakref(hand)
 	panel._readable_profile = readable_profile
+	panel._from_keyboard = from_keyboard
+	panel._last_presentation = presentation.duplicate(true)
 	panel.z_index = 100
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.clip_contents = true
@@ -162,14 +182,16 @@ static func open_for(
 	rows.add_child(header)
 	var title := Label.new()
 	title.name = "ReadableCardDetailTitle"
-	title.text = "卡牌详情 · ↑↓滚动" if from_keyboard else "卡牌详情 · 滚轮阅读全文"
+	panel._title_label = title
+	title.text = TranslationServer.translate("卡牌详情 · ↑↓滚动") if from_keyboard else TranslationServer.translate("卡牌详情 · 滚轮阅读全文")
 	title.add_theme_font_size_override("font_size", 13)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 	var close_button := Button.new()
 	close_button.name = "ReadableCardDetailCloseButton"
-	close_button.text = "关闭"
-	close_button.tooltip_text = "关闭详情，继续选择或拖动卡牌（Esc）"
+	panel._close_button = close_button
+	close_button.text = TranslationServer.translate("关闭")
+	close_button.tooltip_text = TranslationServer.translate("关闭详情，继续选择或拖动卡牌（Esc）")
 	close_button.custom_minimum_size = Vector2(54, 22)
 	close_button.add_theme_font_size_override("font_size", 12)
 	if from_keyboard:
@@ -209,6 +231,19 @@ static func open_for(
 		scroll.tooltip_text = "↑↓ 逐行滚动，PgUp / PgDn 翻页，Esc 返回手牌"
 		scroll.grab_focus()
 	return panel
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		if is_instance_valid(_title_label):
+			_title_label.text = TranslationServer.translate("卡牌详情 · ↑↓滚动") if _from_keyboard else TranslationServer.translate("卡牌详情 · 滚轮阅读全文")
+		if is_instance_valid(_close_button):
+			_close_button.text = TranslationServer.translate("关闭")
+			_close_button.tooltip_text = TranslationServer.translate("关闭详情，继续选择或拖动卡牌（Esc）")
+		if is_instance_valid(_keyboard_scroll):
+			_keyboard_scroll.tooltip_text = TranslationServer.translate("↑↓ 逐行滚动，PgUp / PgDn 翻页，Esc 返回手牌")
+		if is_instance_valid(_detail_body) and not _last_presentation.is_empty():
+			_detail_body.text = authorized_text(_last_presentation)
 
 
 func _on_hand_visibility_changed() -> void:

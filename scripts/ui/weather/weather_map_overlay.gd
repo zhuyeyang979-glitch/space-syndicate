@@ -16,6 +16,13 @@ func _ready() -> void:
 	set_motion_mode("off")
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		if not _view_model.is_empty():
+			tooltip_text = _public_weather_tooltip()
+		queue_redraw()
+
+
 func set_overlay_view_model(view_model: Dictionary) -> bool:
 	var validator := OVERLAY_VIEW_MODEL.new()
 	if not validator.validate_view_model(view_model):
@@ -125,7 +132,7 @@ func _draw_region_weather(region: Dictionary, center: Vector2) -> void:
 	if _compact_mode:
 		draw_string(font, center + Vector2(-38.0, radius + 13.0), _phase_label(region["phase"]), HORIZONTAL_ALIGNMENT_CENTER, 76.0, 10, Color("E7EEF2"))
 		return
-	var label := "%s · %s" % [region["display_name"], _phase_label(region["phase"])]
+	var label := "%s · %s" % [tr(str(region["display_name"])), _phase_label(region["phase"])]
 	draw_string(font, center + Vector2(-72.0, radius + 17.0), label, HORIZONTAL_ALIGNMENT_CENTER, 144.0, 12, Color("E7EEF2"))
 	var remaining := _duration_label(region["remaining_us"])
 	draw_string(font, center + Vector2(-54.0, radius + 31.0), remaining, HORIZONTAL_ALIGNMENT_CENTER, 108.0, 11, Color("A9BBC4"))
@@ -137,12 +144,12 @@ func _public_weather_tooltip() -> String:
 		if not (region_variant is Dictionary):
 			continue
 		var region := region_variant as Dictionary
-		lines.append("%s｜%s｜剩余 %s" % [
-			str(region.get("display_name", "天气事件")),
+		lines.append(tr("%s｜%s｜剩余 %s") % [
+			tr(str(region.get("display_name", "天气事件"))),
 			_phase_label(str(region.get("phase", ""))),
 			_duration_label(int(region.get("remaining_us", 0))),
 		])
-	return "；".join(lines)
+	return tr("；").join(lines)
 
 
 func _draw_pattern(pattern_key: String, center: Vector2, radius: float, color: Color) -> void:
@@ -201,11 +208,11 @@ func _position_for(region_index: int, item_index: int, item_count: int) -> Vecto
 
 func _phase_label(phase: String) -> String:
 	match phase:
-		"queued": return "待发布"
-		"forecast": return "预报"
-		"active": return "生效"
-		"fading": return "消退"
-	return "未知"
+		"queued": return tr("待发布")
+		"forecast": return tr("预报")
+		"active": return tr("生效")
+		"fading": return tr("消退")
+	return tr("未知")
 
 
 func _icon_text(icon_key: String) -> String:
@@ -225,4 +232,4 @@ func _duration_label(remaining_us: int) -> String:
 	var seconds := total_seconds % 60
 	if minutes > 0:
 		return "%d:%02d" % [minutes, seconds]
-	return "%d秒" % seconds
+	return tr("%d秒") % seconds

@@ -34,8 +34,8 @@ static func for_authorized_card(card: Dictionary, candidate_enabled: bool) -> Di
 	var ticks_per_minute := 60 * Profile.TICKS_PER_SECOND
 	var production := float(definition.production_numerator) * float(ticks_per_minute) / float(denominator * _quantity_scale)
 	var demand := float(definition.demand_numerator) * float(ticks_per_minute) / float(denominator * _quantity_scale)
-	var short_text := "候选：产 %s／需 %s 单位/分" % [_number(production), _number(demand)]
-	var full_text := "商品经济候选：本级基础生产 %s 单位/分，基础需求 %s 单位/分。\n选择一种用途配置到己方同色工厂或市场；零资产费，占1个普通行动槽。\n这是商品基础速率。设施吞吐、可用容量和撮合需求另计，以本局实际产销为准；入库与搬运不计GDP，实际售出才计GDP。" % [_number(production), _number(demand)]
+	var short_text := TranslationServer.translate("候选：产 %s／需 %s 单位/分") % [_number(production), _number(demand)]
+	var full_text := TranslationServer.translate("商品经济候选：本级基础生产 %s 单位/分，基础需求 %s 单位/分。\n选择一种用途配置到己方同色工厂或市场；零资产费，占1个普通行动槽。\n这是商品基础速率。设施吞吐、可用容量和撮合需求另计，以本局实际产销为准；入库与搬运不计GDP，实际售出才计GDP。") % [_number(production), _number(demand)]
 	return {
 		"short_effect": short_text, "effect": full_text, "full_effect": full_text,
 		"rates_confirmed": true, "profile_id": Profile.PROFILE_ID,
@@ -120,5 +120,5 @@ static func _number(value: float) -> String:
 
 
 static func _unconfirmed() -> Dictionary:
-	var text := "本局商品候选的基础速率待确认，请查看实际生产、库存与售出反馈。"
-	return {"short_effect": "候选：基础速率待确认", "effect": text, "full_effect": text, "rates_confirmed": false}
+	var text := TranslationServer.translate("本局商品候选的基础速率待确认，请查看实际生产、库存与售出反馈。")
+	return {"short_effect": TranslationServer.translate("候选：基础速率待确认"), "effect": text, "full_effect": text, "rates_confirmed": false}

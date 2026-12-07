@@ -6562,3 +6562,86 @@ msgstr "· Damaged %d"
 
 msgid "城市"
 msgstr "City"
+
+# Milestone 33: Flying card proxy, CardUI fallback keywords, merge names, candidate commodity text, WeatherMapOverlay & CardDetail
+msgctxt "deck_zones"
+msgid "区域转移"
+msgstr "Zone transfer"
+
+msgctxt "merge_card_name"
+msgid "%s%s"
+msgstr "%s %s"
+
+msgctxt "card_keyword"
+msgid "固定"
+msgstr "Persistent"
+
+msgctxt "card_keyword"
+msgid "一次"
+msgstr "One-use"
+
+msgid "免门槛"
+msgstr "No gate"
+
+msgid "打出时不需要商品流动。"
+msgstr "No commodity flow required to play."
+
+msgid "一次"
+msgstr "One-use"
+
+msgid "固定技能可重复使用；一次性牌结算后离手。"
+msgstr "Persistent skills can be reused; one-use cards leave your hand after resolving."
+
+msgid "按秒生效或观察，不按回合结算。"
+msgstr "Resolves or observes in real-time seconds rather than turns."
+
+msgid "打出门槛：需要对应商品流动，商品不消耗。"
+msgstr "Play gate: requires matching commodity flow without consuming it."
+
+msgid "流动"
+msgstr "Flow"
+
+msgid "◆怪兽"
+msgstr "◆Monster"
+
+msgid "◎玩家"
+msgstr "◎Player"
+
+msgid "▣区域"
+msgstr "▣Region"
+
+msgid "商品牌"
+msgstr "Goods Card"
+
+msgid "工厂生产或市场销售"
+msgstr "Factory production or market sales"
+
+msgid "在同色工厂生产或同色市场形成需求。"
+msgstr "Produces at a matching factory or creates demand at a matching market."
+
+msgid "预报"
+msgstr "Forecast"
+
+msgid "消退"
+msgstr "Fading"
+
+msgid "天气事件"
+msgstr "Weather Event"
+
+msgid "%s｜%s｜剩余 %s"
+msgstr "%s | %s | %s left"
+
+msgid "；"
+msgstr "; "
+
+msgid "候选：产 %s／需 %s 单位/分"
+msgstr "Preview: Prod %s / Dem %s units/min"
+
+msgid "商品经济候选：本级基础生产 %s 单位/分，基础需求 %s 单位/分。\n选择一种用途配置到己方同色工厂或市场；零资产费，占1个普通行动槽。\n这是商品基础速率。设施吞吐、可用容量和撮合需求另计，以本局实际产销为准；入库与搬运不计GDP，实际售出才计GDP。"
+msgstr "Commodity Economy Preview: Base production %s/min, base demand %s/min at this rank.\nChoose one mode to install in your matching-color factory or market; zero resource cost, uses 1 normal action slot.\nThese are base commodity rates. Facility throughput, available capacity, and matched demand are resolved separately in live play; storage and transit do not count toward GDP—only completed sales do."
+
+msgid "候选：基础速率待确认"
+msgstr "Preview: Base rates pending"
+
+msgid "本局商品候选的基础速率待确认，请查看实际生产、库存与售出反馈。"
+msgstr "Base commodity rates for this match are pending confirmation. Check live production, inventory, and sales feedback."

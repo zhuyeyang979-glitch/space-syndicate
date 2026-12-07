@@ -778,24 +778,27 @@ func _build_card_proxy(card_projection: Dictionary) -> Control:
 		return _build_card_back_proxy()
 	var payload := card_projection.duplicate(true)
 	payload["projection_role"] = "owner_private_animation_proxy"
+	var fallback_transfer := tr("区域转移", &"deck_zones")
 	var presentation := {
-		"name": _card_label(card_projection),
+		"name": _card_label(card_projection, true),
 		"effect": str(card_projection.get(
 			"short_effect",
-			card_projection.get("effect", "权威区域转移")
+			card_projection.get("effect", fallback_transfer)
 		)),
-		"type": str(card_projection.get("card_type", "卡牌")),
+		"type": tr(str(card_projection.get("card_type", "卡牌")), &"deck_zones"),
 		"rank": "L%d" % maxi(1, int(card_projection.get("level", 1))),
 		"cost": str(card_projection.get("cost", "")),
 		"kind": str(card_projection.get("card_kind", "normal_card")),
 		"route": str(card_projection.get("primary_color", "")),
 		"accent": Color("#7ee7c6"),
 		"presentation": "transition_proxy",
-		"summary": str(card_projection.get("short_effect", "区域转移")),
+		"summary": str(card_projection.get("short_effect", fallback_transfer)),
 		"disabled": true,
+		"keywords_authoritative": true,
+		"keywords": [],
 		"illustration_key": str(card_projection.get("illustration_key", "")),
 		"card_frame_key": str(card_projection.get("card_frame_key", "card.frame.standard")),
-		"tooltip": "表现层副本；权威实例未被移动",
+		"tooltip": "",
 	}
 	card.call("configure", payload, presentation, false)
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
