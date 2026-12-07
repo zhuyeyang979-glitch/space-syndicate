@@ -847,6 +847,7 @@ func _ready() -> void:
 	_region_popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	(_region_popup.get_node("Dim") as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	(_region_popup.get_node("Center") as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_install_region_popup_choices_scroll()
 	# The commercial menu is the single New Game entry after the first run.
 	# The inherited header control would reopen setup on an active table.
 	_new_game_button.disabled = true
@@ -1116,6 +1117,56 @@ func _notification(what: int) -> void:
 			_refresh_screen_text_for_language(locale_lang)
 
 
+var _region_popup_choices_scroll: ScrollContainer
+
+
+func _install_region_popup_choices_scroll() -> void:
+	if not is_instance_valid(_region_popup_choices) or is_instance_valid(_region_popup_choices_scroll):
+		return
+	var parent := _region_popup_choices.get_parent()
+	if parent == null:
+		return
+	var idx := _region_popup_choices.get_index()
+	var orig_owner := _region_popup_choices.owner
+	var scroll := ScrollContainer.new()
+	scroll.name = "RegionPopupChoicesScroll"
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.follow_focus = true
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	parent.add_child(scroll)
+	parent.move_child(scroll, idx)
+	parent.remove_child(_region_popup_choices)
+	scroll.add_child(_region_popup_choices)
+	_region_popup_choices.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if orig_owner != null:
+		_region_popup_choices.owner = orig_owner
+	_region_popup_choices_scroll = scroll
+	_region_popup_choices.minimum_size_changed.connect(_fit_region_popup_choices_scroll, CONNECT_DEFERRED)
+	if is_instance_valid(_region_popup):
+		_region_popup.visibility_changed.connect(_fit_region_popup_choices_scroll, CONNECT_DEFERRED)
+	if get_viewport() != null and not get_viewport().size_changed.is_connected(_fit_region_popup_choices_scroll):
+		get_viewport().size_changed.connect(_fit_region_popup_choices_scroll)
+	_fit_region_popup_choices_scroll()
+
+
+func _fit_region_popup_choices_scroll() -> void:
+	if not is_instance_valid(_region_popup_choices_scroll) or not is_instance_valid(_region_popup_choices):
+		return
+	var has_choices := _region_popup_choices.get_child_count() > 0
+	_region_popup_choices_scroll.visible = has_choices
+	if not has_choices:
+		_region_popup_choices_scroll.custom_minimum_size = Vector2.ZERO
+		return
+	var vp_h := get_viewport_rect().size.y
+	if vp_h <= 0.0:
+		vp_h = 800.0
+	var max_scroll_h := clampf(vp_h - 320.0, 140.0, 440.0)
+	var content_h := _region_popup_choices.get_combined_minimum_size().y
+	_region_popup_choices_scroll.custom_minimum_size = Vector2(0.0, minf(content_h + 6.0, max_scroll_h))
+
+
 func _refresh_screen_text_for_language(language: String) -> void:
 	_applied_text_language = language
 	_refresh_public_feed_accessibility()
@@ -1187,6 +1238,24 @@ func _refresh_screen_text_for_language(language: String) -> void:
 				if not meta.is_empty():
 					opt_btn.set_item_text(idx, _metadata_option_label(meta))
 	_update_current_action_panel()
+	if not _selected_card_id.is_empty() and not _selected_card_definition_id.is_empty() and is_instance_valid(_action_status):
+		_action_status.text = tr("已选 %s · 请选择地区目标") % tr(_card_type_label(_selected_card_definition_id))
+	if is_instance_valid(_region_popup) and _region_popup.visible:
+		if _current_action_mode == "commodity_info" and not _selected_commodity_item.is_empty():
+			_render_commodity_action_popup()
+		elif _current_action_mode == "commodity_merge":
+			_region_popup_title.text = tr("免费商品合成 · 选择组合")
+			_region_popup_body.text = tr("合成条件与结果沿用现有商品规则。确认前可检查两张商品；不收费、不占普通行动槽。")
+			_sync_commodity_merge_choices("", _merge_input_blocked(_v076_facility_publication_busy()))
+		elif _current_action_mode == "normal_merge":
+			_region_popup_title.text = tr("普通手牌合成 · 选择组合")
+			_region_popup_body.text = tr("选择要消耗的两张手牌。预览后可在当前行动区确认或取消。")
+			var choose_btn := _region_popup_choices.get_node_or_null("NormalMergePairRow/NormalMergeChooseButton") as Button
+			if is_instance_valid(choose_btn):
+				choose_btn.text = tr("预览所选组合")
+			_sync_normal_merge_menu(_normal_merge_pairs())
+		else:
+			_refresh_facility_choice_copy()
 	if is_instance_valid(_planet_first_layout):
 		_planet_first_layout.call("refresh_panel_language")
 
@@ -5164,9 +5233,28 @@ func _show_local_commodity_result(settlement: Dictionary) -> void:
 			summary.name = "OwnCommodityResult"
 			summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			summary.add_theme_font_size_override("font_size", 18)
+			summary.set_meta(&"own_commodity_result", {
+				"economy": economy.duplicate(true),
+				"own_standing": entry.duplicate(true),
+			})
 			summary.text = text
 			_settlement_standings.add_child(summary)
 		return
+
+
+func _refresh_standard_settlement_copy() -> void:
+	super._refresh_standard_settlement_copy()
+	if not is_instance_valid(_settlement_standings):
+		return
+	var summary := _settlement_standings.get_node_or_null("OwnCommodityResult") as Label
+	if is_instance_valid(summary) and summary.has_meta(&"own_commodity_result"):
+		var meta := summary.get_meta(&"own_commodity_result") as Dictionary
+		var text := _local_commodity_result_copy(
+			meta.get("economy", {}) as Dictionary,
+			meta.get("own_standing", {}) as Dictionary
+		)
+		if not text.is_empty():
+			summary.text = text
 
 
 func _local_commodity_result_copy(economy: Dictionary, own_standing: Dictionary) -> String:
@@ -9936,7 +10024,7 @@ func _commodity_warehouse_status_text(color_id: String) -> String:
 		var ticks_per_minute := float(row.get("ticks_per_minute", 0))
 		if scale <= 0.0 or denominator <= 0.0 or ticks_per_minute <= 0.0:
 			continue
-		lines.append("%s仓库：存货 %.2f/%.2f；入库 %.2f、已售 %.2f\n进/出 %.1f/%.1f 单位/分" % [
+		lines.append(tr("%s仓库：存货 %.2f/%.2f；入库 %.2f、已售 %.2f\n进/出 %.1f/%.1f 单位/分") % [
 			_region_label(str(row.get("region_id", ""))),
 			float(row.get("stock_available_quanta", 0)) / scale,
 			float(row.get("capacity_quanta", 0)) / scale,
@@ -9948,7 +10036,7 @@ func _commodity_warehouse_status_text(color_id: String) -> String:
 		if lines.size() >= 3:
 			break
 	if lines.is_empty():
-		return "本色尚无己方仓库；工厂缓冲满后，无法容纳的产量不会产生。"
+		return tr("本色尚无己方仓库；工厂缓冲满后，无法容纳的产量不会产生。")
 	return "\n".join(lines)
 
 
@@ -10031,32 +10119,35 @@ func _commodity_unavailable_text(mode: String) -> String:
 	if not reason.is_empty():
 		return _commodity_reason_text(reason)
 	if not _goods_installation_enabled():
-		return "本局使用标准规则；商品配置试行只在第一、二教学关开放"
+		return tr("本局使用标准规则；商品配置试行只在第一、二教学关开放")
 	if str(_v075_snapshot.get("phase", "")) != "submission":
-		return "商品配置只能在提交阶段加入行动"
+		return tr("商品配置只能在提交阶段加入行动")
 	if bool(_v075_snapshot.get("submission_locked", false)):
-		return "你已锁定本轮行动，请等待下一轮"
+		return tr("你已锁定本轮行动，请等待下一轮")
 	if bool(_selected_commodity_item.get("locked", false)):
-		return "这张商品已被预留，请先撤回对应行动"
+		return tr("这张商品已被预留，请先撤回对应行动")
 	return tr("需要己方同色工厂作为生产目标", &"standard_install") if mode == "production" else tr("需要己方同色市场作为需求目标", &"standard_install")
 
 
 func _commodity_reason_text(reason: String) -> String:
-	return str({
-		"owned_same_color_factory_required": "需要己方同色工厂作为生产目标",
-		"owned_same_color_market_required": "需要己方同色市场作为需求目标",
+	if reason == "owned_same_color_factory_required":
+		return tr("需要己方同色工厂作为生产目标", &"standard_install")
+	if reason == "owned_same_color_market_required":
+		return tr("需要己方同色市场作为需求目标", &"standard_install")
+	if reason == "commodity_install_committed":
+		return tr("商品配置已生效", &"public_action_feed")
+	return tr(str({
 		"commodity_not_available_this_batch": "这张商品需等到可用批次才能配置或合成",
 		"actor_submission_locked": "你已锁定本轮行动，请等待下一轮",
 		"submission_locked": "你已锁定本轮行动，请等待下一轮",
 		"local_queue_full": "本轮五个普通行动槽已用完；请先撤回一个行动",
-		"commodity_install_committed": "商品配置已生效",
 		"commodity_install_bound_target_changed": "原设施条件已变化，商品已返回库存，本次行动不补回",
 		"commodity_action_ready_for_authority": "正在校验商品配置，尚未确认生效",
 		"commodity_action_pending": "商品配置等待权威结算，尚未确认生效",
 		"merge_card_locked": "合成商品已被预留，请先撤回对应行动",
 		"commodity_merge_source_already_queued": "可合成商品已加入行动队列；请先撤回对应配置",
 		"commodity_already_queued": "这张商品已在行动队列中",
-	}.get(reason, "商品或目标条件已变化，请重新选择"))
+	}.get(reason, "商品或目标条件已变化，请重新选择")))
 
 
 func _commodity_receipt_message(receipt: Dictionary, intent_kind: String) -> String:
@@ -10067,8 +10158,8 @@ func _commodity_receipt_message(receipt: Dictionary, intent_kind: String) -> Str
 		return tr(authored, &"standard_install")
 	if bool(receipt.get("accepted", false)):
 		return (
-			"商品配置已加入本轮行动：零资产费，占1个行动；请锁定后等待结算"
-			if intent_kind == "commodity.queue" else "商品已按现有免费合成规则升级"
+			tr("商品配置已加入本轮行动：零资产费，占1个行动；请锁定后等待结算")
+			if intent_kind == "commodity.queue" else tr("商品已按现有免费合成规则升级")
 		)
 	return _commodity_reason_text(str(receipt.get("reason_code", "")))
 
@@ -10083,16 +10174,16 @@ func _commodity_target_label(option: Dictionary) -> String:
 func _render_commodity_action_popup() -> void:
 	_region_popup.visible = true
 	_region_popup_title.text = tr("安装商品", &"standard_install") if _goods_installation_enabled() else tr("商品库存", &"owned_goods")
-	_region_popup_body.text = (
+	_region_popup_body.text = tr(
 		"[indent]%s商品 · L%d\n生产配置到己方同色工厂；需求配置到己方同色市场。\n"
 		+ "试行费用：零资产，占1个普通行动槽。确认只加入队列，锁定后按普通批次结算。[/indent]"
 	) % [
-		_combat_color_label(str(_selected_commodity_item.get("primary_color", ""))),
+		tr(_combat_color_label(str(_selected_commodity_item.get("primary_color", "")))),
 		int(_selected_commodity_item.get("level", 1)),
 	]
 	var warehouse_status := _commodity_warehouse_status_text(str(_selected_commodity_item.get("primary_color", "")))
 	if not warehouse_status.is_empty():
-		_region_popup_body.text += "\n" + warehouse_status + "\n仓库只缓冲己方同色同区余货；搬运不计GDP，实际售出才计GDP。"
+		_region_popup_body.text += "\n" + warehouse_status + "\n" + tr("仓库只缓冲己方同色同区余货；搬运不计GDP，实际售出才计GDP。")
 	if not _commodity_candidate_enabled():
 		_region_popup_body.text = tr("本局商品可保留或免费合成。工厂和市场未启用商品配置。", &"owned_goods")
 		if _standard_goods_placement_visible():
@@ -10128,7 +10219,7 @@ func _sync_commodity_install_row(index: int, mode: String, options: Array[Dictio
 	var same_mode: bool = previous != null and previous.get_meta("commodity_install_mode", "") == mode
 	var old_menu := previous.get_child(0) as OptionButton if same_mode and previous is HBoxContainer else null
 	var old_choose := previous.get_child(1) as Button if old_menu != null else null
-	var unavailable_text := "%s：%s" % [mode_label, _commodity_unavailable_text(mode)] if options.is_empty() else ""
+	var unavailable_text := tr("%s：%s") % [mode_label, _commodity_unavailable_text(mode)] if options.is_empty() else ""
 	if same_mode and previous is Label and options.is_empty() and (previous as Label).text == unavailable_text:
 		return
 	if old_menu != null and _commodity_install_menu_matches(old_menu, options):
@@ -10258,10 +10349,11 @@ func _sync_commodity_merge_choices(card_id: String, blocked: bool) -> void:
 	var title_index := COMMODITY_INSTALL_MODES.size() if not card_id.is_empty() and _goods_installation_enabled() else 0
 	if _region_popup_choices.get_child_count() == title_index:
 		var title := Label.new()
-		title.text = tr("商品合成", &"owned_goods")
 		if card_id.is_empty():
 			title.set_meta("commodity_merge_popup_title", true)
 		_region_popup_choices.add_child(title)
+	if title_index < _region_popup_choices.get_child_count() and _region_popup_choices.get_child(title_index) is Label:
+		(_region_popup_choices.get_child(title_index) as Label).text = tr("商品合成", &"owned_goods")
 
 	var reason := _commodity_merge_phase_reason()
 	var pairs: Array[Dictionary] = []
@@ -10355,8 +10447,8 @@ func _request_merge() -> void:
 	ReadableCardDetail.close_for(self)
 	_collapse_public_arrangement_for_target_selection()
 	_region_popup.visible = true
-	_region_popup_title.text = "免费商品合成 · 选择组合"
-	_region_popup_body.text = "合成条件与结果沿用现有商品规则。确认前可检查两张商品；不收费、不占普通行动槽。"
+	_region_popup_title.text = tr("免费商品合成 · 选择组合")
+	_region_popup_body.text = tr("合成条件与结果沿用现有商品规则。确认前可检查两张商品；不收费、不占普通行动槽。")
 	_clear_children(_region_popup_choices)
 	_sync_commodity_merge_choices("", _merge_input_blocked(_v076_facility_publication_busy()))
 	_refresh_targets()
@@ -10421,8 +10513,8 @@ func _compact_normal_merge_preview(left: Dictionary, right: Dictionary, result_t
 			_combat_color_label(str(left.get("primary_color", ""))),
 			_card_type_label(str(left.get("definition_id", ""))),
 		]
-		var left_origin := "初始牌" if left.get("origin_class") == V075CardDefinitionRegistry.ORIGIN_STARTER else "标准牌"
-		var right_origin := "初始牌" if right.get("origin_class") == V075CardDefinitionRegistry.ORIGIN_STARTER else "标准牌"
+		var left_origin := tr("初始牌") if left.get("origin_class") == V075CardDefinitionRegistry.ORIGIN_STARTER else tr("标准牌")
+		var right_origin := tr("初始牌") if right.get("origin_class") == V075CardDefinitionRegistry.ORIGIN_STARTER else tr("标准牌")
 		sources = "%s L%d · %s + %s" % [shared_name, int(left.get("level", 1)), left_origin, right_origin]
 		result = result.replace("结果：%s · " % shared_name, "结果：")
 		result = result.replace(" · 打出需", " · 出牌需").replace("点主色资产", "主色资产")
@@ -10448,8 +10540,8 @@ func _request_normal_merge() -> void:
 	if pairs.size() == 1:
 		_pending_confirm_binding = pairs[0]
 	else:
-		_region_popup_title.text = "普通手牌合成 · 选择组合"
-		_region_popup_body.text = "选择要消耗的两张手牌。预览后可在当前行动区确认或取消。"
+		_region_popup_title.text = tr("普通手牌合成 · 选择组合")
+		_region_popup_body.text = tr("选择要消耗的两张手牌。预览后可在当前行动区确认或取消。")
 		_clear_children(_region_popup_choices)
 		var row := HBoxContainer.new()
 		row.name = "NormalMergePairRow"
@@ -10463,7 +10555,7 @@ func _request_normal_merge() -> void:
 		var choose := Button.new()
 		choose.name = "NormalMergeChooseButton"
 		choose.custom_minimum_size = Vector2(118.0, 42.0)
-		choose.text = "预览所选组合"
+		choose.text = tr("预览所选组合")
 		choose.pressed.connect(_choose_normal_merge_pair.bind(menu))
 		menu.item_selected.connect(func(index: int) -> void:
 			choose.disabled = index <= 0 or _merge_input_blocked(_v076_facility_publication_busy())
@@ -10492,7 +10584,7 @@ func _sync_normal_merge_menu(pairs: Array[Dictionary]) -> void:
 	if not matches:
 		menu.get_popup().hide()
 		menu.clear()
-		menu.add_item("请选择合成组合")
+		menu.add_item(tr("请选择合成组合"))
 		for pair in pairs:
 			menu.add_item(_normal_merge_pair_label(pair))
 			menu.set_item_metadata(menu.item_count - 1, pair)

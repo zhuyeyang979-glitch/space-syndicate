@@ -55,6 +55,9 @@ var _last_projection_revision := -1
 var _last_added_label := "等待取得卡牌"
 var _last_added_name := ""
 var _last_added_route := ""
+var _last_added_verb_key := ""
+var _last_added_destination := ""
+var _last_added_card_projection: Dictionary = {}
 var _acquire_animation_count := 0
 var _shuffle_animation_count := 0
 var _draw_animation_count := 0
@@ -81,6 +84,11 @@ func _ready() -> void:
 	_fit_dock_width()
 	_recent_event.resized.connect(_refresh_labels)
 	_refresh_labels()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_refresh_labels()
 
 
 func _fit_dock_width() -> void:
@@ -126,6 +134,9 @@ func reset_for_new_game() -> void:
 	_last_added_label = "等待取得卡牌"
 	_last_added_name = ""
 	_last_added_route = ""
+	_last_added_verb_key = ""
+	_last_added_destination = ""
+	_last_added_card_projection = {}
 	_acquire_animation_count = 0
 	_shuffle_animation_count = 0
 	_draw_animation_count = 0
@@ -208,17 +219,16 @@ func consume_acquisition_receipt(
 		return {"accepted": false, "reason_code": "acquisition_target_rect_missing"}
 	_target_zone_parity_count += 1
 	_acquire_animation_count += 1
-	var verb := tr("取得", &"deck_zones")
+	var verb_key := "取得"
 	var track_lineage: bool = valid_private_receipt and receipt.get("source_zone") == "track" and not str(receipt.get("source_track_instance_id", "")).is_empty()
 	var kind := str(receipt.get("card_kind", ""))
 	if destination == "discard" and ((valid_application_receipt and kind == "normal_card") or (track_lineage and kind in ["", "normal_card"])):
-		verb = tr("购入", &"deck_zones")
+		verb_key = "购入"
 	elif destination == "commodity_inventory" and ((valid_application_receipt and kind == "commodity_card") or (track_lineage and kind in ["", "commodity_card"])):
-		verb = tr("领取", &"deck_zones")
-	var zone := tr(_zone_label(destination), &"deck_zones")
-	_last_added_name = _card_label(card_projection, true)
-	_last_added_route = tr("%s → %s", &"deck_zones") % [verb, zone]
-	_last_added_label = tr("%s %s → %s", &"deck_zones") % [verb, _last_added_name, zone]
+		verb_key = "领取"
+	_last_added_verb_key = verb_key
+	_last_added_destination = destination
+	_last_added_card_projection = card_projection.duplicate(true)
 	_refresh_labels()
 	call_deferred(
 		"_run_card_motion",
@@ -820,6 +830,12 @@ func _refresh_labels() -> void:
 		_discard_count.text = tr("弃牌堆 %d", &"deck_zones") % int(_last_projection.get("discard_count", 0))
 	if not is_instance_valid(_recent_event) or not is_instance_valid(_shuffle_status):
 		return
+	if not _last_added_verb_key.is_empty() and not _last_added_card_projection.is_empty():
+		var verb := tr(_last_added_verb_key, &"deck_zones")
+		var zone := tr(_zone_label(_last_added_destination), &"deck_zones")
+		_last_added_name = _card_label(_last_added_card_projection, true)
+		_last_added_route = tr("%s → %s", &"deck_zones") % [verb, zone]
+		_last_added_label = tr("%s %s → %s", &"deck_zones") % [verb, _last_added_name, zone]
 	var shuffle := tr("洗牌中", &"deck_zones") if "DECK_SHUFFLE" in _active_animations.values() else tr("牌库就绪", &"deck_zones")
 	var message := tr("等待取得卡牌", &"deck_zones") if _last_added_name.is_empty() else _last_added_label
 	var font := _recent_event.get_theme_font("font")
