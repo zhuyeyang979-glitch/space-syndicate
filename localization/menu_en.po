@@ -6904,3 +6904,6 @@ msgstr "Bound target"
 
 msgid "✦ %s · 可部署 %d 个地区（拖牌或点击星球放置）"
 msgstr "✦ %s · %d legal regions (drag or click globe)"
+
+msgid "区域 %02d"
+msgstr "Region %02d"

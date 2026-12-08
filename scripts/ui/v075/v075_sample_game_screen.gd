@@ -1139,6 +1139,7 @@ func _notification(what: int) -> void:
 		var locale_lang := "zh-Hans" if TranslationServer.get_locale().begins_with("zh") else "en"
 		if locale_lang != _applied_text_language:
 			_refresh_screen_text_for_language(locale_lang)
+		_refresh_scenario_preset_styles()
 
 
 var _region_popup_choices_scroll: ScrollContainer
@@ -8192,6 +8193,9 @@ func _apply_tactical_scenario_preset(preset_id: String) -> void:
 
 
 func _refresh_scenario_preset_styles() -> void:
+	var hdr := find_child("ScenarioPresetHeader", true, false) as Label
+	if is_instance_valid(hdr):
+		hdr.text = tr("快捷星图剧本（一键配置参数）")
 	for spec_v in TACTICAL_SCENARIO_PRESETS:
 		var spec := spec_v as Dictionary
 		var pid := str(spec["id"])
@@ -16640,6 +16644,11 @@ func _on_batch_lock_cta_pressed() -> void:
 func _sync_batch_lock_cta_and_stepper() -> void:
 	var phase := str(_v075_snapshot.get("phase", _snapshot.get("phase", "idle")))
 	var sub_locked := bool(_v075_snapshot.get("submission_locked", _snapshot.get("submission_locked", false)))
+	if (phase != "submission" or sub_locked) and is_instance_valid(_planet_board):
+		if _planet_board.has_method("clear_hover_card_legal_preview"):
+			_planet_board.call("clear_hover_card_legal_preview")
+		if _planet_board.has_method("clear_queue_preview_target"):
+			_planet_board.call("clear_queue_preview_target")
 	var own_queued := _own_queued_action_count()
 	var can_maint := phase == "maintenance" and is_instance_valid(_finish_button) and not _finish_button.disabled
 	if is_instance_valid(_lock_button):
