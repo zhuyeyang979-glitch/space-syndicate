@@ -17,6 +17,9 @@ const ResponsiveTableLayout := preload(
 const UILayoutCollisionAudit := preload(
 	"res://scripts/ui/v073/v073_ui_layout_collision_audit_v1.gd"
 )
+const PlayerIdentityVisuals := preload(
+	"res://scripts/ui/v076/v076_player_identity_visuals.gd"
+)
 const COLORS := ["life", "energy", "industry", "technology", "commerce", "shipping"]
 const COLOR_LABELS := {
 	"life": "生命",
@@ -800,32 +803,60 @@ func _refresh_roster() -> void:
 		roster_margin.add_theme_constant_override("margin_bottom", 38 if (short_720 and roster.size() > 4) else 7)
 	var seat_height := 30 if tight_laptop else (44 if (str(_layout_profile.get("mode", "")) == ResponsiveTableLayout.COMPACT_DESKTOP or viewport_h <= 840.0) else 54)
 	_roster_grid.add_theme_constant_override("v_separation", 2 if tight_laptop else 4)
-	for row_variant in roster:
-		var row := row_variant as Dictionary
+	for seat_pos in range(roster.size()):
+		var row := roster[seat_pos] as Dictionary
+		var seat_idx := int(row.get("public_order_index", seat_pos))
+		var seat_vis := PlayerIdentityVisuals.seat_visual(seat_idx)
+		var seat_col := seat_vis.get("color", Color("#49c9b5")) as Color
+		var is_local := bool(row.get("is_local_player", false))
 		var panel := PanelContainer.new()
 		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		panel.custom_minimum_size = Vector2(92, seat_height)
+		panel.custom_minimum_size = Vector2(96, seat_height)
+		panel.set_meta("seat_color_hex", str(seat_vis.get("color_hex", "")))
+		panel.set_meta("seat_emblem", str(seat_vis.get("emblem", "")))
+		panel.set_meta("is_local_player", is_local)
 		var style := StyleBoxFlat.new()
-		style.bg_color = Color("#172236")
-		style.border_color = Color("#49c9b5") 			if bool(row.get("is_local_player", false)) 			else Color("#53647e")
-		style.set_border_width_all(1)
-		style.set_corner_radius_all(4)
-		if tight_laptop:
-			style.content_margin_top = 1.0
-			style.content_margin_bottom = 1.0
-			style.content_margin_left = 4.0
-			style.content_margin_right = 4.0
+		style.bg_color = Color("#0f1c30").lerp(seat_col, 0.16 if is_local else 0.08)
+		style.border_color = seat_col
+		style.set_border_width_all(2 if is_local else 1)
+		style.set_corner_radius_all(6)
+		style.content_margin_top = 1.0 if tight_laptop else 3.0
+		style.content_margin_bottom = 1.0 if tight_laptop else 3.0
+		style.content_margin_left = 5.0
+		style.content_margin_right = 5.0
 		panel.add_theme_stylebox_override("panel", style)
+		var hbox := HBoxContainer.new()
+		hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+		hbox.add_theme_constant_override("separation", 5)
+		panel.add_child(hbox)
+		if is_local:
+			var av := TextureRect.new()
+			av.name = "RosterLocalAvatar"
+			av.custom_minimum_size = Vector2(22.0, 22.0) if tight_laptop else Vector2(30.0, 30.0)
+			av.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			av.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			av.texture = PlayerIdentityVisuals.local_avatar_texture()
+			hbox.add_child(av)
+		var emblem_badge := Control.new()
+		emblem_badge.name = "SeatEmblemBadge"
+		emblem_badge.custom_minimum_size = Vector2(18.0, 18.0)
+		emblem_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		emblem_badge.draw.connect(func() -> void:
+			PlayerIdentityVisuals.draw_emblem_badge(emblem_badge, emblem_badge.size * 0.5, 7.2, seat_vis)
+		)
+		hbox.add_child(emblem_badge)
 		var label := Label.new()
-		var role := "AI" if bool(row.get("is_ai", false)) else tr("本席", &"player_roster")
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var role := "AI" if bool(row.get("is_ai", false)) else tr("我", &"player_roster")
 		var detail := tr("%s · 设施 %d", &"player_roster") % [role, int(row.get("facility_count", 0))]
 		label.text = "%s\n%s" % [_standard_roster_display_alias(row), detail]
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		label.add_theme_font_size_override("font_size", 10 if tight_laptop else 11)
+		label.add_theme_color_override("font_color", Color("#fef3c7") if is_local else Color("#e2e8f0"))
 		if tight_laptop:
 			label.add_theme_constant_override("line_spacing", -1)
-		panel.add_child(label)
+		hbox.add_child(label)
 		_roster_grid.add_child(panel)
 	if _settlement_overlay.visible and not _last_settlement_id.is_empty():
 		_refresh_standard_settlement_copy()

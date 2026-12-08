@@ -49,11 +49,13 @@ func _test_cash_authority() -> void:
 	var cash: Variant = _new_original_cash_participant("player.quote.unit")
 	var checkpoint: Dictionary = cash.capture_checkpoint_v1()
 	var quote: Dictionary = cash.normal_card_cash_quote_v1()
-	_expect(int(quote.get("cash_price", -1)) == 1 and int(quote.get("credits_remaining", -1)) == 24, "quote_exposes_existing_one_cash_price_and_own_credits")
+	var unit_price: int = int(quote.get("cash_price", -1))
+	_expect(unit_price > 0 and int(quote.get("credits_remaining", -1)) == 24, "quote_exposes_authoritative_cash_price_and_own_credits")
 	_expect(bool(quote.get("credits_affordable", false)) and str(quote.get("acquisition_route", "")) == "personal_discard", "quote_is_cash_affordable_and_states_discard_route")
 	quote["cash_price"] = 99
-	_expect(int(cash.normal_card_cash_quote_v1().get("cash_price", -1)) == 1 and cash.normal_card_cash_quote_v1() == cash.normal_card_cash_quote_v1() and cash.capture_checkpoint_v1() == checkpoint, "repeated_quote_and_consumer_mutation_leave_authority_checkpoint_unchanged")
-	for index in range(24):
+	_expect(int(cash.normal_card_cash_quote_v1().get("cash_price", -1)) == unit_price and cash.normal_card_cash_quote_v1() == cash.normal_card_cash_quote_v1() and cash.capture_checkpoint_v1() == checkpoint, "repeated_quote_and_consumer_mutation_leave_authority_checkpoint_unchanged")
+	var affordable_buys: int = 24 / maxi(1, unit_price)
+	for index in range(affordable_buys):
 		var before: Dictionary = cash.capture_checkpoint_v1()
 		var live_quote: Dictionary = cash.normal_card_cash_quote_v1()
 		var prepared: Dictionary = cash.prepare_acquisition_v1({"participant_role": "cash", "transaction_id": "quote.unit.%d" % index})
@@ -67,7 +69,7 @@ func _test_cash_authority() -> void:
 		var repeated: Dictionary = cash.commit_prepared_acquisition_v1(reservation_id, {"receipt_fingerprint": "quote.unit.track.%d" % index})
 		_expect(repeated == committed and cash.capture_checkpoint_v1() == after, "commit_%d_replay_is_exact_once" % index)
 	var empty_quote: Dictionary = cash.normal_card_cash_quote_v1()
-	_expect(int(empty_quote.get("credits_remaining", -1)) == 0 and not bool(empty_quote.get("credits_affordable", true)), "exhausted_cash_quote_reports_unaffordable")
+	_expect(int(empty_quote.get("credits_remaining", -1)) == (24 % maxi(1, unit_price)) and not bool(empty_quote.get("credits_affordable", true)), "exhausted_cash_quote_reports_unaffordable")
 	_expect(str(empty_quote.get("disabled_text", "")).contains("现金不足") and str(empty_quote.get("disabled_reason", "")) == "fixed_purchase_credit_unavailable", "cash_disabled_reason_has_specific_player_text")
 	var rejected: Dictionary = cash.prepare_acquisition_v1({"participant_role": "cash", "transaction_id": "quote.unit.empty"})
 	_expect(not bool(rejected.get("accepted", true)) and str(rejected.get("reason_code", "")) == str(empty_quote.get("disabled_reason", "")), "existing_prepare_rejection_matches_quote_without_new_fee_semantics")
@@ -111,21 +113,22 @@ func _test_private_display_contract() -> void:
 	_test_track_cash_heading(owner, screen, snapshot, viewer_id, rival_id)
 	_test_offer_inspection_copy(screen, snapshot)
 	var local_quote := screen.call("_own_track_cash_quote", normal) as Dictionary
-	_expect(int(local_quote.get("cash_price", -1)) == 1 and int(normal.get("primary_asset_cost", -1)) == 5, "cash_purchase_price_is_not_the_five_asset_play_cost")
-	_expect(str(screen.call("_own_track_purchase_cost_text", local_quote)) == "现金 1（余款 24）", "affordable_quote_keeps_concise_authoritative_price_and_current_cash")
+	var price_v: int = int(local_quote.get("cash_price", -1))
+	_expect(price_v > 0 and price_v != int(normal.get("primary_asset_cost", -1)) and int(normal.get("primary_asset_cost", -1)) == 5, "cash_purchase_price_is_not_the_five_asset_play_cost")
+	_expect(str(screen.call("_own_track_purchase_cost_text", local_quote)) == screen.tr("现金 %d（余款 %d）", &"supply_action") % [price_v, 24], "affordable_quote_keeps_concise_authoritative_price_and_current_cash")
 	var exact_cash_quote := local_quote.duplicate(true)
-	exact_cash_quote["credits_remaining"] = int(exact_cash_quote.get("cash_price", 0))
+	exact_cash_quote["credits_remaining"] = price_v
 	exact_cash_quote["credits_affordable"] = true
-	_expect(str(screen.call("_own_track_purchase_cost_text", exact_cash_quote)) == "现金 1（余款 1）", "exact_cash_quote_has_no_false_shortfall")
+	_expect(str(screen.call("_own_track_purchase_cost_text", exact_cash_quote)) == screen.tr("现金 %d（余款 %d）", &"supply_action") % [price_v, price_v], "exact_cash_quote_has_no_false_shortfall")
 	var surplus_cash_quote := local_quote.duplicate(true)
-	surplus_cash_quote["credits_remaining"] = int(surplus_cash_quote.get("cash_price", 0)) + 9
+	surplus_cash_quote["credits_remaining"] = price_v + 9
 	surplus_cash_quote["credits_affordable"] = true
-	_expect(str(screen.call("_own_track_purchase_cost_text", surplus_cash_quote)) == "现金 1（余款 10）", "surplus_cash_quote_has_no_false_shortfall")
+	_expect(str(screen.call("_own_track_purchase_cost_text", surplus_cash_quote)) == screen.tr("现金 %d（余款 %d）", &"supply_action") % [price_v, price_v + 9], "surplus_cash_quote_has_no_false_shortfall")
 	var refreshed_failed_quote := local_quote.duplicate(true)
 	refreshed_failed_quote["cash_price"] = 4
 	refreshed_failed_quote["credits_remaining"] = 1
 	refreshed_failed_quote["credits_affordable"] = false
-	_expect(str(screen.call("_own_track_purchase_cost_text", refreshed_failed_quote)) == "需要¥4｜现有¥1｜还差¥3", "refreshed_failed_quote_recomputes_exact_shortfall_from_new_authoritative_fields")
+	_expect(str(screen.call("_own_track_purchase_cost_text", refreshed_failed_quote)) == screen.tr("需要¥%d｜现有¥%d｜还差¥%d", &"supply_action") % [4, 1, 3], "refreshed_failed_quote_recomputes_exact_shortfall_from_new_authoritative_fields")
 	_expect((screen.call("_own_track_cash_quote", {"instance_id": "rival.normal", "card_kind": "normal_card"}) as Dictionary).is_empty(), "screen_rejects_quote_lookup_for_non_own_source")
 	var original_track := (snapshot.get("unified_track", {}) as Dictionary).duplicate(true)
 	var compatible := screen.call("_parent_compatibility_snapshot", snapshot) as Dictionary
@@ -135,13 +138,13 @@ func _test_private_display_contract() -> void:
 	_expect((display_normal.get("normal_card_cash_quote", {}) as Dictionary) == local_quote and not (display_items[1] as Dictionary).has("normal_card_cash_quote"), "retained_card_renderer_receives_own_normal_quote_without_commodity_cash_fee")
 	_expect((snapshot.get("unified_track", {}) as Dictionary) == original_track and not display_track.has("projection_fingerprint") and str(display_track.get("presentation_source_projection_fingerprint", "")) == "untouched.core.seal", "display_copy_is_not_presented_as_a_new_signed_core_projection")
 	(display_normal.get("normal_card_cash_quote", {}) as Dictionary)["cash_price"] = 777
-	_expect(int(((sidecar.get("quotes_by_source_id", {}) as Dictionary).get("own.normal", {}) as Dictionary).get("cash_price", -1)) == 1 and (snapshot.get("unified_track", {}) as Dictionary) == original_track, "renderer_quote_mutation_cannot_change_owner_or_canonical_projection")
+	_expect(int(((sidecar.get("quotes_by_source_id", {}) as Dictionary).get("own.normal", {}) as Dictionary).get("cash_price", -1)) == price_v and (snapshot.get("unified_track", {}) as Dictionary) == original_track, "renderer_quote_mutation_cannot_change_owner_or_canonical_projection")
 	var button := TrackButton.new()
 	var display_payload := normal.duplicate(true)
 	display_payload["normal_card_cash_quote"] = local_quote
 	button.configure(display_payload, "蓝锋骑士", "5 生命资产", null, Color.WHITE, "L4")
-	_expect((button.get("_meta") as Label).text == _expected_stock_copy("现金 1 · 弃牌堆", "1 cash · Discard") and not (button.get("_meta") as Label).text.contains("5 生命资产"), "actual_track_button_face_uses_cash_price_from_own_payload")
-	_expect(button.tooltip_text.contains(_expected_stock_copy("购买费用：现金 1（余款 24）。", "Price: 1 cash. Current balance: 24.")) and button.tooltip_text.contains(_expected_stock_copy("先进入弃牌堆，之后洗牌抽回", "Goes to your discard pile. Draw it after reshuffling.")) and button.tooltip_text.contains(_expected_stock_copy("打出资产费另计", "Its play cost is separate.")), "track_tooltip_makes_price_and_dbg_acquisition_route_readable")
+	_expect((button.get("_meta") as Label).text == _expected_stock_copy("现金 %d · 弃牌堆" % price_v, "%d cash · Discard" % price_v) and not (button.get("_meta") as Label).text.contains("5 生命资产"), "actual_track_button_face_uses_cash_price_from_own_payload")
+	_expect(button.tooltip_text.contains(_expected_stock_copy("购买费用：现金 %d（余款 24）。" % price_v, "Price: %d cash. Current balance: 24." % price_v)) and button.tooltip_text.contains(_expected_stock_copy("先进入弃牌堆，之后洗牌抽回", "Goes to your discard pile. Draw it after reshuffling.")) and button.tooltip_text.contains(_expected_stock_copy("打出资产费另计", "Its play cost is separate.")), "track_tooltip_makes_price_and_dbg_acquisition_route_readable")
 	var exhausted: Dictionary = cash.capture_checkpoint_v1()
 	exhausted["credits"] = 0
 	cash.rollback_v1(exhausted) # Explicit fixture only; no production/gameplay grant.
@@ -151,9 +154,9 @@ func _test_private_display_contract() -> void:
 	display_payload["normal_card_cash_quote"] = screen.call("_own_track_cash_quote", normal)
 	var exhausted_quote := display_payload.get("normal_card_cash_quote", {}) as Dictionary
 	var exact_shortfall_text := str(screen.call("_own_track_purchase_cost_text", exhausted_quote))
-	_expect(exact_shortfall_text == "需要¥1｜现有¥0｜还差¥1", "exhausted_quote_formats_exact_needed_current_and_shortfall")
+	_expect(exact_shortfall_text == screen.tr("需要¥%d｜现有¥%d｜还差¥%d", &"supply_action") % [price_v, 0, price_v], "exhausted_quote_formats_exact_needed_current_and_shortfall")
 	button.configure(display_payload, "蓝锋骑士", "", null, Color.WHITE, "L4")
-	_expect(button.tooltip_text.contains(_expected_stock_copy("现金不足，暂时不能购买普通牌。", "You need more cash to buy this card.")) and (button.get("_meta") as Label).text == _expected_stock_copy("现金 1 · 现金不足", "1 cash · Low cash") and str(button.get_meta("human_claimability_label", "")) == "不可取得", "retained_card_refresh_shows_specific_cash_disabled_feedback")
+	_expect(button.tooltip_text.contains(_expected_stock_copy("现金不足，暂时不能购买普通牌。", "You need more cash to buy this card.")) and (button.get("_meta") as Label).text == _expected_stock_copy("现金 %d · 现金不足" % price_v, "%d cash · Low cash" % price_v) and str(button.get_meta("human_claimability_label", "")) == "不可取得", "retained_card_refresh_shows_specific_cash_disabled_feedback")
 	_check_legacy_supply_copy(display_payload, local_quote)
 	var action_details := screen.get("_current_action_details") as Label
 	var action_reason := screen.get("_current_action_reason") as Label
@@ -220,8 +223,9 @@ func _check_legacy_supply_copy(display: Dictionary, local_quote: Dictionary) -> 
 	quote.erase("credits_remaining")
 	quote.erase("acquisition_route")
 	copy["normal_card_cash_quote"] = quote
+	var legacy_price := int(quote.get("cash_price", 10))
 	button.configure(copy, "蓝锋骑士", "5 生命资产", null, Color.WHITE, "L4")
-	_expect((button.get("_meta") as Label).text == _expected_stock_copy("现金 1 · 弃牌堆", "1 cash · Discard") and button.tooltip_text.contains(_expected_stock_copy("购买费用：现金 1。", "Price: 1 cash.")) and not button.tooltip_text.contains(_expected_stock_copy("余款", "balance:")), "legacy_known_price_omits_missing_balance")
+	_expect((button.get("_meta") as Label).text == _expected_stock_copy("现金 %d · 弃牌堆" % legacy_price, "%d cash · Discard" % legacy_price) and button.tooltip_text.contains(_expected_stock_copy("购买费用：现金 %d。" % legacy_price, "Price: %d cash." % legacy_price)) and not button.tooltip_text.contains(_expected_stock_copy("余款", "balance:")), "legacy_known_price_omits_missing_balance")
 	_expect((button.get("_badge") as Label).text == "L4", "nonrail_configure_keeps_callers_badge")
 	for incomplete in [{}, {"schema_version":"v076.normal_card_cash_quote.v1"}, {"schema_version":"v076.normal_card_cash_quote.v1","cash_price":"1"}, {"schema_version":"v076.normal_card_cash_quote.v1","cash_price":-1}]:
 		copy["normal_card_cash_quote"] = incomplete
@@ -322,7 +326,8 @@ func _test_offer_inspection_copy(screen: Control, snapshot: Dictionary) -> void:
 	var inspect := func(id: String) -> Dictionary:
 		return screen.call("_planet_first_supply_detail_data", {"instance_id": id})
 	var column: Dictionary = inspect.call(str(normal.instance_id))
-	var cost := _expected_stock_copy("购买：1 现金\n打出所需生命资产：5", "Buy: 1 cash\nPlay cost in Life assets: 5")
+	var offer_price := int(source.v076_own_track_purchase_quotes.quotes_by_source_id[normal.instance_id].get("cash_price", 10))
+	var cost := _expected_stock_copy("购买：%d 现金\n打出所需生命资产：5" % offer_price, "Buy: %d cash\nPlay cost in Life assets: 5" % offer_price)
 	_expect(column.get("cost") == cost and column.get("name") == _expected_stock_copy("蓝锋骑士", "Blue Edge Knight"), "authorized offer separates the one cash price from five life assets")
 	_expect(column.get("use_case") == _expected_stock_copy("购买后进入弃牌堆；洗牌并抽到手中后才可打出。", "Goes to your discard pile. You can play it after a reshuffle draws it into your hand."), "ordinary purchase cannot promise an immediate draw")
 	var quote: Dictionary = source.v076_own_track_purchase_quotes.quotes_by_source_id[normal.instance_id]

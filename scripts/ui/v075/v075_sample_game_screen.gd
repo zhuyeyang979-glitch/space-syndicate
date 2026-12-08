@@ -13,6 +13,10 @@ var _cash_pulse_tween: Tween
 var _shown_region_commodity_gdp_cents: int = -1
 var _shown_standard_trade_price_revision: int = -1
 var _planet_first_layout: Node
+var _local_avatar_dock_panel: PanelContainer = null
+var _local_avatar_dock_badge: Label = null
+var _local_avatar_dock_emblem: Control = null
+var _local_avatar_seat_index := 0
 var _vertical_supply_layout: Node
 var _planet_focus_zoom: Node
 
@@ -748,6 +752,10 @@ func _ready() -> void:
 				"responsive_minimum_resolved",
 				Callable(self, "_on_combat_surface_minimum_resolved")
 			)
+		if _combat_surface.has_signal("combat_flank_occupancy_changed"):
+			var flank_cb := Callable(self, "_on_combat_flank_occupancy_changed")
+			if not _combat_surface.is_connected("combat_flank_occupancy_changed", flank_cb):
+				_combat_surface.connect("combat_flank_occupancy_changed", flank_cb)
 		if _combat_surface.has_signal(
 			"combat_observatory_animation_finished"
 		):
@@ -838,6 +846,8 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_layout_bottom_countdown)
 	_header_utility_spacer.item_rect_changed.connect(_layout_bottom_countdown)
 	super._ready()
+	_connect_planet_board_tabletop_signals()
+	_ensure_local_commander_avatar_dock()
 	get_viewport().gui_focus_changed.connect(_on_withdraw_focus_changed)
 	for overlay: Control in [_start_overlay, _region_popup, _settlement_overlay, _questionnaire.get_node("%QuestionnaireRoot")]:
 		overlay.visibility_changed.connect(_sync_hand_keyboard_access)
@@ -2480,6 +2490,8 @@ func _sync_bottom_countdown(delta: float = 0.0) -> void:
 		"bar_tooltip": tr("进度条越短，剩余提交时间越少。", &"phase_clock"),
 		"accent": Color("#f6d365") if paused else Color("#7ee7c6"),
 	})
+	if is_instance_valid(_planet_board) and _planet_board.has_method("is_fullscreen_open") and bool(_planet_board.call("is_fullscreen_open")):
+		_sync_fullscreen_planet_operations()
 
 
 func bind_application_flow(
@@ -8242,9 +8254,15 @@ func _refresh_standard_supply_copy() -> void:
 	_track_meta.tooltip_text = "\n".join(lines)
 
 
+func _is_player_table_active() -> bool:
+	return is_instance_valid(_planet_first_layout) and _planet_first_layout.has_method("is_player_table_active") and bool(_planet_first_layout.call("is_player_table_active"))
+
+
 func _apply_planet_first_card_readability(enabled: bool) -> void:
 	# Only this viewer's existing hand/commodity faces enter the profile.
+	# In the live player table, hand cards & commodity thumbnails default to image-first.
 	# Anonymous public backs keep their separate renderer and data path.
+	var image_first := enabled and _is_player_table_active()
 	for rail in [_hand_rail, _commodity_hand_preview_rail]:
 		if not is_instance_valid(rail):
 			continue
@@ -8252,8 +8270,12 @@ func _apply_planet_first_card_readability(enabled: bool) -> void:
 			if not child is V075InteractiveCardFace:
 				continue
 			var face := child.get_node_or_null("CardFace") as Control
-			if is_instance_valid(face) and face.has_method("set_readable_profile"):
-				face.call("set_readable_profile", enabled)
+			if is_instance_valid(face):
+				if face.has_method("set_image_first_mode"):
+					face.call("set_image_first_mode", image_first)
+				if face.has_method("set_readable_profile"):
+					face.call("set_readable_profile", enabled)
+	_refresh_local_commander_avatar_dock()
 
 
 func _bind_supply_details() -> void:
@@ -11274,6 +11296,7 @@ func _refresh_central_public_action_arrangement() -> void:
 				"handoff_sequence": int(runtime_projection.get("handoff_sequence", 0)),
 			}
 		)
+		_sync_queued_actions_side_rail(projected_entries, projection_phase)
 		return
 	var entries: Array = []
 	var seen_ids: Dictionary = {}
@@ -13603,7 +13626,12 @@ func _on_track_card_activated(payload: Dictionary) -> void:
 		_current_action_confirm_button.disabled = true
 		super._on_track_card_activated(_selected_track_item)
 	elif str(_selected_track_item.get("card_kind", "")) == "normal_card":
-		_confirm_current_action()
+		# In the live player table, always show actual paid amount & explicit Confirm Buy button before spending cash.
+		if _is_player_table_active():
+			_pending_track_event = {"staged_source_id": str(_selected_track_item.get("instance_id", ""))}
+			_update_current_action_panel()
+		else:
+			_confirm_current_action()
 
 
 func _handle_region_selection(
@@ -14655,7 +14683,7 @@ func _update_current_action_panel() -> void:
 		return
 	_current_action_details.tooltip_text = ""
 	_current_action_details_scroll.tooltip_text = _current_action_details_scroll_help
-	_current_action_confirm_button.visible = _current_action_mode != "purchase"
+	_current_action_confirm_button.visible = (_current_action_mode != "purchase") or _is_player_table_active()
 	_current_action_cancel_button.disabled = _v076_buffered_action_context_by_intent.is_empty() and (
 		_current_action_mode == "idle" or _action_submission_pending
 	)
@@ -14695,18 +14723,37 @@ func _update_current_action_panel() -> void:
 				)
 			_current_action_title.text = _visible_supply_title(item)
 			var destination := tr("放入商品库存", &"supply_action") if kind == "commodity_card" else tr("放入弃牌堆，洗牌后可抽到。", &"supply_action")
+			var paid_price := int(quote.get("cash_price", 0)) if not quote.is_empty() else 0
+			var cur_credits := int(quote.get("credits_remaining", 0)) if not quote.is_empty() else 0
+			if _is_player_table_active() and kind != "commodity_card" and not quote.is_empty():
+				var after_credits := cur_credits - paid_price
+				if claimable:
+					purchase_cost_text = tr("实付金额：¥%d（当前 ¥%d → 购后 ¥%d）", &"supply_action") % [paid_price, cur_credits, after_credits]
+				else:
+					purchase_cost_text = tr("实付金额：¥%d｜当前 ¥%d｜还差 ¥%d", &"supply_action") % [paid_price, cur_credits, maxi(0, paid_price - cur_credits)]
 			_current_action_details.text = purchase_cost_text + "\n" + destination
 			var rejection_text := _purchase_rejection_text(rejection_reason)
 			if rejection_reason == "fixed_purchase_credit_unavailable" and not quote.is_empty():
 				rejection_text = _own_track_purchase_cost_text(quote)
+			var ready_purchase_hint := (
+				tr("确认前请核对实付金额；可点击右侧确认购买，或取消。", &"supply_action")
+				if (_is_player_table_active() and kind != "commodity_card")
+				else tr("单击牌面取得", &"supply_action")
+			)
 			_current_action_reason.text = (
-				tr("正在取得", &"supply_action") if _action_submission_pending else tr("单击牌面取得", &"supply_action")
+				tr("正在取得", &"supply_action") if _action_submission_pending else ready_purchase_hint
 				if claimable
 				else tr(rejection_text)
 			)
 			_current_action_reason.visible = true
 			_current_action_confirm_button.text = (
-				tr("取得", &"supply_action") if kind == "commodity_card" else tr("购买", &"supply_action")
+				tr("取得", &"supply_action")
+				if kind == "commodity_card"
+				else (
+					tr("确认购买 ¥%d", &"supply_action") % paid_price
+					if (_is_player_table_active() and not quote.is_empty())
+					else tr("购买", &"supply_action")
+				)
 			)
 			_current_action_confirm_button.disabled = (
 				not claimable or _action_submission_pending
@@ -14924,6 +14971,7 @@ func _update_current_action_panel() -> void:
 		_current_action_confirm_button.disabled = true
 	_update_v076_queue_control_minimum(get_viewport_rect().size)
 	_schedule_v076_dock_minimum_settle()
+	_sync_fullscreen_planet_operations()
 
 
 func _sync_starter_target_copy(card_id: String, region: String) -> void:
@@ -15388,7 +15436,10 @@ func present_runtime_fault(receipt: Dictionary) -> void:
 # inherited target/receipt callbacks receive the same finite display mapping.
 func _show_toast(message: String, positive: bool) -> void:
 	var display_message := str(STANDARD_ECONOMIC_PLAYER_REASONS.get(message, message))
-	super._show_toast(PlayerActionFeedback.display_message(display_message, positive), positive)
+	var rendered := PlayerActionFeedback.display_message(display_message, positive)
+	super._show_toast(rendered, positive)
+	if is_instance_valid(_planet_board) and _planet_board.has_method("is_fullscreen_open") and bool(_planet_board.call("is_fullscreen_open")):
+		_planet_board.call("show_fullscreen_feedback", rendered, positive)
 
 
 func _submission_asset_rejection_text(reason_code: String, card_id: String = "") -> String:
@@ -15946,7 +15997,215 @@ func v075_card_presentation_audit(item: Dictionary) -> Dictionary:
 
 func _refresh_planet_presentation() -> void:
 	super._refresh_planet_presentation()
+	_sync_public_owner_visuals_to_planet()
 	call_deferred("_sync_combat_map_projection")
+
+
+func _connect_planet_board_tabletop_signals() -> void:
+	if not is_instance_valid(_planet_board):
+		return
+	if _planet_board.has_signal("fullscreen_hand_card_selected"):
+		var cb := Callable(self, "_on_fullscreen_hand_card_selected")
+		if not _planet_board.is_connected("fullscreen_hand_card_selected", cb):
+			_planet_board.connect("fullscreen_hand_card_selected", cb)
+	if _planet_board.has_signal("fullscreen_confirm_requested"):
+		var confirm_cb := Callable(self, "_confirm_current_action")
+		if not _planet_board.is_connected("fullscreen_confirm_requested", confirm_cb):
+			_planet_board.connect("fullscreen_confirm_requested", confirm_cb)
+	if _planet_board.has_signal("fullscreen_cancel_requested"):
+		var cancel_cb := Callable(self, "_cancel_current_action")
+		if not _planet_board.is_connected("fullscreen_cancel_requested", cancel_cb):
+			_planet_board.connect("fullscreen_cancel_requested", cancel_cb)
+	if _planet_board.has_signal("fullscreen_changed"):
+		var fs_cb := Callable(self, "_on_planet_fullscreen_toggled")
+		if not _planet_board.is_connected("fullscreen_changed", fs_cb):
+			_planet_board.connect("fullscreen_changed", fs_cb)
+
+
+func _on_planet_fullscreen_toggled(open: bool) -> void:
+	if open:
+		_sync_public_owner_visuals_to_planet()
+		_sync_fullscreen_planet_operations()
+	else:
+		_refresh_hand()
+		_update_current_action_panel()
+
+
+func _on_fullscreen_hand_card_selected(card_payload: Dictionary) -> void:
+	if card_payload.is_empty():
+		return
+	_activate_hand_card(card_payload, false)
+	_sync_fullscreen_planet_operations()
+
+
+func _sync_public_owner_visuals_to_planet() -> void:
+	if not is_instance_valid(_planet_board) or not _planet_board.has_method("set_public_owner_visuals"):
+		return
+	var roster := _v075_snapshot.get("roster", _snapshot.get("roster", [])) as Array
+	if roster.is_empty():
+		return
+	var owner_map := PlayerIdentityVisuals.build_public_roster_map(roster, Callable(self, "_standard_roster_display_alias"))
+	_planet_board.call("set_public_owner_visuals", owner_map)
+	for row_v in roster:
+		if row_v is Dictionary and bool((row_v as Dictionary).get("is_local_player", false)):
+			_local_avatar_seat_index = int((row_v as Dictionary).get("public_order_index", 0))
+			break
+	_refresh_local_commander_avatar_dock()
+
+
+func _ensure_local_commander_avatar_dock() -> void:
+	if is_instance_valid(_local_avatar_dock_panel):
+		return
+	var dock_body := get_node_or_null("RootMargin/Shell/DockPanel/DockMargin/DockRows/DockBody") as HBoxContainer
+	if not is_instance_valid(dock_body):
+		return
+	_local_avatar_dock_panel = PanelContainer.new()
+	_local_avatar_dock_panel.name = "LocalCommanderAvatarDock"
+	_local_avatar_dock_panel.custom_minimum_size = Vector2(72.0, 96.0)
+	_local_avatar_dock_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_local_avatar_dock_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_local_avatar_dock_panel.visible = false
+	var vbox := VBoxContainer.new()
+	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_theme_constant_override("separation", 3)
+	_local_avatar_dock_panel.add_child(vbox)
+	var portrait := TextureRect.new()
+	portrait.name = "LocalCommanderPortrait"
+	portrait.custom_minimum_size = Vector2(56.0, 56.0)
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	portrait.texture = PlayerIdentityVisuals.local_avatar_texture()
+	vbox.add_child(portrait)
+	var badge_row := HBoxContainer.new()
+	badge_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	badge_row.add_theme_constant_override("separation", 3)
+	vbox.add_child(badge_row)
+	_local_avatar_dock_emblem = Control.new()
+	_local_avatar_dock_emblem.name = "LocalCommanderEmblem"
+	_local_avatar_dock_emblem.custom_minimum_size = Vector2(14.0, 14.0)
+	_local_avatar_dock_emblem.draw.connect(func() -> void:
+		var vis := PlayerIdentityVisuals.seat_visual(_local_avatar_seat_index)
+		PlayerIdentityVisuals.draw_emblem_badge(_local_avatar_dock_emblem, _local_avatar_dock_emblem.size * 0.5, 6.0, vis)
+	)
+	badge_row.add_child(_local_avatar_dock_emblem)
+	_local_avatar_dock_badge = Label.new()
+	_local_avatar_dock_badge.name = "LocalCommanderYouBadge"
+	_local_avatar_dock_badge.add_theme_font_size_override("font_size", 11)
+	_local_avatar_dock_badge.add_theme_color_override("font_color", Color("#fef3c7"))
+	_local_avatar_dock_badge.text = tr("我", &"player_roster")
+	badge_row.add_child(_local_avatar_dock_badge)
+	dock_body.add_child(_local_avatar_dock_panel)
+	dock_body.move_child(_local_avatar_dock_panel, 0)
+	_refresh_local_commander_avatar_dock()
+
+
+func _refresh_local_commander_avatar_dock() -> void:
+	if not is_instance_valid(_local_avatar_dock_panel):
+		return
+	var show_avatar := _is_player_table_active()
+	_local_avatar_dock_panel.visible = show_avatar
+	if not show_avatar:
+		return
+	var vis := PlayerIdentityVisuals.seat_visual(_local_avatar_seat_index)
+	var seat_col := vis.get("color", Color("#38bdf8")) as Color
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#081527", 0.96).lerp(seat_col, 0.14)
+	style.border_color = seat_col
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 5.0
+	style.content_margin_right = 5.0
+	style.content_margin_top = 4.0
+	style.content_margin_bottom = 4.0
+	_local_avatar_dock_panel.add_theme_stylebox_override("panel", style)
+	if is_instance_valid(_local_avatar_dock_badge):
+		_local_avatar_dock_badge.text = tr("我", &"player_roster")
+	if is_instance_valid(_local_avatar_dock_emblem):
+		_local_avatar_dock_emblem.queue_redraw()
+	var quotes := _v075_snapshot.get("v076_own_track_purchase_quotes", {}) as Dictionary
+	var cash_val: Variant = quotes.get("credits_remaining", null)
+	var cash_str := (tr("现金：¥%d") % int(cash_val)) if cash_val is int else ""
+	_local_avatar_dock_panel.tooltip_text = tr("你（当前席位）") + (("\n" + cash_str) if not cash_str.is_empty() else "") + "\n" + tr("仅用于标识本席与公开建筑归属，不附加到匿名行动。")
+
+
+func _sync_queued_actions_side_rail(entries: Array, phase: String) -> void:
+	if not is_instance_valid(_planet_first_layout) or not _planet_first_layout.has_method("queued_actions_rail"):
+		return
+	var rail := _planet_first_layout.call("queued_actions_rail") as V076QueuedActionsSideRail
+	if not is_instance_valid(rail):
+		return
+	var combined: Array = entries.duplicate(true)
+	var seen_ids := {}
+	for row_v in combined:
+		if row_v is Dictionary:
+			seen_ids[str((row_v as Dictionary).get("id", ""))] = true
+	for local_v in _local_public_feedback:
+		if not (local_v is Dictionary):
+			continue
+		var local := local_v as Dictionary
+		var st := str(local.get("status_label", ""))
+		if st not in ["SUBMITTED", "QUEUED", "RESOLVING"]:
+			continue
+		var lid := "local:%s" % str(local.get("public_receipt_identity", ""))
+		if seen_ids.has(lid):
+			continue
+		seen_ids[lid] = true
+		combined.append({
+			"id": lid,
+			"lane": "active" if st == "RESOLVING" else "next",
+			"state": st,
+			"owner_hint": "你",
+			"viewer_owned": true,
+			"label": str(local.get("subject_label", tr("你的行动"))),
+			"detail": str(local.get("target_label", tr("等待执行"))),
+		})
+	rail.apply_queue_projection(combined, phase)
+
+
+func _on_combat_flank_occupancy_changed(active: bool) -> void:
+	if not is_instance_valid(_planet_first_layout) or not _planet_first_layout.has_method("queued_actions_rail"):
+		return
+	var rail := _planet_first_layout.call("queued_actions_rail") as V076QueuedActionsSideRail
+	if is_instance_valid(rail):
+		rail.set_combat_flank_busy(active)
+		_planet_first_layout.call("request_layout")
+
+
+func _sync_fullscreen_planet_operations() -> void:
+	if not is_instance_valid(_planet_board) or not _planet_board.has_method("sync_fullscreen_operations"):
+		return
+	var facts := ((_v075_snapshot.get("personal_dbg", {}) as Dictionary).get("facts", {}) as Dictionary)
+	var hand_entries: Array = []
+	for card_v in facts.get("hand", []) as Array:
+		if not (card_v is Dictionary):
+			continue
+		var payload := (card_v as Dictionary).duplicate(true)
+		var iid := str(payload.get("instance_id", ""))
+		if _pending_public_card_instance_ids.has(iid):
+			continue
+		payload["authority_zone"] = "general_hand"
+		payload["projection_role"] = "private_hand_card"
+		hand_entries.append({
+			"payload": payload,
+			"face_data": _general_card_face_data(payload),
+		})
+	var quotes := _v075_snapshot.get("v076_own_track_purchase_quotes", {}) as Dictionary
+	var cash_val: Variant = quotes.get("credits_remaining", null)
+	var cash_text := (tr("现金 ¥%d") % int(cash_val)) if cash_val is int else ""
+	_planet_board.call("sync_fullscreen_operations", {
+		"timer_text": _timer_label.text if is_instance_valid(_timer_label) else "30s",
+		"cash_text": cash_text,
+		"local_seat_index": _local_avatar_seat_index,
+		"hand_cards": hand_entries,
+		"selected_card_id": _selected_card_id,
+		"action_title": _current_action_title.text if is_instance_valid(_current_action_title) else "",
+		"action_detail": _current_action_details.text if is_instance_valid(_current_action_details) else "",
+		"action_reason": _current_action_reason.text if is_instance_valid(_current_action_reason) else "",
+		"confirm_label": _current_action_confirm_button.text if is_instance_valid(_current_action_confirm_button) else tr("确认出牌"),
+		"can_confirm": is_instance_valid(_current_action_confirm_button) and not _current_action_confirm_button.disabled and _current_action_mode in ["card_play", "military", "commodity_install"],
+		"can_cancel": is_instance_valid(_current_action_cancel_button) and not _current_action_cancel_button.disabled,
+		"submission_pending": _action_submission_pending,
+	})
 
 
 func _combat_map_view() -> Control:

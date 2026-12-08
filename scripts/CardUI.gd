@@ -31,6 +31,8 @@ const ALLOWED_ILLUSTRATION_PREFIXES := [
 var _dock_name_in_rows := false
 var _dock_detail_hint: Label
 var _readable_profile := false
+var _image_first_mode := false
+var _image_first_status_pill: Label
 var _card_data: Dictionary = {}
 var _interaction_state: Dictionary = {
 	"hovered": false,
@@ -75,7 +77,25 @@ func set_readable_profile(enabled: bool) -> void:
 
 
 func readable_profile_enabled() -> bool:
-	return _readable_profile and _is_dock_mini_card()
+	return _readable_profile and _is_dock_mini_card() and not _image_first_mode
+
+
+func set_image_first_mode(enabled: bool) -> void:
+	if enabled == _image_first_mode:
+		set_meta("v076_image_first_mode", image_first_mode_enabled())
+		return
+	_image_first_mode = enabled
+	set_meta("v076_image_first_mode", image_first_mode_enabled())
+	_sync_readable_profile_marker()
+	if not is_node_ready():
+		return
+	var authorized_tooltip := tooltip_text
+	_apply_data()
+	tooltip_text = authorized_tooltip
+
+
+func image_first_mode_enabled() -> bool:
+	return _image_first_mode and _is_dock_mini_card()
 
 
 func _sync_readable_profile_marker() -> void:
@@ -161,6 +181,8 @@ func set_interaction_state(state: Dictionary) -> void:
 	set_meta("card_interaction_state", _interaction_state.duplicate(true))
 	set_meta("card_visual_state", _card_visual_state_label())
 	_apply_frame_style()
+	if image_first_mode_enabled():
+		_update_image_first_status_pill()
 	var fit_border: bool = _card_data.get("owned_inventory_face") == true or _card_data.has("starter_face_effect") or readable_profile_enabled()
 	if previous_border != _interaction_border_width() and fit_border and _is_dock_mini_card() and size.y <= 156.0:
 		_apply_density_for_size()
@@ -389,6 +411,12 @@ func _apply_density_for_size() -> void:
 			margin.add_theme_constant_override("margin_top", 1)
 			margin.add_theme_constant_override("margin_bottom", 1)
 	_apply_dock_text_layout(dock_mini, wrapped_goods_title)
+	if image_first_mode_enabled():
+		_apply_image_first_dock_layout(margin, rows)
+		return
+	if is_instance_valid(_image_first_status_pill):
+		_image_first_status_pill.hide()
+	name_label.show()
 	if readable_profile_enabled():
 		_apply_readable_dock_layout()
 	var starter := dock_mini and _card_data.has("starter_face_effect")
@@ -555,6 +583,86 @@ func _starter_label_height(label: Label, width: float) -> float:
 	return maxf(label.custom_minimum_size.y, ceilf(paragraph.get_size().y))
 
 
+func _apply_image_first_dock_layout(margin: MarginContainer, rows: VBoxContainer) -> void:
+	# Image-first hand/commodity thumbnails: illustration or commodity icon fills the face.
+	# Full name, cost, rules and consequences appear on hover, keyboard focus, or detail click.
+	if margin != null:
+		margin.add_theme_constant_override("margin_left", 4)
+		margin.add_theme_constant_override("margin_right", 4)
+		margin.add_theme_constant_override("margin_top", 5)
+		margin.add_theme_constant_override("margin_bottom", 4)
+	if rows != null:
+		rows.add_theme_constant_override("separation", 3)
+	var header := get_node_or_null("CardFrame/CardMargin/CardRows/Header") as HBoxContainer
+	var cost_badge := get_node_or_null("CardFrame/CardMargin/CardRows/Header/CostBadge") as Control
+	if name_label != null:
+		name_label.visible = false
+	if effect_label != null:
+		effect_label.visible = false
+	if keyword_chip_rail != null:
+		keyword_chip_rail.visible = false
+	if is_instance_valid(_dock_detail_hint):
+		_dock_detail_hint.visible = false
+	if type_label != null and type_label.get_parent() is Control:
+		(type_label.get_parent() as Control).visible = false
+	if route_glyph_badge != null:
+		route_glyph_badge.visible = true
+		route_glyph_badge.custom_minimum_size = Vector2(20, 18)
+		route_glyph_badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	if route_glyph_label != null:
+		route_glyph_label.add_theme_font_size_override("font_size", 10)
+	if cost_badge != null:
+		var compact_cost := _compact_cost_text()
+		if cost_label != null:
+			cost_label.text = compact_cost
+			cost_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+			cost_label.clip_text = false
+			cost_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+			cost_label.max_lines_visible = 1
+			cost_label.add_theme_font_size_override("font_size", 10)
+		cost_badge.visible = true
+		cost_badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		var cost_width := 40.0 if compact_cost.length() >= 3 else 28.0
+		cost_badge.custom_minimum_size = Vector2(cost_width, 18.0)
+	if header != null:
+		if not is_instance_valid(_image_first_status_pill):
+			_image_first_status_pill = Label.new()
+			_image_first_status_pill.name = "ImageFirstStatusPill"
+			_image_first_status_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_image_first_status_pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_image_first_status_pill.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			_image_first_status_pill.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			_image_first_status_pill.add_theme_font_size_override("font_size", 10)
+			header.add_child(_image_first_status_pill)
+		_image_first_status_pill.visible = true
+		_update_image_first_status_pill()
+	if art_panel != null:
+		art_panel.visible = true
+		art_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		art_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		art_panel.custom_minimum_size = Vector2(0.0, maxf(46.0, size.y - 34.0))
+	if art_label != null:
+		art_label.visible = false
+	set_meta("v076_image_first_mode", true)
+
+
+func _update_image_first_status_pill() -> void:
+	if not is_instance_valid(_image_first_status_pill):
+		return
+	var is_selected := bool(_interaction_state.get("selected", false))
+	var is_disabled := bool(_interaction_state.get("disabled", false))
+	var rank_badge := _mini_rank_text()
+	if is_selected:
+		_image_first_status_pill.text = "✓"
+		_image_first_status_pill.add_theme_color_override("font_color", Color("#fde68a"))
+	elif is_disabled:
+		_image_first_status_pill.text = "—"
+		_image_first_status_pill.add_theme_color_override("font_color", Color("#94a3b8"))
+	else:
+		_image_first_status_pill.text = rank_badge if not rank_badge.is_empty() else "●"
+		_image_first_status_pill.add_theme_color_override("font_color", Color("#86efac"))
+
+
 func _apply_readable_dock_layout() -> void:
 	# Names, typed costs and the current state outrank decorative or long text.
 	# Full effects and restrictions remain in the unchanged tooltip/detail DTO.
@@ -687,8 +795,8 @@ func _compact_cost_text() -> String:
 	var clean := cost_text.strip_edges()
 	if clean.is_empty():
 		return "—"
-	if clean.contains("免费") and not clean.contains("0"):
-		return "免费"
+	if (clean.contains("免费") or clean.to_lower().contains("free")) and not clean.contains("0"):
+		return tr("免费")
 	var digits := RegEx.new()
 	if digits.compile("\\d+(?:\\.\\d+)?") == OK:
 		var match := digits.search(clean)

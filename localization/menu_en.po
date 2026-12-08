@@ -6645,3 +6645,97 @@ msgstr "Preview: Base rates pending"
 
 msgid "本局商品候选的基础速率待确认，请查看实际生产、库存与售出反馈。"
 msgstr "Base commodity rates for this match are pending confirmation. Check live production, inventory, and sales feedback."
+
+msgid "行动队列"
+msgstr "Action Queue"
+
+msgid "已排队的行动会按执行顺序显示在这里。"
+msgstr "Queued cards appear here in execution order."
+
+msgid "收起或展开行动队列"
+msgstr "Collapse or expand Action Queue"
+
+msgid "队列"
+msgstr "Queue"
+
+msgid "队列 0 · 战斗演示中"
+msgstr "Queue 0 · Combat Playing"
+
+msgid "队列 %d · 队首：%s"
+msgstr "Queue %d · Next: %s"
+
+msgid "▶ 执行中"
+msgstr "▶ EXEC"
+
+msgid "#%d 队首"
+msgstr "#%d NEXT"
+
+msgid "◇ 匿名"
+msgstr "◇ Anon"
+
+msgid "我"
+msgstr "You"
+
+msgctxt "player_roster"
+msgid "我"
+msgstr "You"
+
+msgctxt "table_region"
+msgid "归属：%s"
+msgstr "Owner: %s"
+
+msgctxt "table_region"
+msgid "归属：匿名"
+msgstr "Owner: Anonymous"
+
+msgid "匿名行动"
+msgstr "Anonymous Action"
+
+msgid "等待按序执行"
+msgstr "Queued in order"
+
+msgid "#%d · 匿名行动\n归属与牌面在公开前保持隐藏。"
+msgstr "#%d · Anonymous Action\nOwner and card face stay hidden until revealed."
+
+msgid "左键放牌 · 右键拖动旋转 · 滚轮缩放"
+msgstr "LMB place · Hold RMB rotate · Wheel zoom"
+
+msgid "选择手牌后左键点星球放置"
+msgstr "Select a hand card, then LMB on planet to place"
+
+msgid "当前无可用手牌"
+msgstr "No hand cards available"
+
+msgid "当前无法使用这张牌"
+msgstr "Card cannot be played right now"
+
+msgid "现金 ¥%d"
+msgstr "Cash ¥%d"
+
+msgid "现金：¥%d"
+msgstr "Cash: ¥%d"
+
+msgid "你（当前席位）"
+msgstr "You (Active Seat)"
+
+msgid "仅用于标识本席与公开建筑归属，不附加到匿名行动。"
+msgstr "Identifies your seat and public buildings only; never attached to anonymous actions."
+
+msgctxt "supply_action"
+msgid "实付金额：¥%d（当前 ¥%d → 购后 ¥%d）"
+msgstr "Actual paid: ¥%d (Now ¥%d → After ¥%d)"
+
+msgctxt "supply_action"
+msgid "实付金额：¥%d｜当前 ¥%d｜还差 ¥%d"
+msgstr "Actual paid: ¥%d | Have ¥%d | Short ¥%d"
+
+msgctxt "supply_action"
+msgid "确认前请核对实付金额；可点击右侧确认购买，或取消。"
+msgstr "Verify actual paid amount before confirming, or cancel."
+
+msgctxt "supply_action"
+msgid "确认购买 ¥%d"
+msgstr "Confirm Buy ¥%d"
+
+msgid "席位 %d"
+msgstr "Seat %d"

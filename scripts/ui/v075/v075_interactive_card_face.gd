@@ -41,6 +41,7 @@ var _active_selection_receipt_id := ""
 var _active_selection_start_rect := Rect2()
 var _hand_keyboard_blocked := false
 var _hand_focus_outline: Panel
+var _hover_inspector_panel: PanelContainer
 
 
 func _ready() -> void:
@@ -62,6 +63,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_hide_image_first_hover_inspector()
 	ReadableCardDetail.close_owned_by(self)
 	if not _active_selection_receipt_id.is_empty():
 		if _selection_tween != null and _selection_tween.is_valid():
@@ -290,6 +292,81 @@ func _update_hand_keyboard_focus_mode() -> void:
 	focus_mode = next_mode
 
 
+func _show_image_first_hover_inspector() -> void:
+	if not is_inside_tree() or not is_instance_valid(_face) or not _face.image_first_mode_enabled():
+		return
+	if _presentation_data.is_empty():
+		return
+	_hide_image_first_hover_inspector()
+	var vp := get_viewport()
+	if vp == null:
+		return
+	var root_ctrl := get_tree().current_scene as Control
+	var host: Node = root_ctrl if is_instance_valid(root_ctrl) else vp
+	var panel := PanelContainer.new()
+	panel.name = "V076ImageFirstHoverInspector"
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.set_as_top_level(true)
+	panel.z_index = 140
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#081426", 0.96)
+	style.border_color = Color("#e5b55a", 0.88)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(8)
+	style.shadow_color = Color(0.0, 0.02, 0.06, 0.65)
+	style.shadow_size = 10
+	style.content_margin_left = 10.0
+	style.content_margin_right = 10.0
+	style.content_margin_top = 8.0
+	style.content_margin_bottom = 8.0
+	panel.add_theme_stylebox_override("panel", style)
+	var detail_text := ReadableCardDetail.authorized_text(_presentation_data)
+	var body_width := 284.0
+	var body := Label.new()
+	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.custom_minimum_size = Vector2(body_width, 0.0)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_font_size_override("font_size", 12)
+	body.add_theme_color_override("font_color", Color("#f1f5f9"))
+	body.text = detail_text
+	var scroll := ScrollContainer.new()
+	scroll.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.add_child(body)
+	panel.add_child(scroll)
+	host.add_child(panel)
+	var font := body.get_theme_font(&"font")
+	var measured_h := 96.0
+	if font != null:
+		var para := TextParagraph.new()
+		para.width = body_width - 4.0
+		para.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_GRAPHEME_BOUND
+		para.add_string(detail_text, font, 12)
+		measured_h = ceilf(para.get_size().y) + 8.0
+	var scroll_h := clampf(measured_h, 64.0, 214.0)
+	scroll.custom_minimum_size = Vector2(body_width + 8.0, scroll_h)
+	var card_rect := get_global_rect()
+	var vp_size := get_viewport_rect().size
+	var p_size := Vector2(body_width + 30.0, scroll_h + 18.0)
+	panel.custom_minimum_size = p_size
+	panel.size = p_size
+	var px := clampf(card_rect.get_center().x - p_size.x * 0.5, 10.0, maxf(10.0, vp_size.x - p_size.x - 10.0))
+	var py := card_rect.position.y - p_size.y - 16.0
+	if py < 12.0:
+		py = minf(vp_size.y - p_size.y - 12.0, card_rect.end.y + 8.0)
+	panel.global_position = Vector2(px, maxf(12.0, py))
+	_hover_inspector_panel = panel
+
+
+func _hide_image_first_hover_inspector() -> void:
+	if is_instance_valid(_hover_inspector_panel):
+		_hover_inspector_panel.hide()
+		_hover_inspector_panel.queue_free()
+	_hover_inspector_panel = null
+
+
 func _show_hand_focus_outline() -> void:
 	if not is_instance_valid(_hand_focus_outline):
 		_hand_focus_outline = Panel.new()
@@ -304,11 +381,14 @@ func _show_hand_focus_outline() -> void:
 		_face.add_child(_hand_focus_outline)
 		_hand_focus_outline.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hand_focus_outline.show()
+	_show_image_first_hover_inspector()
 
 
 func _hide_hand_focus_outline() -> void:
 	if is_instance_valid(_hand_focus_outline):
 		_hand_focus_outline.hide()
+	if not _hovered:
+		_hide_image_first_hover_inspector()
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -348,6 +428,7 @@ func _on_mouse_entered() -> void:
 	_hovered = true
 	z_index = 40
 	_apply_visual_state(true)
+	_show_image_first_hover_inspector()
 	hover_summary.emit(_payload.duplicate(true))
 
 
@@ -355,6 +436,8 @@ func _on_mouse_exited() -> void:
 	_hovered = false
 	z_index = 1 if _selected else 0
 	_apply_visual_state(true)
+	if not has_focus():
+		_hide_image_first_hover_inspector()
 	hover_ended.emit()
 
 

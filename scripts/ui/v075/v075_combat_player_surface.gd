@@ -8,6 +8,7 @@ signal combat_observatory_animation_finished(
 	receipt_id: String,
 	evidence: Dictionary
 )
+signal combat_flank_occupancy_changed(active: bool)
 
 const AttackStageScene := preload("res://scenes/ui/v076/V076CombatAttackStage.tscn")
 const ObservatoryFocusPolicy := preload("res://scripts/ui/v076/v076_combat_window_focus_policy.gd")
@@ -154,6 +155,7 @@ var _last_resolved_preferred_height := -1.0
 var _presentation_reduced_motion := false
 var _presentation_screen_shake_enabled := true
 var _presentation_policy_apply_count := 0
+var _combat_flank_occupied := false
 
 
 func _input(event: InputEvent) -> void:
@@ -627,6 +629,7 @@ func close_combat_observatory_window(receipt_id: String) -> bool:
 				break
 	_refresh_combat_observatory_header()
 	_schedule_layout_settle()
+	_sync_combat_flank_occupancy()
 	return true
 
 
@@ -745,6 +748,7 @@ func pop_out_combat_observatory_window(
 		select_combat_observatory_window(receipt_id, automatic_for_visibility)
 	_refresh_combat_observatory_header()
 	_schedule_layout_settle()
+	_sync_combat_flank_occupancy()
 	return true
 
 
@@ -790,7 +794,25 @@ func _dock_combat_observatory_window(receipt_id: String, player_requested: bool)
 			select_combat_observatory_window(receipt_id)
 	_refresh_combat_observatory_header()
 	_schedule_layout_settle()
+	_sync_combat_flank_occupancy()
 	return true
+
+
+func _sync_combat_flank_occupancy() -> void:
+	var occupied := false
+	for entry_v in _combat_observatory_windows.values():
+		if not (entry_v is Dictionary):
+			continue
+		var entry := entry_v as Dictionary
+		if not bool(entry.get("popped_out", false)) or bool(entry.get("hidden", false)):
+			continue
+		var popup := entry.get("popup_window") as Window
+		if is_instance_valid(popup) and popup.visible:
+			occupied = true
+			break
+	if occupied != _combat_flank_occupied:
+		_combat_flank_occupied = occupied
+		combat_flank_occupancy_changed.emit(occupied)
 
 
 static func _combat_popout_initial_position(viewport_size: Vector2, popup_size: Vector2i, cascade: int, header_bottom: float) -> Vector2i:
@@ -2305,6 +2327,7 @@ func _bind_combat_observatory_application_modals() -> void:
 				"OverlayLayer/RegionPopup",
 				"OverlayLayer/SettlementOverlay",
 				"V073PlaytestQuestionnaire/QuestionnaireRoot",
+				"RootMargin/Shell/TableArea/PlanetBoard/PlanetFullscreenLayer/PlanetFullscreenOverlay",
 			]:
 				register_application_modal(
 					ancestor.get_node_or_null(modal_path) as Control
@@ -2335,6 +2358,7 @@ func _sync_combat_picker_visibility() -> void:
 				popup.hide()
 		elif not popup.visible:
 			_show_observatory_popup_without_focus(popup)
+	_sync_combat_flank_occupancy()
 
 
 func _combat_popup_is_masked(popup: Window) -> bool:

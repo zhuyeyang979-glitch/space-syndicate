@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <radialGradient id="bgChart" cx="50%" cy="42%" r="62%">
+      <stop offset="0%" stop-color="#173254"/>
+      <stop offset="68%" stop-color="#0a192e"/>
+      <stop offset="100%" stop-color="#050d1a"/>
+    </radialGradient>
+    <linearGradient id="brassRim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbe3a4"/>
+      <stop offset="45%" stop-color="#d8a84e"/>
+      <stop offset="100%" stop-color="#8b6220"/>
+    </linearGradient>
+    <linearGradient id="coatGrad" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#1b3c5f"/>
+      <stop offset="55%" stop-color="#10253f"/>
+      <stop offset="100%" stop-color="#081424"/>
+    </linearGradient>
+    <linearGradient id="skinGrad" x1="30%" y1="10%" x2="75%" y2="95%">
+      <stop offset="0%" stop-color="#f2cba5"/>
+      <stop offset="60%" stop-color="#d9a176"/>
+      <stop offset="100%" stop-color="#b57a52"/>
+    </linearGradient>
+    <radialGradient id="visorGlow" cx="45%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#b6f6ff"/>
+      <stop offset="55%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#0b4f78"/>
+    </radialGradient>
+    <linearGradient id="hairGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#364a66"/>
+      <stop offset="100%" stop-color="#141f30"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Deep Nautical Star-Chart Backdrop -->
+  <rect x="0" y="0" width="128" height="128" rx="20" fill="url(#bgChart)"/>
+
+  <!-- Celestial Astrolabe Rings & Star Ticks -->
+  <g fill="none" stroke="#e5b55a" stroke-opacity="0.28">
+    <circle cx="64" cy="58" r="48" stroke-width="1.2" stroke-dasharray="5 4"/>
+    <circle cx="64" cy="58" r="39" stroke-width="1.0"/>
+    <path d="M64 8 L64 16 M64 100 L64 108 M14 58 L22 58 M106 58 L114 58" stroke-width="1.5" stroke-opacity="0.45"/>
+  </g>
+  <g fill="#a5e3ff" fill-opacity="0.72">
+    <circle cx="24" cy="26" r="1.5"/>
+    <circle cx="102" cy="22" r="1.8"/>
+    <circle cx="108" cy="48" r="1.2"/>
+    <circle cx="19" cy="76" r="1.3"/>
+    <path d="M98 34 L100 38 L104 40 L100 42 L98 46 L96 42 L92 40 L96 38 Z" fill="#fde68a" fill-opacity="0.85"/>
+  </g>
+
+  <!-- Maritime-Space Commander Coat & High Astrolabe Collar -->
+  <path d="M16 128 C18 98 34 86 64 86 C94 86 110 98 112 128 Z" fill="url(#coatGrad)" stroke="#38bdf8" stroke-opacity="0.35" stroke-width="1.4"/>
+  <!-- High Structured Collar -->
+  <path d="M40 84 L46 72 L64 84 L82 72 L88 84 L79 102 L64 94 L49 102 Z" fill="#0d2139" stroke="url(#brassRim)" stroke-width="2.0"/>
+  <!-- Gold Epaulets -->
+  <path d="M23 102 C29 92 38 89 45 90 L42 98 C35 97 29 100 25 106 Z" fill="url(#brassRim)"/>
+  <path d="M105 102 C99 92 90 89 83 90 L86 98 C93 97 99 100 103 106 Z" fill="url(#brassRim)"/>
+  <!-- Chest Brass Star-Chart Clasp & Lapel Piping -->
+  <path d="M49 96 L58 128 M79 96 L70 128" stroke="url(#brassRim)" stroke-width="1.8" stroke-linecap="round"/>
+  <polygon points="64,95 69,102 64,109 59,102" fill="#38bdf8" stroke="#fbe3a4" stroke-width="1.4"/>
+
+  <!-- Neck & Sculpted Face (Three-Quarter Confident Pose) -->
+  <path d="M55 72 L73 72 L72 88 L64 93 L56 88 Z" fill="#c18860"/>
+  <path d="M45 48 C45 34 54 27 65 27 C77 27 84 35 84 50 C84 65 76 76 64 77 C52 76 45 65 45 48 Z" fill="url(#skinGrad)"/>
+  <!-- Cheek & Jaw Shading -->
+  <path d="M74 44 C80 51 80 65 70 73 C77 70 83 61 83 50 C83 45 80 42 74 44 Z" fill="#a86d48" fill-opacity="0.38"/>
+
+  <!-- Swept Hair under Cap -->
+  <path d="M44 47 C43 34 51 24 65 24 C78 24 86 33 86 46 C83 39 78 36 72 36 C62 36 53 39 47 49 Z" fill="url(#hairGrad)"/>
+
+  <!-- Navigator Peaked Commander Cap -->
+  <path d="M35 33 C44 19 84 18 93 32 L86 40 C74 34 54 34 42 40 Z" fill="#102744" stroke="url(#brassRim)" stroke-width="1.8"/>
+  <!-- Cap Crown Brass Crest (Diamond Star Emblem) -->
+  <polygon points="64,21 69,27 64,33 59,27" fill="url(#brassRim)"/>
+  <circle cx="64" cy="27" r="2.2" fill="#38bdf8"/>
+  <!-- Glossy Dark Visor Brim -->
+  <path d="M41 39 C54 33 74 33 87 39 C78 44 50 44 41 39 Z" fill="#071222" stroke="#d8a84e" stroke-width="1.2"/>
+
+  <!-- Eyes, Brow, Nose, Confident Half-Smile -->
+  <path d="M51 50 Q56 48 60 50" fill="none" stroke="#223044" stroke-width="2.0" stroke-linecap="round"/>
+  <ellipse cx="56" cy="54" rx="2.7" ry="2.2" fill="#111d2e"/>
+  <circle cx="55.3" cy="53.3" r="0.9" fill="#e0f7ff"/>
+  <path d="M62 54 L60.5 62 L64 63" fill="none" stroke="#a66c47" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M58 68 Q64 71.2 70 67.6" fill="none" stroke="#8c4f35" stroke-width="1.8" stroke-linecap="round"/>
+
+  <!-- Glowing Cyan Star-Chart Monocle / Navigation Visor (Right Eye) -->
+  <g>
+    <path d="M77 53 L86 49" stroke="url(#brassRim)" stroke-width="2.2" stroke-linecap="round"/>
+    <circle cx="71.5" cy="54" r="7.2" fill="url(#visorGlow)" fill-opacity="0.88" stroke="url(#brassRim)" stroke-width="2.0"/>
+    <circle cx="71.5" cy="54" r="3.4" fill="none" stroke="#e0f9ff" stroke-opacity="0.85" stroke-width="1.0"/>
+    <path d="M67 51.5 L70 51.5 M73 56.5 L76 56.5" stroke="#ffffff" stroke-opacity="0.82" stroke-width="1.1" stroke-linecap="round"/>
+  </g>
+
+  <!-- Subtle Outer Rim Accent -->
+  <rect x="2" y="2" width="124" height="124" rx="18" fill="none" stroke="url(#brassRim)" stroke-opacity="0.55" stroke-width="2.0"/>
+</svg>

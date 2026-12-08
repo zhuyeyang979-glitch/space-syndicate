@@ -3035,6 +3035,8 @@ func _auto_acquire_track_item(actor_id: String) -> Dictionary:
 				opportunity
 			)
 	else:
+		if str(receipt.get("reason_code", "")).contains("fixed_purchase_credit_unavailable"):
+			return _v075_acquisition_noop(actor_id, "fixed_purchase_credit_unavailable")
 		_v075_acquisition_rejection_count += 1
 	return receipt
 
@@ -3064,9 +3066,21 @@ func _v075_track_acquisition_facts(actor_id: String) -> Dictionary:
 	)
 	if own_items.is_empty() or not _v075_complete_asset_projection(available):
 		return {}
+	var cash_acct := _cash_by_player.get(actor_id) as RefCounted
+	var can_afford_normal := true
+	if cash_acct != null and cash_acct.has_method("normal_card_cash_quote_v1"):
+		can_afford_normal = bool((cash_acct.call("normal_card_cash_quote_v1") as Dictionary).get("credits_affordable", true))
+	var filtered_items: Array = []
+	for item_v in own_items:
+		if not (item_v is Dictionary):
+			continue
+		var item_copy := (item_v as Dictionary).duplicate(true)
+		if not can_afford_normal and str(item_copy.get("card_kind", "")) == "normal_card":
+			item_copy["claimable"] = false
+		filtered_items.append(item_copy)
 	return {
 		"viewer_player_id": actor_id,
-		"own_segment_items": own_items.duplicate(true),
+		"own_segment_items": filtered_items,
 		"available_unreserved_assets": available.duplicate(true),
 	}
 

@@ -200,6 +200,16 @@ func _draw_motif(rect: Rect2) -> void:
 	draw_arc(center, radius * 1.28, -PI * 0.15, PI * 1.15, 72, motif, 4.0, true)
 
 	match card_kind:
+		"factory":
+			_draw_tabletop_factory_motif(center, radius)
+		"market":
+			_draw_tabletop_market_motif(center, radius)
+		"warehouse":
+			_draw_tabletop_warehouse_motif(center, radius)
+		"monster":
+			_draw_monster_card_motif(center, radius)
+		"military":
+			_draw_military_motif(center, radius)
 		"player_role":
 			_draw_role_motif(center, radius)
 		"monster_card":
@@ -1734,6 +1744,90 @@ func _contains_any(text: String, needles: Array) -> bool:
 		if text.find(String(needle_variant)) >= 0:
 			return true
 	return false
+
+
+func _draw_tabletop_factory_motif(center: Vector2, radius: float) -> void:
+	# Twin-stack industrial foundry matching PlanetCityMarker factory standee
+	var s := maxf(14.0, radius * 1.48)
+	var body := accent.lerp(Color("#d96b38"), 0.55)
+	var dark := body.darkened(0.36)
+	var ivory := Color("#fff3d6")
+	# Ground plinth shadow
+	draw_circle(center + Vector2(0.0, s * 0.54), s * 0.62, Color(0.01, 0.03, 0.08, 0.45))
+	# Twin smokestacks
+	var stack1 := Rect2(center + Vector2(-s * 0.46, -s * 0.88), Vector2(s * 0.24, s * 0.68))
+	var stack2 := Rect2(center + Vector2(s * 0.06, -s * 1.06), Vector2(s * 0.26, s * 0.86))
+	draw_rect(stack1, dark, true)
+	draw_rect(stack1, ivory.darkened(0.16), false, 1.4)
+	draw_rect(stack2, body.lightened(0.08), true)
+	draw_rect(stack2, ivory, false, 1.5)
+	# Smoke wisps
+	draw_circle(center + Vector2(s * 0.26, -s * 1.18), s * 0.14, Color("#e2e8f0", 0.34))
+	draw_circle(center + Vector2(-s * 0.30, -s * 1.00), s * 0.10, Color("#e2e8f0", 0.26))
+	# Sawtooth factory hall
+	var hall := PackedVector2Array([
+		center + Vector2(-s * 0.68, -s * 0.24),
+		center + Vector2(-s * 0.20, -s * 0.50),
+		center + Vector2(s * 0.26, -s * 0.24),
+		center + Vector2(s * 0.68, -s * 0.44),
+		center + Vector2(s * 0.68, s * 0.48),
+		center + Vector2(-s * 0.68, s * 0.48),
+	])
+	draw_colored_polygon(hall, body)
+	hall.append(hall[0])
+	draw_polyline(hall, ivory, 1.8, true)
+	# Illuminated furnace bay
+	draw_rect(Rect2(center + Vector2(-s * 0.34, 0.0), Vector2(s * 0.68, s * 0.28)), Color("#ffe8a3"), true)
+
+
+func _draw_tabletop_market_motif(center: Vector2, radius: float) -> void:
+	# Domed golden trade pavilion matching PlanetCityMarker market standee
+	var s := maxf(14.0, radius * 1.48)
+	var gold := Color("#eab949").lerp(accent, 0.28)
+	var pavilion := Color("#16314f").lerp(accent, 0.22)
+	var ivory := Color("#fff3d6")
+	draw_circle(center + Vector2(0.0, s * 0.54), s * 0.62, Color(0.01, 0.03, 0.08, 0.45))
+	# Golden trade dome
+	var dome := PackedVector2Array()
+	for step in range(15):
+		var ang := PI + PI * float(step) / 14.0
+		dome.append(center + Vector2(cos(ang) * s * 0.72, -s * 0.26 + sin(ang) * s * 0.62))
+	draw_colored_polygon(dome, gold)
+	draw_polyline(dome, ivory, 1.7, true)
+	# Spire & star finial
+	draw_line(center + Vector2(0.0, -s * 0.88), center + Vector2(0.0, -s * 1.16), ivory, 2.0, true)
+	draw_circle(center + Vector2(0.0, -s * 1.18), s * 0.13, Color("#fff5cf"))
+	# Pillared hall
+	var hall := Rect2(center + Vector2(-s * 0.64, -s * 0.26), Vector2(s * 1.28, s * 0.74))
+	draw_rect(hall, pavilion, true)
+	draw_rect(hall, gold.lightened(0.22), false, 1.8)
+	draw_line(center + Vector2(-s * 0.28, -s * 0.26), center + Vector2(-s * 0.28, s * 0.48), gold.lightened(0.28), 2.0, true)
+	draw_line(center + Vector2(s * 0.28, -s * 0.26), center + Vector2(s * 0.28, s * 0.48), gold.lightened(0.28), 2.0, true)
+	# Warm bazaar portal
+	draw_rect(Rect2(center + Vector2(-s * 0.16, 0.0), Vector2(s * 0.32, s * 0.46)), Color("#ffe8a3", 0.94), true)
+
+
+func _draw_tabletop_warehouse_motif(center: Vector2, radius: float) -> void:
+	# Vaulted steel cargo depot matching PlanetCityMarker warehouse standee
+	var s := maxf(14.0, radius * 1.48)
+	var steel := Color("#3d9cb8").lerp(accent, 0.32)
+	var brass := Color("#e5b55a")
+	draw_circle(center + Vector2(0.0, s * 0.54), s * 0.62, Color(0.01, 0.03, 0.08, 0.45))
+	var vault := PackedVector2Array([
+		center + Vector2(-s * 0.72, -s * 0.30),
+		center + Vector2(0.0, -s * 0.86),
+		center + Vector2(s * 0.72, -s * 0.30),
+		center + Vector2(s * 0.72, s * 0.48),
+		center + Vector2(-s * 0.72, s * 0.48),
+	])
+	draw_colored_polygon(vault, steel.darkened(0.26))
+	vault.append(vault[0])
+	draw_polyline(vault, Color("#c7f1fd"), 1.8, true)
+	draw_line(center + Vector2(-s * 0.48, -s * 0.08), center + Vector2(s * 0.48, -s * 0.08), brass, 2.2, true)
+	draw_line(center + Vector2(-s * 0.48, s * 0.20), center + Vector2(s * 0.48, s * 0.20), Color("#9fdff2"), 2.2, true)
+	# Small stacked cargo crates inside depot
+	draw_rect(Rect2(center + Vector2(-s * 0.34, s * 0.26), Vector2(s * 0.26, s * 0.18)), brass, true)
+	draw_rect(Rect2(center + Vector2(s * 0.08, s * 0.26), Vector2(s * 0.26, s * 0.18)), Color("#7dd3fc"), true)
 
 
 func _name_seed() -> int:

@@ -78,7 +78,8 @@ func _test_independent_quote_rng_and_tiers() -> void:
 func _test_cash_participant_a2_exact_math_and_idempotency() -> void:
 	var cash: RefCounted = _new_cash_participant("player.seller")
 	var quote0: Dictionary = cash.normal_card_cash_quote_v1()
-	_expect(int(quote0.credits_remaining) == 24 and cash.remainder_cents_v1() == 0 and int(quote0.cash_price) == 1, "starts at 24 credits, 0 remainder cents, card price 1")
+	var card_price: int = int(quote0.cash_price)
+	_expect(int(quote0.credits_remaining) == 24 and cash.remainder_cents_v1() == 0 and card_price == int(cash.get("NORMAL_CARD_PURCHASE_CASH_PRICE")), "starts at 24 credits, 0 remainder cents, and authoritative card price")
 	var receipt1 := _signed_receipt("std.sale.test.0001", "player.seller", "region.007", "region.010", 1, 250, 40)
 	var out1: Dictionary = cash.apply_commodity_sale_receipt_v1(receipt1)
 	_expect(bool(out1.accepted) and not bool(out1.replayed) and int(out1.credits_after) == 26 and int(out1.remainder_cents_after) == 50, "24 credits + 0c + 250c sale => 26 credits + 50c remainder")
@@ -95,15 +96,16 @@ func _test_cash_participant_a2_exact_math_and_idempotency() -> void:
 	var col: Dictionary = cash.apply_commodity_sale_receipt_v1(tampered)
 	_expect(not bool(col.accepted) and str(col.reason_code) == "sale_receipt_collision" and int(cash.normal_card_cash_quote_v1().credits_remaining) == 26 and cash.remainder_cents_v1() == 50, "receipt_id payload collision fails closed without mutating balance")
 
-	# Normal card purchase debits 1 credit and preserves 50c remainder
+	# Normal card purchase debits authoritative NORMAL_CARD_PURCHASE_CASH_PRICE and preserves 50c remainder
 	var prep: Dictionary = cash.prepare_acquisition_v1({"participant_role": "cash", "transaction_id": "tx.buy.1"})
 	var comm: Dictionary = cash.commit_prepared_acquisition_v1(str(prep.reservation_id), {"receipt_fingerprint": "fp.buy.1"})
-	_expect(bool(comm.accepted) and int(cash.normal_card_cash_quote_v1().credits_remaining) == 25 and cash.remainder_cents_v1() == 50, "buying normal card debits 1 credit while preserving 50c remainder")
+	var expected_after_buy: int = 26 - card_price
+	_expect(bool(comm.accepted) and int(cash.normal_card_cash_quote_v1().credits_remaining) == expected_after_buy and cash.remainder_cents_v1() == 50, "buying normal card debits authoritative card price while preserving 50c remainder")
 
 	# Second 250c sale carries 50c + 250c = 300c => +3 credits, 0 remainder
 	var receipt2 := _signed_receipt("std.sale.test.0002", "player.seller", "region.007", "region.010", 1, 250, 80)
 	var out2: Dictionary = cash.apply_commodity_sale_receipt_v1(receipt2)
-	_expect(bool(out2.accepted) and int(out2.credits_after) == 28 and int(out2.remainder_cents_after) == 0, "25 credits + 50c + 250c => 28 credits + 0c remainder")
+	_expect(bool(out2.accepted) and int(out2.credits_after) == expected_after_buy + 3 and int(out2.remainder_cents_after) == 0, "post-buy credits + 50c + 250c => +3 credits and 0c remainder")
 
 
 func _test_market_before_factory_transit_and_negative_controls() -> void:

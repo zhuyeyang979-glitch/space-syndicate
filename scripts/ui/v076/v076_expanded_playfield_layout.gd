@@ -6,6 +6,7 @@ extends Control
 signal candidate_changed(enabled: bool)
 signal layout_applied(snapshot: Dictionary)
 
+const QueuedActionsSideRailScript := preload("res://scripts/ui/v076/v076_queued_actions_side_rail.gd")
 const FLAG := "V076_EXPANDED_PLAYFIELD_LAYOUT"
 const SCHEMA := "V076ExpandedPlayfieldLayoutV1"
 const GUTTER := 12.0
@@ -39,6 +40,7 @@ const PATHS := {
 
 var _player_table := false
 var _wallet_open := false
+var _queued_actions_rail: V076QueuedActionsSideRail = null
 var _wallet_button: Button
 var _surface_styles := {}
 var _region_center: CenterContainer
@@ -123,6 +125,9 @@ func bind_screen(screen: Control) -> bool:
 	_region_dim = screen.get_node_or_null("OverlayLayer/RegionPopup/Dim") as ColorRect
 	if not screen.resized.is_connected(request_layout):
 		screen.resized.connect(request_layout)
+	var vp := screen.get_viewport()
+	if vp != null and not vp.size_changed.is_connected(request_layout):
+		vp.size_changed.connect(request_layout)
 	if not screen.tree_exiting.is_connected(_on_screen_exiting):
 		screen.tree_exiting.connect(_on_screen_exiting)
 	# Only resize/minimum changes request work. Never subscribe to every
@@ -188,6 +193,8 @@ func set_candidate_enabled(enabled: bool) -> void:
 		_focus_visibility.clear()
 		if is_instance_valid(_toolbar):
 			_toolbar.visible = false
+		if is_instance_valid(_queued_actions_rail):
+			_queued_actions_rail.visible = false
 		for frame in _panel_frames.values():
 			(frame as Control).visible = false
 		set_process_input(false)
@@ -252,6 +259,14 @@ func _set_wallet_open(open: bool) -> void:
 
 func candidate_enabled() -> bool:
 	return _enabled
+
+
+func is_player_table_active() -> bool:
+	return _enabled and _player_table
+
+
+func queued_actions_rail() -> V076QueuedActionsSideRail:
+	return _queued_actions_rail
 
 
 func refresh_asset_readability() -> void:
@@ -530,6 +545,7 @@ func _apply_requested_layout() -> void:
 	_apply_floating_panel("feed", planet_rect, viewport_size)
 	_apply_floating_panel("public", planet_rect, viewport_size)
 	_apply_floating_panel("combat", planet_rect, viewport_size)
+	_layout_queued_actions_rail(planet_rect, viewport_size)
 	_generation += 1
 	_last_snapshot = {
 		"schema": SCHEMA,
@@ -651,6 +667,33 @@ func _apply_floating_panel(panel: String, planet_rect: Rect2, viewport_size: Vec
 	var header := frame.get_node("Header") as Control
 	header.position = Vector2(8.0, 3.0)
 	header.size = Vector2(rect.size.x - 16.0, WINDOW_HEADER - 6.0)
+
+
+func _layout_queued_actions_rail(planet_rect: Rect2, viewport_size: Vector2) -> void:
+	if not is_instance_valid(_queued_actions_rail):
+		return
+	var show_rail := _enabled and _player_table and not _focus and not bool(_opened.get("combat", false))
+	_queued_actions_rail.visible = show_rail
+	if not show_rail:
+		return
+	var effective_width := viewport_size.x
+	var win_w := float(DisplayServer.window_get_size().x)
+	if win_w > 0.0:
+		effective_width = minf(effective_width, win_w)
+	_queued_actions_rail.apply_responsive_default(effective_width)
+	var rail_w := _queued_actions_rail.desired_width()
+	var snap := _queued_actions_rail.debug_snapshot()
+	var combat_busy := bool(snap.get("combat_flank_busy", false))
+	var top_inset := 44.0
+	var bottom_inset := 10.0
+	var right_inset := 10.0
+	var rail_h := maxf(68.0, planet_rect.size.y - top_inset - bottom_inset)
+	if combat_busy:
+		rail_h = V076QueuedActionsSideRail.SUMMARY_HEIGHT
+		rail_w = minf(268.0, maxf(180.0, planet_rect.size.x * 0.34))
+		top_inset = 6.0
+	var rail_pos := Vector2(planet_rect.end.x - rail_w - right_inset, planet_rect.position.y + top_inset)
+	_place(_queued_actions_rail, Rect2(rail_pos, Vector2(rail_w, rail_h)))
 
 
 func _place(node: Control, rect: Rect2) -> void:
@@ -776,6 +819,12 @@ func _build_surface() -> void:
 		_toolbar.add_child(button)
 		_panel_buttons[panel] = button
 		_build_panel(panel)
+	if not is_instance_valid(_queued_actions_rail):
+		_queued_actions_rail = QueuedActionsSideRailScript.new() as V076QueuedActionsSideRail
+		_queued_actions_rail.visible = false
+		_queued_actions_rail.z_index = 45
+		_queued_actions_rail.collapse_toggled.connect(func(_c: bool) -> void: request_layout())
+		add_child(_queued_actions_rail)
 	var spacer := Control.new()
 	spacer.name = "ResourceRailSpace"
 	_toolbar_spacer = spacer
@@ -1040,6 +1089,9 @@ func _disconnect_screen() -> void:
 	if is_instance_valid(_screen):
 		if _screen.resized.is_connected(request_layout):
 			_screen.resized.disconnect(request_layout)
+		var vp := _screen.get_viewport()
+		if vp != null and vp.size_changed.is_connected(request_layout):
+			vp.size_changed.disconnect(request_layout)
 		if _screen.tree_exiting.is_connected(_on_screen_exiting):
 			_screen.tree_exiting.disconnect(_on_screen_exiting)
 	var arrangement := _nodes.get("public") as V075PublicActionArrangement

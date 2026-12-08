@@ -6,6 +6,9 @@ signal district_double_clicked(index: int)
 signal map_background_clicked
 signal camera_interacted(kind: String)
 signal fullscreen_changed(open: bool)
+signal fullscreen_hand_card_selected(card_payload: Dictionary)
+signal fullscreen_confirm_requested
+signal fullscreen_cancel_requested
 
 @onready var title_label: Label = %PlanetTitle
 @onready var hint_label: Label = %PlanetHint
@@ -35,6 +38,8 @@ const GoodsManifest := preload("res://resources/content/alpha01/alpha01_content_
 const GoodsCatalog := preload("res://resources/cards/runtime/card_runtime_catalog_v06.tres")
 const GoodsArt := preload("res://resources/presentation/alpha01_card_illustration_catalog.tres")
 const CargoTransitOverlayScript := preload("res://scripts/ui/map/planet_cargo_transit_overlay.gd")
+const PlayerIdentityVisuals := preload("res://scripts/ui/v076/v076_player_identity_visuals.gd")
+const FullscreenCardFaceScene := preload("res://scenes/ui/CardFace.tscn")
 const GOODS_VOLUME_LABELS := {
 	"trace":"微量", "low":"低货量", "medium":"中货量", "high":"高货量", "bulk":"大宗货量",
 }
@@ -66,6 +71,33 @@ var _reset_overview_count := 0
 var _fullscreen_open_count := 0
 var _fullscreen_close_count := 0
 var _cargo_overlays: Array[Control] = []
+var _public_owner_visuals: Dictionary = {}
+var _rmb_dragging_view: Control = null
+var _rmb_drag_start := Vector2.ZERO
+var _rmb_last_pos := Vector2.ZERO
+var _rmb_drag_moved := false
+var _rmb_drag_count := 0
+var _rmb_drag_motion_count := 0
+var _rmb_handlers_by_view: Dictionary = {}
+var _fs_status_bar: PanelContainer = null
+var _fs_timer_label: Label = null
+var _fs_meta_label: Label = null
+var _fs_feedback_panel: PanelContainer = null
+var _fs_feedback_label: Label = null
+var _fs_feedback_token := 0
+var _fs_ops_dock: PanelContainer = null
+var _fs_avatar_frame: PanelContainer = null
+var _fs_avatar_badge_label: Label = null
+var _fs_hand_rail: HBoxContainer = null
+var _fs_hand_hint_label: Label = null
+var _fs_action_title: Label = null
+var _fs_action_detail: Label = null
+var _fs_action_reason: Label = null
+var _fs_confirm_button: Button = null
+var _fs_cancel_button: Button = null
+var _fs_last_ops_state: Dictionary = {}
+var _fs_hand_signature := ""
+var _fs_submission_locked := false
 
 
 func _ready() -> void:
@@ -97,6 +129,7 @@ func _ready() -> void:
 		fullscreen_button.pressed.connect(open_fullscreen_map)
 	if fullscreen_close_button != null:
 		fullscreen_close_button.pressed.connect(close_fullscreen_map)
+	_ensure_fullscreen_ops_dock()
 	call_deferred("_fit_square_stage")
 	queue_redraw()
 
@@ -107,6 +140,7 @@ func _notification(what: int) -> void:
 		right_rail_signature = ""
 		for button in _goods_buttons:
 			_refresh_goods_labels(button)
+		_refresh_fullscreen_ops_copy()
 	if what == NOTIFICATION_RESIZED or what == NOTIFICATION_SORT_CHILDREN:
 		call_deferred("_fit_square_stage")
 		queue_redraw()
@@ -424,6 +458,7 @@ func apply_map_presentation(snapshot: MapPresentationSnapshot) -> int:
 	if _fullscreen_map_target != null and _fullscreen_map_target != target:
 		_apply_map_snapshot_to_target(_fullscreen_map_target, snapshot)
 	set_weather_presentation(snapshot.weather_forecast, snapshot.weather_overlay, snapshot.motion_mode)
+	_apply_owner_visuals_to_views()
 	_map_presentation_target_revision += 1
 	_map_presentation_target_count += 1
 	return _map_presentation_target_revision
@@ -546,6 +581,12 @@ func _connect_map_signals(target: Control) -> void:
 		var callback: Callable = bindings[signal_name]
 		if target.has_signal(signal_name) and not target.is_connected(signal_name, callback):
 			target.connect(signal_name, callback)
+	var view_id := target.get_instance_id()
+	if not _rmb_handlers_by_view.has(view_id):
+		var rmb_cb := Callable(self, "_on_map_view_rmb_gui_input").bind(target)
+		_rmb_handlers_by_view[view_id] = rmb_cb
+		if not target.gui_input.is_connected(rmb_cb):
+			target.gui_input.connect(rmb_cb)
 
 
 func _on_map_district_selected(index: int) -> void:
@@ -612,6 +653,10 @@ func open_fullscreen_map() -> void:
 		if not fullscreen_overlay.visible:
 			_carry_map_orientation(get_embedded_map_view() as SpaceSyndicatePlanetMapView, _fullscreen_map_target)
 	fullscreen_overlay.visible = true
+	_ensure_fullscreen_ops_dock()
+	_apply_owner_visuals_to_views()
+	if not _fs_last_ops_state.is_empty():
+		sync_fullscreen_operations(_fs_last_ops_state)
 	if fullscreen_map_view != null:
 		fullscreen_map_view.process_mode = Node.PROCESS_MODE_INHERIT
 		fullscreen_map_view.grab_focus()
@@ -631,6 +676,432 @@ func close_fullscreen_map() -> void:
 	if map_view != null:
 		map_view.grab_focus()
 	fullscreen_changed.emit(false)
+
+
+func _input(event: InputEvent) -> void:
+	if _rmb_dragging_view == null:
+		return
+	if not is_instance_valid(_rmb_dragging_view):
+		_rmb_dragging_view = null
+		return
+	if event is InputEventMouseButton:
+		var mouse := event as InputEventMouseButton
+		if mouse.button_index == MOUSE_BUTTON_RIGHT and not mouse.pressed:
+			var view := _rmb_dragging_view
+			_rmb_dragging_view = null
+			if is_instance_valid(view):
+				view.call("_mark_interaction_detail_dirty")
+				view.queue_redraw()
+			get_viewport().set_input_as_handled()
+
+
+func _on_map_view_rmb_gui_input(event: InputEvent, view: Control) -> void:
+	if not is_instance_valid(view):
+		return
+	if event is InputEventMouseButton:
+		var mouse := event as InputEventMouseButton
+		if mouse.button_index == MOUSE_BUTTON_RIGHT:
+			if mouse.pressed:
+				_rmb_dragging_view = view
+				_rmb_drag_start = mouse.position
+				_rmb_last_pos = mouse.position
+				_rmb_drag_moved = false
+				_rmb_drag_count += 1
+				if view.has_method("_cancel_focus_rotation"):
+					view.call("_cancel_focus_rotation")
+				camera_interacted.emit("rmb_drag_start")
+				view.accept_event()
+				return
+			else:
+				_rmb_dragging_view = null
+				if view.has_method("_mark_interaction_detail_dirty"):
+					view.call("_mark_interaction_detail_dirty")
+				view.queue_redraw()
+				camera_interacted.emit("rmb_drag_end")
+				view.accept_event()
+				return
+	if event is InputEventMouseMotion and _rmb_dragging_view == view:
+		var motion := event as InputEventMouseMotion
+		var delta := motion.position - _rmb_last_pos
+		if motion.position.distance_to(_rmb_drag_start) > 3.0:
+			_rmb_drag_moved = true
+		if view.has_method("_pan_view"):
+			view.call("_pan_view", delta)
+		_rmb_last_pos = motion.position
+		_rmb_drag_motion_count += 1
+		if view.has_method("_mark_interaction_detail_dirty"):
+			view.call("_mark_interaction_detail_dirty")
+		view.queue_redraw()
+		camera_interacted.emit("rmb_drag")
+		view.accept_event()
+
+
+func set_public_owner_visuals(owner_map: Dictionary) -> void:
+	_public_owner_visuals = owner_map.duplicate(true)
+	_apply_owner_visuals_to_views()
+
+
+func _apply_owner_visuals_to_views() -> void:
+	for view_variant in [get_embedded_map_view(), _fullscreen_map_target]:
+		var view := view_variant as Control
+		if not is_instance_valid(view):
+			continue
+		view.set_meta("v076_public_owner_visuals", _public_owner_visuals)
+		var markers_v: Variant = view.get("_sceneized_city_marker_nodes")
+		if markers_v is Array:
+			for marker_v in markers_v as Array:
+				var marker := marker_v as Node
+				if is_instance_valid(marker) and marker.has_method("refresh_public_owner_visuals"):
+					marker.call("refresh_public_owner_visuals")
+
+
+func is_fullscreen_open() -> bool:
+	return fullscreen_overlay != null and fullscreen_overlay.visible
+
+
+func _ensure_fullscreen_ops_dock() -> void:
+	if fullscreen_overlay == null or is_instance_valid(_fs_ops_dock):
+		return
+	# 1. Top-center compact HUD strip (Timer + Phase/Cash + hint), clear of top-left scale hint & top-right controls
+	_fs_status_bar = PanelContainer.new()
+	_fs_status_bar.name = "FullscreenTopStatusBar"
+	_fs_status_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fs_status_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_fs_status_bar.offset_left = -280.0
+	_fs_status_bar.offset_top = 26.0
+	_fs_status_bar.offset_right = 280.0
+	_fs_status_bar.offset_bottom = 62.0
+	var bar_style := _panel_style(Color("#c9a255", 0.68), Color("#081326", 0.94), 1, 8)
+	bar_style.content_margin_left = 10.0
+	bar_style.content_margin_right = 10.0
+	bar_style.content_margin_top = 5.0
+	bar_style.content_margin_bottom = 5.0
+	_fs_status_bar.add_theme_stylebox_override("panel", bar_style)
+	fullscreen_overlay.add_child(_fs_status_bar)
+	var top_row := HBoxContainer.new()
+	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_row.add_theme_constant_override("separation", 12)
+	_fs_status_bar.add_child(top_row)
+	_fs_timer_label = Label.new()
+	_fs_timer_label.name = "FullscreenTimerLabel"
+	_fs_timer_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fs_timer_label.add_theme_font_size_override("font_size", 14)
+	_fs_timer_label.add_theme_color_override("font_color", Color("#f8d77a"))
+	_fs_timer_label.text = "30s"
+	top_row.add_child(_fs_timer_label)
+	_fs_meta_label = Label.new()
+	_fs_meta_label.name = "FullscreenMetaLabel"
+	_fs_meta_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fs_meta_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fs_meta_label.add_theme_font_size_override("font_size", 12)
+	_fs_meta_label.add_theme_color_override("font_color", Color("#cbd5e1"))
+	_fs_meta_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_fs_meta_label.text = tr("左键放牌 · 右键拖动旋转 · 滚轮缩放")
+	top_row.add_child(_fs_meta_label)
+
+	# Inline feedback toast inside fullscreen (for illegal-target clicks & confirmations)
+	_fs_feedback_panel = PanelContainer.new()
+	_fs_feedback_panel.name = "FullscreenFeedbackBanner"
+	_fs_feedback_panel.visible = false
+	_fs_feedback_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fs_feedback_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_fs_feedback_panel.offset_left = -240.0
+	_fs_feedback_panel.offset_top = 80.0
+	_fs_feedback_panel.offset_right = 240.0
+	_fs_feedback_panel.offset_bottom = 114.0
+	var fb_style := _panel_style(Color("#f59e0b", 0.90), Color("#1e120a", 0.92), 2, 8)
+	fb_style.content_margin_left = 12.0
+	fb_style.content_margin_right = 12.0
+	fb_style.content_margin_top = 5.0
+	fb_style.content_margin_bottom = 5.0
+	_fs_feedback_panel.add_theme_stylebox_override("panel", fb_style)
+	fullscreen_overlay.add_child(_fs_feedback_panel)
+	_fs_feedback_label = Label.new()
+	_fs_feedback_label.name = "FullscreenFeedbackLabel"
+	_fs_feedback_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fs_feedback_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_fs_feedback_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_fs_feedback_label.add_theme_font_size_override("font_size", 13)
+	_fs_feedback_label.add_theme_color_override("font_color", Color("#fef3c7"))
+	_fs_feedback_panel.add_child(_fs_feedback_label)
+
+	# 2. Bottom floating Operations Dock: Avatar + Image-First Hand + Inline Confirm/Cancel
+	_fs_ops_dock = PanelContainer.new()
+	_fs_ops_dock.name = "FullscreenOpsDock"
+	_fs_ops_dock.mouse_filter = Control.MOUSE_FILTER_STOP
+	_fs_ops_dock.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_fs_ops_dock.offset_left = 36.0
+	_fs_ops_dock.offset_right = -36.0
+	_fs_ops_dock.offset_top = -126.0
+	_fs_ops_dock.offset_bottom = -20.0
+	var dock_style := _panel_style(Color("#c9a255", 0.72), Color("#081426", 0.92), 2, 10)
+	dock_style.content_margin_left = 10.0
+	dock_style.content_margin_right = 10.0
+	dock_style.content_margin_top = 6.0
+	dock_style.content_margin_bottom = 6.0
+	_fs_ops_dock.add_theme_stylebox_override("panel", dock_style)
+	fullscreen_overlay.add_child(_fs_ops_dock)
+
+	var dock_row := HBoxContainer.new()
+	dock_row.add_theme_constant_override("separation", 10)
+	_fs_ops_dock.add_child(dock_row)
+
+	# Local commander avatar pill inside fullscreen dock
+	_fs_avatar_frame = PanelContainer.new()
+	_fs_avatar_frame.name = "FullscreenLocalAvatar"
+	_fs_avatar_frame.custom_minimum_size = Vector2(64.0, 88.0)
+	var av_vis := PlayerIdentityVisuals.seat_visual(0)
+	var av_style := _panel_style(av_vis.get("color", Color("#38bdf8")) as Color, Color("#0a192f", 0.96), 2, 8)
+	av_style.content_margin_left = 4.0
+	av_style.content_margin_right = 4.0
+	av_style.content_margin_top = 4.0
+	av_style.content_margin_bottom = 3.0
+	_fs_avatar_frame.add_theme_stylebox_override("panel", av_style)
+	dock_row.add_child(_fs_avatar_frame)
+	var av_col := VBoxContainer.new()
+	av_col.alignment = BoxContainer.ALIGNMENT_CENTER
+	av_col.add_theme_constant_override("separation", 2)
+	_fs_avatar_frame.add_child(av_col)
+	var av_tex := TextureRect.new()
+	av_tex.name = "FullscreenAvatarPortrait"
+	av_tex.custom_minimum_size = Vector2(52.0, 52.0)
+	av_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	av_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	av_tex.texture = PlayerIdentityVisuals.local_avatar_texture()
+	av_col.add_child(av_tex)
+	_fs_avatar_badge_label = Label.new()
+	_fs_avatar_badge_label.name = "FullscreenAvatarBadge"
+	_fs_avatar_badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_fs_avatar_badge_label.add_theme_font_size_override("font_size", 11)
+	_fs_avatar_badge_label.add_theme_color_override("font_color", Color("#f8e3a3"))
+	_fs_avatar_badge_label.text = tr("我", &"player_roster")
+	av_col.add_child(_fs_avatar_badge_label)
+
+	# Hand cards scroll strip
+	var hand_scroll := ScrollContainer.new()
+	hand_scroll.name = "FullscreenHandScroll"
+	hand_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hand_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hand_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	hand_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	dock_row.add_child(hand_scroll)
+	_fs_hand_rail = HBoxContainer.new()
+	_fs_hand_rail.name = "FullscreenHandRail"
+	_fs_hand_rail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fs_hand_rail.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_fs_hand_rail.alignment = BoxContainer.ALIGNMENT_CENTER
+	_fs_hand_rail.add_theme_constant_override("separation", 8)
+	hand_scroll.add_child(_fs_hand_rail)
+	_fs_hand_hint_label = Label.new()
+	_fs_hand_hint_label.visible = false
+	_fs_hand_hint_label.add_theme_font_size_override("font_size", 12)
+	_fs_hand_hint_label.add_theme_color_override("font_color", Color("#94a3b8"))
+	_fs_hand_rail.add_child(_fs_hand_hint_label)
+
+	# Right inline Confirm / Cancel control box
+	var action_panel := PanelContainer.new()
+	action_panel.name = "FullscreenActionBox"
+	action_panel.custom_minimum_size = Vector2(300.0, 0.0)
+	var act_style := _panel_style(Color("#35506d", 0.85), Color("#0c1b30", 0.94), 1, 8)
+	act_style.content_margin_left = 8.0
+	act_style.content_margin_right = 8.0
+	act_style.content_margin_top = 5.0
+	act_style.content_margin_bottom = 5.0
+	action_panel.add_theme_stylebox_override("panel", act_style)
+	dock_row.add_child(action_panel)
+	var act_rows := VBoxContainer.new()
+	act_rows.add_theme_constant_override("separation", 3)
+	action_panel.add_child(act_rows)
+	_fs_action_title = Label.new()
+	_fs_action_title.name = "FullscreenActionTitle"
+	_fs_action_title.add_theme_font_size_override("font_size", 12)
+	_fs_action_title.add_theme_color_override("font_color", Color("#f8e3a3"))
+	_fs_action_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	act_rows.add_child(_fs_action_title)
+	_fs_action_detail = Label.new()
+	_fs_action_detail.name = "FullscreenActionDetail"
+	_fs_action_detail.add_theme_font_size_override("font_size", 11)
+	_fs_action_detail.add_theme_color_override("font_color", Color("#e2e8f0"))
+	_fs_action_detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	act_rows.add_child(_fs_action_detail)
+	_fs_action_reason = Label.new()
+	_fs_action_reason.name = "FullscreenActionReason"
+	_fs_action_reason.add_theme_font_size_override("font_size", 10)
+	_fs_action_reason.add_theme_color_override("font_color", Color("#93c5fd"))
+	_fs_action_reason.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	act_rows.add_child(_fs_action_reason)
+	var btn_row := HBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 6)
+	act_rows.add_child(btn_row)
+	_fs_confirm_button = Button.new()
+	_fs_confirm_button.name = "FullscreenConfirmButton"
+	_fs_confirm_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fs_confirm_button.custom_minimum_size = Vector2(110.0, 28.0)
+	_fs_confirm_button.text = tr("确认出牌")
+	_fs_confirm_button.disabled = true
+	_fs_confirm_button.pressed.connect(_on_fullscreen_confirm_pressed)
+	btn_row.add_child(_fs_confirm_button)
+	_fs_cancel_button = Button.new()
+	_fs_cancel_button.name = "FullscreenCancelButton"
+	_fs_cancel_button.custom_minimum_size = Vector2(76.0, 28.0)
+	_fs_cancel_button.text = tr("取消")
+	_fs_cancel_button.disabled = true
+	_fs_cancel_button.pressed.connect(_on_fullscreen_cancel_pressed)
+	btn_row.add_child(_fs_cancel_button)
+
+
+func _on_fullscreen_confirm_pressed() -> void:
+	if _fs_submission_locked or (_fs_confirm_button != null and _fs_confirm_button.disabled):
+		return
+	_fs_submission_locked = true
+	if _fs_confirm_button != null:
+		_fs_confirm_button.disabled = true
+	fullscreen_confirm_requested.emit()
+
+
+func _on_fullscreen_cancel_pressed() -> void:
+	fullscreen_cancel_requested.emit()
+
+
+func _refresh_fullscreen_ops_copy() -> void:
+	if is_instance_valid(_fs_avatar_badge_label):
+		_fs_avatar_badge_label.text = tr("我", &"player_roster")
+	if not _fs_last_ops_state.is_empty():
+		_fs_hand_signature = ""
+		sync_fullscreen_operations(_fs_last_ops_state)
+
+
+func show_fullscreen_feedback(message: String, positive: bool = false) -> void:
+	_ensure_fullscreen_ops_dock()
+	if not is_instance_valid(_fs_feedback_panel) or not is_instance_valid(_fs_feedback_label):
+		return
+	var clean := message.strip_edges()
+	if clean.is_empty():
+		_fs_feedback_panel.visible = false
+		return
+	_fs_feedback_token += 1
+	var token := _fs_feedback_token
+	var accent := Color("#34d399") if positive else Color("#f59e0b")
+	var fill := Color("#072219", 0.94) if positive else Color("#24140a", 0.94)
+	var fb_style := _panel_style(accent, fill, 2, 8)
+	fb_style.content_margin_left = 12.0
+	fb_style.content_margin_right = 12.0
+	fb_style.content_margin_top = 5.0
+	fb_style.content_margin_bottom = 5.0
+	_fs_feedback_panel.add_theme_stylebox_override("panel", fb_style)
+	_fs_feedback_label.add_theme_color_override("font_color", Color("#d1fae5") if positive else Color("#fef3c7"))
+	_fs_feedback_label.text = clean
+	_fs_feedback_panel.visible = true
+	if is_inside_tree():
+		get_tree().create_timer(3.2).timeout.connect(func() -> void:
+			if token == _fs_feedback_token and is_instance_valid(_fs_feedback_panel):
+				_fs_feedback_panel.visible = false
+		)
+
+
+func sync_fullscreen_operations(state: Dictionary) -> void:
+	_fs_last_ops_state = state.duplicate(true)
+	_ensure_fullscreen_ops_dock()
+	if not is_instance_valid(_fs_ops_dock):
+		return
+	_fs_submission_locked = bool(state.get("submission_pending", false))
+	if is_instance_valid(_fs_timer_label):
+		_fs_timer_label.text = str(state.get("timer_text", "30s"))
+	if is_instance_valid(_fs_meta_label):
+		var cash_text := str(state.get("cash_text", ""))
+		var hint_part := tr("左键放牌 · 右键拖动旋转 · 滚轮缩放")
+		_fs_meta_label.text = ("%s  |  %s" % [cash_text, hint_part]) if not cash_text.is_empty() else hint_part
+	if is_instance_valid(_fs_avatar_frame):
+		var seat_idx := int(state.get("local_seat_index", 0))
+		var vis := PlayerIdentityVisuals.seat_visual(seat_idx)
+		var av_style := _panel_style(vis.get("color", Color("#38bdf8")) as Color, Color("#0a192f", 0.96), 2, 8)
+		av_style.content_margin_left = 4.0
+		av_style.content_margin_right = 4.0
+		av_style.content_margin_top = 4.0
+		av_style.content_margin_bottom = 3.0
+		_fs_avatar_frame.add_theme_stylebox_override("panel", av_style)
+	if is_instance_valid(_fs_action_title):
+		_fs_action_title.text = str(state.get("action_title", tr("选择手牌后左键点星球放置")))
+	if is_instance_valid(_fs_action_detail):
+		_fs_action_detail.text = str(state.get("action_detail", "")).replace("\n", " · ")
+	if is_instance_valid(_fs_action_reason):
+		_fs_action_reason.text = str(state.get("action_reason", ""))
+	if is_instance_valid(_fs_confirm_button):
+		_fs_confirm_button.text = str(state.get("confirm_label", tr("确认出牌")))
+		_fs_confirm_button.disabled = _fs_submission_locked or not bool(state.get("can_confirm", false))
+	if is_instance_valid(_fs_cancel_button):
+		_fs_cancel_button.text = tr("取消")
+		_fs_cancel_button.disabled = _fs_submission_locked or not bool(state.get("can_cancel", false))
+	var cards: Array = state.get("hand_cards", []) if state.get("hand_cards", []) is Array else []
+	var selected_id := str(state.get("selected_card_id", ""))
+	var next_sig := var_to_str([selected_id, cards])
+	if next_sig == _fs_hand_signature:
+		return
+	_fs_hand_signature = next_sig
+	for child in _fs_hand_rail.get_children():
+		if child == _fs_hand_hint_label:
+			continue
+		_fs_hand_rail.remove_child(child)
+		child.queue_free()
+	_fs_hand_hint_label.visible = cards.is_empty()
+	if cards.is_empty():
+		_fs_hand_hint_label.text = tr("当前无可用手牌")
+		return
+	for entry_v in cards:
+		if not (entry_v is Dictionary):
+			continue
+		var entry := entry_v as Dictionary
+		var card_payload := (entry.get("payload", {}) as Dictionary).duplicate(true)
+		var face_data := (entry.get("face_data", {}) as Dictionary).duplicate(true)
+		var instance_id := str(card_payload.get("instance_id", ""))
+		var is_sel := not selected_id.is_empty() and instance_id == selected_id
+		var is_disabled := bool(face_data.get("disabled", false))
+		var face := FullscreenCardFaceScene.instantiate() as SpaceSyndicateCardFace
+		if face == null:
+			continue
+		face.name = "FullscreenHandCard_%s" % instance_id.replace(".", "_")
+		face.custom_minimum_size = Vector2(72.0, 90.0)
+		face.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		face.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		face.mouse_default_cursor_shape = Control.CURSOR_FORBIDDEN if is_disabled else Control.CURSOR_POINTING_HAND
+		if face.has_method("set_image_first_mode"):
+			face.call("set_image_first_mode", true)
+		_fs_hand_rail.add_child(face)
+		face.set_card_data(face_data)
+		face.tooltip_text = str(face_data.get("tooltip", face.tooltip_text))
+		face.set_interaction_state({
+			"selected": is_sel,
+			"disabled": is_disabled,
+			"drop_valid": not is_disabled,
+		})
+		face.set_meta("fullscreen_card_instance_id", instance_id)
+		face.card_clicked.connect(func(_d: Dictionary) -> void:
+			if not is_disabled:
+				fullscreen_hand_card_selected.emit(card_payload.duplicate(true))
+			else:
+				var block_msg := str(face_data.get("disabled_reason", tr("当前无法使用这张牌")))
+				show_fullscreen_feedback(block_msg, false)
+		)
+
+
+func fullscreen_operations_debug_snapshot() -> Dictionary:
+	var hand_count := 0
+	if is_instance_valid(_fs_hand_rail):
+		for child in _fs_hand_rail.get_children():
+			if child != _fs_hand_hint_label:
+				hand_count += 1
+	return {
+		"fullscreen_open": is_fullscreen_open(),
+		"rmb_drag_count": _rmb_drag_count,
+		"rmb_drag_motion_count": _rmb_drag_motion_count,
+		"rmb_dragging": _rmb_dragging_view != null,
+		"fullscreen_hand_count": hand_count,
+		"selected_card_id": str(_fs_last_ops_state.get("selected_card_id", "")),
+		"confirm_disabled": _fs_confirm_button.disabled if is_instance_valid(_fs_confirm_button) else true,
+		"cancel_disabled": _fs_cancel_button.disabled if is_instance_valid(_fs_cancel_button) else true,
+		"feedback_visible": _fs_feedback_panel.visible if is_instance_valid(_fs_feedback_panel) else false,
+		"feedback_text": _fs_feedback_label.text if is_instance_valid(_fs_feedback_label) else "",
+	}
 
 
 func _unhandled_input(event: InputEvent) -> void:

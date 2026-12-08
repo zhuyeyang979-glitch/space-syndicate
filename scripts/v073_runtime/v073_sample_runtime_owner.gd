@@ -68,7 +68,9 @@ class TrustedTimeAuthority extends RefCounted:
 class CashParticipant extends RefCounted:
 	# One authority for the existing fixed cash purchase. The quote is read-only
 	# and never adds a reservation, debit, mutable fee, or public cash field.
-	const NORMAL_CARD_PURCHASE_CASH_PRICE := 1
+	# Single-parameter candidate balance tuning (24 starting cash / 10 per normal card
+	# = at most 2 opening paid cards with 4 cash carry-over, eliminating mindless 6/6 sweeps).
+	const NORMAL_CARD_PURCHASE_CASH_PRICE := 10
 	const CENTS_PER_CREDIT := 100
 
 	var _authority_id: String
@@ -2045,13 +2047,21 @@ func _auto_queue_and_lock(actor_id: String) -> Dictionary:
 func _auto_acquire_track_item(actor_id: String) -> Dictionary:
 	var track_projection := _track_core.call("player_projection_v1", actor_id) as Dictionary
 	var private_facts := track_projection.get("viewer_private_facts", {}) as Dictionary
+	var cash_acct := _cash_by_player.get(actor_id) as RefCounted
+	var can_afford_normal := true
+	if cash_acct != null and cash_acct.has_method("normal_card_cash_quote_v1"):
+		can_afford_normal = bool((cash_acct.call("normal_card_cash_quote_v1") as Dictionary).get("credits_affordable", true))
 	for item_variant in private_facts.get("own_segment_items", []) as Array:
 		var item := item_variant as Dictionary
 		if not bool(item.get("claimable", false)):
 			continue
+		if not can_afford_normal and str(item.get("card_kind", "")) == "normal_card":
+			continue
 		var acquired := acquire_track_item(actor_id, str(item.get("instance_id", "")))
 		if bool(acquired.get("accepted", false)):
 			return acquired
+		if str(acquired.get("reason_code", "")).contains("fixed_purchase_credit_unavailable"):
+			continue
 		return acquired
 	return {
 		"accepted": true,

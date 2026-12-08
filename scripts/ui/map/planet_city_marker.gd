@@ -9,6 +9,8 @@ signal facility_presentation_finished(
 
 signal facility_lifecycle_trace_edge(receipt_id: String, edge: Dictionary)
 
+const PlayerIdentityVisuals := preload("res://scripts/ui/v076/v076_player_identity_visuals.gd")
+
 const COMPACT_SIZE := Vector2(40.0, 40.0)
 const DETAIL_SIZE := Vector2(92.0, 54.0)
 const FACILITY_VISUAL_MODEL_KINDS := {
@@ -34,6 +36,9 @@ var _damage_points := 0
 var _last_tag_text := "C"
 var _last_level := 1
 var _last_products_raw: Array = []
+var _owner_public_id := ""
+var _owner_anonymous := true
+var _owner_visual: Dictionary = {}
 var _lifecycle_state := "PRESENTED"
 var _commit_animation_count := 0
 var _commit_animation_started_msec := -1
@@ -92,6 +97,50 @@ func _localized_product_token(raw_token: String) -> String:
 	return tr(raw_token)
 
 
+func _resolve_public_owner_from_map(data: Dictionary) -> void:
+	var owner_id := str(data.get("owner_public_id", "")).strip_edges()
+	var anon_flag := bool(data.get("anonymous", false))
+	var hidden_flag := bool(data.get("owner_hidden", false))
+	var roster_map: Dictionary = {}
+	var map_view := _parent_map_view()
+	if map_view != null:
+		var map_roster_v: Variant = map_view.get_meta("v076_public_owner_visuals", {})
+		if map_roster_v is Dictionary:
+			roster_map = map_roster_v as Dictionary
+		if owner_id.is_empty() and not anon_flag and not hidden_flag:
+			var markers_v: Variant = map_view.get("city_markers")
+			if markers_v is Array:
+				for m_v in markers_v as Array:
+					if not (m_v is Dictionary):
+						continue
+					var m := m_v as Dictionary
+					var candidate_id := str(m.get("marker_id", m.get("facility_id", m.get("slot_id", ""))))
+					if not candidate_id.is_empty() and candidate_id == _marker_id:
+						owner_id = str(m.get("owner_public_id", "")).strip_edges()
+						anon_flag = bool(m.get("anonymous", false))
+						hidden_flag = bool(m.get("owner_hidden", false))
+						break
+	var resolved := PlayerIdentityVisuals.resolve_public_owner(owner_id, roster_map, anon_flag, hidden_flag)
+	_owner_visual = resolved
+	_owner_anonymous = bool(resolved.get("is_anonymous", true))
+	_owner_public_id = "" if _owner_anonymous else owner_id
+
+
+func _parent_map_view() -> Control:
+	var cursor: Node = get_parent()
+	while cursor != null:
+		if cursor is Control and cursor.has_method("set_map"):
+			return cursor as Control
+		cursor = cursor.get_parent()
+	return null
+
+
+func refresh_public_owner_visuals() -> void:
+	_resolve_public_owner_from_map({})
+	_apply_localized_tooltip()
+	queue_redraw()
+
+
 func _apply_localized_tooltip() -> void:
 	var type_key: String = str({"factory": "工厂", "market": "市场", "warehouse": "仓库"}.get(_facility_type, "城市"))
 	var type_label: String = tr(type_key)
@@ -100,7 +149,14 @@ func _apply_localized_tooltip() -> void:
 	for item in _last_products_raw:
 		localized_products.append(_localized_product_token(str(item)))
 	var prod_text := " / ".join(localized_products)
-	tooltip_text = "%s · %s · L%d %s\n%s" % [type_label, _last_tag_text, _last_level, damage_label, prod_text]
+	var owner_line := ""
+	if not _owner_anonymous:
+		var alias := str(_owner_visual.get("display_alias", "")).strip_edges()
+		if not alias.is_empty():
+			owner_line = "\n" + (tr("归属：%s", &"table_region") % alias)
+	else:
+		owner_line = "\n" + tr("归属：匿名", &"table_region")
+	tooltip_text = "%s · %s · L%d %s\n%s%s" % [type_label, _last_tag_text, _last_level, damage_label, prod_text, owner_line]
 	if product_label != null:
 		product_label.text = _short_text(prod_text, 10)
 
@@ -232,6 +288,7 @@ func configure(data: Dictionary) -> void:
 		detail_rows.visible = not _compact
 	if level_label != null:
 		level_label.text = "L%d" % level
+	_resolve_public_owner_from_map(data)
 	_apply_localized_tooltip()
 	_refresh_style(Color(str(data.get("accent", "#38bdf8"))), bool(data.get("active", true)))
 	_visual_signature = next_signature
@@ -671,6 +728,12 @@ func debug_snapshot() -> Dictionary:
 		"minimum_visual_px": minimum_px,
 		"inside_viewport": rect.intersects(viewport_rect),
 		"human_visible": geometry_visible,
+		"owner_visual_mode": "anonymous_neutral" if _owner_anonymous else "public_owned",
+		"owner_anonymous": _owner_anonymous,
+		"owner_emblem": str(_owner_visual.get("emblem", PlayerIdentityVisuals.NEUTRAL_EMBLEM)),
+		"owner_color_hex": str(_owner_visual.get("color_hex", PlayerIdentityVisuals.NEUTRAL_COLOR_HEX)),
+		"owner_public_id": _owner_public_id,
+		"tooltip_text": tooltip_text,
 	}
 
 
@@ -693,9 +756,14 @@ func _draw() -> void:
 	var brass := Color("#e5b55a")
 	var ivory := Color("#fff3d6")
 	# 1. Grounded contact shadow & chamfered tabletop plinth base
-	_draw_ellipse(center + Vector2(0.0, 9.5), 15.5, 5.2, Color(0.01, 0.03, 0.08, 0.68))
-	_draw_ellipse(center + Vector2(0.0, 7.2), 13.0, 4.4, Color("#152538", 0.96))
-	_draw_ellipse_outline(center + Vector2(0.0, 7.2), 13.0, 4.4, brass, 1.5)
+	# Publicly-owned facilities carry player color trim + geometric emblem contour;
+	# anonymous facilities stay strictly neutral slate-brass.
+	var owner_col: Color = _owner_visual.get("color", PlayerIdentityVisuals.NEUTRAL_COLOR) as Color if not _owner_anonymous else PlayerIdentityVisuals.NEUTRAL_COLOR
+	var plinth_rim := owner_col if not _owner_anonymous else Color("#8b9db0")
+	var plinth_fill := Color("#101e30", 0.96).lerp(owner_col, 0.24 if not _owner_anonymous else 0.04)
+	_draw_ellipse(center + Vector2(0.0, 9.5), 15.8, 5.4, Color(0.01, 0.03, 0.08, 0.72))
+	_draw_ellipse(center + Vector2(0.0, 7.2), 13.6, 4.6, plinth_fill)
+	_draw_ellipse_outline(center + Vector2(0.0, 7.2), 13.6, 4.6, plinth_rim, 2.1 if not _owner_anonymous else 1.4)
 	# 2. Architectural standee body
 	match _facility_type:
 		"factory":
@@ -755,6 +823,10 @@ func _draw() -> void:
 	for p in range(pips):
 		var px := center.x + (float(p) - float(pips - 1) * 0.5) * 5.2
 		draw_circle(Vector2(px, center.y + 8.6), 1.8, Color("#ffe8a3"))
+	# 3b. Distinct geometric owner emblem badge for publicly-owned buildings (never color alone!)
+	# Anonymous facilities stay strictly neutral with zero faction emblem or color.
+	if not _owner_anonymous:
+		PlayerIdentityVisuals.draw_emblem_badge(self, center + Vector2(12.5, -13.5), 6.2, _owner_visual)
 	# 4. Crisp damage fracture cue when damaged
 	if _damage_points > 0:
 		draw_arc(center + Vector2(0.0, -2.0), 13.5, 0.0, TAU, 28, Color("#f06449", 0.88), 2.0, true)
