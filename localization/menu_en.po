@@ -6907,3 +6907,9 @@ msgstr "✦ %s · %d legal regions (drag or click globe)"
 
 msgid "区域 %02d"
 msgstr "Region %02d"
+
+msgid "★ 已完成"
+msgstr "★ Completed"
+
+msgid "▶ 可开始"
+msgstr "▶ Ready"

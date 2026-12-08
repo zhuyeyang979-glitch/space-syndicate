@@ -12,6 +12,13 @@ const MAX_SETUP_LINES := 12
 const SECOND_CHAPTER_ID := "chapter.02.normal_paid_facility"
 const WAREHOUSE_PRESSURE_VARIANT_ID := "warehouse_pressure_v1"
 const ACCENT := Color("#38bdf8")
+const CHAPTER_ART_SPECS := {
+	"chapter.01.first_starter_facility": {"art": "res://assets/art/cards/tabletop/card_facility_factory.png", "accent": Color("#f5d68a")},
+	"chapter.02.normal_paid_facility": {"art": "res://assets/art/cards/tabletop/card_facility_market.png", "accent": Color("#34d399")},
+	"chapter.03.twin_monster_families": {"art": "res://assets/art/cards/tabletop/card_monster_meteor_sentinel.png", "accent": Color("#fb923c")},
+	"chapter.04.first_military_assault": {"art": "res://assets/art/cards/tabletop/card_military_air_superiority.png", "accent": Color("#38bdf8")},
+	"chapter.05.economy_monster_frontier": {"art": "res://assets/art/cards/tabletop/card_monster_prism_blade_colossus.png", "accent": Color("#c084fc")},
+}
 
 @onready var _title: Label = %ChapterTitle
 @onready var _subtitle: Label = %ChapterSubtitle
@@ -224,42 +231,99 @@ func _render() -> void:
 		call_deferred("_focus_first_action")
 
 
+func _chapter_visual_spec(chapter_id: String) -> Dictionary:
+	if CHAPTER_ART_SPECS.has(chapter_id):
+		return CHAPTER_ART_SPECS[chapter_id] as Dictionary
+	return {"art": "res://assets/art/cards/tabletop/card_facility_factory.png", "accent": ACCENT}
+
+
 func _add_chapter_card(row: Dictionary) -> void:
 	var chapter_id := str(row["chapter_id"])
+	var unlocked := bool(row["unlocked"])
+	var completed := bool(row["completed"])
+	var vis := _chapter_visual_spec(chapter_id)
+	var ch_accent: Color = (vis.get("accent", ACCENT) as Color) if unlocked else Color("#64748b")
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#0b1220")
-	style.border_color = Color("#334155")
+	style.bg_color = Color("#081426").lerp(ch_accent, 0.08 if unlocked else 0.02)
+	style.border_color = ch_accent if unlocked else Color("#334155")
 	style.set_border_width_all(1)
-	style.set_corner_radius_all(8)
-	style.content_margin_left = 16.0
-	style.content_margin_top = 14.0
+	style.border_width_left = 4
+	style.set_corner_radius_all(10)
+	style.shadow_color = Color(0.0, 0.02, 0.07, 0.45)
+	style.shadow_size = 10
+	style.shadow_offset = Vector2(0.0, 3.0)
+	style.content_margin_left = 14.0
+	style.content_margin_top = 12.0
 	style.content_margin_right = 16.0
-	style.content_margin_bottom = 14.0
+	style.content_margin_bottom = 12.0
 	panel.add_theme_stylebox_override("panel", style)
 	_list.add_child(panel)
 	var stack := VBoxContainer.new()
 	stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stack.add_theme_constant_override("separation", 10)
+	stack.add_theme_constant_override("separation", 8)
 	panel.add_child(stack)
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 14)
 	stack.add_child(header)
-	var title := _add_text(header, str(row["title"]), 22, Color("#f8fafc"))
+	var art_path := str(vis.get("art", ""))
+	if not art_path.is_empty() and ResourceLoader.exists(art_path):
+		var art_frame := PanelContainer.new()
+		art_frame.name = "ChapterArtBannerFrame"
+		art_frame.custom_minimum_size = Vector2(154.0, 88.0)
+		art_frame.clip_contents = true
+		var af_style := StyleBoxFlat.new()
+		af_style.bg_color = Color("#040a16")
+		af_style.border_color = ch_accent.lightened(0.12)
+		af_style.set_border_width_all(1)
+		af_style.set_corner_radius_all(7)
+		art_frame.add_theme_stylebox_override("panel", af_style)
+		var art_rect := TextureRect.new()
+		art_rect.name = "ChapterArtBanner"
+		art_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		art_rect.custom_minimum_size = Vector2(152.0, 86.0)
+		art_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		art_rect.texture = load(art_path) as Texture2D
+		if not unlocked:
+			art_rect.modulate = Color(0.52, 0.58, 0.68, 0.82)
+		art_frame.add_child(art_rect)
+		header.add_child(art_frame)
+	var title_col := VBoxContainer.new()
+	title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_col.add_theme_constant_override("separation", 5)
+	header.add_child(title_col)
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 10)
+	title_col.add_child(title_row)
+	var title := _add_text(title_row, tr(str(row["title"])), 18, Color("#fef9c3") if unlocked else Color("#94a3b8"))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var state := "未解锁" if not bool(row["unlocked"]) else "已完成" if bool(row["completed"]) else "可开始"
-	var chip := _add_text(header, state, 16, Color("#22c55e") if bool(row["unlocked"]) else Color("#fbbf24"))
-	chip.custom_minimum_size.x = 76.0
-	_add_text(stack, tr("目标：%s", "chapter_select") % tr(str(row["objective"])), 18, Color("#e2e8f0"))
+	var state := "未解锁" if not unlocked else ("★ 已完成" if completed else "▶ 可开始")
+	var chip_panel := PanelContainer.new()
+	var chip_st := StyleBoxFlat.new()
+	var chip_col := Color("#34d399") if completed else (ch_accent if unlocked else Color("#f59e0b"))
+	chip_st.bg_color = Color("#06101f").lerp(chip_col, 0.18)
+	chip_st.border_color = chip_col
+	chip_st.set_border_width_all(1)
+	chip_st.set_corner_radius_all(6)
+	chip_st.content_margin_left = 9.0
+	chip_st.content_margin_right = 9.0
+	chip_st.content_margin_top = 3.0
+	chip_st.content_margin_bottom = 3.0
+	chip_panel.add_theme_stylebox_override("panel", chip_st)
+	title_row.add_child(chip_panel)
+	var chip := _add_text(chip_panel, tr(state), 12, chip_col.lightened(0.22))
+	chip.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_add_text(title_col, tr("目标：%s", "chapter_select") % tr(str(row["objective"])), 14, Color("#e2e8f0") if unlocked else Color("#94a3b8"))
 	var setup_lines: Array[String] = []
 	for line in row["initial_setup_lines"]:
-		setup_lines.append(tr(str(line)))
-	_add_text(stack, tr("初始设定：\n%s") % "\n".join(setup_lines), 16, Color("#cbd5e1"))
-	var reason := "本章已完成，可以重新挑战。" if bool(row["completed"]) else "已解锁，可按以上设定开始。"
-	if not bool(row["unlocked"]):
+		setup_lines.append("• " + tr(str(line)))
+	_add_text(stack, tr("初始设定：\n%s") % "\n".join(setup_lines), 13, Color("#cbd5e1") if unlocked else Color("#64748b"))
+	var reason := "本章已完成，可以重新挑战。" if completed else "已解锁，可按以上设定开始。"
+	if not unlocked:
 		reason = tr("解锁条件：%s") % tr(str(row["lock_reason"]))
-	_add_text(stack, reason, 16, Color("#94a3b8") if bool(row["unlocked"]) else Color("#fbbf24"))
+	_add_text(stack, tr(reason), 12, Color("#94a3b8") if unlocked else Color("#fbbf24"))
 	var action_row := HBoxContainer.new()
 	stack.add_child(action_row)
 	var spacer := Control.new()
@@ -267,10 +331,10 @@ func _add_chapter_card(row: Dictionary) -> void:
 	action_row.add_child(spacer)
 	var button := Button.new()
 	button.name = "ChapterStartButton"
-	button.custom_minimum_size = Vector2(180.0, 44.0)
-	button.text = "重新挑战" if bool(row["attempted"]) or bool(row["completed"]) else "开始章节"
-	button.tooltip_text = "使用本章公开初始设定开始一局。" if bool(row["unlocked"]) else str(row["lock_reason"])
-	_style_button(button, ACCENT)
+	button.custom_minimum_size = Vector2(180.0, 42.0)
+	button.text = "重新挑战" if bool(row["attempted"]) or completed else "开始章节"
+	button.tooltip_text = "使用本章公开初始设定开始一局。" if unlocked else str(row["lock_reason"])
+	_style_button(button, ch_accent)
 	action_row.add_child(button)
 	_buttons_by_id[chapter_id] = button
 	button.pressed.connect(_request_start.bind(chapter_id, button))
@@ -318,6 +382,10 @@ func _style_button(button: Button, accent: Color) -> void:
 		style.border_color = accent.lightened(0.18) if state == "hover" else accent if state != "disabled" else Color("#475569")
 		style.set_border_width_all(1)
 		style.set_corner_radius_all(6)
+		style.content_margin_left = 14.0
+		style.content_margin_right = 14.0
+		style.content_margin_top = 6.0
+		style.content_margin_bottom = 6.0
 		button.add_theme_stylebox_override(state, style)
 
 
