@@ -16345,33 +16345,91 @@ func _sync_queued_actions_side_rail(entries: Array, phase: String) -> void:
 	var rail := _planet_first_layout.call("queued_actions_rail") as V076QueuedActionsSideRail
 	if not is_instance_valid(rail):
 		return
-	var combined: Array = entries.duplicate(true)
+	_sync_batch_lock_cta_and_stepper()
+	var combined: Array = []
 	var seen_ids := {}
-	for row_v in combined:
-		if row_v is Dictionary:
-			seen_ids[str((row_v as Dictionary).get("id", ""))] = true
-	for local_v in _local_public_feedback:
-		if not (local_v is Dictionary):
+	var viewer_id := str(_v075_snapshot.get("viewer_id", _viewer_player_id))
+	var sub_locked := bool(_v075_snapshot.get("submission_locked", _snapshot.get("submission_locked", false)))
+	var active_ids := _active_region_ids()
+	var escrow_by_id := {}
+	var dbg_facts := ((_v075_snapshot.get("personal_dbg", {}) as Dictionary).get("facts", {}) as Dictionary)
+	for esc_v in dbg_facts.get("committed_escrow", []) as Array:
+		if esc_v is Dictionary:
+			escrow_by_id[str((esc_v as Dictionary).get("instance_id", ""))] = esc_v
+	var own_added_count := 0
+	for q_v in _v075_snapshot.get("queued_actions", []) as Array:
+		if not (q_v is Dictionary):
 			continue
-		var local := local_v as Dictionary
-		var st := str(local.get("status_label", ""))
-		if st not in ["SUBMITTED", "QUEUED", "RESOLVING"]:
+		var q := q_v as Dictionary
+		var q_actor := str(q.get("actor_id", ""))
+		if not viewer_id.is_empty() and not q_actor.is_empty() and q_actor != viewer_id:
 			continue
-		var lid := "local:%s" % str(local.get("public_receipt_identity", ""))
-		if seen_ids.has(lid):
+		var act_id := str(q.get("action_id", ""))
+		var qid := "own:%s" % (act_id if not act_id.is_empty() else str(q.get("card_instance_id", own_added_count)))
+		if seen_ids.has(qid):
 			continue
-		seen_ids[lid] = true
+		seen_ids[qid] = true
+		own_added_count += 1
+		var cid := str(q.get("card_instance_id", ""))
+		var esc := escrow_by_id.get(cid, {}) as Dictionary
+		var def_id := str(q.get("card_definition_id", esc.get("card_definition_id", esc.get("definition_id", ""))))
+		var card_lbl := tr(str(_general_card_face_data(esc).get("name", _card_type_label(def_id)))) if not esc.is_empty() else tr(_card_type_label(def_id))
+		if card_lbl.strip_edges().is_empty():
+			card_lbl = tr("你的行动")
+		var rid := str(q.get("target_region_id", ""))
+		var dist_idx := active_ids.find(rid) if not rid.is_empty() else -1
+		var tgt_lbl := (tr("区域 %02d") % (dist_idx + 1)) if dist_idx >= 0 else (_public_map_region_name(rid) if not rid.is_empty() else tr("已绑定目标"))
 		combined.append({
-			"id": lid,
-			"lane": "active" if st == "RESOLVING" else "next",
-			"state": st,
+			"id": qid,
+			"action_id": act_id,
+			"district_index": dist_idx,
+			"can_cancel": (phase == "submission" and not sub_locked and not act_id.is_empty()),
+			"lane": "next",
+			"state": "QUEUED",
 			"owner_hint": "你",
 			"viewer_owned": true,
-			"label": str(local.get("subject_label", tr("你的行动"))),
-			"detail": str(local.get("target_label", tr("等待执行"))),
+			"label": card_lbl,
+			"detail": tgt_lbl,
 		})
+	for row_v in entries:
+		if not (row_v is Dictionary):
+			continue
+		var row := (row_v as Dictionary).duplicate(true)
+		var oh := str(row.get("owner_hint", "")).strip_edges()
+		var is_dup_own := own_added_count > 0 and phase == "submission" and (oh == "你" or oh == "You" or bool(row.get("viewer_owned", false)))
+		if is_dup_own:
+			continue
+		var eid := str(row.get("id", ""))
+		if not eid.is_empty() and seen_ids.has(eid):
+			continue
+		if not eid.is_empty():
+			seen_ids[eid] = true
+		combined.append(row)
+	if own_added_count == 0:
+		for local_v in _local_public_feedback:
+			if not (local_v is Dictionary):
+				continue
+			var local := local_v as Dictionary
+			var st := str(local.get("status_label", ""))
+			if st not in ["SUBMITTED", "QUEUED", "RESOLVING"]:
+				continue
+			var lid := "local:%s" % str(local.get("public_receipt_identity", ""))
+			if seen_ids.has(lid):
+				continue
+			seen_ids[lid] = true
+			var frid := str(local.get("feed_region_id", ""))
+			var fdist := active_ids.find(frid) if not frid.is_empty() else -1
+			combined.append({
+				"id": lid,
+				"district_index": fdist,
+				"lane": "active" if st == "RESOLVING" else "next",
+				"state": st,
+				"owner_hint": "你",
+				"viewer_owned": true,
+				"label": str(local.get("subject_label", tr("你的行动"))),
+				"detail": str(local.get("target_label", tr("等待执行"))),
+			})
 	rail.apply_queue_projection(combined, phase)
-	_sync_batch_lock_cta_and_stepper()
 
 
 func _on_combat_flank_occupancy_changed(active: bool) -> void:
@@ -16436,14 +16494,24 @@ func _sync_fullscreen_planet_operations() -> void:
 
 
 func _own_queued_action_count() -> int:
+	var viewer_id := str(_v075_snapshot.get("viewer_id", _viewer_player_id))
+	var live_q := 0
+	for q_v in _v075_snapshot.get("queued_actions", []) as Array:
+		if not (q_v is Dictionary):
+			continue
+		var q_actor := str((q_v as Dictionary).get("actor_id", ""))
+		if viewer_id.is_empty() or q_actor.is_empty() or q_actor == viewer_id:
+			live_q += 1
+	if live_q > 0:
+		return live_q
+	var own_arr := _v075_snapshot.get("own_queued_actions", []) as Array
+	if not own_arr.is_empty():
+		return own_arr.size()
 	var count := 0
 	for row_v in _local_public_feedback:
 		if row_v is Dictionary and str((row_v as Dictionary).get("status_label", "")) in ["SUBMITTED", "QUEUED", "RESOLVING"]:
 			count += 1
-	if count > 0:
-		return count
-	var own_arr := _v075_snapshot.get("own_queued_actions", []) as Array
-	return own_arr.size()
+	return count
 
 
 func _emit_tabletop_audio(event_id: String, source_tag: String) -> void:
@@ -16514,7 +16582,38 @@ func _sync_batch_lock_cta_and_stepper() -> void:
 			var ql_cb := Callable(self, "_on_batch_lock_cta_pressed")
 			if rail.has_signal("lock_batch_requested") and not rail.is_connected("lock_batch_requested", ql_cb):
 				rail.connect("lock_batch_requested", ql_cb)
+			var qh_cb := Callable(self, "_on_queue_rail_row_hovered")
+			if rail.has_signal("queue_row_hovered") and not rail.is_connected("queue_row_hovered", qh_cb):
+				rail.connect("queue_row_hovered", qh_cb)
+			var qu_cb := Callable(self, "_on_queue_rail_row_unhovered")
+			if rail.has_signal("queue_row_unhovered") and not rail.is_connected("queue_row_unhovered", qu_cb):
+				rail.connect("queue_row_unhovered", qu_cb)
+			var qc_cb := Callable(self, "_on_queue_rail_row_cancel_requested")
+			if rail.has_signal("queue_row_cancel_requested") and not rail.is_connected("queue_row_cancel_requested", qc_cb):
+				rail.connect("queue_row_cancel_requested", qc_cb)
 			rail.update_batch_lock_state(phase, own_queued, sub_locked, can_maint)
+
+
+func _on_queue_rail_row_hovered(district_index: int, badge_text: String) -> void:
+	if district_index < 0 or not is_instance_valid(_planet_board):
+		return
+	if _planet_board.has_method("set_queue_preview_target"):
+		_planet_board.call("set_queue_preview_target", district_index, badge_text, Color("#38bdf8"))
+
+
+func _on_queue_rail_row_unhovered() -> void:
+	if is_instance_valid(_planet_board) and _planet_board.has_method("clear_queue_preview_target"):
+		_planet_board.call("clear_queue_preview_target")
+
+
+func _on_queue_rail_row_cancel_requested(action_id: String) -> void:
+	if action_id.is_empty() or _v076_screen_steps_blocks_input() or _action_submission_pending:
+		return
+	if str(_v075_snapshot.get("phase", "")) != "submission" or bool(_v075_snapshot.get("submission_locked", false)):
+		return
+	_on_queue_rail_row_unhovered()
+	_emit_tabletop_audio("ui.cancel", "queue_row_undo_" + action_id)
+	_emit_intent("queue.remove", {"action_id": action_id})
 
 
 func _start_planet_direct_card_drag(payload: Dictionary) -> void:

@@ -7,6 +7,9 @@ class_name V076QueuedActionsSideRail
 
 signal collapse_toggled(collapsed: bool)
 signal lock_batch_requested()
+signal queue_row_hovered(district_index: int, badge_text: String)
+signal queue_row_unhovered()
+signal queue_row_cancel_requested(action_id: String)
 
 const PlayerIdentityVisuals := preload("res://scripts/ui/v076/v076_player_identity_visuals.gd")
 
@@ -292,11 +295,14 @@ func _refresh_combat_summary_copy() -> void:
 
 
 func update_batch_lock_state(phase: String, own_queued_count: int, submission_locked: bool, can_finish_maintenance: bool) -> void:
+	var lock_changed := (_submission_locked != submission_locked) or (_last_phase != phase)
 	_last_phase = phase
 	_own_queued_count = maxi(0, own_queued_count)
 	_submission_locked = submission_locked
 	_can_finish_maintenance = can_finish_maintenance
 	_refresh_batch_lock_footer()
+	if lock_changed and is_node_ready() and not _entries.is_empty():
+		_render_entries()
 
 
 func _refresh_batch_lock_footer() -> void:
@@ -405,6 +411,9 @@ func _sanitize_queue_row(row: Dictionary) -> Dictionary:
 		"label": label_text,
 		"detail": detail_text,
 		"resolution_id": int(row.get("resolution_id", 0)),
+		"action_id": str(row.get("action_id", "")) if is_own else "",
+		"district_index": int(row.get("district_index", -1)) if is_own else -1,
+		"can_cancel": bool(row.get("can_cancel", false)) if is_own else false,
 	}
 
 
@@ -497,6 +506,36 @@ func _build_queue_row_card(order_num: int, item: Dictionary, is_head: bool, is_e
 	badge.text = tr("◇ 匿名") if is_anon else tr("我")
 	badge.add_theme_color_override("font_color", PlayerIdentityVisuals.NEUTRAL_COLOR if is_anon else Color("#7dd3fc"))
 	top.add_child(badge)
+	var act_id := str(item.get("action_id", ""))
+	var can_cancel := (not is_anon) and bool(item.get("can_cancel", false)) and (not act_id.is_empty()) and (not _submission_locked) and _last_phase == "submission"
+	if can_cancel:
+		var cancel_btn := Button.new()
+		cancel_btn.name = "QueueRowCancelButton"
+		cancel_btn.custom_minimum_size = Vector2(20.0, 18.0)
+		cancel_btn.text = "✕"
+		cancel_btn.tooltip_text = tr("撤回此排队行动并退回手牌")
+		cancel_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		cancel_btn.add_theme_font_size_override("font_size", 10)
+		cancel_btn.add_theme_color_override("font_color", Color("#fca5a5"))
+		var c_st := StyleBoxFlat.new()
+		c_st.bg_color = Color("#2a1219", 0.92)
+		c_st.border_color = Color("#f87171", 0.72)
+		c_st.set_border_width_all(1)
+		c_st.set_corner_radius_all(4)
+		c_st.content_margin_left = 3.0
+		c_st.content_margin_right = 3.0
+		c_st.content_margin_top = 0.0
+		c_st.content_margin_bottom = 0.0
+		var c_hov := c_st.duplicate() as StyleBoxFlat
+		c_hov.bg_color = Color("#4a1824", 0.96)
+		cancel_btn.add_theme_stylebox_override("normal", c_st)
+		cancel_btn.add_theme_stylebox_override("hover", c_hov)
+		cancel_btn.add_theme_stylebox_override("pressed", c_st)
+		cancel_btn.pressed.connect(func() -> void:
+			queue_row_unhovered.emit()
+			queue_row_cancel_requested.emit(act_id)
+		)
+		top.add_child(cancel_btn)
 	var title := Label.new()
 	title.add_theme_font_size_override("font_size", 11)
 	title.add_theme_color_override("font_color", Color("#e2e8f0") if not is_anon else Color("#cbd5e1"))
@@ -517,6 +556,21 @@ func _build_queue_row_card(order_num: int, item: Dictionary, is_head: bool, is_e
 		if is_anon
 		else "%s · %s\n%s" % [ord_lbl.text, title.text, detail_text]
 	)
+	var dist_idx := int(item.get("district_index", -1))
+	if not is_anon and dist_idx >= 0:
+		panel.set_meta("queue_district_index", dist_idx)
+		var hover_badge := "%s · %s (%s)" % [ord_lbl.text, title.text, detail_text] if not detail_text.is_empty() else "%s · %s" % [ord_lbl.text, title.text]
+		var hover_style := style.duplicate() as StyleBoxFlat
+		hover_style.border_color = Color("#38bdf8", 0.98)
+		hover_style.bg_color = bg_col.lightened(0.08)
+		panel.mouse_entered.connect(func() -> void:
+			panel.add_theme_stylebox_override("panel", hover_style)
+			queue_row_hovered.emit(dist_idx, hover_badge)
+		)
+		panel.mouse_exited.connect(func() -> void:
+			panel.add_theme_stylebox_override("panel", style)
+			queue_row_unhovered.emit()
+		)
 	return panel
 
 

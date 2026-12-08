@@ -853,6 +853,18 @@ func end_card_drag() -> void:
 			overlay.end_card_drag()
 
 
+func set_queue_preview_target(district_index: int, badge_text: String, accent: Color = Color("#38bdf8")) -> void:
+	for overlay in _drag_overlays:
+		if is_instance_valid(overlay) and overlay.has_method("set_queue_preview_target"):
+			overlay.call("set_queue_preview_target", district_index, badge_text, accent)
+
+
+func clear_queue_preview_target() -> void:
+	for overlay in _drag_overlays:
+		if is_instance_valid(overlay) and overlay.has_method("clear_queue_preview_target"):
+			overlay.call("clear_queue_preview_target")
+
+
 func drag_drop_debug_snapshot() -> Dictionary:
 	var active_any := false
 	var total_drops := 0

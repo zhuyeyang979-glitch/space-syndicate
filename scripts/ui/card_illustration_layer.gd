@@ -38,7 +38,7 @@ func set_illustration_key(presentation_key: StringName, accent: Color) -> bool:
 			push_error("Current Codex illustration unavailable: %s" % card_id)
 			return false
 		_presentation_key = presentation_key
-		set_illustration(texture, accent, {"fit_mode": "contain", "tint_mode": "preserve", "overlay_intensity": 0.0})
+		set_illustration(texture, accent, {"fit_mode": "cover", "tint_mode": "preserve", "overlay_intensity": 0.0})
 		return true
 	if illustration_catalog == null:
 		clear_illustration()

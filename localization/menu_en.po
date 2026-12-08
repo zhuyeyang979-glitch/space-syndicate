@@ -6892,3 +6892,12 @@ msgstr "8P Grand Syndicate"
 
 msgid "8人 · 24区 · 复杂大陆"
 msgstr "8P · 24 Regions · Continental"
+
+msgid "撤回此排队行动并退回手牌"
+msgstr "Withdraw this queued action back to your hand"
+
+msgid "↻ 目标在星球背面：%s（按住右键拖动旋转查看）"
+msgstr "↻ Target is on the far side: %s (hold RMB to rotate globe)"
+
+msgid "已绑定目标"
+msgstr "Bound target"

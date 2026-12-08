@@ -19,6 +19,9 @@ var _hover_pos := Vector2.ZERO
 var _hover_district := -1
 var _pulse_time := 0.0
 var _drop_count := 0
+var _queue_preview_district := -1
+var _queue_preview_label := ""
+var _queue_preview_accent := Color("#38bdf8")
 
 
 func _ready() -> void:
@@ -65,7 +68,27 @@ func end_card_drag() -> void:
 	_legal_indices.clear()
 	_hover_district = -1
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_process(false)
+	set_process(_queue_preview_district >= 0)
+	queue_redraw()
+
+
+func set_queue_preview_target(district_index: int, badge_text: String, accent: Color = Color("#38bdf8")) -> void:
+	_queue_preview_district = district_index
+	_queue_preview_label = badge_text.strip_edges()
+	_queue_preview_accent = accent
+	if not _active:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_process(_active or _queue_preview_district >= 0)
+	queue_redraw()
+
+
+func clear_queue_preview_target() -> void:
+	if _queue_preview_district < 0 and _queue_preview_label.is_empty():
+		return
+	_queue_preview_district = -1
+	_queue_preview_label = ""
+	if not _active:
+		set_process(false)
 	queue_redraw()
 
 
@@ -74,10 +97,13 @@ func is_drag_active() -> bool:
 
 
 func _process(delta: float) -> void:
-	if not _active:
+	if not _active and _queue_preview_district < 0:
 		set_process(false)
 		return
 	_pulse_time += delta
+	if not _active:
+		queue_redraw()
+		return
 	var vp := get_viewport()
 	if vp != null and not vp.gui_is_dragging() and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		# Safety guard if drag ended outside viewport
@@ -151,8 +177,54 @@ func _project_district_center(district_index: int) -> Dictionary:
 	return {"visible": true, "pos": overlay_pt, "facing": float(proj.get("z", proj.get("facing", 0.5)))}
 
 
+func _draw_queue_preview_beacon() -> void:
+	if _queue_preview_district < 0 or size.x < 4.0 or size.y < 4.0:
+		return
+	var proj := _project_district_center(_queue_preview_district)
+	var pulse := 0.5 + 0.5 * sin(_pulse_time * 5.6)
+	var col := _queue_preview_accent
+	var font := get_theme_default_font()
+	if bool(proj.get("visible", false)):
+		var pt: Vector2 = proj.get("pos", Vector2.ZERO)
+		var r1 := 18.0 + pulse * 7.0
+		var r2 := 30.0 + pulse * 10.0
+		draw_circle(pt, r1, Color(col.r, col.g, col.b, 0.20))
+		draw_arc(pt, r1, 0.0, TAU, 32, Color(col.r, col.g, col.b, 0.96), 2.6, true)
+		draw_arc(pt, r2, 0.0, TAU, 36, Color("#fde68a", 0.58 * (1.0 - pulse * 0.45)), 1.8, true)
+		# Cardinal crosshair ticks
+		for ang in [0.0, PI * 0.5, PI, PI * 1.5]:
+			var dir := Vector2(cos(ang), sin(ang))
+			draw_line(pt + dir * (r1 + 3.0), pt + dir * (r1 + 11.0), Color("#fef3c7", 0.92), 2.0, true)
+		if font != null and not _queue_preview_label.is_empty():
+			var fsz := 12
+			var tsize := font.get_string_size(_queue_preview_label, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz)
+			var pad := Vector2(10.0, 5.0)
+			var box_size := tsize + pad * 2.0
+			var anchor := pt + Vector2(-box_size.x * 0.5, -r2 - box_size.y - 6.0)
+			anchor.x = clampf(anchor.x, 10.0, maxf(10.0, size.x - box_size.x - 10.0))
+			anchor.y = clampf(anchor.y, 10.0, maxf(10.0, size.y - box_size.y - 10.0))
+			var box := Rect2(anchor, box_size)
+			draw_rect(box, Color("#071528", 0.95), true)
+			draw_rect(box, Color(col.r, col.g, col.b, 0.94), false, 1.8)
+			draw_string(font, anchor + Vector2(pad.x, pad.y + font.get_ascent(fsz)), _queue_preview_label, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color("#e0f2fe"))
+	elif font != null and not _queue_preview_label.is_empty():
+		var hint := tr("↻ 目标在星球背面：%s（按住右键拖动旋转查看）") % _queue_preview_label
+		var fsz := 12
+		var tsize := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz)
+		var pad := Vector2(11.0, 5.0)
+		var box_size := tsize + pad * 2.0
+		var anchor := Vector2((size.x - box_size.x) * 0.5, maxf(12.0, size.y - box_size.y - 14.0))
+		var box := Rect2(anchor, box_size)
+		draw_rect(box, Color("#071528", 0.94), true)
+		draw_rect(box, Color("#f5d68a", 0.88), false, 1.6)
+		draw_string(font, anchor + Vector2(pad.x, pad.y + font.get_ascent(fsz)), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color("#fef3c7"))
+
+
 func _draw() -> void:
-	if not _active or size.x < 4.0 or size.y < 4.0:
+	if size.x < 4.0 or size.y < 4.0:
+		return
+	if not _active:
+		_draw_queue_preview_beacon()
 		return
 	var pulse := 0.5 + 0.5 * sin(_pulse_time * 5.2)
 
@@ -245,4 +317,6 @@ func debug_snapshot() -> Dictionary:
 		"hover_district": _hover_district,
 		"drop_count": _drop_count,
 		"card_title": _card_title,
+		"queue_preview_district": _queue_preview_district,
+		"queue_preview_label": _queue_preview_label,
 	}
