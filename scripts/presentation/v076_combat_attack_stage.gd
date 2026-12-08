@@ -2,7 +2,8 @@ extends Control
 class_name V076CombatAttackStage
 
 ## A receipt-driven, presentation-only battle stage powered by a reusable native
-## Godot AnimationPlayer choreography template + restrained CPUParticles2D impact
+## Godot AnimationPlayer choreography template with distinct silhouettes for all
+## 6 monster families + military artillery + restrained CPUParticles2D contact
 ## sparks. No rule owner, RNG or command port is referenced here. Missing HP
 ## stays unknown rather than being inferred from a damage amount. The caller
 ## retains receipt/queue ownership.
@@ -49,6 +50,14 @@ const FAMILY_ACCENTS := {
 	"blue_edge_knight": Color("#68b8ff"),
 	"prism_blade_colossus": Color("#d993ef"),
 	"mirror_hunter": Color("#67d8d5"),
+}
+const FAMILY_ATTACK_ARCHETYPES := {
+	"spore_tide_emperor": "spore_miasma_surge",
+	"meteor_sentinel": "aerial_dive_beam",
+	"sand_armor_rover": "armored_shield_ram",
+	"blue_edge_knight": "blade_dash_cross",
+	"prism_blade_colossus": "prism_rift_cleave",
+	"mirror_hunter": "mirror_phase_refract",
 }
 const EFFECT_LABELS := {
 	"combat.effect.single_facility_damage": "光束突击",
@@ -175,7 +184,15 @@ func _build_choreography_library() -> void:
 	if _choreography_player.has_animation_library(CHOREOGRAPHY_LIB):
 		return
 	var lib := AnimationLibrary.new()
+	# Flagship trample + 6 monster family signature attack silhouettes
 	lib.add_animation(&"trample_slam", _make_trample_slam_animation())
+	lib.add_animation(&"spore_miasma_surge", _make_spore_miasma_surge_animation())
+	lib.add_animation(&"aerial_dive_beam", _make_aerial_dive_beam_animation())
+	lib.add_animation(&"armored_shield_ram", _make_armored_shield_ram_animation())
+	lib.add_animation(&"blade_dash_cross", _make_blade_dash_cross_animation())
+	lib.add_animation(&"prism_rift_cleave", _make_prism_rift_cleave_animation())
+	lib.add_animation(&"mirror_phase_refract", _make_mirror_phase_refract_animation())
+	# Generic fallback, military artillery, support, aftermath, and reduced-motion clips
 	lib.add_animation(&"melee_lunge", _make_melee_lunge_animation())
 	lib.add_animation(&"artillery_salvo", _make_artillery_salvo_animation())
 	lib.add_animation(&"support_surge", _make_support_surge_animation())
@@ -197,11 +214,11 @@ func _add_track(anim: Animation, prop: String, keys: Array) -> void:
 
 
 func _make_trample_slam_animation() -> Animation:
-	# Normalized 1.0s signature choreography:
-	# 0.00-0.30 Telegraph coil + rear-up & Into-the-Breach landing zone lock
-	# 0.30-0.56 Parabolic heavy leap + downward crushing slam arc
-	# 0.56-0.72 Contact squash, shockwave & target recoil impact beat
-	# 0.72-1.00 Damped recovery onto tabletop brass plinths
+	# Normalized 1.0s flagship ground-trample choreography:
+	# 0.00-0.29 Coil & rear-up + Into-the-Breach amber landing zone lock
+	# 0.29-0.56 Parabolic heavy leap + downward crushing slam (header-clear apex)
+	# 0.56-0.74 Contact squash, elliptical shockwave & heavy target recoil
+	# 0.74-1.00 Damped recovery onto tabletop brass plinths
 	var a := Animation.new()
 	a.length = 1.0
 	a.step = 0.01
@@ -212,35 +229,35 @@ func _make_trample_slam_animation() -> Animation:
 		[0.44, Vector2(20.0, -11.0), 2.20],
 		[0.56, Vector2(38.0, 5.0), 0.35],
 		[0.64, Vector2(35.0, 3.0), 0.55],
-		[0.84, Vector2(0.0, 0.0), 0.40],
+		[0.85, Vector2.ZERO, 0.40],
 		[1.00, Vector2.ZERO, 1.0],
 	])
 	_add_track(a, "anim_src_scale", [
 		[0.00, Vector2.ONE, 0.50],
 		[0.14, Vector2(1.09, 0.88), 0.50],
-		[0.29, Vector2(0.93, 1.13), 1.60],
-		[0.44, Vector2(0.97, 1.09), 2.00],
+		[0.29, Vector2(0.93, 1.11), 1.60],
+		[0.44, Vector2(0.97, 1.08), 2.00],
 		[0.56, Vector2(1.16, 0.83), 0.35],
 		[0.68, Vector2(1.03, 0.97), 0.50],
-		[0.84, Vector2.ONE, 1.0],
+		[0.85, Vector2.ONE, 1.0],
 		[1.00, Vector2.ONE, 1.0],
 	])
 	_add_track(a, "anim_src_rot", [
 		[0.00, 0.0, 0.50],
-		[0.14, -0.11, 0.50],
-		[0.29, -0.18, 1.80],
+		[0.14, -0.10, 0.50],
+		[0.29, -0.16, 1.80],
 		[0.44, 0.08, 2.00],
-		[0.56, 0.21, 0.35],
+		[0.56, 0.20, 0.35],
 		[0.68, 0.06, 0.50],
-		[0.84, 0.0, 1.0],
+		[0.85, 0.0, 1.0],
 		[1.00, 0.0, 1.0],
 	])
 	_add_track(a, "anim_tgt_offset", [
 		[0.00, Vector2.ZERO, 1.0],
 		[0.55, Vector2.ZERO, 0.25],
-		[0.61, Vector2(13.0, 5.0), 0.45],
-		[0.71, Vector2(-3.0, 1.0), 0.50],
-		[0.83, Vector2.ZERO, 1.0],
+		[0.61, Vector2(14.0, 5.0), 0.45],
+		[0.72, Vector2(-4.0, 1.5), 0.50],
+		[0.86, Vector2.ZERO, 1.0],
 		[1.00, Vector2.ZERO, 1.0],
 	])
 	_add_track(a, "anim_tgt_scale", [
@@ -248,7 +265,7 @@ func _make_trample_slam_animation() -> Animation:
 		[0.55, Vector2.ONE, 0.25],
 		[0.60, Vector2(1.12, 0.86), 0.45],
 		[0.72, Vector2(0.97, 1.03), 0.50],
-		[0.84, Vector2.ONE, 1.0],
+		[0.86, Vector2.ONE, 1.0],
 		[1.00, Vector2.ONE, 1.0],
 	])
 	_add_track(a, "anim_tgt_rot", [
@@ -256,30 +273,361 @@ func _make_trample_slam_animation() -> Animation:
 		[0.55, 0.0, 0.25],
 		[0.61, 0.14, 0.45],
 		[0.72, -0.04, 0.50],
-		[0.84, 0.0, 1.0],
+		[0.86, 0.0, 1.0],
 		[1.00, 0.0, 1.0],
 	])
-	_add_track(a, "anim_telegraph", [
-		[0.00, 0.0, 0.45],
-		[0.18, 1.0, 1.0],
-		[0.54, 1.0, 0.35],
-		[0.62, 0.0, 1.0],
+	_add_track(a, "anim_telegraph", [[0.00, 0.0, 0.45], [0.18, 1.0, 1.0], [0.54, 1.0, 0.35], [0.62, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_action_arc", [[0.00, 0.0, 1.0], [0.29, 0.0, 1.60], [0.56, 1.0, 0.45], [0.74, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_impact_wave", [[0.00, 0.0, 1.0], [0.55, 0.0, 0.25], [0.57, 1.0, 0.45], [0.79, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	return a
+
+
+func _make_spore_miasma_surge_animation() -> Animation:
+	# Spore Tide Emperor (Life): deep organic inhale swell -> pulsing miasma heave -> corrosive splash.
+	var a := Animation.new()
+	a.length = 1.0
+	a.step = 0.01
+	_add_track(a, "anim_src_offset", [
+		[0.00, Vector2.ZERO, 0.50],
+		[0.24, Vector2(-11.0, 3.0), 1.60],
+		[0.42, Vector2(14.0, -5.0), 1.40],
+		[0.56, Vector2(24.0, 1.0), 0.40],
+		[0.70, Vector2(18.0, 2.0), 0.50],
+		[0.86, Vector2.ZERO, 1.0],
+		[1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_src_scale", [
+		[0.00, Vector2.ONE, 0.50],
+		[0.24, Vector2(1.13, 0.90), 1.60],
+		[0.48, Vector2(1.06, 1.08), 0.45],
+		[0.56, Vector2(0.95, 1.09), 0.45],
+		[0.86, Vector2.ONE, 1.0],
+		[1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_src_rot", [
+		[0.00, 0.0, 0.50],
+		[0.24, -0.12, 1.50],
+		[0.56, 0.13, 0.45],
+		[0.86, 0.0, 1.0],
 		[1.00, 0.0, 1.0],
 	])
-	_add_track(a, "anim_action_arc", [
+	_add_track(a, "anim_tgt_offset", [
+		[0.00, Vector2.ZERO, 1.0],
+		[0.55, Vector2.ZERO, 0.30],
+		[0.62, Vector2(10.0, 3.0), 0.50],
+		[0.72, Vector2(-3.5, 1.0), 0.50],
+		[0.86, Vector2.ZERO, 1.0],
+		[1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_tgt_scale", [
+		[0.00, Vector2.ONE, 1.0],
+		[0.55, Vector2.ONE, 0.30],
+		[0.62, Vector2(0.92, 1.07), 0.50],
+		[0.86, Vector2.ONE, 1.0],
+		[1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_tgt_rot", [
 		[0.00, 0.0, 1.0],
-		[0.29, 0.0, 1.60],
-		[0.56, 1.0, 0.45],
-		[0.74, 0.0, 1.0],
+		[0.55, 0.0, 0.30],
+		[0.62, 0.09, 0.50],
+		[0.72, -0.04, 0.50],
+		[0.86, 0.0, 1.0],
 		[1.00, 0.0, 1.0],
 	])
-	_add_track(a, "anim_impact_wave", [
+	_add_track(a, "anim_telegraph", [[0.00, 0.0, 0.45], [0.20, 1.0, 1.0], [0.54, 1.0, 0.35], [0.62, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_action_arc", [[0.00, 0.0, 1.0], [0.27, 0.0, 1.45], [0.56, 1.0, 0.45], [0.75, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_impact_wave", [[0.00, 0.0, 1.0], [0.55, 0.0, 0.25], [0.57, 1.0, 0.45], [0.79, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	return a
+
+
+func _make_aerial_dive_beam_animation() -> Animation:
+	# Meteor Sentinel (Energy, flying_no_trample): high-altitude hover ascend -> steep swoop dive + solar beam!
+	var a := Animation.new()
+	a.length = 1.0
+	a.step = 0.01
+	_add_track(a, "anim_src_offset", [
+		[0.00, Vector2.ZERO, 0.45],
+		[0.24, Vector2(-6.0, -12.0), 1.65],
+		[0.44, Vector2(18.0, -10.0), 1.90],
+		[0.56, Vector2(26.0, -4.0), 0.40],
+		[0.70, Vector2(16.0, -9.0), 0.50],
+		[0.86, Vector2.ZERO, 1.0],
+		[1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_src_scale", [
+		[0.00, Vector2.ONE, 0.50],
+		[0.24, Vector2(0.95, 1.07), 1.50],
+		[0.50, Vector2(1.09, 0.94), 0.45],
+		[0.86, Vector2.ONE, 1.0],
+		[1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_src_rot", [
+		[0.00, 0.0, 0.50],
+		[0.24, -0.10, 1.80],
+		[0.48, 0.24, 0.40],
+		[0.58, 0.20, 0.50],
+		[0.74, -0.05, 0.50],
+		[0.88, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	_add_track(a, "anim_tgt_offset", [
+		[0.00, Vector2.ZERO, 1.0],
+		[0.54, Vector2.ZERO, 0.25],
+		[0.61, Vector2(9.0, 6.0), 0.45],
+		[0.72, Vector2(-3.0, 2.0), 0.50],
+		[0.86, Vector2.ZERO, 1.0],
+		[1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_tgt_scale", [
+		[0.00, Vector2.ONE, 1.0],
+		[0.54, Vector2.ONE, 0.25],
+		[0.61, Vector2(1.10, 0.88), 0.45],
+		[0.86, Vector2.ONE, 1.0],
+		[1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_tgt_rot", [
+		[0.00, 0.0, 1.0],
+		[0.54, 0.0, 0.25],
+		[0.61, 0.09, 0.45],
+		[0.86, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	_add_track(a, "anim_telegraph", [[0.00, 0.0, 0.45], [0.18, 1.0, 1.0], [0.54, 1.0, 0.35], [0.62, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_action_arc", [[0.00, 0.0, 1.0], [0.28, 0.0, 1.75], [0.56, 1.0, 0.45], [0.76, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_impact_wave", [[0.00, 0.0, 1.0], [0.54, 0.0, 0.25], [0.57, 1.0, 0.45], [0.79, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	return a
+
+
+func _make_armored_shield_ram_animation() -> Animation:
+	# Sand Armor Rover (Industry, heavy armor): braced low squat + shield lock -> bulldozer horizontal ram!
+	var a := Animation.new()
+	a.length = 1.0
+	a.step = 0.01
+	_add_track(a, "anim_src_offset", [
+		[0.00, Vector2.ZERO, 0.45],
+		[0.24, Vector2(-14.0, 6.0), 2.30],
+		[0.48, Vector2(36.0, 5.0), 0.35],
+		[0.56, Vector2(44.0, 4.0), 0.30],
+		[0.67, Vector2(38.0, 4.0), 0.55],
+		[0.86, Vector2.ZERO, 1.0],
+		[1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_src_scale", [
+		[0.00, Vector2.ONE, 0.50],
+		[0.24, Vector2(1.16, 0.84), 2.00],
+		[0.52, Vector2(1.13, 0.87), 0.35],
+		[0.60, Vector2(1.18, 0.84), 0.45],
+		[0.86, Vector2.ONE, 1.0],
+		[1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_src_rot", [
+		[0.00, 0.0, 0.50],
+		[0.24, -0.07, 2.00],
+		[0.56, 0.09, 0.40],
+		[0.86, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	_add_track(a, "anim_tgt_offset", [
+		[0.00, Vector2.ZERO, 1.0],
+		[0.54, Vector2.ZERO, 0.22],
+		[0.61, Vector2(17.0, 2.0), 0.45],
+		[0.72, Vector2(5.0, 0.5), 0.50],
+		[0.87, Vector2.ZERO, 1.0],
+		[1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_tgt_scale", [
+		[0.00, Vector2.ONE, 1.0],
+		[0.54, Vector2.ONE, 0.22],
+		[0.61, Vector2(0.86, 1.12), 0.45],
+		[0.86, Vector2.ONE, 1.0],
+		[1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_tgt_rot", [
+		[0.00, 0.0, 1.0],
+		[0.54, 0.0, 0.22],
+		[0.61, 0.16, 0.45],
+		[0.72, 0.04, 0.50],
+		[0.87, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	_add_track(a, "anim_telegraph", [[0.00, 0.0, 0.45], [0.20, 1.0, 1.0], [0.54, 1.0, 0.35], [0.62, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_action_arc", [[0.00, 0.0, 1.0], [0.26, 0.0, 1.85], [0.56, 1.0, 0.40], [0.74, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_impact_wave", [[0.00, 0.0, 1.0], [0.54, 0.0, 0.22], [0.57, 1.0, 0.45], [0.80, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	return a
+
+
+func _make_blade_dash_cross_animation() -> Animation:
+	# Blue Edge Knight (Technology): taut fencer draw-back -> razor twin-beat dash X-slash!
+	var a := Animation.new()
+	a.length = 1.0
+	a.step = 0.01
+	_add_track(a, "anim_src_offset", [
+		[0.00, Vector2.ZERO, 0.40],
+		[0.24, Vector2(-12.0, 2.0), 2.40],
+		[0.39, Vector2(36.0, -7.0), 0.30],
+		[0.48, Vector2(30.0, 2.0), 1.70],
+		[0.56, Vector2(41.0, -4.0), 0.35],
+		[0.70, Vector2(28.0, -1.0), 0.50],
+		[0.85, Vector2.ZERO, 1.0],
+		[1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_src_scale", [
+		[0.00, Vector2.ONE, 0.45],
+		[0.24, Vector2(0.91, 1.08), 2.10],
+		[0.40, Vector2(1.14, 0.90), 0.40],
+		[0.56, Vector2(1.12, 0.91), 0.45],
+		[0.85, Vector2.ONE, 1.0],
+		[1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_src_rot", [
+		[0.00, 0.0, 0.45],
+		[0.24, -0.18, 2.20],
+		[0.40, 0.20, 0.40],
+		[0.48, 0.05, 1.50],
+		[0.56, 0.22, 0.40],
+		[0.85, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	_add_track(a, "anim_tgt_offset", [
+		[0.00, Vector2.ZERO, 1.0],
+		[0.54, Vector2.ZERO, 0.22],
+		[0.60, Vector2(12.0, -2.0), 0.45],
+		[0.72, Vector2(-4.0, 1.5), 0.50],
+		[0.85, Vector2.ZERO, 1.0],
+		[1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_tgt_scale", [
+		[0.00, Vector2.ONE, 1.0],
+		[0.54, Vector2.ONE, 0.25],
+		[0.60, Vector2(0.92, 1.08), 0.45],
+		[0.85, Vector2.ONE, 1.0],
+		[1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_tgt_rot", [
+		[0.00, 0.0, 1.0],
+		[0.54, 0.0, 0.25],
+		[0.60, 0.12, 0.45],
+		[0.72, -0.05, 0.50],
+		[0.85, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	_add_track(a, "anim_telegraph", [[0.00, 0.0, 0.40], [0.18, 1.0, 1.0], [0.52, 1.0, 0.35], [0.60, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_action_arc", [[0.00, 0.0, 1.0], [0.25, 0.0, 1.80], [0.56, 1.0, 0.40], [0.74, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_impact_wave", [[0.00, 0.0, 1.0], [0.54, 0.0, 0.22], [0.57, 1.0, 0.45], [0.78, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	return a
+
+
+func _make_prism_rift_cleave_animation() -> Animation:
+	# Prism Blade Colossus (Commerce): towering vertical lift -> crushing amethyst-gold prism rift cleave!
+	var a := Animation.new()
+	a.length = 1.0
+	a.step = 0.01
+	_add_track(a, "anim_src_offset", [
+		[0.00, Vector2.ZERO, 0.50],
+		[0.27, Vector2(-8.0, -7.0), 2.10],
+		[0.46, Vector2(16.0, -8.0), 2.20],
+		[0.56, Vector2(31.0, 5.0), 0.35],
+		[0.68, Vector2(28.0, 3.0), 0.55],
+		[0.86, Vector2.ZERO, 1.0],
+		[1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_src_scale", [
+		[0.00, Vector2.ONE, 0.50],
+		[0.27, Vector2(0.92, 1.12), 1.90],
+		[0.56, Vector2(1.13, 0.87), 0.35],
+		[0.86, Vector2.ONE, 1.0],
+		[1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_src_rot", [
+		[0.00, 0.0, 0.50],
+		[0.27, -0.15, 2.00],
+		[0.56, 0.19, 0.35],
+		[0.68, 0.08, 0.50],
+		[0.86, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	_add_track(a, "anim_tgt_offset", [
+		[0.00, Vector2.ZERO, 1.0],
+		[0.55, Vector2.ZERO, 0.25],
+		[0.62, Vector2(13.0, 5.0), 0.45],
+		[0.72, Vector2(-3.5, 2.0), 0.50],
+		[0.86, Vector2.ZERO, 1.0],
+		[1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_tgt_scale", [
+		[0.00, Vector2.ONE, 1.0],
+		[0.55, Vector2.ONE, 0.25],
+		[0.61, Vector2(1.11, 0.88), 0.45],
+		[0.86, Vector2.ONE, 1.0],
+		[1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_tgt_rot", [
 		[0.00, 0.0, 1.0],
 		[0.55, 0.0, 0.25],
-		[0.57, 1.0, 0.45],
-		[0.79, 0.0, 1.0],
+		[0.62, 0.13, 0.45],
+		[0.86, 0.0, 1.0],
 		[1.00, 0.0, 1.0],
 	])
+	_add_track(a, "anim_telegraph", [[0.00, 0.0, 0.45], [0.20, 1.0, 1.0], [0.54, 1.0, 0.35], [0.62, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_action_arc", [[0.00, 0.0, 1.0], [0.29, 0.0, 1.75], [0.56, 1.0, 0.45], [0.75, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_impact_wave", [[0.00, 0.0, 1.0], [0.55, 0.0, 0.25], [0.57, 1.0, 0.45], [0.79, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	return a
+
+
+func _make_mirror_phase_refract_animation() -> Animation:
+	# Mirror Hunter (Shipping, teleport_no_trample): crisp phase-step warp -> twin-mirror angular refraction beam!
+	var a := Animation.new()
+	a.length = 1.0
+	a.step = 0.01
+	_add_track(a, "anim_src_offset", [
+		[0.00, Vector2.ZERO, 0.35],
+		[0.18, Vector2(-13.0, -3.0), 0.25],
+		[0.32, Vector2(14.0, -8.0), 0.40],
+		[0.56, Vector2(16.0, -6.0), 0.45],
+		[0.72, Vector2(8.0, -3.0), 0.50],
+		[0.86, Vector2.ZERO, 1.0],
+		[1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_src_scale", [
+		[0.00, Vector2.ONE, 0.40],
+		[0.18, Vector2(0.76, 1.09), 0.25],
+		[0.32, Vector2(1.06, 0.95), 0.45],
+		[0.56, Vector2(1.03, 0.98), 0.50],
+		[0.86, Vector2.ONE, 1.0],
+		[1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_src_rot", [
+		[0.00, 0.0, 0.40],
+		[0.18, -0.09, 0.30],
+		[0.34, 0.07, 0.45],
+		[0.86, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	_add_track(a, "anim_tgt_offset", [
+		[0.00, Vector2.ZERO, 1.0],
+		[0.54, Vector2.ZERO, 0.25],
+		[0.61, Vector2(10.0, -2.5), 0.45],
+		[0.72, Vector2(-3.5, 1.5), 0.50],
+		[0.86, Vector2.ZERO, 1.0],
+		[1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_tgt_scale", [
+		[0.00, Vector2.ONE, 1.0],
+		[0.54, Vector2.ONE, 0.25],
+		[0.60, Vector2(0.92, 1.07), 0.45],
+		[0.86, Vector2.ONE, 1.0],
+		[1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_tgt_rot", [
+		[0.00, 0.0, 1.0],
+		[0.54, 0.0, 0.25],
+		[0.61, 0.09, 0.45],
+		[0.86, 0.0, 1.0],
+		[1.00, 0.0, 1.0],
+	])
+	_add_track(a, "anim_telegraph", [[0.00, 0.0, 0.40], [0.16, 1.0, 1.0], [0.54, 1.0, 0.35], [0.62, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_action_arc", [[0.00, 0.0, 1.0], [0.27, 0.0, 1.65], [0.56, 1.0, 0.45], [0.75, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_impact_wave", [[0.00, 0.0, 1.0], [0.54, 0.0, 0.25], [0.57, 1.0, 0.45], [0.79, 0.0, 1.0], [1.00, 0.0, 1.0]])
 	return a
 
 
@@ -313,7 +661,7 @@ func _make_melee_lunge_animation() -> Animation:
 		[0.00, Vector2.ZERO, 1.0],
 		[0.54, Vector2.ZERO, 0.25],
 		[0.61, Vector2(11.0, 2.0), 0.45],
-		[0.72, Vector2(-2.0, 0.0), 0.50],
+		[0.72, Vector2(-3.0, 0.5), 0.50],
 		[0.84, Vector2.ZERO, 1.0],
 		[1.00, Vector2.ZERO, 1.0],
 	])
@@ -331,27 +679,9 @@ func _make_melee_lunge_animation() -> Animation:
 		[0.84, 0.0, 1.0],
 		[1.00, 0.0, 1.0],
 	])
-	_add_track(a, "anim_telegraph", [
-		[0.00, 0.0, 0.45],
-		[0.20, 1.0, 1.0],
-		[0.52, 1.0, 0.35],
-		[0.60, 0.0, 1.0],
-		[1.00, 0.0, 1.0],
-	])
-	_add_track(a, "anim_action_arc", [
-		[0.00, 0.0, 1.0],
-		[0.26, 0.0, 1.50],
-		[0.54, 1.0, 0.45],
-		[0.74, 0.0, 1.0],
-		[1.00, 0.0, 1.0],
-	])
-	_add_track(a, "anim_impact_wave", [
-		[0.00, 0.0, 1.0],
-		[0.54, 0.0, 0.25],
-		[0.57, 1.0, 0.45],
-		[0.78, 0.0, 1.0],
-		[1.00, 0.0, 1.0],
-	])
+	_add_track(a, "anim_telegraph", [[0.00, 0.0, 0.45], [0.20, 1.0, 1.0], [0.52, 1.0, 0.35], [0.60, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_action_arc", [[0.00, 0.0, 1.0], [0.26, 0.0, 1.50], [0.54, 1.0, 0.45], [0.74, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_impact_wave", [[0.00, 0.0, 1.0], [0.54, 0.0, 0.25], [0.57, 1.0, 0.45], [0.78, 0.0, 1.0], [1.00, 0.0, 1.0]])
 	return a
 
 
@@ -363,7 +693,7 @@ func _make_artillery_salvo_animation() -> Animation:
 		[0.00, Vector2.ZERO, 0.50],
 		[0.24, Vector2(-3.0, 0.0), 0.50],
 		[0.34, Vector2(-9.0, 1.5), 0.45],
-		[0.50, Vector2(-5.0, 0.5), 0.50],
+		[0.56, Vector2(-6.0, 1.0), 0.50],
 		[0.78, Vector2.ZERO, 1.0],
 		[1.00, Vector2.ZERO, 1.0],
 	])
@@ -383,45 +713,27 @@ func _make_artillery_salvo_animation() -> Animation:
 		[0.00, Vector2.ZERO, 1.0],
 		[0.55, Vector2.ZERO, 0.25],
 		[0.62, Vector2(9.0, 3.0), 0.45],
-		[0.72, Vector2(-2.0, 0.5), 0.50],
-		[0.84, Vector2.ZERO, 1.0],
+		[0.72, Vector2(-3.0, 1.0), 0.50],
+		[0.85, Vector2.ZERO, 1.0],
 		[1.00, Vector2.ZERO, 1.0],
 	])
 	_add_track(a, "anim_tgt_scale", [
 		[0.00, Vector2.ONE, 1.0],
 		[0.55, Vector2.ONE, 0.25],
 		[0.61, Vector2(1.08, 0.91), 0.45],
-		[0.84, Vector2.ONE, 1.0],
+		[0.85, Vector2.ONE, 1.0],
 		[1.00, Vector2.ONE, 1.0],
 	])
 	_add_track(a, "anim_tgt_rot", [
 		[0.00, 0.0, 1.0],
 		[0.55, 0.0, 0.25],
 		[0.61, 0.08, 0.45],
-		[0.84, 0.0, 1.0],
+		[0.85, 0.0, 1.0],
 		[1.00, 0.0, 1.0],
 	])
-	_add_track(a, "anim_telegraph", [
-		[0.00, 0.0, 0.45],
-		[0.18, 1.0, 1.0],
-		[0.55, 1.0, 0.35],
-		[0.62, 0.0, 1.0],
-		[1.00, 0.0, 1.0],
-	])
-	_add_track(a, "anim_action_arc", [
-		[0.00, 0.0, 1.0],
-		[0.26, 0.0, 1.40],
-		[0.56, 1.0, 0.45],
-		[0.75, 0.0, 1.0],
-		[1.00, 0.0, 1.0],
-	])
-	_add_track(a, "anim_impact_wave", [
-		[0.00, 0.0, 1.0],
-		[0.55, 0.0, 0.25],
-		[0.58, 1.0, 0.45],
-		[0.79, 0.0, 1.0],
-		[1.00, 0.0, 1.0],
-	])
+	_add_track(a, "anim_telegraph", [[0.00, 0.0, 0.45], [0.18, 1.0, 1.0], [0.55, 1.0, 0.35], [0.62, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_action_arc", [[0.00, 0.0, 1.0], [0.26, 0.0, 1.40], [0.56, 1.0, 0.45], [0.75, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_impact_wave", [[0.00, 0.0, 1.0], [0.55, 0.0, 0.25], [0.58, 1.0, 0.45], [0.79, 0.0, 1.0], [1.00, 0.0, 1.0]])
 	return a
 
 
@@ -463,22 +775,22 @@ func _make_impact_only_animation() -> Animation:
 		[0.00, Vector2.ZERO, 1.0],
 		[0.54, Vector2.ZERO, 0.25],
 		[0.61, Vector2(10.0, 3.0), 0.45],
-		[0.72, Vector2(-2.0, 0.5), 0.50],
-		[0.84, Vector2.ZERO, 1.0],
+		[0.72, Vector2(-3.0, 0.5), 0.50],
+		[0.85, Vector2.ZERO, 1.0],
 		[1.00, Vector2.ZERO, 1.0],
 	])
 	_add_track(a, "anim_tgt_scale", [
 		[0.00, Vector2.ONE, 1.0],
 		[0.54, Vector2.ONE, 0.25],
 		[0.60, Vector2(1.09, 0.90), 0.45],
-		[0.84, Vector2.ONE, 1.0],
+		[0.85, Vector2.ONE, 1.0],
 		[1.00, Vector2.ONE, 1.0],
 	])
 	_add_track(a, "anim_tgt_rot", [
 		[0.00, 0.0, 1.0],
 		[0.54, 0.0, 0.25],
 		[0.61, 0.11, 0.45],
-		[0.84, 0.0, 1.0],
+		[0.85, 0.0, 1.0],
 		[1.00, 0.0, 1.0],
 	])
 	_add_track(a, "anim_telegraph", [[0.00, 0.0, 0.50], [0.22, 0.85, 1.0], [0.54, 0.85, 0.40], [0.60, 0.0, 1.0], [1.00, 0.0, 1.0]])
@@ -526,13 +838,25 @@ func _select_choreography_archetype() -> String:
 		return "support_surge"
 	if _impact_only:
 		return "impact_only"
-	if _event_kind == "monster_trample_resolved" or effect_id in [
-		"combat.effect.current_region_facility_damage_budget",
-		"combat.effect.region_facility_damage_budget",
-	]:
+	if _event_kind == "monster_trample_resolved":
 		return "trample_slam"
 	if _event_kind.begins_with("military_"):
 		return "artillery_salvo"
+	var fam := _family_id(_source_facts)
+	# Public-fact-only family signature selection (never reads private skill IDs).
+	if effect_id in [
+		"combat.effect.current_region_facility_damage_budget",
+		"combat.effect.region_facility_damage_budget",
+	]:
+		if fam == "prism_blade_colossus":
+			return "prism_rift_cleave"
+		if fam == "sand_armor_rover":
+			return "armored_shield_ram"
+		if fam == "mirror_hunter":
+			return "mirror_phase_refract"
+		return "trample_slam"
+	if FAMILY_ATTACK_ARCHETYPES.has(fam):
+		return str(FAMILY_ATTACK_ARCHETYPES[fam])
 	return "melee_lunge"
 
 
@@ -656,7 +980,8 @@ func play(
 	_impact_accent = Color("#f59e0b") if _choreography_archetype == "trample_slam" else _accent.lightened(0.18)
 	_layout_actors()
 	_skill.text = _skill_label()
-	var duration := maxf(0.8, float(duration_ms) / 1000.0)
+	var min_duration := 1.25 if (not _reduced_motion and _choreography_archetype == "trample_slam") else 0.8
+	var duration := maxf(min_duration, float(duration_ms) / 1000.0)
 	if _reduced_motion:
 		duration = clampf(duration, 0.4, 0.7)
 	_duration_ms = roundi(duration * 1000.0)
@@ -730,6 +1055,7 @@ func presentation_snapshot() -> Dictionary:
 		"visual_motion_mode": "combatant_cast_beam_hit_state",
 		"choreography_archetype": _choreography_archetype,
 		"animation_player_clip": _active_clip_name,
+		"source_monster_family": _family_id(_source_facts),
 		"duration_ms": _duration_ms,
 		"presentation_only": true,
 		"public_only": true,
@@ -1054,12 +1380,13 @@ func _trigger_impact_particles() -> void:
 	if _reduced_motion or _is_fizzle or _is_non_attack or _no_damage:
 		_impact_particles.emitting = false
 		return
-	var contact := _target_home + Vector2(_target_actor.size.x * 0.5, 78.0 if _choreography_archetype == "trample_slam" else 62.0)
+	var contact_y := 78.0 if _choreography_archetype in ["trample_slam", "armored_shield_ram"] else 62.0
+	var contact := _target_home + Vector2(_target_actor.size.x * 0.5, contact_y)
 	if _is_support:
 		contact = _source_home + Vector2(_source_actor.size.x * 0.5, 68.0)
 	_impact_particles.position = contact
 	_impact_particles.color = _impact_accent.lightened(0.22)
-	_impact_particles.amount = 16 if _choreography_archetype == "trample_slam" else 12
+	_impact_particles.amount = 16 if _choreography_archetype in ["trample_slam", "armored_shield_ram", "prism_rift_cleave"] else 12
 	_impact_particles.restart()
 	_impact_particles.emitting = true
 
@@ -1092,8 +1419,6 @@ func _public_amount() -> int:
 		return int(_payload.get("damage_amount"))
 	if _valid_nonnegative_int(_payload, "allocated_damage"):
 		return int(_payload.get("allocated_damage"))
-	# A regional budget is a ceiling. Only an actual public allocation or
-	# an authoritative loss of HP supports a damage number.
 	if not _is_support and _valid_hp_transition():
 		return maxi(0, int(_payload.hp_before) - int(_payload.hp_after))
 	return -1
@@ -1194,7 +1519,6 @@ func _draw() -> void:
 
 func _v076_cpu_body_draw() -> void:
 	draw_style_box(_backdrop_style(), Rect2(Vector2.ZERO, size))
-	# Subtle top brushed-brass nautical header rule.
 	draw_line(Vector2(8.0, 26.0), Vector2(maxf(8.0, size.x - 8.0), 26.0), Color("#c4a258", 0.30), 1.0)
 
 
@@ -1238,25 +1562,37 @@ func _v076_cpu_body_draw_effects() -> void:
 	_draw_tabletop_plinth(source_base, Color("#8cc4d4", 0.36))
 	_draw_tabletop_plinth(target_base, Color("#d4a056", 0.36))
 
-	# 2. Beat 1 — Telegraph / Wind-up + Into-the-Breach Landing Zone Reticle.
+	# 2. Beat 1 — Telegraph / Wind-up + Family-Distinct Landing Zone Reticle.
 	var telegraph := maxf(anim_telegraph, _windup)
 	if telegraph > 0.01 and not _is_non_attack:
 		if not _is_support and not _is_fizzle:
 			_draw_landing_zone_reticle(target_base, target, telegraph)
 			if not _impact_only:
-				_draw_telegraph_trajectory(source, target_base, telegraph)
+				_draw_family_telegraph(source, source_base, target, target_base, telegraph)
 		if not _impact_only:
 			var charge_color := _accent
-			charge_color.a = telegraph * 0.58
+			charge_color.a = telegraph * 0.56
 			_effects.draw_arc(source, 20.0 + (1.0 - telegraph) * 14.0, 0.0, TAU, 28, charge_color, 2.0, true)
 			_effects.draw_arc(source, 14.0 + telegraph * 8.0, -PI * 0.72, PI * 0.28, 18, charge_color.lightened(0.25), 2.4, true)
 
-	# 3. Beat 2 — Purposeful Action Arc (archetype-distinct, never generic line).
+	# 3. Beat 2 — Family-Distinct Action Silhouette.
 	var action_t := maxf(anim_action_arc, _beam)
 	if action_t > 0.01 and not _is_non_attack and not _impact_only and not _is_fizzle:
 		match _choreography_archetype:
 			"trample_slam":
 				_draw_trample_leap_arc(source_base, target_base, action_t)
+			"spore_miasma_surge":
+				_draw_spore_miasma_wave(source, target, action_t)
+			"aerial_dive_beam":
+				_draw_aerial_dive_beam(source, target, action_t)
+			"armored_shield_ram":
+				_draw_armored_shield_ram(source, source_base, target_base, action_t)
+			"blade_dash_cross":
+				_draw_blade_dash_cross(source, target, action_t)
+			"prism_rift_cleave":
+				_draw_prism_rift_cleave(source, target, action_t)
+			"mirror_phase_refract":
+				_draw_mirror_phase_refract(source, target, action_t)
 			"artillery_salvo":
 				_draw_artillery_salvo_arcs(source, target, action_t)
 			"support_surge":
@@ -1264,10 +1600,10 @@ func _v076_cpu_body_draw_effects() -> void:
 			_:
 				_draw_melee_strike_wake(source, target, action_t)
 
-	# 4. Beat 3 — Impact Moment (shockwave ring + ground fracture fissures).
+	# 4. Beat 3 — Family-Distinct Impact Signature.
 	var wave := maxf(_impact, anim_impact_wave) if (not _is_fizzle and not _is_non_attack and not _no_damage) else 0.0
 	if wave > 0.01:
-		var hit_point := target_base if _choreography_archetype == "trample_slam" else (source if _is_support else target)
+		var hit_point := target_base if _choreography_archetype in ["trample_slam", "armored_shield_ram"] else (source if _is_support else target)
 		_draw_impact_shockwave(hit_point, wave)
 
 
@@ -1282,8 +1618,7 @@ func _draw_tabletop_plinth(center: Vector2, rim_color: Color) -> void:
 
 
 func _draw_landing_zone_reticle(base_pt: Vector2, body_pt: Vector2, strength: float) -> void:
-	# Into-the-Breach inspired converging hazard brackets + ground landing tile.
-	var danger := Color("#f59e0b") if _choreography_archetype == "trample_slam" else Color("#fb7185")
+	var danger := Color("#f59e0b") if _choreography_archetype == "trample_slam" else _accent.lerp(Color("#fb7185"), 0.42)
 	var pad := 34.0 + (1.0 - strength) * (0.0 if _reduced_motion else 12.0)
 	var half_h := 28.0 + (1.0 - strength) * (0.0 if _reduced_motion else 8.0)
 	var bracket_len := 10.0
@@ -1300,7 +1635,6 @@ func _draw_landing_zone_reticle(base_pt: Vector2, body_pt: Vector2, strength: fl
 		var dy: Vector2 = item[2]
 		_effects.draw_line(c, c + dx * bracket_len, b_col, 2.2, true)
 		_effects.draw_line(c, c + dy * bracket_len, b_col, 2.2, true)
-	# Pulsing landing ellipse under target feet.
 	var ell_pts := PackedVector2Array()
 	var rx := 24.0 + strength * 12.0
 	var ry := 6.0 + strength * 3.5
@@ -1311,8 +1645,80 @@ func _draw_landing_zone_reticle(base_pt: Vector2, body_pt: Vector2, strength: fl
 	_effects.draw_polyline(ell_pts, Color(danger.r, danger.g, danger.b, strength * 0.78), 1.8, true)
 
 
+func _draw_family_telegraph(source: Vector2, source_base: Vector2, target: Vector2, target_base: Vector2, strength: float) -> void:
+	match _choreography_archetype:
+		"aerial_dive_beam":
+			# Overhead solar rangefinder sightline sloping downward from flying hover height.
+			var high_origin := source + Vector2(6.0, -18.0)
+			var col := Color("#f8dc88", strength * 0.75)
+			_effects.draw_arc(high_origin, 11.0 + (1.0 - strength) * 10.0, 0.0, TAU, 24, col, 1.8, true)
+			_draw_dashed_line(high_origin, target, col, 1.7, 9)
+		"armored_shield_ram":
+			# Curved terracotta-brass armored prow shield + twin ground charge lanes.
+			var prow := source + Vector2(24.0, 4.0)
+			var shield_col := Color("#f3a183", strength * 0.90)
+			_effects.draw_arc(prow, 24.0, -PI * 0.36, PI * 0.36, 16, shield_col, 3.6, true)
+			_effects.draw_arc(prow, 19.0, -PI * 0.30, PI * 0.30, 14, Color("#fff3d1", strength * 0.72), 1.6, true)
+			_draw_dashed_line(source_base + Vector2(12.0, -4.0), target_base + Vector2(-12.0, -4.0), Color("#f08a74", strength * 0.65), 1.8, 8)
+			_draw_dashed_line(source_base + Vector2(12.0, 2.0), target_base + Vector2(-12.0, 2.0), Color("#f08a74", strength * 0.45), 1.4, 8)
+		"blade_dash_cross":
+			# Sharp cobalt 4-point blade glint star + taut horizontal dash sightline.
+			var glint := source + Vector2(18.0, -10.0)
+			var col := Color("#9bd4ff", strength * 0.92)
+			var r := 6.0 + strength * 8.0
+			_effects.draw_line(glint + Vector2(-r, 0), glint + Vector2(r, 0), col, 2.0, true)
+			_effects.draw_line(glint + Vector2(0, -r), glint + Vector2(0, r), col, 2.0, true)
+			_draw_dashed_line(source, target, Color("#68b8ff", strength * 0.60), 1.6, 10)
+		"prism_rift_cleave":
+			# Rotating amethyst-gold geometric diamond prism framing the target.
+			var d_col := Color("#e4a8f8", strength * 0.82)
+			var r := 22.0 + (1.0 - strength) * 10.0
+			var diamond := PackedVector2Array([
+				target + Vector2(0.0, -r),
+				target + Vector2(r * 0.85, 0.0),
+				target + Vector2(0.0, r),
+				target + Vector2(-r * 0.85, 0.0),
+				target + Vector2(0.0, -r),
+			])
+			_effects.draw_polyline(diamond, d_col, 2.0, true)
+			_draw_telegraph_trajectory(source, target, strength)
+		"mirror_phase_refract":
+			# Twin cyan nautical mirror-prism relay diamonds above and below arena midline.
+			var relays := _mirror_relay_points(source, target)
+			var r_col := Color("#7ee8e6", strength * 0.88)
+			for pt: Vector2 in relays:
+				var d := PackedVector2Array([
+					pt + Vector2(0, -7), pt + Vector2(7, 0), pt + Vector2(0, 7), pt + Vector2(-7, 0), pt + Vector2(0, -7)
+				])
+				_effects.draw_colored_polygon(d, Color("#0a222b", strength * 0.80))
+				_effects.draw_polyline(d, r_col, 1.8, true)
+			_draw_dashed_line(source, relays[0], Color("#67d8d5", strength * 0.55), 1.4, 7)
+			_draw_dashed_line(relays[0], relays[1], Color("#67d8d5", strength * 0.55), 1.4, 7)
+			_draw_dashed_line(relays[1], target, Color("#67d8d5", strength * 0.65), 1.6, 7)
+		_:
+			_draw_telegraph_trajectory(source, target_base, strength)
+
+
+func _mirror_relay_points(from_pt: Vector2, to_pt: Vector2) -> Array[Vector2]:
+	var mid_x := lerpf(from_pt.x, to_pt.x, 0.42)
+	var mid_x2 := lerpf(from_pt.x, to_pt.x, 0.68)
+	return [
+		Vector2(mid_x, maxf(18.0, minf(from_pt.y, to_pt.y) - 34.0)),
+		Vector2(mid_x2, minf(106.0, maxf(from_pt.y, to_pt.y) + 26.0)),
+	]
+
+
+func _draw_dashed_line(p0: Vector2, p1: Vector2, col: Color, width: float, segments: int) -> void:
+	for i in range(segments):
+		if i % 2 == 1:
+			continue
+		var t0 := float(i) / float(segments)
+		var t1 := float(i + 1) / float(segments)
+		_effects.draw_line(p0.lerp(p1, t0), p0.lerp(p1, t1), col, width, true)
+
+
 func _draw_telegraph_trajectory(from_pt: Vector2, to_pt: Vector2, strength: float) -> void:
-	var ctrl := (from_pt + to_pt) * 0.5 + Vector2(0.0, -44.0 if _choreography_archetype == "trample_slam" else -22.0)
+	var ctrl := (from_pt + to_pt) * 0.5 + Vector2(0.0, -40.0 if _choreography_archetype == "trample_slam" else -20.0)
 	var dash_col := Color(_impact_accent.r, _impact_accent.g, _impact_accent.b, strength * 0.62)
 	var segments := 10
 	for i in range(segments):
@@ -1327,7 +1733,7 @@ func _draw_telegraph_trajectory(from_pt: Vector2, to_pt: Vector2, strength: floa
 
 func _draw_trample_leap_arc(from_base: Vector2, to_base: Vector2, progress: float) -> void:
 	var start := from_base + Vector2(0.0, -34.0)
-	var ctrl := (start + to_base) * 0.5 + Vector2(0.0, -64.0)
+	var ctrl := (start + to_base) * 0.5 + Vector2(0.0, -60.0)
 	var tip_t := clampf(progress * 1.15, 0.0, 1.0)
 	var tail_t := maxf(0.0, tip_t - 0.52)
 	var pts := PackedVector2Array()
@@ -1340,9 +1746,121 @@ func _draw_trample_leap_arc(from_base: Vector2, to_base: Vector2, progress: floa
 		var core := Color("#fff3d1", progress * 0.84)
 		_effects.draw_polyline(pts, wake, 11.0, true)
 		_effects.draw_polyline(pts, core, 2.8, true)
-	# Landing compression chevron right above impact point.
 	var tip := start.bezier_interpolate(ctrl, ctrl, to_base, tip_t)
 	_effects.draw_circle(tip, 4.5 + progress * 3.0, Color("#fff7e0", progress * 0.90))
+
+
+func _draw_spore_miasma_wave(from_pt: Vector2, to_pt: Vector2, progress: float) -> void:
+	# Cascading organic emerald spore plume + twin undulating corrosive ribbons.
+	var tip_t := clampf(progress * 1.25, 0.0, 1.0)
+	for band in range(2):
+		var pts := PackedVector2Array()
+		var amp := 10.0 if band == 0 else -8.0
+		for i in range(13):
+			var s := float(i) / 12.0 * tip_t
+			var base := from_pt.lerp(to_pt, s)
+			var wave_y := sin(s * PI * 2.5 + float(band) * 1.6) * amp * (1.0 - s * 0.4)
+			pts.append(base + Vector2(0.0, wave_y))
+		if pts.size() >= 2:
+			_effects.draw_polyline(pts, Color("#52d69a", progress * 0.38), 8.0, true)
+			_effects.draw_polyline(pts, Color("#d1fae5", progress * 0.82), 2.2, true)
+	# Floating bioluminescent spore motes riding the wave.
+	for mote in range(5):
+		var mt := clampf(tip_t - float(mote) * 0.14, 0.05, 1.0)
+		var pos := from_pt.lerp(to_pt, mt) + Vector2(0.0, sin(mt * 9.0 + float(mote) * 1.7) * 11.0)
+		_effects.draw_circle(pos, 2.4 + (1.0 - mt) * 2.0, Color("#86efac", progress * 0.88))
+
+
+func _draw_aerial_dive_beam(from_pt: Vector2, to_pt: Vector2, progress: float) -> void:
+	# Precision steep diagonal solar spectrum lance firing from elevated swoop position.
+	var origin := from_pt + Vector2(10.0, -14.0)
+	var tip := origin.lerp(to_pt, clampf(progress * 1.45, 0.0, 1.0))
+	var outer := Color("#f3cd68", progress * 0.40)
+	var mid := Color("#fde68a", progress * 0.78)
+	var core := Color("#ffffff", progress * 0.96)
+	_effects.draw_line(origin, tip, outer, 12.0, true)
+	_effects.draw_line(origin, tip, mid, 5.2, true)
+	_effects.draw_line(origin, tip, core, 2.0, true)
+	# Swept dive wing-wake chevron behind attacker.
+	_effects.draw_arc(origin, 14.0 + progress * 10.0, PI * 0.75, PI * 1.45, 14, mid, 2.2, true)
+	_effects.draw_circle(tip, 4.5 + progress * 3.0, core)
+
+
+func _draw_armored_shield_ram(source: Vector2, from_base: Vector2, to_base: Vector2, progress: float) -> void:
+	# Heavy curved kinetic ramming bumper + twin ground dust/gravel wake tracks.
+	var prow := source + Vector2(26.0, 4.0)
+	var outer := Color("#f08a74", progress * 0.52)
+	var hot := Color("#ffedd5", progress * 0.92)
+	_effects.draw_arc(prow, 28.0, -PI * 0.42, PI * 0.42, 18, outer, 8.5, true)
+	_effects.draw_arc(prow, 25.0, -PI * 0.38, PI * 0.38, 16, hot, 2.8, true)
+	var track_end := from_base.lerp(to_base, clampf(progress * 1.15, 0.0, 1.0))
+	_effects.draw_line(from_base + Vector2(0.0, -3.0), track_end + Vector2(0.0, -3.0), Color("#f08a74", progress * 0.45), 3.6, true)
+	_effects.draw_line(from_base + Vector2(0.0, 3.0), track_end + Vector2(0.0, 3.0), Color("#fbbf24", progress * 0.35), 2.2, true)
+
+
+func _draw_blade_dash_cross(from_pt: Vector2, to_pt: Vector2, progress: float) -> void:
+	# High-speed cobalt dash streak + crisp intersecting X-slash across target.
+	var tip := from_pt.lerp(to_pt, clampf(progress * 1.50, 0.0, 1.0))
+	_effects.draw_line(from_pt, tip, Color("#68b8ff", progress * 0.38), 7.5, true)
+	_effects.draw_line(from_pt, tip, Color("#e0f2fe", progress * 0.90), 2.0, true)
+	var slash1_t := clampf((progress - 0.18) * 1.8, 0.0, 1.0)
+	if slash1_t > 0.02:
+		var a0 := to_pt + Vector2(-24.0, -20.0)
+		var a1 := a0.lerp(to_pt + Vector2(24.0, 20.0), slash1_t)
+		_effects.draw_line(a0, a1, Color("#38bdf8", progress * 0.55), 6.5, true)
+		_effects.draw_line(a0, a1, Color("#f0f9ff", progress * 0.95), 2.2, true)
+	var slash2_t := clampf((progress - 0.42) * 2.0, 0.0, 1.0)
+	if slash2_t > 0.02:
+		var b0 := to_pt + Vector2(-22.0, 22.0)
+		var b1 := b0.lerp(to_pt + Vector2(24.0, -20.0), slash2_t)
+		_effects.draw_line(b0, b1, Color("#60a5fa", progress * 0.55), 6.5, true)
+		_effects.draw_line(b0, b1, Color("#ffffff", progress * 0.95), 2.2, true)
+
+
+func _draw_prism_rift_cleave(from_pt: Vector2, to_pt: Vector2, progress: float) -> void:
+	# Overhead amethyst-gold geometric crescent cleave + twin refracted prism shards.
+	var ctrl := (from_pt + to_pt) * 0.5 + Vector2(6.0, -54.0)
+	var tip_t := clampf(progress * 1.25, 0.0, 1.0)
+	var pts := PackedVector2Array()
+	for i in range(13):
+		var t := float(i) / 12.0 * tip_t
+		pts.append(from_pt.bezier_interpolate(ctrl, ctrl, to_pt, t))
+	if pts.size() >= 2:
+		_effects.draw_polyline(pts, Color("#d993ef", progress * 0.46), 11.0, true)
+		_effects.draw_polyline(pts, Color("#fef3c7", progress * 0.90), 2.6, true)
+	# Twin vertical/horizontal rift blades bisecting target.
+	if progress > 0.35:
+		var span := (progress - 0.35) * 46.0
+		_effects.draw_line(to_pt + Vector2(0.0, -span), to_pt + Vector2(0.0, span), Color("#f5d0fe", progress * 0.92), 3.0, true)
+		_effects.draw_line(to_pt + Vector2(-span * 0.8, 0.0), to_pt + Vector2(span * 0.8, 0.0), Color("#f5d68a", progress * 0.78), 2.0, true)
+
+
+func _draw_mirror_phase_refract(from_pt: Vector2, to_pt: Vector2, progress: float) -> void:
+	# Triple-segment angular cyan laser bouncing through both mirror-prism relay diamonds!
+	var relays := _mirror_relay_points(from_pt, to_pt)
+	var path: Array[Vector2] = [from_pt, relays[0], relays[1], to_pt]
+	var total_segs := 3.0
+	var scaled := clampf(progress * 1.35, 0.0, 1.0) * total_segs
+	var glow := Color("#67d8d5", progress * 0.44)
+	var core := Color("#ecfeff", progress * 0.96)
+	for seg in range(3):
+		var seg_t := clampf(scaled - float(seg), 0.0, 1.0)
+		if seg_t <= 0.01:
+			continue
+		var p0 := path[seg]
+		var p1 := p0.lerp(path[seg + 1], seg_t)
+		_effects.draw_line(p0, p1, glow, 8.0, true)
+		_effects.draw_line(p0, p1, core, 2.2, true)
+	# Light up prism relay diamonds as beam hits them.
+	for r_idx in range(relays.size()):
+		var pt := relays[r_idx]
+		var lit := scaled >= float(r_idx + 1)
+		var size_r := 9.0 if lit else 6.5
+		var d := PackedVector2Array([
+			pt + Vector2(0, -size_r), pt + Vector2(size_r, 0), pt + Vector2(0, size_r), pt + Vector2(-size_r, 0), pt + Vector2(0, -size_r)
+		])
+		_effects.draw_colored_polygon(d, Color("#a5f3fc", 0.55 if lit else 0.18))
+		_effects.draw_polyline(d, core if lit else glow, 2.0, true)
 
 
 func _draw_melee_strike_wake(from_pt: Vector2, to_pt: Vector2, progress: float) -> void:
@@ -1385,32 +1903,74 @@ func _draw_impact_shockwave(hit_point: Vector2, strength: float) -> void:
 	var col := _impact_accent.lightened(0.28)
 	col.a = strength * 0.88
 	var hot := Color("#fff8e1", strength * 0.92)
-	if _choreography_archetype == "trample_slam":
-		# Heavy elliptical tabletop ground-slam shockwave + radiating fracture cracks.
-		var rx := 18.0 + spread * 42.0
-		var ry := 6.0 + spread * 14.0
-		var ring_pts := PackedVector2Array()
-		for i in range(33):
-			var ang := TAU * float(i) / 32.0
-			ring_pts.append(hit_point + Vector2(cos(ang) * rx, sin(ang) * ry))
-		_effects.draw_polyline(ring_pts, Color("#050810", strength * 0.65), 5.0, true)
-		_effects.draw_polyline(ring_pts, col, 2.8, true)
-		for crack in range(8):
-			var ang := float(crack) * TAU / 8.0 + 0.22
-			var dir := Vector2(cos(ang), sin(ang) * 0.45)
-			var p0 := hit_point + dir * (10.0 + spread * 12.0)
-			var p1 := hit_point + dir * (24.0 + spread * 26.0)
-			_effects.draw_line(p0, p1, hot, 2.0, true)
-	else:
-		var radius := 14.0 + spread * 28.0
-		_effects.draw_arc(hit_point, radius, 0.0, TAU, 32, col, 3.0, true)
-		for index in range(8):
-			var direction := Vector2.from_angle(float(index) * TAU / 8.0)
-			_effects.draw_line(
-				hit_point + direction * radius * 0.60,
-				hit_point + direction * (radius + 11.0),
-				hot, 2.0, true
-			)
+	match _choreography_archetype:
+		"trample_slam":
+			var rx := 18.0 + spread * 42.0
+			var ry := 6.0 + spread * 14.0
+			var ring_pts := PackedVector2Array()
+			for i in range(33):
+				var ang := TAU * float(i) / 32.0
+				ring_pts.append(hit_point + Vector2(cos(ang) * rx, sin(ang) * ry))
+			_effects.draw_polyline(ring_pts, Color("#050810", strength * 0.65), 5.0, true)
+			_effects.draw_polyline(ring_pts, col, 2.8, true)
+			for crack in range(8):
+				var ang := float(crack) * TAU / 8.0 + 0.22
+				var dir := Vector2(cos(ang), sin(ang) * 0.45)
+				_effects.draw_line(hit_point + dir * (10.0 + spread * 12.0), hit_point + dir * (24.0 + spread * 26.0), hot, 2.0, true)
+		"aerial_dive_beam":
+			# Vertical solar star-flare pillar + crisp concentric radiation ring.
+			var r := 14.0 + spread * 28.0
+			_effects.draw_line(hit_point + Vector2(0.0, -34.0 * strength), hit_point + Vector2(0.0, 24.0 * strength), hot, 4.5, true)
+			_effects.draw_arc(hit_point, r, 0.0, TAU, 28, col, 2.6, true)
+			for i in range(4):
+				var d := Vector2.from_angle(float(i) * PI * 0.5 + PI * 0.25)
+				_effects.draw_line(hit_point + d * 6.0, hit_point + d * (r + 12.0), hot, 2.0, true)
+		"armored_shield_ram":
+			# Vertical concussion shock-wall + directional horizontal knockback chevrons.
+			var wall_x := hit_point.x - 10.0 + spread * 14.0
+			_effects.draw_line(Vector2(wall_x, hit_point.y - 34.0), Vector2(wall_x, hit_point.y + 8.0), Color("#050810", strength * 0.65), 7.0, true)
+			_effects.draw_line(Vector2(wall_x, hit_point.y - 34.0), Vector2(wall_x, hit_point.y + 8.0), hot, 3.2, true)
+			for k in range(3):
+				var cx := wall_x + 8.0 + float(k) * 8.0 + spread * 16.0
+				var cy := hit_point.y - 14.0
+				_effects.draw_polyline(PackedVector2Array([
+					Vector2(cx - 5.0, cy - 11.0), Vector2(cx + 5.0, cy), Vector2(cx - 5.0, cy + 11.0)
+				]), col, 2.2, true)
+		"blade_dash_cross":
+			# Precision diagonal X-cut flare + tight shock ring.
+			var r := 16.0 + spread * 24.0
+			_effects.draw_line(hit_point + Vector2(-r, -r * 0.8), hit_point + Vector2(r, r * 0.8), hot, 3.0, true)
+			_effects.draw_line(hit_point + Vector2(-r, r * 0.8), hit_point + Vector2(r, -r * 0.8), hot, 3.0, true)
+			_effects.draw_arc(hit_point, r * 0.72, 0.0, TAU, 24, col, 2.0, true)
+		"prism_rift_cleave":
+			# 4-point crystalline amethyst-gold diamond shockwave.
+			var r := 18.0 + spread * 30.0
+			var pts := PackedVector2Array([
+				hit_point + Vector2(0.0, -r), hit_point + Vector2(r, 0.0),
+				hit_point + Vector2(0.0, r), hit_point + Vector2(-r, 0.0),
+				hit_point + Vector2(0.0, -r),
+			])
+			_effects.draw_polyline(pts, col, 3.0, true)
+			_effects.draw_line(hit_point + Vector2(0.0, -r * 1.2), hit_point + Vector2(0.0, r * 1.2), hot, 2.2, true)
+		"mirror_phase_refract":
+			# Crisp hexagonal refractive focal burst.
+			var r := 14.0 + spread * 26.0
+			var hex := PackedVector2Array()
+			for i in range(7):
+				var ang := float(i) * TAU / 6.0
+				hex.append(hit_point + Vector2(cos(ang), sin(ang)) * r)
+			_effects.draw_polyline(hex, col, 2.6, true)
+			_effects.draw_circle(hit_point, 4.0 + strength * 5.0, hot)
+		_:
+			var radius := 14.0 + spread * 28.0
+			_effects.draw_arc(hit_point, radius, 0.0, TAU, 32, col, 3.0, true)
+			for index in range(8):
+				var direction := Vector2.from_angle(float(index) * TAU / 8.0)
+				_effects.draw_line(
+					hit_point + direction * radius * 0.60,
+					hit_point + direction * (radius + 11.0),
+					hot, 2.0, true
+				)
 
 
 func _notification(what: int) -> void:
@@ -1474,9 +2034,6 @@ func _refresh_settled_target_state_copy() -> void:
 		_configure_hp(_target_hp, _target_state, _target_facts, true)
 
 
-# Development-only bounded CPU counters. No scene, authority, RNG, receipt,
-# resource, pixel or private gameplay data is read by this instrumentation.
-# Counts persist per Node; callers compare primitive snapshots at cue boundaries.
 var _v076_motion_cpu_profile_enabled := OS.get_environment("V076_MAP_MOTION_CPU_PROFILE") == "1"
 var _v076_motion_cpu_profile: Dictionary = {
 	"attack_set_windup": {"count": 0, "total_usec": 0, "max_usec": 0},

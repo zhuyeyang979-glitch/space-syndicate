@@ -478,11 +478,15 @@ func show_presentation_cue(
 	_combat_observatory.visible = true
 	_observatory_empty_label.visible = false
 	var current := _combat_observatory_windows.get(_active_combat_observatory_receipt_id, {}) as Dictionary
-	# Keep the selected monster cast visible through its hit and result,
-	# including when the same rules tick publishes army or other attacks.
-	# All other stages still play independently and remain selectable.
-	var keep_monster_attack := bool(current.get("animation_pending", false)) and str(current.get("event_kind", "")) in ["monster_basic_attack", "monster_private_skill_resolved"]
-	if not keep_monster_attack and (_is_attack_observatory_event(str(cue.get("event_kind", ""))) or current.is_empty() or not (bool(current.get("animation_pending", false)) and _is_attack_observatory_event(str(current.get("event_kind", ""))))):
+	# Prioritize monster_trample_resolved (3) > monster attacks/skills (2) > military assaults (1)
+	# within the same settlement batch so trample's 4-beat showcase is never preempted by artillery.
+	var incoming_kind := str(cue.get("event_kind", ""))
+	var current_kind := str(current.get("event_kind", ""))
+	var incoming_priority := _observatory_event_priority(incoming_kind)
+	var current_priority := _observatory_event_priority(current_kind)
+	var current_pending := bool(current.get("animation_pending", false))
+	var keep_higher_or_equal_monster := current_pending and current_priority >= 2 and current_priority >= incoming_priority
+	if not keep_higher_or_equal_monster and (incoming_priority > current_priority or _is_attack_observatory_event(incoming_kind) or current.is_empty() or not (current_pending and _is_attack_observatory_event(current_kind))):
 		select_combat_observatory_window(cue_id, true)
 	call_deferred("_start_combat_observatory_animation", cue_id)
 	_refresh_combat_observatory_header()
@@ -868,9 +872,16 @@ func _automatic_combat_popup_position(popup: Window, preferred: Vector2i, compac
 		var navigation_rect := _combat_observatory_visible_control_rect(navigation)
 		var target_rect := _combat_observatory_visible_control_rect(shell.get_node_or_null("TargetPanel") as Control)
 		if navigation_rect.has_area():
-			top = maxi(top, ceili(navigation_rect.end.y + title_margin))
+			var below_nav_top := ceili(navigation_rect.end.y + title_margin)
+			if below_nav_top <= bottom:
+				top = maxi(top, below_nav_top)
 		if target_rect.has_area():
-			bottom = mini(bottom, floori(target_rect.position.y - popup.size.y - resize_margin))
+			var above_target_bottom := floori(target_rect.position.y - popup.size.y - resize_margin)
+			if above_target_bottom >= top:
+				bottom = mini(bottom, above_target_bottom)
+		if top > bottom:
+			top = ceili(top_edge + title_margin + 2.0)
+			bottom = floori(dock.position.y - popup.size.y - resize_margin)
 	if top > bottom or left > right:
 		return null
 	var preferred_x := clampi(preferred.x, left, right)
@@ -1140,7 +1151,15 @@ func _show_waiting_battles_on_free_flanks() -> void:
 		return
 	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or _hand_gesture_owns_main_input():
 		return
-	for receipt_id in _combat_observatory_order:
+	var prioritized_waiting := _combat_observatory_order.duplicate()
+	prioritized_waiting.sort_custom(func(a: String, b: String) -> bool:
+		var pa := _observatory_event_priority(str((_combat_observatory_windows.get(a, {}) as Dictionary).get("event_kind", "")))
+		var pb := _observatory_event_priority(str((_combat_observatory_windows.get(b, {}) as Dictionary).get("event_kind", "")))
+		if pa != pb:
+			return pa > pb
+		return _combat_observatory_order.find(a) < _combat_observatory_order.find(b)
+	)
+	for receipt_id in prioritized_waiting:
 		if not _combat_observatory_tweens.has(receipt_id):
 			continue
 		var record := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
@@ -1893,10 +1912,73 @@ func _combat_observatory_anchor_rect(value: Variant) -> Rect2:
 	return Rect2()
 
 
+func _observatory_event_priority(event_kind: String) -> int:
+	if event_kind == "monster_trample_resolved":
+		return 3
+	if event_kind in ["monster_basic_attack", "monster_private_skill_resolved"]:
+		return 2
+	if event_kind in ["military_region_assault", "military_monster_assault"]:
+		return 1
+	return 0
+
+
+func _is_host_game_screen_visible() -> bool:
+	if not is_inside_tree() or _combat_observatory_application_modal_visible:
+		return false
+	var vp := get_viewport()
+	if vp == null or vp.get_visible_rect().size.x < 640.0:
+		return false
+	var node: Node = get_parent()
+	var top_control: Control = null
+	while is_instance_valid(node) and not (node is Window):
+		if node is Control:
+			top_control = node as Control
+			if str(node.name) == "V075GameScreen" or str(node.name) == "V075SampleGameScreen":
+				return top_control.is_visible_in_tree()
+		node = node.get_parent()
+	return is_instance_valid(top_control) and top_control.is_visible_in_tree()
+
+
+func _yield_lower_priority_auto_popup_for(receipt_id: String) -> bool:
+	var incoming := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
+	var incoming_priority := _observatory_event_priority(str(incoming.get("event_kind", "")))
+	if incoming_priority <= 1:
+		return false
+	var victim_id := ""
+	var victim_priority := incoming_priority
+	for cand_id in _combat_observatory_order:
+		if cand_id == receipt_id:
+			continue
+		var cand := _combat_observatory_windows.get(cand_id, {}) as Dictionary
+		if (
+			not bool(cand.get("popped_out", false))
+			or not bool(cand.get("auto_popout_for_visibility", false))
+			or bool(cand.get("pinned", false))
+			or bool(cand.get("user_presentation_choice", false))
+			or bool(cand.get("manual_expansion_requested", false))
+		):
+			continue
+		var cand_priority := _observatory_event_priority(str(cand.get("event_kind", "")))
+		if cand_priority < victim_priority:
+			victim_priority = cand_priority
+			victim_id = cand_id
+	if victim_id.is_empty():
+		return false
+	if not _dock_combat_observatory_window(victim_id, false):
+		return false
+	var victim := _combat_observatory_windows.get(victim_id, {}) as Dictionary
+	victim["automatic_visibility_docked"] = true
+	_combat_observatory_windows[victim_id] = victim
+	return true
+
+
 # A second live attack can use the other side of the board without taking
-# selection or focus from the current battle.
+# selection or focus from the current battle. When the Combat & Skills drawer is
+# closed in PlanetFirstLayout, active short combat windows (with trample highest
+# priority) still auto-pop out cleanly so players see the full 4-beat action.
 func _auto_pop_out_clipped_attack(receipt_id: String) -> bool:
 	var record := _combat_observatory_windows.get(receipt_id, {}) as Dictionary
+	var event_kind := str(record.get("event_kind", ""))
 	if receipt_id != _active_combat_observatory_receipt_id:
 		var selected := _combat_observatory_windows.get(_active_combat_observatory_receipt_id, {}) as Dictionary
 		if not selected.get("animation_pending", false) or not _opens_short_combat_window(selected):
@@ -1916,15 +1998,26 @@ func _auto_pop_out_clipped_attack(receipt_id: String) -> bool:
 	var stage := record.get("attack_stage", null) as Control
 	if not is_instance_valid(panel) or not is_instance_valid(stage):
 		return false
-	var panel_rect := _combat_observatory_control_rect(panel)
-	var stage_rect := _combat_observatory_control_rect(stage)
-	if not panel_rect.has_area() or not stage_rect.has_area():
-		return false
-	var panel_visible := _combat_observatory_visible_control_rect(panel)
-	var stage_visible := _combat_observatory_visible_control_rect(stage)
-	if panel_visible.grow(0.5).encloses(panel_rect) and stage_visible.grow(0.5).encloses(stage_rect):
-		return false
-	if not pop_out_combat_observatory_window(receipt_id, true):
+	var drawer_hidden := _is_host_game_screen_visible() and not panel.is_visible_in_tree()
+	var panel_visible := Rect2()
+	if not drawer_hidden:
+		var panel_rect := _combat_observatory_control_rect(panel)
+		var stage_rect := _combat_observatory_control_rect(stage)
+		if not panel_rect.has_area() or not stage_rect.has_area():
+			return false
+		panel_visible = _combat_observatory_visible_control_rect(panel)
+		var stage_visible := _combat_observatory_visible_control_rect(stage)
+		if panel_visible.grow(0.5).encloses(panel_rect) and stage_visible.grow(0.5).encloses(stage_rect):
+			return false
+	# If a signature monster_trample_resolved arrives while a lower-priority artillery
+	# auto-popup holds the primary flank, yield that lower-priority popup cleanly first.
+	if event_kind == "monster_trample_resolved":
+		_yield_lower_priority_auto_popup_for(receipt_id)
+	var popped := pop_out_combat_observatory_window(receipt_id, true)
+	if not popped and _observatory_event_priority(event_kind) >= 2:
+		if _yield_lower_priority_auto_popup_for(receipt_id):
+			popped = pop_out_combat_observatory_window(receipt_id, true)
+	if not popped:
 		return false
 	record = _combat_observatory_windows.get(receipt_id, {}) as Dictionary
 	record["auto_popout_for_visibility"] = true
@@ -3380,7 +3473,7 @@ func _opens_short_combat_window(record: Dictionary) -> bool:
 		return str(payload.get("public_effect_id", "")) not in [
 			"combat.effect.self_heal", "combat.effect.self_armor_gain"
 		]
-	return kind in ["monster_basic_attack", "military_region_assault", "military_monster_assault"]
+	return kind in ["monster_basic_attack", "monster_trample_resolved", "military_region_assault", "military_monster_assault"]
 
 
 func _is_attack_observatory_event(event_kind: String) -> bool:
