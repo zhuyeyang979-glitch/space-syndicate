@@ -22,6 +22,9 @@ var _drop_count := 0
 var _queue_preview_district := -1
 var _queue_preview_label := ""
 var _queue_preview_accent := Color("#38bdf8")
+var _hover_legal_indices: Array[int] = []
+var _hover_card_title := ""
+var _hover_card_accent := Color("#f5d68a")
 
 
 func _ready() -> void:
@@ -60,6 +63,10 @@ func begin_card_drag(
 	queue_redraw()
 
 
+func _has_idle_telemetry() -> bool:
+	return _queue_preview_district >= 0 or not _hover_legal_indices.is_empty()
+
+
 func end_card_drag() -> void:
 	if not _active:
 		return
@@ -68,7 +75,7 @@ func end_card_drag() -> void:
 	_legal_indices.clear()
 	_hover_district = -1
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_process(_queue_preview_district >= 0)
+	set_process(_has_idle_telemetry())
 	queue_redraw()
 
 
@@ -78,7 +85,7 @@ func set_queue_preview_target(district_index: int, badge_text: String, accent: C
 	_queue_preview_accent = accent
 	if not _active:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_process(_active or _queue_preview_district >= 0)
+	set_process(_active or _has_idle_telemetry())
 	queue_redraw()
 
 
@@ -88,7 +95,31 @@ func clear_queue_preview_target() -> void:
 	_queue_preview_district = -1
 	_queue_preview_label = ""
 	if not _active:
-		set_process(false)
+		set_process(_has_idle_telemetry())
+	queue_redraw()
+
+
+func set_hover_card_legal_preview(legal_indices: Array, card_title: String, accent: Color = Color("#f5d68a")) -> void:
+	_hover_legal_indices.clear()
+	for idx_v in legal_indices:
+		var idx := int(idx_v)
+		if idx >= 0 and not _hover_legal_indices.has(idx):
+			_hover_legal_indices.append(idx)
+	_hover_card_title = card_title.strip_edges()
+	_hover_card_accent = accent
+	if not _active:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_process(_active or _has_idle_telemetry())
+	queue_redraw()
+
+
+func clear_hover_card_legal_preview() -> void:
+	if _hover_legal_indices.is_empty() and _hover_card_title.is_empty():
+		return
+	_hover_legal_indices.clear()
+	_hover_card_title = ""
+	if not _active:
+		set_process(_has_idle_telemetry())
 	queue_redraw()
 
 
@@ -97,7 +128,7 @@ func is_drag_active() -> bool:
 
 
 func _process(delta: float) -> void:
-	if not _active and _queue_preview_district < 0:
+	if not _active and not _has_idle_telemetry():
 		set_process(false)
 		return
 	_pulse_time += delta
@@ -213,18 +244,53 @@ func _draw_queue_preview_beacon() -> void:
 		var tsize := font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz)
 		var pad := Vector2(11.0, 5.0)
 		var box_size := tsize + pad * 2.0
-		var anchor := Vector2((size.x - box_size.x) * 0.5, maxf(12.0, size.y - box_size.y - 14.0))
+		var back_bottom_pad := 124.0 if size.y >= 680.0 else 14.0
+		var anchor := Vector2((size.x - box_size.x) * 0.5, maxf(12.0, size.y - box_size.y - back_bottom_pad))
 		var box := Rect2(anchor, box_size)
 		draw_rect(box, Color("#071528", 0.94), true)
 		draw_rect(box, Color("#f5d68a", 0.88), false, 1.6)
 		draw_string(font, anchor + Vector2(pad.x, pad.y + font.get_ascent(fsz)), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color("#fef3c7"))
 
 
+func _draw_hover_card_legal_preview() -> void:
+	if _hover_legal_indices.is_empty() or size.x < 4.0 or size.y < 4.0:
+		return
+	var pulse := 0.5 + 0.5 * sin(_pulse_time * 4.4)
+	var col := _hover_card_accent
+	var visible_count := 0
+	for idx in _hover_legal_indices:
+		var proj := _project_district_center(idx)
+		if not bool(proj.get("visible", false)):
+			continue
+		visible_count += 1
+		var pt: Vector2 = proj.get("pos", Vector2.ZERO)
+		var r := 12.0 + pulse * 4.0
+		draw_circle(pt, r, Color(col.r, col.g, col.b, 0.14))
+		draw_arc(pt, r, 0.0, TAU, 24, Color(col.r, col.g, col.b, 0.78), 1.9, true)
+		draw_circle(pt, 3.2, Color("#fef9c3", 0.90))
+	var font := get_theme_default_font()
+	if font != null and not _hover_card_title.is_empty():
+		var pill_text := tr("✦ %s · 可部署 %d 个地区（拖牌或点击星球放置）") % [_hover_card_title, _hover_legal_indices.size()]
+		var fsz := 12
+		var tsize := font.get_string_size(pill_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz)
+		var pad := Vector2(11.0, 5.0)
+		var box_size := tsize + pad * 2.0
+		var hover_bottom_pad := 124.0 if size.y >= 680.0 else 12.0
+		var anchor := Vector2((size.x - box_size.x) * 0.5, maxf(12.0, size.y - box_size.y - hover_bottom_pad))
+		var box := Rect2(anchor, box_size)
+		draw_rect(box, Color("#071426", 0.92), true)
+		draw_rect(box, Color(col.r, col.g, col.b, 0.85), false, 1.5)
+		draw_string(font, anchor + Vector2(pad.x, pad.y + font.get_ascent(fsz)), pill_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color("#fef3c7"))
+
+
 func _draw() -> void:
 	if size.x < 4.0 or size.y < 4.0:
 		return
 	if not _active:
-		_draw_queue_preview_beacon()
+		if _queue_preview_district >= 0:
+			_draw_queue_preview_beacon()
+		elif not _hover_legal_indices.is_empty():
+			_draw_hover_card_legal_preview()
 		return
 	var pulse := 0.5 + 0.5 * sin(_pulse_time * 5.2)
 
@@ -319,4 +385,6 @@ func debug_snapshot() -> Dictionary:
 		"card_title": _card_title,
 		"queue_preview_district": _queue_preview_district,
 		"queue_preview_label": _queue_preview_label,
+		"hover_legal_count": _hover_legal_indices.size(),
+		"hover_card_title": _hover_card_title,
 	}

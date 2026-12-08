@@ -9134,6 +9134,7 @@ func _render_general_hand(facts: Dictionary) -> void:
 			card.hover_summary.connect(
 				_on_card_hover_summary.bind("hand_dock")
 			)
+			card.hover_ended.connect(_on_hand_card_hover_ended)
 			card.selection_presentation_finished.connect(
 				_on_hand_card_selection_presentation_finished
 			)
@@ -11740,27 +11741,129 @@ func _table_keyboard_shortcuts_allowed() -> bool:
 
 func _shortcut_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if key == null or key.keycode != KEY_H or not key.pressed or key.echo or key.get_modifiers_mask() != 0:
-		return
-	var source := get_viewport().gui_get_focus_owner() as V074TrackCardButton
-	if source == null or source.get_parent() != _track_rail or _active_hand_category != "general":
+	if key == null or not key.pressed or key.echo or key.get_modifiers_mask() != 0:
 		return
 	if not _table_keyboard_shortcuts_allowed() or _v076_screen_steps_blocks_input() or _v076_facility_publication_busy():
 		return
-	var destination: V075InteractiveCardFace
-	for child in _hand_rail.get_children():
-		var card := child as V075InteractiveCardFace
-		if card == null or card.focus_mode != Control.FOCUS_ALL or not card.is_visible_in_tree():
-			continue
-		if not card.is_play_disabled():
-			destination = card
-			break
-		if destination == null:
-			destination = card
-	if destination != null:
-		destination.grab_focus()
-		if destination.has_focus():
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused is LineEdit or focused is TextEdit:
+		return
+	if key.keycode == KEY_H:
+		var source := focused as V074TrackCardButton
+		if source == null or source.get_parent() != _track_rail or _active_hand_category != "general":
+			return
+		var destination: V075InteractiveCardFace
+		for child in _hand_rail.get_children():
+			var card := child as V075InteractiveCardFace
+			if card == null or card.focus_mode != Control.FOCUS_ALL or not card.is_visible_in_tree():
+				continue
+			if not card.is_play_disabled():
+				destination = card
+				break
+			if destination == null:
+				destination = card
+		if destination != null:
+			destination.grab_focus()
+			if destination.has_focus():
+				get_viewport().set_input_as_handled()
+		return
+	# Tactile tabletop speed-play shortcuts (never fire while First-Game Guide is active!)
+	var coach_active := is_instance_valid(_coach_marks) and bool(_coach_marks.get("_active")) and not bool(_coach_marks.get("_suspended"))
+	if coach_active:
+		return
+	if key.keycode == KEY_F and is_instance_valid(_planet_board) and _planet_board.has_method("is_fullscreen_open"):
+		if bool(_planet_board.call("is_fullscreen_open")):
+			_planet_board.call("close_fullscreen_map")
+		else:
+			_planet_board.call("open_fullscreen_map")
+		_emit_tabletop_audio("card.select", "hotkey_fullscreen")
+		get_viewport().set_input_as_handled()
+		return
+	if key.keycode == KEY_ESCAPE:
+		if is_instance_valid(_planet_board) and _planet_board.has_method("is_fullscreen_open") and bool(_planet_board.call("is_fullscreen_open")):
+			_planet_board.call("close_fullscreen_map")
+			_emit_tabletop_audio("ui.cancel", "hotkey_esc_fullscreen")
 			get_viewport().set_input_as_handled()
+			return
+		if not _selected_card_id.is_empty():
+			_clear_selected_card_and_preview()
+			_emit_tabletop_audio("ui.cancel", "hotkey_esc_clear_card")
+			get_viewport().set_input_as_handled()
+			return
+	var digit_idx := -1
+	match key.keycode:
+		KEY_1: digit_idx = 0
+		KEY_2: digit_idx = 1
+		KEY_3: digit_idx = 2
+		KEY_4: digit_idx = 3
+		KEY_5: digit_idx = 4
+	if digit_idx >= 0 and _active_hand_category == "general" and str(_v075_snapshot.get("phase", "")) == "submission" and not bool(_v075_snapshot.get("submission_locked", false)):
+		var hand_cards: Array[V075InteractiveCardFace] = []
+		for child in _hand_rail.get_children():
+			var c := child as V075InteractiveCardFace
+			if c != null and c.is_visible_in_tree():
+				hand_cards.append(c)
+		if digit_idx < hand_cards.size():
+			var target_card := hand_cards[digit_idx]
+			var c_payload := target_card.payload()
+			_activate_hand_card(c_payload, false)
+			_preview_hand_card_legal_regions_on_globe(c_payload)
+			_emit_tabletop_audio("card.select", "hotkey_hand_%d" % (digit_idx + 1))
+			get_viewport().set_input_as_handled()
+
+
+func _clear_selected_card_and_preview() -> void:
+	_selected_card_id = ""
+	_pending_confirm_binding.clear()
+	if is_instance_valid(_planet_board) and _planet_board.has_method("clear_hover_card_legal_preview"):
+		_planet_board.call("clear_hover_card_legal_preview")
+	if is_instance_valid(_hand_rail):
+		for child in _hand_rail.get_children():
+			if child is V075InteractiveCardFace:
+				(child as V075InteractiveCardFace).set_selected(false)
+	_sync_fullscreen_planet_operations()
+	_update_current_action_panel()
+
+
+func _preview_hand_card_legal_regions_on_globe(payload: Dictionary) -> void:
+	if not is_instance_valid(_planet_board) or not _planet_board.has_method("set_hover_card_legal_preview"):
+		return
+	var instance_id := str(payload.get("instance_id", ""))
+	if instance_id.is_empty():
+		return
+	if str(_v075_snapshot.get("phase", "")) != "submission" or bool(_v075_snapshot.get("submission_locked", false)):
+		return
+	var legal_region_ids := {}
+	for opt_v in _v075_snapshot.get("legal_actions", []) as Array:
+		if opt_v is Dictionary and str((opt_v as Dictionary).get("card_instance_id", "")) == instance_id:
+			var rid := str((opt_v as Dictionary).get("target_region_id", ""))
+			if not rid.is_empty():
+				legal_region_ids[rid] = true
+	for mil_opt in _military_options_for_card(instance_id):
+		var mrid := str(mil_opt.get("target_region_id", ""))
+		if not mrid.is_empty():
+			legal_region_ids[mrid] = true
+	var active_ids := _active_region_ids()
+	var legal_indices: Array = []
+	for i in range(active_ids.size()):
+		if legal_region_ids.has(str(active_ids[i])):
+			legal_indices.append(i)
+	if legal_indices.is_empty():
+		_planet_board.call("clear_hover_card_legal_preview")
+		return
+	var def_id := str(payload.get("card_definition_id", payload.get("definition_id", "")))
+	var face_data := _general_card_face_data(payload)
+	var card_title := tr(str(face_data.get("name", _card_type_label(def_id))))
+	var color_id := str(payload.get("primary_color", "energy"))
+	var accent: Color = COLOR_VALUES.get(color_id, Color("#f5d68a"))
+	_planet_board.call("set_hover_card_legal_preview", legal_indices, card_title, accent)
+
+
+func _on_hand_card_hover_ended() -> void:
+	if not is_instance_valid(_planet_board) or not _planet_board.has_method("clear_hover_card_legal_preview"):
+		return
+	if _selected_card_id.is_empty():
+		_planet_board.call("clear_hover_card_legal_preview")
 
 
 func _input(event: InputEvent) -> void:
@@ -13717,6 +13820,9 @@ func _refresh_targets() -> void:
 
 func _on_card_hover_summary(payload: Dictionary, surface: String) -> void:
 	super._on_card_hover_summary(payload, surface)
+	if surface == "hand_dock" and not _action_submission_pending and not get_viewport().gui_is_dragging():
+		_preview_hand_card_legal_regions_on_globe(payload)
+		return
 	if surface != "unified_track" or _action_submission_pending:
 		return
 	if _current_action_mode not in ["idle", "purchase"]:

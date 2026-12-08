@@ -865,6 +865,18 @@ func clear_queue_preview_target() -> void:
 			overlay.call("clear_queue_preview_target")
 
 
+func set_hover_card_legal_preview(legal_indices: Array, card_title: String, accent: Color = Color("#f5d68a")) -> void:
+	for overlay in _drag_overlays:
+		if is_instance_valid(overlay) and overlay.has_method("set_hover_card_legal_preview"):
+			overlay.call("set_hover_card_legal_preview", legal_indices, card_title, accent)
+
+
+func clear_hover_card_legal_preview() -> void:
+	for overlay in _drag_overlays:
+		if is_instance_valid(overlay) and overlay.has_method("clear_hover_card_legal_preview"):
+			overlay.call("clear_hover_card_legal_preview")
+
+
 func drag_drop_debug_snapshot() -> Dictionary:
 	var active_any := false
 	var total_drops := 0
