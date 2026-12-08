@@ -78,7 +78,8 @@ func _run() -> void:
 	_expect(src_img != null and src_img.texture != null, "Combat stage source monster texture loaded")
 	if src_img != null and src_img.texture != null:
 		var max_dim := maxi(src_img.texture.get_width(), src_img.texture.get_height())
-		_expect(max_dim <= 64 and src_img.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "Pixel-art monster uses TEXTURE_FILTER_NEAREST in CombatAttackStage (max_dim=%d, filter=%d)" % [max_dim, src_img.texture_filter])
+		var expected_src_filter := CanvasItem.TEXTURE_FILTER_NEAREST if max_dim <= 64 else CanvasItem.TEXTURE_FILTER_PARENT_NODE
+		_expect(src_img.texture_filter == expected_src_filter, "Source monster texture filter matches pixel-art threshold in CombatAttackStage (max_dim=%d, filter=%d)" % [max_dim, src_img.texture_filter])
 	if tgt_img != null and tgt_img.texture != null:
 		var tgt_max := maxi(tgt_img.texture.get_width(), tgt_img.texture.get_height())
 		var expected_filter := CanvasItem.TEXTURE_FILTER_NEAREST if tgt_max <= 64 else CanvasItem.TEXTURE_FILTER_PARENT_NODE

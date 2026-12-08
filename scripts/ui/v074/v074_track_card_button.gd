@@ -2,6 +2,7 @@ extends "res://scripts/ui/v073/v073_sample_card_button.gd"
 class_name V074TrackCardButton
 
 const TRACK_HOVER_SCALE := Vector2(1.025, 1.025)
+const TabletopCardArtwork := preload("res://scripts/ui/v076/v076_tabletop_card_artwork.gd")
 
 var _track_hover_tween: Tween
 var _focus_ring := Node2D.new()
@@ -62,11 +63,18 @@ func configure_supply(payload: Dictionary, title_text: String, art_texture: Text
 func _configure_supply_display(payload: Dictionary, title_text: String, meta_text: String, art_texture: Texture2D, accent_color: Color, badge_text: String) -> void:
 	_configured_badge = badge_text
 	_acquisition_publication_pending = false
+	var resolved_art := art_texture
+	if str(payload.get("card_kind", "normal_card")) != "commodity_card":
+		var def_id := str(payload.get("card_definition_id", payload.get("definition_id", "")))
+		var ctype := str(payload.get("card_type", ""))
+		var tabletop_tex := TabletopCardArtwork.texture_for_definition(def_id, ctype)
+		if tabletop_tex != null:
+			resolved_art = tabletop_tex
 	super.configure(
 		payload,
 		title_text,
 		meta_text,
-		art_texture,
+		resolved_art,
 		accent_color,
 		badge_text
 	)

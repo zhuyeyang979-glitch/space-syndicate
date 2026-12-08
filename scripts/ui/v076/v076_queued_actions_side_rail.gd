@@ -6,6 +6,7 @@ class_name V076QueuedActionsSideRail
 ## Yields gracefully to combat animations with a compact Queue Summary and restores scroll position.
 
 signal collapse_toggled(collapsed: bool)
+signal lock_batch_requested()
 
 const PlayerIdentityVisuals := preload("res://scripts/ui/v076/v076_player_identity_visuals.gd")
 
@@ -27,6 +28,12 @@ var _empty_label: Label
 var _slim_box: VBoxContainer
 var _slim_count_label: Label
 var _slim_head_dot: Label
+var _footer_box: VBoxContainer
+var _batch_rule_hint: Label
+var _lock_cta_button: Button
+var _own_queued_count := 0
+var _submission_locked := false
+var _can_finish_maintenance := false
 
 var _collapsed := false
 var _user_override_collapsed := false
@@ -153,8 +160,32 @@ func _build_ui() -> void:
 	_empty_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_empty_label.add_theme_font_size_override("font_size", 11)
 	_empty_label.add_theme_color_override("font_color", Color("#94a3b8"))
-	_empty_label.text = tr("已排队的行动会按执行顺序显示在这里。")
+	_empty_label.text = tr("拖牌到星球即可连续排入本轮行动，全部排完点下方「锁定并结算」。")
 	_rows_box.add_child(_empty_label)
+
+	# Prominent Batch Lock / Resolve Command Footer (clarifies multi-card plan -> lock ONCE)
+	_footer_box = VBoxContainer.new()
+	_footer_box.name = "QueueBatchLockFooter"
+	_footer_box.add_theme_constant_override("separation", 4)
+	outer.add_child(_footer_box)
+
+	_batch_rule_hint = Label.new()
+	_batch_rule_hint.name = "BatchRuleHintLabel"
+	_batch_rule_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_batch_rule_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_batch_rule_hint.add_theme_font_size_override("font_size", 10)
+	_batch_rule_hint.add_theme_color_override("font_color", Color("#94a3b8"))
+	_batch_rule_hint.text = tr("可连出多张 · 排完点一次锁定")
+	_footer_box.add_child(_batch_rule_hint)
+
+	_lock_cta_button = Button.new()
+	_lock_cta_button.name = "QueueLockBatchButton"
+	_lock_cta_button.custom_minimum_size = Vector2(0.0, 34.0)
+	_lock_cta_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lock_cta_button.text = tr("锁定并结算")
+	_lock_cta_button.tooltip_text = tr("本轮可连续排多张牌，全部排完后点一次锁定并同步结算。")
+	_lock_cta_button.pressed.connect(func() -> void: lock_batch_requested.emit())
+	_footer_box.add_child(_lock_cta_button)
 
 
 func _apply_rail_style() -> void:
@@ -233,6 +264,8 @@ func _refresh_mode_visibility() -> void:
 		_header_row.visible = false
 		_scroll.visible = false
 		_slim_box.visible = false
+		if is_instance_valid(_footer_box):
+			_footer_box.visible = false
 		_summary_label.visible = true
 		_refresh_combat_summary_copy()
 		return
@@ -243,6 +276,8 @@ func _refresh_mode_visibility() -> void:
 	_toggle_button.text = "◂" if _collapsed else "▸"
 	_slim_box.visible = _collapsed
 	_scroll.visible = not _collapsed
+	if is_instance_valid(_footer_box):
+		_footer_box.visible = not _collapsed
 
 
 func _refresh_combat_summary_copy() -> void:
@@ -254,6 +289,71 @@ func _refresh_combat_summary_copy() -> void:
 	else:
 		var head := _queue_head_label if not _queue_head_label.is_empty() else tr("匿名行动")
 		_summary_label.text = tr("队列 %d · 队首：%s") % [count, head]
+
+
+func update_batch_lock_state(phase: String, own_queued_count: int, submission_locked: bool, can_finish_maintenance: bool) -> void:
+	_last_phase = phase
+	_own_queued_count = maxi(0, own_queued_count)
+	_submission_locked = submission_locked
+	_can_finish_maintenance = can_finish_maintenance
+	_refresh_batch_lock_footer()
+
+
+func _refresh_batch_lock_footer() -> void:
+	if not is_instance_valid(_lock_cta_button) or not is_instance_valid(_batch_rule_hint):
+		return
+	var style := StyleBoxFlat.new()
+	style.set_corner_radius_all(6)
+	style.content_margin_left = 8.0
+	style.content_margin_right = 8.0
+	style.content_margin_top = 4.0
+	style.content_margin_bottom = 4.0
+	if _last_phase == "maintenance":
+		_batch_rule_hint.text = tr("维护阶段：可合成卡牌或进入下一批")
+		_lock_cta_button.text = tr("完成维护 · 下一批")
+		_lock_cta_button.disabled = not _can_finish_maintenance
+		style.bg_color = Color("#0b3a2e", 0.96) if _can_finish_maintenance else Color("#122033", 0.85)
+		style.border_color = Color("#34d399", 0.95) if _can_finish_maintenance else Color("#334155", 0.70)
+		style.set_border_width_all(2 if _can_finish_maintenance else 1)
+		_lock_cta_button.add_theme_color_override("font_color", Color("#d1fae5") if _can_finish_maintenance else Color("#94a3b8"))
+	elif _last_phase != "submission":
+		_batch_rule_hint.text = tr("本批全员行动正在同步结算")
+		_lock_cta_button.text = tr("同步结算中...")
+		_lock_cta_button.disabled = true
+		style.bg_color = Color("#0f2238", 0.90)
+		style.border_color = Color("#38bdf8", 0.65)
+		style.set_border_width_all(1)
+		_lock_cta_button.add_theme_color_override("font_color", Color("#bae6fd"))
+	elif _submission_locked:
+		_batch_rule_hint.text = tr("已锁定本轮计划 · 等待其他玩家")
+		_lock_cta_button.text = tr("✓ 已锁定（%d 张）") % _own_queued_count
+		_lock_cta_button.disabled = true
+		style.bg_color = Color("#092b24", 0.94)
+		style.border_color = Color("#34d399", 0.85)
+		style.set_border_width_all(1)
+		_lock_cta_button.add_theme_color_override("font_color", Color("#a7f3d0"))
+	elif _own_queued_count > 0:
+		_batch_rule_hint.text = tr("可继续出牌 · 或立即结算全部 %d 张") % _own_queued_count
+		_lock_cta_button.text = tr("锁定并结算（已排 %d 张）") % _own_queued_count
+		_lock_cta_button.disabled = false
+		style.bg_color = Color("#4a3208", 0.98)
+		style.border_color = Color("#facc15", 0.98)
+		style.set_border_width_all(2)
+		_lock_cta_button.add_theme_color_override("font_color", Color("#fef9c3"))
+	else:
+		_batch_rule_hint.text = tr("可连出多张 · 排完点一次锁定")
+		_lock_cta_button.text = tr("结束本轮（空过 0 张）")
+		_lock_cta_button.disabled = false
+		style.bg_color = Color("#132238", 0.94)
+		style.border_color = Color("#4b6a8d", 0.82)
+		style.set_border_width_all(1)
+		_lock_cta_button.add_theme_color_override("font_color", Color("#e2e8f0"))
+	var hover := style.duplicate() as StyleBoxFlat
+	hover.bg_color = style.bg_color.lightened(0.14)
+	_lock_cta_button.add_theme_stylebox_override("normal", style)
+	_lock_cta_button.add_theme_stylebox_override("hover", hover)
+	_lock_cta_button.add_theme_stylebox_override("pressed", style)
+	_lock_cta_button.add_theme_stylebox_override("disabled", style)
 
 
 func apply_queue_projection(raw_entries: Array, phase: String) -> void:
@@ -323,7 +423,7 @@ func _render_entries() -> void:
 		_rows_box.remove_child(child)
 		child.queue_free()
 	_empty_label.visible = count == 0
-	_empty_label.text = tr("已排队的行动会按执行顺序显示在这里。")
+	_empty_label.text = tr("拖牌到星球即可连续排入本轮行动，全部排完点下方「锁定并结算」。")
 	_anonymous_row_count = 0
 	_anonymous_leak_count = 0
 	_executing_count = 0

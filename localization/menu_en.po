@@ -6739,3 +6739,111 @@ msgstr "Confirm Buy ¥%d"
 
 msgid "席位 %d"
 msgstr "Seat %d"
+
+msgid "现金余额：¥%d（用于从左侧共享供给轨购买普通牌）"
+msgstr "Cash Balance: ¥%d (used to buy normal cards from Shared Supply)"
+
+msgid "现金余额：¥%d.%02d（用于从左侧共享供给轨购买普通牌）"
+msgstr "Cash Balance: ¥%d.%02d (used to buy normal cards from Shared Supply)"
+
+msgid "✓ 松开排入：%s → %s"
+msgstr "✓ Drop to queue: %s → %s"
+
+msgid "✕ %s不可放此牌 · 请拖到高亮地区"
+msgstr "✕ %s is not legal · Drop onto a glowing region"
+
+msgid "拖到星球高亮地区松开即可排入队列（%s）"
+msgstr "Drop onto a glowing planet region to queue (%s)"
+
+msgid "拖牌或左键放牌 · 右键旋转"
+msgstr "Drag or LMB place · Hold RMB rotate"
+
+msgid "本轮可连续排多张牌，全部排完后点一次锁定并结算。"
+msgstr "Queue 1 or more cards this turn, then Lock & Resolve once."
+
+msgid "本轮可连续排多张牌，全部排完后点一次锁定并同步结算。"
+msgstr "Queue 1 or more cards this turn, then Lock & Resolve all at once."
+
+msgid "本轮可连续排多张牌，全部排完后点一次「锁定并结算」同步执行。"
+msgstr "Queue 1 or more cards this turn, then click Lock & Resolve once."
+
+msgid "拖牌到星球即可连续排入本轮行动，全部排完点下方「锁定并结算」。"
+msgstr "Drag cards to the planet to queue multiple plays, then click Lock & Resolve below."
+
+msgid "可连出多张 · 排完点一次锁定"
+msgstr "Queue 1+ cards · Lock once to run"
+
+msgid "可继续出牌 · 或立即结算全部 %d 张"
+msgstr "Play more cards · or resolve all %d now"
+
+msgid "锁定并结算（已排 %d 张）"
+msgstr "Lock & Resolve (%d Queued)"
+
+msgid "结束本轮（空过 0 张）"
+msgstr "Pass Batch (0 Queued)"
+
+msgid "结束本轮（空过）"
+msgstr "Pass Batch"
+
+msgid "锁定并结算"
+msgstr "Lock & Resolve"
+
+msgid "锁定结算(%d)"
+msgstr "Lock (%d)"
+
+msgid "✓已锁定"
+msgstr "✓ Locked"
+
+msgid "结束本轮"
+msgstr "Pass Turn"
+
+msgid "✓ 已锁定（%d 张）"
+msgstr "✓ Locked (%d Queued)"
+
+msgid "已锁定本轮计划 · 等待其他玩家"
+msgstr "Plan locked · Waiting for other players"
+
+msgid "本批全员行动正在同步结算"
+msgstr "Resolving all players' queued actions"
+
+msgid "同步结算中..."
+msgstr "Resolving Batch..."
+
+msgid "维护阶段：可合成卡牌或进入下一批"
+msgstr "Maintenance: Merge cards or start next batch"
+
+msgid "完成维护 · 下一批"
+msgstr "Finish Maintenance"
+
+msgid "【①排牌·可多张(%d)】 → ②锁定结算 → ③维护"
+msgstr "[① Plan Multi (%d)] → ② Lock & Resolve → ③ Maintain"
+
+msgid "①排牌 ✓ → 【②等待全员结算】 → ③维护"
+msgstr "① Planned ✓ → [② Locked · Waiting] → ③ Maintain"
+
+msgid "①排牌 ✓ → 【②全员同步结算】 → ③维护"
+msgstr "① Planned ✓ → [② Resolving All] → ③ Maintain"
+
+msgid "①排牌 ✓ → ②结算 ✓ → 【③维护】"
+msgstr "① Planned ✓ → ② Resolved ✓ → [③ Maintain]"
+
+msgid "请将卡牌拖到星球上的高亮地区再松开。"
+msgstr "Drag the card onto a glowing planet region to release."
+
+msgid "这张牌不能放在%s，请拖到高亮地区。"
+msgstr "Cannot play on %s — drop onto a glowing region."
+
+msgid "已排入本轮队列！可继续拖牌出牌，排完点「锁定并结算」。"
+msgstr "Queued! Drag more cards, or click Lock & Resolve when done."
+
+msgid "①排牌(%d张) → ②锁定 → ③维护"
+msgstr "① Plan(%d) → ② Lock → ③ Maintain"
+
+msgid "①排牌✓ → ②等待结算 → ③维护"
+msgstr "① Planned✓ → ② Waiting → ③ Maintain"
+
+msgid "①排牌✓ → ②同步结算 → ③维护"
+msgstr "① Planned✓ → ② Resolving → ③ Maintain"
+
+msgid "①排牌✓ → ②结算✓ → ③维护"
+msgstr "① Done✓ → ② Done✓ → ③ Maintain"

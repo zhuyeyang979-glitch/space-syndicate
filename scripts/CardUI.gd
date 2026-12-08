@@ -33,6 +33,8 @@ var _dock_detail_hint: Label
 var _readable_profile := false
 var _image_first_mode := false
 var _image_first_status_pill: Label
+var _image_first_title_ribbon: PanelContainer
+var _image_first_title_label: Label
 var _card_data: Dictionary = {}
 var _interaction_state: Dictionary = {
 	"hovered": false,
@@ -416,6 +418,8 @@ func _apply_density_for_size() -> void:
 		return
 	if is_instance_valid(_image_first_status_pill):
 		_image_first_status_pill.hide()
+	if is_instance_valid(_image_first_title_ribbon):
+		_image_first_title_ribbon.hide()
 	name_label.show()
 	if readable_profile_enabled():
 		_apply_readable_dock_layout()
@@ -640,10 +644,50 @@ func _apply_image_first_dock_layout(margin: MarginContainer, rows: VBoxContainer
 		art_panel.visible = true
 		art_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		art_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		art_panel.custom_minimum_size = Vector2(0.0, maxf(46.0, size.y - 34.0))
+		art_panel.custom_minimum_size = Vector2(0.0, maxf(54.0, size.y - 30.0))
+		_ensure_image_first_title_ribbon()
 	if art_label != null:
 		art_label.visible = false
 	set_meta("v076_image_first_mode", true)
+
+
+func _ensure_image_first_title_ribbon() -> void:
+	if art_panel == null:
+		return
+	if not is_instance_valid(_image_first_title_ribbon):
+		_image_first_title_ribbon = PanelContainer.new()
+		_image_first_title_ribbon.name = "ImageFirstTitleRibbon"
+		_image_first_title_ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_image_first_title_ribbon.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_image_first_title_ribbon.size_flags_vertical = Control.SIZE_SHRINK_END
+		_image_first_title_ribbon.z_index = 4
+		_image_first_title_label = Label.new()
+		_image_first_title_label.name = "ImageFirstTitleLabel"
+		_image_first_title_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_image_first_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_image_first_title_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_image_first_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		_image_first_title_label.clip_text = true
+		_image_first_title_label.max_lines_visible = 1
+		_image_first_title_label.add_theme_font_size_override("font_size", 10)
+		_image_first_title_label.add_theme_color_override("font_color", Color("#f8fafc"))
+		_image_first_title_ribbon.add_child(_image_first_title_label)
+		art_panel.add_child(_image_first_title_ribbon)
+	var rib_style := StyleBoxFlat.new()
+	rib_style.bg_color = Color("#060e1c", 0.86)
+	rib_style.border_color = accent_color.lightened(0.18)
+	rib_style.border_width_top = 1
+	rib_style.border_width_left = 0
+	rib_style.border_width_right = 0
+	rib_style.border_width_bottom = 0
+	rib_style.content_margin_left = 4.0
+	rib_style.content_margin_right = 4.0
+	rib_style.content_margin_top = 2.0
+	rib_style.content_margin_bottom = 2.0
+	_image_first_title_ribbon.add_theme_stylebox_override("panel", rib_style)
+	var short_title := tr(card_name.strip_edges())
+	_image_first_title_label.text = short_title
+	_image_first_title_ribbon.visible = not short_title.is_empty()
 
 
 func _update_image_first_status_pill() -> void:

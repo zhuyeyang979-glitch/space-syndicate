@@ -4,6 +4,8 @@ class_name V075SampleGameScreen
 const _V076_PARALLEL_REGION_OWN_SOURCE_DIGEST := "2ca834b4211f18da31e1bcc3ff63244fce1303b2538bbe79cdcf2fa03f3cd422"
 
 const StandardRoutePublicSnapshot := preload("res://scripts/viewmodels/optional_route_public_snapshot.gd")
+const TabletopCardArtwork := preload("res://scripts/ui/v076/v076_tabletop_card_artwork.gd")
+const CASH_HUD_ICON_PATH := "res://assets/third_party/commercial/ui/kenney_board_game_icons/icons/cash.png"
 
 var _shown_standard_goods: Array = []
 var _last_standard_trade_flow_signature: String = ""
@@ -1127,7 +1129,10 @@ func apply_presentation_settings(snapshot: Dictionary) -> Dictionary:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+	if what == NOTIFICATION_DRAG_END:
+		if is_instance_valid(_planet_board) and _planet_board.has_method("end_card_drag"):
+			_planet_board.call("end_card_drag")
+	elif what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
 		var locale_lang := "zh-Hans" if TranslationServer.get_locale().begins_with("zh") else "en"
 		if locale_lang != _applied_text_language:
 			_refresh_screen_text_for_language(locale_lang)
@@ -2880,6 +2885,7 @@ func apply_receipt(receipt: Dictionary) -> void:
 				_planet_first_layout.call("set_candidate_enabled", bool(receipt.standard_resume_view.planet))
 			elif OS.get_environment("V076_EXPANDED_PLAYFIELD_LAYOUT") != "0":
 				_planet_first_layout.call("open_player_table")
+		call_deferred("_sync_batch_lock_cta_and_stepper")
 		_seen_cargo_transit_ids.clear()
 		_reset_combat_state()
 		_pending_deck_acquisition_contexts = {}
@@ -8105,8 +8111,72 @@ func _polish_modal_dialog_chrome() -> void:
 
 func _refresh_assets() -> void:
 	super._refresh_assets()
+	_refresh_asset_rail_cash_pill(_v075_snapshot)
 	if _planet_first_candidate_enabled() and _planet_first_layout.has_method("refresh_asset_readability"):
 		_planet_first_layout.call("refresh_asset_readability")
+
+
+func _refresh_asset_rail_cash_pill(snapshot: Dictionary) -> void:
+	if not is_instance_valid(_asset_rail):
+		return
+	var pill := _asset_rail.get_node_or_null("PlayerCashHudPill") as PanelContainer
+	var view: Variant = snapshot.get("v076_own_track_purchase_quotes")
+	var has_cash: bool = (
+		view is Dictionary
+		and view.get("schema_version") == "v076.own_track_purchase_quotes.v1"
+		and view.get("credits_remaining") is int
+		and int(view.get("credits_remaining", -1)) >= 0
+		and (str(view.get("viewer_id", "")) == _viewer_player_id or _viewer_player_id.is_empty())
+	)
+	if not has_cash:
+		if is_instance_valid(pill):
+			pill.visible = false
+		return
+	if not is_instance_valid(pill):
+		pill = PanelContainer.new()
+		pill.name = "PlayerCashHudPill"
+		pill.custom_minimum_size = Vector2(76.0, 28.0)
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color("#162338", 0.96)
+		st.border_color = Color("#f5cd61", 0.92)
+		st.set_border_width_all(1)
+		st.set_corner_radius_all(6)
+		st.content_margin_left = 7.0
+		st.content_margin_right = 8.0
+		st.content_margin_top = 2.0
+		st.content_margin_bottom = 2.0
+		pill.add_theme_stylebox_override("panel", st)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 4)
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		pill.add_child(row)
+		var icon := TextureRect.new()
+		icon.name = "CashIcon"
+		icon.custom_minimum_size = Vector2(16.0, 16.0)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.texture = _texture(CASH_HUD_ICON_PATH)
+		icon.modulate = Color("#f8d77a")
+		row.add_child(icon)
+		var lbl := Label.new()
+		lbl.name = "CashValueLabel"
+		lbl.add_theme_font_size_override("font_size", 12)
+		lbl.add_theme_color_override("font_color", Color("#fef08a"))
+		row.add_child(lbl)
+		_asset_rail.add_child(pill)
+		_asset_rail.move_child(pill, 0)
+	pill.visible = true
+	var credits := int((view as Dictionary).get("credits_remaining", 0))
+	var rem_v: Variant = (view as Dictionary).get("remainder_cents", 0)
+	var rem := int(rem_v) if rem_v is int and int(rem_v) > 0 and int(rem_v) < 100 else 0
+	var lbl := pill.find_child("CashValueLabel", true, false) as Label
+	if is_instance_valid(lbl):
+		lbl.text = ("¥%d.%02d" % [credits, rem]) if rem > 0 else ("¥%d" % credits)
+	pill.tooltip_text = (
+		tr("现金余额：¥%d.%02d（用于从左侧共享供给轨购买普通牌）") % [credits, rem]
+		if rem > 0
+		else tr("现金余额：¥%d（用于从左侧共享供给轨购买普通牌）") % credits
+	)
 
 
 func _refresh_track() -> void:
@@ -9176,11 +9246,16 @@ func _general_card_face_data(card: Dictionary) -> Dictionary:
 		CARD_ILLUSTRATION_CATALOG.presentation_key_for_card(catalog_id)
 	)
 	var illustration_path := ""
-	if illustration_key.is_empty() and domain in ["monster", "military"]:
-		var descriptor := V075CardDefinitionRegistry.presentation_descriptor(
-			definition_id
-		)
-		illustration_path = str(descriptor.get("resource_path", ""))
+	var authored_tabletop_art := false
+	if illustration_key.is_empty():
+		illustration_path = TabletopCardArtwork.path_for_definition(definition_id, card_type)
+		if not illustration_path.is_empty():
+			authored_tabletop_art = true
+		elif domain in ["monster", "military"]:
+			var descriptor := V075CardDefinitionRegistry.presentation_descriptor(
+				definition_id
+			)
+			illustration_path = str(descriptor.get("resource_path", ""))
 	var cost_label := str(player.get(
 		"cost",
 		"%d %s" % [
@@ -9235,8 +9310,11 @@ func _general_card_face_data(card: Dictionary) -> Dictionary:
 		"illustration_key": illustration_key,
 		"illustration_path": illustration_path,
 		"illustration_profile": {
-			"source_type": "open_source_placeholder",
+			"source_type": "authored" if authored_tabletop_art else "open_source_placeholder",
 			"visual_source_id": definition_id,
+			"fit_mode": "cover" if authored_tabletop_art else "contain",
+			"tint_mode": "preserve",
+			"overlay_intensity": 0.16 if authored_tabletop_art else 0.35,
 		},
 		"illustration_silent_fallback": true,
 		"card_frame_key": "card.frame.normal",
@@ -11070,6 +11148,7 @@ func _refresh_phase() -> void:
 	if _snapshot.get("phase") == "maintenance" and is_instance_valid(_action_status) and _action_status.text in ["行动已锁定，等待结算。", tr("行动已锁定，等待结算。")]:
 		_action_status.text = "维护阶段：可合成卡牌或点击「完成维护」。"
 	_refresh_opening_feedback()
+	_sync_batch_lock_cta_and_stepper()
 	if _region_popup.visible:
 		if _current_action_mode == "commodity_info":
 			var card_id := str(_selected_commodity_item.get("instance_id", ""))
@@ -14169,15 +14248,18 @@ func _hand_card_control_by_id(card_id: String) -> Control:
 
 # Mouse-down already selects this drag source. The central arrangement routes
 # its drop through the existing legal-action path without a second toggle.
-func _on_hand_card_dragged(_payload: Dictionary) -> void:
+func _on_hand_card_dragged(payload: Dictionary) -> void:
 	if _commercial_menu_is_visible():
 		get_viewport().gui_cancel_drag()
 		return
 	if _v076_screen_steps_blocks_input():
 		return
+	ReadableCardDetail.close_for(self)
+	if _is_player_table_active() and is_instance_valid(_planet_board) and _planet_board.has_method("begin_card_drag"):
+		_start_planet_direct_card_drag(payload)
+		return
 	if _planet_first_candidate_enabled():
 		_planet_first_layout.call("show_hand_drop_target")
-	ReadableCardDetail.close_for(self)
 	# The semantic card wrapper emits this after the real CardFace hit control
 	# crosses the drag dead-zone.  Open the same bounded target used by the
 	# manual InputEvent bridge; no gameplay state is changed here.
@@ -14683,6 +14765,7 @@ func _update_current_action_panel() -> void:
 		return
 	_current_action_details.tooltip_text = ""
 	_current_action_details_scroll.tooltip_text = _current_action_details_scroll_help
+	_sync_batch_lock_cta_and_stepper()
 	_current_action_confirm_button.visible = (_current_action_mode != "purchase") or _is_player_table_active()
 	_current_action_cancel_button.disabled = _v076_buffered_action_context_by_intent.is_empty() and (
 		_current_action_mode == "idle" or _action_submission_pending
@@ -15600,6 +15683,7 @@ func _refresh_track_cash_heading(snapshot: Dictionary) -> void:
 		_track_heading.tooltip_text = ""
 	if _track_heading.text != caption:
 		_track_heading.text = caption
+	_refresh_asset_rail_cash_pill(snapshot)
 
 
 func _own_track_cash_quote(item: Dictionary, snapshot: Dictionary = {}) -> Dictionary:
@@ -16020,6 +16104,20 @@ func _connect_planet_board_tabletop_signals() -> void:
 		var fs_cb := Callable(self, "_on_planet_fullscreen_toggled")
 		if not _planet_board.is_connected("fullscreen_changed", fs_cb):
 			_planet_board.connect("fullscreen_changed", fs_cb)
+	if _planet_board.has_signal("planet_card_dropped_on_region"):
+		var drop_cb := Callable(self, "_on_planet_card_dropped_on_region")
+		if not _planet_board.is_connected("planet_card_dropped_on_region", drop_cb):
+			_planet_board.connect("planet_card_dropped_on_region", drop_cb)
+	if _planet_board.has_signal("fullscreen_lock_requested"):
+		var fl_cb := Callable(self, "_on_batch_lock_cta_pressed")
+		if not _planet_board.is_connected("fullscreen_lock_requested", fl_cb):
+			_planet_board.connect("fullscreen_lock_requested", fl_cb)
+	if is_instance_valid(_planet_first_layout) and _planet_first_layout.has_method("queued_actions_rail"):
+		var rail := _planet_first_layout.call("queued_actions_rail") as V076QueuedActionsSideRail
+		if is_instance_valid(rail) and rail.has_signal("lock_batch_requested"):
+			var ql_cb := Callable(self, "_on_batch_lock_cta_pressed")
+			if not rail.is_connected("lock_batch_requested", ql_cb):
+				rail.connect("lock_batch_requested", ql_cb)
 
 
 func _on_planet_fullscreen_toggled(open: bool) -> void:
@@ -16160,6 +16258,7 @@ func _sync_queued_actions_side_rail(entries: Array, phase: String) -> void:
 			"detail": str(local.get("target_label", tr("等待执行"))),
 		})
 	rail.apply_queue_projection(combined, phase)
+	_sync_batch_lock_cta_and_stepper()
 
 
 func _on_combat_flank_occupancy_changed(active: bool) -> void:
@@ -16192,9 +16291,21 @@ func _sync_fullscreen_planet_operations() -> void:
 	var quotes := _v075_snapshot.get("v076_own_track_purchase_quotes", {}) as Dictionary
 	var cash_val: Variant = quotes.get("credits_remaining", null)
 	var cash_text := (tr("现金 ¥%d") % int(cash_val)) if cash_val is int else ""
+	var own_assets := (_v075_snapshot.get("six_color_assets", {}) as Dictionary).get("own_available_assets", {}) as Dictionary
+	var res_parts := PackedStringArray()
+	if not cash_text.is_empty():
+		res_parts.append(cash_text)
+	for cid in COLORS:
+		res_parts.append("%s%d" % [tr(str(COLOR_LABELS.get(cid, cid))).left(1), int(own_assets.get(cid, 0))])
+	var own_queued := _own_queued_action_count()
+	var phase_now := str(_v075_snapshot.get("phase", _snapshot.get("phase", "idle")))
+	var sub_locked := bool(_v075_snapshot.get("submission_locked", _snapshot.get("submission_locked", false)))
+	var can_lock_now := phase_now == "submission" and not sub_locked
+	var fs_lock_lbl := (tr("锁定结算(%d)") % own_queued) if own_queued > 0 else (tr("✓已锁定") if sub_locked else tr("结束本轮"))
 	_planet_board.call("sync_fullscreen_operations", {
 		"timer_text": _timer_label.text if is_instance_valid(_timer_label) else "30s",
 		"cash_text": cash_text,
+		"resources_text": " · ".join(res_parts),
 		"local_seat_index": _local_avatar_seat_index,
 		"hand_cards": hand_entries,
 		"selected_card_id": _selected_card_id,
@@ -16205,7 +16316,151 @@ func _sync_fullscreen_planet_operations() -> void:
 		"can_confirm": is_instance_valid(_current_action_confirm_button) and not _current_action_confirm_button.disabled and _current_action_mode in ["card_play", "military", "commodity_install"],
 		"can_cancel": is_instance_valid(_current_action_cancel_button) and not _current_action_cancel_button.disabled,
 		"submission_pending": _action_submission_pending,
+		"own_queued_count": own_queued,
+		"can_lock": can_lock_now,
+		"lock_label": fs_lock_lbl,
 	})
+
+
+func _own_queued_action_count() -> int:
+	var count := 0
+	for row_v in _local_public_feedback:
+		if row_v is Dictionary and str((row_v as Dictionary).get("status_label", "")) in ["SUBMITTED", "QUEUED", "RESOLVING"]:
+			count += 1
+	if count > 0:
+		return count
+	var own_arr := _v075_snapshot.get("own_queued_actions", []) as Array
+	return own_arr.size()
+
+
+func _on_batch_lock_cta_pressed() -> void:
+	var phase := str(_v075_snapshot.get("phase", _snapshot.get("phase", "idle")))
+	if phase == "maintenance":
+		if is_instance_valid(_finish_button) and not _finish_button.disabled:
+			_emit_intent("maintenance.finish")
+	elif phase == "submission":
+		if is_instance_valid(_lock_button) and not _lock_button.disabled:
+			_emit_intent("submission.lock")
+
+
+func _sync_batch_lock_cta_and_stepper() -> void:
+	var phase := str(_v075_snapshot.get("phase", _snapshot.get("phase", "idle")))
+	var sub_locked := bool(_v075_snapshot.get("submission_locked", _snapshot.get("submission_locked", false)))
+	var own_queued := _own_queued_action_count()
+	var can_maint := phase == "maintenance" and is_instance_valid(_finish_button) and not _finish_button.disabled
+	if is_instance_valid(_lock_button):
+		if phase == "submission" and not sub_locked:
+			_lock_button.text = (tr("锁定并结算（已排 %d 张）") % own_queued) if own_queued > 0 else tr("结束本轮（空过）")
+			_lock_button.tooltip_text = tr("本轮可连续排多张牌，全部排完后点一次「锁定并结算」同步执行。")
+			var lstyle := StyleBoxFlat.new()
+			lstyle.set_corner_radius_all(6)
+			lstyle.content_margin_left = 10.0
+			lstyle.content_margin_right = 10.0
+			lstyle.content_margin_top = 4.0
+			lstyle.content_margin_bottom = 4.0
+			if own_queued > 0:
+				lstyle.bg_color = Color("#4a3208", 0.98)
+				lstyle.border_color = Color("#facc15", 0.98)
+				lstyle.set_border_width_all(2)
+				_lock_button.add_theme_color_override("font_color", Color("#fef9c3"))
+			else:
+				lstyle.bg_color = Color("#132238", 0.94)
+				lstyle.border_color = Color("#4b6a8d", 0.80)
+				lstyle.set_border_width_all(1)
+				_lock_button.add_theme_color_override("font_color", Color("#e2e8f0"))
+			_lock_button.add_theme_stylebox_override("normal", lstyle)
+		elif sub_locked:
+			_lock_button.text = tr("✓ 已锁定（%d 张）") % own_queued
+		else:
+			_lock_button.text = tr("锁定提交")
+	if is_instance_valid(_phase_label) and _is_player_table_active():
+		if phase == "submission":
+			if sub_locked:
+				_phase_label.text = tr("①排牌✓ → ②等待结算 → ③维护")
+			else:
+				_phase_label.text = tr("①排牌(%d张) → ②锁定 → ③维护") % own_queued
+		elif phase == "resolving":
+			_phase_label.text = tr("①排牌✓ → ②同步结算 → ③维护")
+		elif phase == "maintenance":
+			_phase_label.text = tr("①排牌✓ → ②结算✓ → ③维护")
+		_phase_label.tooltip_text = tr("本轮可连续排多张牌，全部排完后点一次「锁定并结算」同步执行。")
+	if is_instance_valid(_planet_first_layout) and _planet_first_layout.has_method("queued_actions_rail"):
+		var rail := _planet_first_layout.call("queued_actions_rail") as V076QueuedActionsSideRail
+		if is_instance_valid(rail):
+			var ql_cb := Callable(self, "_on_batch_lock_cta_pressed")
+			if rail.has_signal("lock_batch_requested") and not rail.is_connected("lock_batch_requested", ql_cb):
+				rail.connect("lock_batch_requested", ql_cb)
+			rail.update_batch_lock_state(phase, own_queued, sub_locked, can_maint)
+
+
+func _start_planet_direct_card_drag(payload: Dictionary) -> void:
+	var instance_id := str(payload.get("instance_id", ""))
+	if instance_id.is_empty():
+		return
+	var def_id := str(payload.get("card_definition_id", payload.get("definition_id", "")))
+	var face_data := _general_card_face_data(payload)
+	var card_title := tr(str(face_data.get("name", _card_type_label(def_id))))
+	var color_id := str(payload.get("primary_color", "energy"))
+	var accent: Color = COLOR_VALUES.get(color_id, Color("#f5cd61"))
+	var legal_region_ids := {}
+	for opt_v in _v075_snapshot.get("legal_actions", []) as Array:
+		if not (opt_v is Dictionary):
+			continue
+		var opt := opt_v as Dictionary
+		if str(opt.get("card_instance_id", "")) == instance_id:
+			var rid := str(opt.get("target_region_id", ""))
+			if not rid.is_empty():
+				legal_region_ids[rid] = true
+	for mil_opt in _military_options_for_card(instance_id):
+		var mrid := str(mil_opt.get("target_region_id", ""))
+		if not mrid.is_empty():
+			legal_region_ids[mrid] = true
+	var active_ids := _active_region_ids()
+	var legal_indices: Array = []
+	var region_names: Dictionary = {}
+	for i in range(active_ids.size()):
+		var rid := str(active_ids[i])
+		var rname := _public_map_region_name(rid)
+		if rname.is_empty():
+			rname = tr("区域 %02d") % (i + 1)
+		region_names[i] = rname
+		if legal_region_ids.has(rid):
+			legal_indices.append(i)
+	_planet_board.call("begin_card_drag", payload, legal_indices, region_names, card_title, accent)
+
+
+func _on_planet_card_dropped_on_region(card_payload: Dictionary, district_index: int) -> void:
+	if card_payload.is_empty() or _v076_screen_steps_blocks_input() or _action_submission_pending:
+		return
+	var active_ids := _active_region_ids()
+	if district_index < 0 or district_index >= active_ids.size():
+		_show_toast(tr("请将卡牌拖到星球上的高亮地区再松开。"), false)
+		return
+	var region_id := str(active_ids[district_index])
+	_activate_hand_card(card_payload, false)
+	if _selected_card_id.is_empty():
+		return
+	var legal := _legal_option_for_selected(region_id)
+	if legal.is_empty():
+		var rname := _public_map_region_name(region_id)
+		if rname.is_empty():
+			rname = tr("区域 %02d") % (district_index + 1)
+		var err_msg := tr("这张牌不能放在%s，请拖到高亮地区。") % rname
+		_show_toast(err_msg, false)
+		if is_instance_valid(_planet_board) and _planet_board.has_method("show_fullscreen_feedback") and bool(_planet_board.call("is_fullscreen_open")):
+			_planet_board.call("show_fullscreen_feedback", err_msg, false)
+		return
+	# Bind the region cleanly via existing authoritative route
+	_handle_region_selection(region_id, "planet_map")
+	# If unambiguous single action (e.g. direct facility build) and Confirm is now ready, auto-queue smoothly on drop!
+	var domain := _v075_card_domain(_selected_card_definition_id)
+	if domain == "facility" and not _region_popup.visible and is_instance_valid(_current_action_confirm_button) and not _current_action_confirm_button.disabled and not _pending_confirm_binding.is_empty():
+		_confirm_current_action()
+		var ok_msg := tr("已排入本轮队列！可继续拖牌出牌，排完点「锁定并结算」。")
+		_show_toast(ok_msg, true)
+		if is_instance_valid(_planet_board) and _planet_board.has_method("show_fullscreen_feedback") and bool(_planet_board.call("is_fullscreen_open")):
+			_planet_board.call("show_fullscreen_feedback", ok_msg, true)
+		_sync_batch_lock_cta_and_stepper()
 
 
 func _combat_map_view() -> Control:

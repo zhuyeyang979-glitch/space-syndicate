@@ -39,7 +39,7 @@ const PATHS := {
 }
 
 var _player_table := false
-var _wallet_open := false
+var _wallet_open := true
 var _queued_actions_rail: V076QueuedActionsSideRail = null
 var _wallet_button: Button
 var _surface_styles := {}
@@ -208,8 +208,8 @@ func open_player_table() -> void:
 	_wallet_button.show()
 	_toolbar.get_node("RestoreOriginalLayoutButton").hide()
 	_opened["combat"] = false
-	_wallet_open = false
-	_wallet_button.set_pressed_no_signal(false)
+	_wallet_open = true
+	_wallet_button.set_pressed_no_signal(true)
 	set_candidate_enabled(true)
 	_apply_table_surfaces()
 	request_layout()

@@ -27,6 +27,9 @@ const COMBAT_CATALOG := preload(
 const TABLETOP_TOKENS := preload(
 	"res://scripts/ui/v076/v076_tabletop_theme_tokens.gd"
 )
+const TABLETOP_ART := preload(
+	"res://scripts/ui/v076/v076_tabletop_card_artwork.gd"
+)
 const COLOR_FAMILIES := {
 	"life": "spore_tide_emperor",
 	"energy": "meteor_sentinel",
@@ -192,7 +195,10 @@ func _build_choreography_library() -> void:
 	lib.add_animation(&"blade_dash_cross", _make_blade_dash_cross_animation())
 	lib.add_animation(&"prism_rift_cleave", _make_prism_rift_cleave_animation())
 	lib.add_animation(&"mirror_phase_refract", _make_mirror_phase_refract_animation())
-	# Generic fallback, military artillery, support, aftermath, and reduced-motion clips
+	# 3 bespoke military strike choreographies + generic fallback, support, aftermath, and reduced-motion clips
+	lib.add_animation(&"orbital_railgun_salvo", _make_orbital_railgun_salvo_animation())
+	lib.add_animation(&"fighter_strafe_run", _make_fighter_strafe_run_animation())
+	lib.add_animation(&"torpedo_spread_breach", _make_torpedo_spread_breach_animation())
 	lib.add_animation(&"melee_lunge", _make_melee_lunge_animation())
 	lib.add_animation(&"artillery_salvo", _make_artillery_salvo_animation())
 	lib.add_animation(&"support_surge", _make_support_surge_animation())
@@ -737,6 +743,99 @@ func _make_artillery_salvo_animation() -> Animation:
 	return a
 
 
+func _make_orbital_railgun_salvo_animation() -> Animation:
+	# Planetary Defense Force: heavy tripod brace -> capacitor lock-on -> hypersonic twin railgun recoil!
+	var a := Animation.new()
+	a.length = 1.0
+	a.step = 0.01
+	_add_track(a, "anim_src_offset", [
+		[0.00, Vector2.ZERO, 0.50], [0.22, Vector2(-4.0, 2.0), 0.50],
+		[0.34, Vector2(-12.0, 1.0), 0.25], [0.46, Vector2(-6.0, 0.0), 0.40],
+		[0.58, Vector2(-14.0, 2.0), 0.30], [0.84, Vector2.ZERO, 1.0], [1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_src_scale", [
+		[0.00, Vector2.ONE, 0.50], [0.24, Vector2(1.06, 0.94), 0.40],
+		[0.36, Vector2(0.92, 1.08), 0.35], [0.58, Vector2(0.90, 1.10), 0.40],
+		[0.84, Vector2.ONE, 1.0], [1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_src_rot", [[0.00, 0.0, 0.50], [0.34, -0.07, 0.35], [0.58, -0.09, 0.40], [0.84, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_tgt_offset", [
+		[0.00, Vector2.ZERO, 1.0], [0.50, Vector2.ZERO, 0.20],
+		[0.57, Vector2(16.0, -2.0), 0.35], [0.66, Vector2(-5.0, 1.0), 0.45],
+		[0.84, Vector2.ZERO, 1.0], [1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_tgt_scale", [
+		[0.00, Vector2.ONE, 1.0], [0.50, Vector2.ONE, 0.20],
+		[0.57, Vector2(0.86, 1.15), 0.40], [0.84, Vector2.ONE, 1.0], [1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_tgt_rot", [[0.00, 0.0, 1.0], [0.50, 0.0, 0.20], [0.57, 0.16, 0.40], [0.84, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_telegraph", [[0.00, 0.0, 0.40], [0.18, 1.0, 1.0], [0.34, 1.0, 0.35], [0.42, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_action_arc", [[0.00, 0.0, 1.0], [0.30, 0.0, 1.80], [0.56, 1.0, 0.40], [0.76, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_impact_wave", [[0.00, 0.0, 1.0], [0.50, 0.0, 0.20], [0.54, 1.0, 0.40], [0.80, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	return a
+
+
+func _make_fighter_strafe_run_animation() -> Animation:
+	# Air Superiority Fighter: fast banking dive sweep + rapid twin autocannon strafe bursts!
+	var a := Animation.new()
+	a.length = 1.0
+	a.step = 0.01
+	_add_track(a, "anim_src_offset", [
+		[0.00, Vector2.ZERO, 0.45], [0.18, Vector2(-10.0, -14.0), 1.60],
+		[0.44, Vector2(28.0, -16.0), 1.40], [0.62, Vector2(44.0, -8.0), 0.50],
+		[0.86, Vector2.ZERO, 0.45], [1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_src_scale", [
+		[0.00, Vector2.ONE, 0.50], [0.22, Vector2(1.08, 0.94), 0.50],
+		[0.50, Vector2(1.12, 0.90), 0.50], [0.86, Vector2.ONE, 1.0], [1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_src_rot", [[0.00, 0.0, 0.45], [0.20, -0.14, 1.30], [0.48, 0.16, 0.50], [0.86, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_tgt_offset", [
+		[0.00, Vector2.ZERO, 1.0], [0.42, Vector2.ZERO, 0.30],
+		[0.48, Vector2(8.0, 2.0), 0.40], [0.55, Vector2(-3.0, -1.0), 0.35],
+		[0.62, Vector2(12.0, 3.0), 0.45], [0.84, Vector2.ZERO, 1.0], [1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_tgt_scale", [
+		[0.00, Vector2.ONE, 1.0], [0.44, Vector2.ONE, 0.30],
+		[0.56, Vector2(1.10, 0.90), 0.45], [0.84, Vector2.ONE, 1.0], [1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_tgt_rot", [[0.00, 0.0, 1.0], [0.44, 0.0, 0.30], [0.58, 0.12, 0.45], [0.84, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_telegraph", [[0.00, 0.0, 0.45], [0.16, 1.0, 1.0], [0.34, 0.90, 0.40], [0.42, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_action_arc", [[0.00, 0.0, 1.0], [0.24, 0.0, 1.40], [0.60, 1.0, 0.40], [0.78, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_impact_wave", [[0.00, 0.0, 1.0], [0.46, 0.0, 0.25], [0.54, 1.0, 0.40], [0.80, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	return a
+
+
+func _make_torpedo_spread_breach_animation() -> Animation:
+	# Submarine Fleet: sonar dive pulse -> curved hydro-torpedo volley -> upward water-geyser breach!
+	var a := Animation.new()
+	a.length = 1.0
+	a.step = 0.01
+	_add_track(a, "anim_src_offset", [
+		[0.00, Vector2.ZERO, 0.50], [0.20, Vector2(-6.0, 7.0), 0.50],
+		[0.44, Vector2(-10.0, 4.0), 0.50], [0.84, Vector2.ZERO, 1.0], [1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_src_scale", [
+		[0.00, Vector2.ONE, 0.50], [0.24, Vector2(1.06, 0.93), 0.50],
+		[0.84, Vector2.ONE, 1.0], [1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_src_rot", [[0.00, 0.0, 0.50], [0.24, -0.06, 0.50], [0.84, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_tgt_offset", [
+		[0.00, Vector2.ZERO, 1.0], [0.54, Vector2.ZERO, 0.22],
+		[0.61, Vector2(6.0, -14.0), 0.35], [0.72, Vector2(-2.0, 4.0), 0.45],
+		[0.86, Vector2.ZERO, 1.0], [1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_tgt_scale", [
+		[0.00, Vector2.ONE, 1.0], [0.54, Vector2.ONE, 0.25],
+		[0.61, Vector2(0.88, 1.16), 0.40], [0.86, Vector2.ONE, 1.0], [1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_tgt_rot", [[0.00, 0.0, 1.0], [0.54, 0.0, 0.25], [0.62, -0.14, 0.45], [0.86, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_telegraph", [[0.00, 0.0, 0.45], [0.22, 1.0, 1.0], [0.40, 0.92, 0.40], [0.48, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_action_arc", [[0.00, 0.0, 1.0], [0.26, 0.0, 1.30], [0.58, 1.0, 0.45], [0.78, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_impact_wave", [[0.00, 0.0, 1.0], [0.54, 0.0, 0.22], [0.59, 1.0, 0.40], [0.84, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	return a
+
+
 func _make_support_surge_animation() -> Animation:
 	var a := Animation.new()
 	a.length = 1.0
@@ -841,7 +940,7 @@ func _select_choreography_archetype() -> String:
 	if _event_kind == "monster_trample_resolved":
 		return "trample_slam"
 	if _event_kind.begins_with("military_"):
-		return "artillery_salvo"
+		return _military_choreography_archetype()
 	var fam := _family_id(_source_facts)
 	# Public-fact-only family signature selection (never reads private skill IDs).
 	if effect_id in [
@@ -858,6 +957,21 @@ func _select_choreography_archetype() -> String:
 	if FAMILY_ATTACK_ARCHETYPES.has(fam):
 		return str(FAMILY_ATTACK_ARCHETYPES[fam])
 	return "melee_lunge"
+
+
+func _military_choreography_archetype() -> String:
+	var hint := (
+		str(_source_facts.get("unit_kind", ""))
+		+ " " + str(_source_facts.get("card_definition_id", ""))
+		+ " " + str(_source_facts.get("display_name", ""))
+		+ " " + str(_payload.get("military_unit_kind", ""))
+		+ " " + str(_payload.get("source_label", ""))
+	).to_lower()
+	if hint.contains("air") or hint.contains("fighter") or hint.contains("战机") or hint.contains("空优"):
+		return "fighter_strafe_run"
+	if hint.contains("sub") or hint.contains("marine") or hint.contains("潜艇") or hint.contains("潜航"):
+		return "torpedo_spread_breach"
+	return "orbital_railgun_salvo"
 
 
 func _apply_choreography_pose() -> void:
@@ -1025,6 +1139,12 @@ func _start_choreography_clip(duration: float) -> void:
 func _resolve_stage_accent() -> Color:
 	if _is_support:
 		return Color("#5fd39f")
+	if _choreography_archetype == "orbital_railgun_salvo":
+		return Color("#38bdf8")
+	if _choreography_archetype == "fighter_strafe_run":
+		return Color("#fbbf24")
+	if _choreography_archetype == "torpedo_spread_breach":
+		return Color("#2dd4bf")
 	if _choreography_archetype == "artillery_salvo":
 		return Color("#e8b058")
 	var fam := _family_id(_source_facts)
@@ -1158,17 +1278,29 @@ func _assign_art(image: TextureRect, facts: Dictionary, military: bool) -> void:
 	var family_id := _family_id(facts)
 	var art_path := ""
 	if not family_id.is_empty():
-		var color_id := str(FAMILY_COLORS.get(family_id, ""))
-		var definition_id := CARD_REGISTRY.standard_definition_id(
-			"monster.%s" % family_id, color_id, 1
-		)
-		texture = CARD_REGISTRY.presentation_texture(definition_id)
-		var descriptor := CARD_REGISTRY.presentation_descriptor(definition_id)
-		art_path = str(descriptor.get("resource_path", ""))
+		art_path = TABLETOP_ART.path_for_monster_family(family_id)
+		texture = TABLETOP_ART.texture_for_path(art_path)
+		if texture == null:
+			var color_id := str(FAMILY_COLORS.get(family_id, ""))
+			var definition_id := CARD_REGISTRY.standard_definition_id(
+				"monster.%s" % family_id, color_id, 1
+			)
+			texture = CARD_REGISTRY.presentation_texture(definition_id)
+			var descriptor := CARD_REGISTRY.presentation_descriptor(definition_id)
+			art_path = str(descriptor.get("resource_path", ""))
 	elif military:
-		art_path = "res://assets/third_party/commercial/icons/game_icons/source/spaceship.svg"
-		if ResourceLoader.exists(art_path, "Texture2D"):
-			texture = load(art_path) as Texture2D
+		var mil_hint := str(facts.get("unit_kind", facts.get("card_definition_id", facts.get("display_name", "")))) + " " + str(_payload.get("military_unit_kind", ""))
+		art_path = TABLETOP_ART.path_for_military_unit(mil_hint)
+		texture = TABLETOP_ART.texture_for_path(art_path)
+		if texture == null:
+			art_path = "res://assets/third_party/commercial/icons/game_icons/source/spaceship.svg"
+			if ResourceLoader.exists(art_path, "Texture2D"):
+				texture = load(art_path) as Texture2D
+	elif image == _target_image:
+		var fac_type := str(_payload.get("facility_type", facts.get("facility_type", "")))
+		if not fac_type.is_empty():
+			art_path = TABLETOP_ART.path_for_facility_type(fac_type)
+			texture = TABLETOP_ART.texture_for_path(art_path)
 	if texture == null:
 		texture = CATALOG.resource_for_asset_key(&"icon.board.target") as Texture2D
 		art_path = "icon.board.target"
@@ -1412,6 +1544,13 @@ func _show_impact() -> void:
 		var anchor_home := _source_home if _is_support else _target_home
 		_damage.position = anchor_home + portrait.get_center() - _damage.size * 0.5 - Vector2(0.0, 8.0)
 		_damage.modulate = Color("#7be0ae") if _is_support else Color("#ffe49e")
+		if not _reduced_motion and damage > 0 and is_inside_tree():
+			_damage.pivot_offset = _damage.size * 0.5
+			_damage.scale = Vector2(1.48, 1.48)
+			var dt := create_tween()
+			dt.set_trans(Tween.TRANS_BACK)
+			dt.set_ease(Tween.EASE_OUT)
+			dt.tween_property(_damage, "scale", Vector2.ONE, 0.24)
 
 
 func _public_amount() -> int:
@@ -1426,7 +1565,14 @@ func _public_amount() -> int:
 
 func _show_state() -> void:
 	if not _hp_transition.is_empty():
-		_target_hp.value = float(_hp_transition.get("after"))
+		var next_hp := float(_hp_transition.get("after"))
+		if not _reduced_motion and is_inside_tree():
+			var hp_tw := create_tween()
+			hp_tw.set_trans(Tween.TRANS_CUBIC)
+			hp_tw.set_ease(Tween.EASE_OUT)
+			hp_tw.tween_property(_target_hp, "value", next_hp, 0.26)
+		else:
+			_target_hp.value = next_hp
 		_target_state.text = "HP %d/%d" % [
 			int(_hp_transition.get("after")), int(_hp_transition.get("max_hp"))
 		]
@@ -1593,6 +1739,12 @@ func _v076_cpu_body_draw_effects() -> void:
 				_draw_prism_rift_cleave(source, target, action_t)
 			"mirror_phase_refract":
 				_draw_mirror_phase_refract(source, target, action_t)
+			"orbital_railgun_salvo":
+				_draw_orbital_railgun_salvo(source, target, action_t)
+			"fighter_strafe_run":
+				_draw_fighter_strafe_run(source, target, action_t)
+			"torpedo_spread_breach":
+				_draw_torpedo_spread_breach(source_base, target, target_base, action_t)
 			"artillery_salvo":
 				_draw_artillery_salvo_arcs(source, target, action_t)
 			"support_surge":
@@ -1695,6 +1847,20 @@ func _draw_family_telegraph(source: Vector2, source_base: Vector2, target: Vecto
 			_draw_dashed_line(source, relays[0], Color("#67d8d5", strength * 0.55), 1.4, 7)
 			_draw_dashed_line(relays[0], relays[1], Color("#67d8d5", strength * 0.55), 1.4, 7)
 			_draw_dashed_line(relays[1], target, Color("#67d8d5", strength * 0.65), 1.6, 7)
+		"orbital_railgun_salvo":
+			var rail_col := Color("#7dd3fc", strength * 0.85)
+			_draw_dashed_line(source + Vector2(8, -7), target + Vector2(0, -5), rail_col, 1.8, 10)
+			_draw_dashed_line(source + Vector2(8, 5), target + Vector2(0, 5), rail_col, 1.8, 10)
+			_effects.draw_arc(source + Vector2(10, 0), 12.0 + (1.0 - strength) * 10.0, -PI * 0.45, PI * 0.45, 16, Color("#e0f2fe", strength * 0.90), 2.2, true)
+		"fighter_strafe_run":
+			var dive_pt := source + Vector2(6.0, -24.0)
+			_draw_dashed_line(dive_pt, target, Color("#fbbf24", strength * 0.82), 1.9, 10)
+			_effects.draw_arc(target, 16.0 + (1.0 - strength) * 12.0, 0.0, TAU, 24, Color("#fde68a", strength * 0.78), 1.8, true)
+		"torpedo_spread_breach":
+			for r_i in range(2):
+				var sr := 10.0 + strength * 20.0 + float(r_i) * 10.0
+				_effects.draw_arc(source_base + Vector2(8, -4), sr, -PI * 0.35, PI * 0.15, 16, Color("#2dd4bf", strength * 0.75), 2.0, true)
+			_draw_telegraph_trajectory(source_base, target_base, strength)
 		_:
 			_draw_telegraph_trajectory(source, target_base, strength)
 
@@ -1873,6 +2039,62 @@ func _draw_melee_strike_wake(from_pt: Vector2, to_pt: Vector2, progress: float) 
 	if progress > 0.35:
 		var slash_r := 18.0 + progress * 18.0
 		_effects.draw_arc(to_pt, slash_r, -PI * 0.72, PI * 0.42, 20, core, 3.0, true)
+
+
+func _draw_orbital_railgun_salvo(from_pt: Vector2, to_pt: Vector2, progress: float) -> void:
+	var tip := from_pt.lerp(to_pt, minf(1.0, progress * 1.45))
+	var outer := Color("#38bdf8", clampf(progress * 0.72, 0.0, 0.72))
+	var core := Color("#f0f9ff", clampf(progress * 0.96, 0.0, 0.96))
+	for barrel in [-5.0, 5.0]:
+		var p0 := from_pt + Vector2(10.0, barrel)
+		var p1 := tip + Vector2(0.0, barrel * 0.65)
+		_effects.draw_line(p0, p1, outer, 7.5, true)
+		_effects.draw_line(p0, p1, core, 2.4, true)
+	var dir := (to_pt - from_pt).normalized()
+	var perp := Vector2(-dir.y, dir.x)
+	for ring in range(3):
+		var rt := clampf(progress * 1.1 - float(ring) * 0.24, 0.0, 0.95)
+		if rt <= 0.05:
+			continue
+		var c := from_pt.lerp(tip, rt)
+		var w := 11.0 + float(ring) * 3.0
+		_effects.draw_line(c - perp * w, c + perp * w, Color("#bae6fd", (1.0 - rt * 0.4) * 0.75), 1.8, true)
+
+
+func _draw_fighter_strafe_run(from_pt: Vector2, to_pt: Vector2, progress: float) -> void:
+	var start := from_pt + Vector2(0.0, -22.0)
+	var trail_col := Color("#f59e0b", progress * 0.68)
+	_effects.draw_line(start - Vector2(28.0, 10.0), start + Vector2(10.0, 2.0), trail_col, 4.0, true)
+	for round_i in range(4):
+		var lt := clampf(progress * 1.45 - float(round_i) * 0.16, 0.0, 1.0)
+		if lt <= 0.02 or lt >= 0.99:
+			continue
+		var spread_y := float((round_i % 2) * 2 - 1) * 5.0
+		var p0 := start.lerp(to_pt + Vector2(0.0, spread_y), maxf(0.0, lt - 0.22))
+		var p1 := start.lerp(to_pt + Vector2(0.0, spread_y), lt)
+		_effects.draw_line(p0, p1, Color("#fbbf24", 0.52), 5.0, true)
+		_effects.draw_line(p0, p1, Color("#fffbeb", 0.95), 2.2, true)
+
+
+func _draw_torpedo_spread_breach(from_base: Vector2, to_body: Vector2, to_base: Vector2, progress: float) -> void:
+	for t_i in range(3):
+		var lt := clampf(progress * 1.30 - float(t_i) * 0.12, 0.0, 1.0)
+		if lt <= 0.02:
+			continue
+		var start := from_base + Vector2(10.0, -4.0 + float(t_i) * 3.0)
+		var ctrl := start.lerp(to_base, 0.55) + Vector2(0.0, 18.0 + float(t_i) * 6.0)
+		var end_pt := to_body if t_i == 1 else to_base + Vector2(float(t_i - 1) * 14.0, -6.0)
+		var tail_t := maxf(0.0, lt - 0.36)
+		var pts := PackedVector2Array()
+		for s in range(9):
+			var u := lerpf(tail_t, lt, float(s) / 8.0)
+			pts.append(start.bezier_interpolate(ctrl, ctrl, end_pt, u))
+		_effects.draw_polyline(pts, Color("#14b8a6", 0.48), 5.2, true)
+		_effects.draw_polyline(pts, Color("#ccfbf1", 0.92), 2.0, true)
+	if progress > 0.65:
+		var plume := (progress - 0.65) / 0.35
+		_effects.draw_line(to_base, to_base + Vector2(0.0, -42.0 * plume), Color("#5eead4", 0.62 * (1.0 - plume * 0.4)), 9.0, true)
+		_effects.draw_line(to_base, to_base + Vector2(0.0, -38.0 * plume), Color("#f0fdfa", 0.90 * (1.0 - plume * 0.4)), 3.2, true)
 
 
 func _draw_artillery_salvo_arcs(from_pt: Vector2, to_pt: Vector2, progress: float) -> void:

@@ -9,6 +9,9 @@ signal fullscreen_changed(open: bool)
 signal fullscreen_hand_card_selected(card_payload: Dictionary)
 signal fullscreen_confirm_requested
 signal fullscreen_cancel_requested
+signal fullscreen_lock_requested
+signal fullscreen_hand_card_drag_started(card_payload: Dictionary)
+signal planet_card_dropped_on_region(card_payload: Dictionary, district_index: int)
 
 @onready var title_label: Label = %PlanetTitle
 @onready var hint_label: Label = %PlanetHint
@@ -38,6 +41,7 @@ const GoodsManifest := preload("res://resources/content/alpha01/alpha01_content_
 const GoodsCatalog := preload("res://resources/cards/runtime/card_runtime_catalog_v06.tres")
 const GoodsArt := preload("res://resources/presentation/alpha01_card_illustration_catalog.tres")
 const CargoTransitOverlayScript := preload("res://scripts/ui/map/planet_cargo_transit_overlay.gd")
+const DragDropOverlayScript := preload("res://scripts/ui/map/planet_drag_drop_overlay.gd")
 const PlayerIdentityVisuals := preload("res://scripts/ui/v076/v076_player_identity_visuals.gd")
 const FullscreenCardFaceScene := preload("res://scenes/ui/CardFace.tscn")
 const GOODS_VOLUME_LABELS := {
@@ -71,6 +75,8 @@ var _reset_overview_count := 0
 var _fullscreen_open_count := 0
 var _fullscreen_close_count := 0
 var _cargo_overlays: Array[Control] = []
+var _drag_overlays: Array[SpaceSyndicatePlanetDragDropOverlay] = []
+var _fs_lock_button: Button = null
 var _public_owner_visuals: Dictionary = {}
 var _rmb_dragging_view: Control = null
 var _rmb_drag_start := Vector2.ZERO
@@ -116,10 +122,12 @@ func _ready() -> void:
 	_configure_pointer_passthrough_layers()
 	_connect_map_signals(embedded_map_view)
 	_ensure_cargo_overlay(embedded_map_view as SpaceSyndicatePlanetMapView)
+	_ensure_drag_drop_overlay(embedded_map_view as SpaceSyndicatePlanetMapView)
 	if fullscreen_map_view != null:
 		bind_fullscreen_map_target(fullscreen_map_view as SpaceSyndicatePlanetMapView)
 		_connect_map_signals(fullscreen_map_view)
 		_ensure_cargo_overlay(fullscreen_map_view as SpaceSyndicatePlanetMapView)
+		_ensure_drag_drop_overlay(fullscreen_map_view as SpaceSyndicatePlanetMapView)
 		if not fullscreen_map_view.gui_input.is_connected(_on_fullscreen_map_gui_input):
 			fullscreen_map_view.gui_input.connect(_on_fullscreen_map_gui_input)
 		fullscreen_map_view.process_mode = Node.PROCESS_MODE_DISABLED
@@ -759,6 +767,58 @@ func is_fullscreen_open() -> bool:
 	return fullscreen_overlay != null and fullscreen_overlay.visible
 
 
+func _ensure_drag_drop_overlay(view: SpaceSyndicatePlanetMapView) -> void:
+	if not is_instance_valid(view):
+		return
+	var existing := view.get_node_or_null("PlanetDragDropOverlay") as SpaceSyndicatePlanetDragDropOverlay
+	if is_instance_valid(existing):
+		return
+	var overlay := DragDropOverlayScript.new() as SpaceSyndicatePlanetDragDropOverlay
+	overlay.bind_map_view(view)
+	overlay.card_dropped_on_region.connect(func(payload: Dictionary, dist_idx: int) -> void:
+		end_card_drag()
+		planet_card_dropped_on_region.emit(payload, dist_idx)
+	)
+	view.add_child(overlay)
+	_drag_overlays.append(overlay)
+
+
+func begin_card_drag(
+	card_payload: Dictionary,
+	legal_indices: Array,
+	region_names: Dictionary,
+	card_title: String,
+	accent: Color
+) -> void:
+	for overlay in _drag_overlays:
+		if is_instance_valid(overlay):
+			overlay.begin_card_drag(card_payload, legal_indices, region_names, card_title, accent)
+
+
+func end_card_drag() -> void:
+	for overlay in _drag_overlays:
+		if is_instance_valid(overlay):
+			overlay.end_card_drag()
+
+
+func drag_drop_debug_snapshot() -> Dictionary:
+	var active_any := false
+	var total_drops := 0
+	var legal_count := 0
+	for overlay in _drag_overlays:
+		if is_instance_valid(overlay):
+			var snap := overlay.debug_snapshot()
+			active_any = active_any or bool(snap.get("active", false))
+			total_drops += int(snap.get("drop_count", 0))
+			legal_count = maxi(legal_count, int(snap.get("legal_count", 0)))
+	return {
+		"overlay_count": _drag_overlays.size(),
+		"active": active_any,
+		"legal_count": legal_count,
+		"drop_count": total_drops,
+	}
+
+
 func _ensure_fullscreen_ops_dock() -> void:
 	if fullscreen_overlay == null or is_instance_valid(_fs_ops_dock):
 		return
@@ -767,9 +827,9 @@ func _ensure_fullscreen_ops_dock() -> void:
 	_fs_status_bar.name = "FullscreenTopStatusBar"
 	_fs_status_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fs_status_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_fs_status_bar.offset_left = -280.0
+	_fs_status_bar.offset_left = -360.0
 	_fs_status_bar.offset_top = 26.0
-	_fs_status_bar.offset_right = 280.0
+	_fs_status_bar.offset_right = 360.0
 	_fs_status_bar.offset_bottom = 62.0
 	var bar_style := _panel_style(Color("#c9a255", 0.68), Color("#081326", 0.94), 1, 8)
 	bar_style.content_margin_left = 10.0
@@ -943,11 +1003,18 @@ func _ensure_fullscreen_ops_dock() -> void:
 	btn_row.add_child(_fs_confirm_button)
 	_fs_cancel_button = Button.new()
 	_fs_cancel_button.name = "FullscreenCancelButton"
-	_fs_cancel_button.custom_minimum_size = Vector2(76.0, 28.0)
+	_fs_cancel_button.custom_minimum_size = Vector2(64.0, 28.0)
 	_fs_cancel_button.text = tr("取消")
 	_fs_cancel_button.disabled = true
 	_fs_cancel_button.pressed.connect(_on_fullscreen_cancel_pressed)
 	btn_row.add_child(_fs_cancel_button)
+	_fs_lock_button = Button.new()
+	_fs_lock_button.name = "FullscreenLockBatchButton"
+	_fs_lock_button.custom_minimum_size = Vector2(118.0, 28.0)
+	_fs_lock_button.text = tr("锁定并结算")
+	_fs_lock_button.tooltip_text = tr("本轮可连续排多张牌，全部排完后点一次锁定并结算。")
+	_fs_lock_button.pressed.connect(func() -> void: fullscreen_lock_requested.emit())
+	btn_row.add_child(_fs_lock_button)
 
 
 func _on_fullscreen_confirm_pressed() -> void:
@@ -1008,9 +1075,9 @@ func sync_fullscreen_operations(state: Dictionary) -> void:
 	if is_instance_valid(_fs_timer_label):
 		_fs_timer_label.text = str(state.get("timer_text", "30s"))
 	if is_instance_valid(_fs_meta_label):
-		var cash_text := str(state.get("cash_text", ""))
-		var hint_part := tr("左键放牌 · 右键拖动旋转 · 滚轮缩放")
-		_fs_meta_label.text = ("%s  |  %s" % [cash_text, hint_part]) if not cash_text.is_empty() else hint_part
+		var res_text := str(state.get("resources_text", state.get("cash_text", "")))
+		var hint_part := tr("拖牌或左键放牌 · 右键旋转")
+		_fs_meta_label.text = ("%s  |  %s" % [res_text, hint_part]) if not res_text.is_empty() else hint_part
 	if is_instance_valid(_fs_avatar_frame):
 		var seat_idx := int(state.get("local_seat_index", 0))
 		var vis := PlayerIdentityVisuals.seat_visual(seat_idx)
@@ -1032,6 +1099,15 @@ func sync_fullscreen_operations(state: Dictionary) -> void:
 	if is_instance_valid(_fs_cancel_button):
 		_fs_cancel_button.text = tr("取消")
 		_fs_cancel_button.disabled = _fs_submission_locked or not bool(state.get("can_cancel", false))
+	if is_instance_valid(_fs_lock_button):
+		var fs_lock_label := str(state.get("lock_label", tr("锁定并结算")))
+		var fs_can_lock := bool(state.get("can_lock", false))
+		var fs_queued_n := int(state.get("own_queued_count", 0))
+		_fs_lock_button.text = fs_lock_label
+		_fs_lock_button.disabled = not fs_can_lock
+		var lstyle := _panel_style(Color("#f8d77a", 0.96) if (fs_can_lock and fs_queued_n > 0) else Color("#3b5575", 0.80), Color("#3b2a0c", 0.94) if (fs_can_lock and fs_queued_n > 0) else Color("#0e1d33", 0.92), 2 if (fs_can_lock and fs_queued_n > 0) else 1, 6)
+		_fs_lock_button.add_theme_stylebox_override("normal", lstyle)
+		_fs_lock_button.add_theme_color_override("font_color", Color("#fef3c7") if (fs_can_lock and fs_queued_n > 0) else Color("#cbd5e1"))
 	var cards: Array = state.get("hand_cards", []) if state.get("hand_cards", []) is Array else []
 	var selected_id := str(state.get("selected_card_id", ""))
 	var next_sig := var_to_str([selected_id, cards])

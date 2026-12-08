@@ -69,7 +69,8 @@ func _build_content() -> void:
 	margin.add_child(rows)
 	_art_frame = PanelContainer.new()
 	_art_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_art_frame.custom_minimum_size = Vector2(0, 48)
+	_art_frame.custom_minimum_size = Vector2(0, 56)
+	_art_frame.clip_contents = true
 	rows.add_child(_art_frame)
 	_art = TextureRect.new()
 	_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -156,12 +157,18 @@ func _configure_art_presentation(art_texture: Texture2D) -> void:
 		_art.self_modulate = Color.WHITE
 		return
 	var tex_size := art_texture.get_size()
+	var path := str(art_texture.resource_path)
+	var is_tabletop_art := path.contains("/assets/art/cards/tabletop/") or path.contains("/assets/art/cards/v06/style_lock/")
+	_art.stretch_mode = (
+		TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		if is_tabletop_art
+		else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	)
 	_art.texture_filter = (
 		CanvasItem.TEXTURE_FILTER_NEAREST
 		if tex_size.x <= 64.0 and tex_size.y <= 64.0
 		else CanvasItem.TEXTURE_FILTER_LINEAR
 	)
-	var path := str(art_texture.resource_path)
 	_art.self_modulate = (
 		_accent.lightened(0.32)
 		if path.ends_with("/spaceship.svg")

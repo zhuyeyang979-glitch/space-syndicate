@@ -70,11 +70,13 @@ func _run() -> void:
 	for node in track_cards:
 		var card := node as V074TrackCardButton
 		var art_rect := card.get("_art") as TextureRect
-		_expect(art_rect != null and art_rect.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_CENTERED, "track card %s uses centered non-cropped framing" % card.name)
+		var art_path_check := str(art_rect.texture.resource_path) if (art_rect != null and art_rect.texture != null) else ""
+		var expected_stretch := TextureRect.STRETCH_KEEP_ASPECT_COVERED if art_path_check.contains("assets/art/cards/tabletop/") else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_expect(art_rect != null and art_rect.stretch_mode == expected_stretch, "track card %s uses expected banner/icon framing" % card.name)
 		if art_rect != null and art_rect.texture != null:
 			var rpath := str(art_rect.texture.resource_path)
 			_expect(not rpath.contains("ambientcg"), "track card %s no longer uses ambientCG flat wall texture (%s)" % [card.name, rpath])
-			if rpath.contains("current_codex/model.facility."):
+			if rpath.contains("current_codex/model.facility.") or rpath.contains("assets/art/cards/tabletop/card_facility_"):
 				saw_facility_3d += 1
 			if rpath.ends_with("/spaceship.svg"):
 				saw_spaceship_tinted += 1
