@@ -1,5 +1,16 @@
 extends Control
 
+const TabletopArt := preload("res://scripts/ui/v076/v076_tabletop_card_artwork.gd")
+const MOTIF_TO_MONSTER_FAMILY := {
+	"miasma": "spore_tide_emperor",
+	"mud": "sand_armor_rover",
+	"meteor_sentinel": "meteor_sentinel",
+	"prism_armor": "prism_blade_colossus",
+	"oasis_support": "oasis_repairer",
+	"ember_ring": "flame_ring_proto_star",
+	"blue_lancer": "blue_edge_knight",
+	"mirror_hunter": "mirror_hunter",
+}
 const STAR_COUNT_FULL := 34
 const STAR_COUNT_COMPACT := 20
 const MONSTER_ART_EXTERNAL_THEME := "multi-source-open-monster-sprites-v2"
@@ -96,11 +107,53 @@ func _draw() -> void:
 	var rect := Rect2(Vector2.ZERO, size)
 	_draw_backdrop(rect)
 	_draw_starfield(rect)
+	if not _draw_tabletop_monster_artwork(rect):
+		_draw_silhouette(rect)
+		_draw_moth_kaijuice_reference_sprite(rect)
 	_draw_portrait_frame(rect)
-	_draw_silhouette(rect)
-	_draw_moth_kaijuice_reference_sprite(rect)
 	_draw_nameplate(rect)
 	_draw_stat_strip(rect)
+
+
+func _resolve_tabletop_monster_texture() -> Texture2D:
+	var fam := str(MOTIF_TO_MONSTER_FAMILY.get(motif.strip_edges().to_lower(), ""))
+	if not fam.is_empty():
+		var tex := TabletopArt.texture_for_path(TabletopArt.path_for_monster_family(fam))
+		if tex != null:
+			return tex
+	var lower_name := monster_name.strip_edges().to_lower()
+	for zh_key in {
+		"孢子": "spore_tide_emperor", "陨星": "meteor_sentinel", "沙甲": "sand_armor_rover",
+		"蓝刃": "blue_edge_knight", "棱刃": "prism_blade_colossus", "镜猎": "mirror_hunter",
+		"焰环": "flame_ring_proto_star", "绿洲": "oasis_repairer",
+	}:
+		if monster_name.contains(zh_key):
+			var t2 := TabletopArt.texture_for_path(TabletopArt.path_for_monster_family(str({
+				"孢子": "spore_tide_emperor", "陨星": "meteor_sentinel", "沙甲": "sand_armor_rover",
+				"蓝刃": "blue_edge_knight", "棱刃": "prism_blade_colossus", "镜猎": "mirror_hunter",
+				"焰环": "flame_ring_proto_star", "绿洲": "oasis_repairer",
+			}[zh_key])))
+			if t2 != null:
+				return t2
+	return TabletopArt.texture_for_definition(lower_name, lower_name)
+
+
+func _draw_tabletop_monster_artwork(rect: Rect2) -> bool:
+	var tex := _resolve_tabletop_monster_texture()
+	if tex == null:
+		return false
+	var inner := Rect2(Vector2(10.0, 10.0), (rect.size - Vector2(20.0, 20.0)).max(Vector2(8.0, 8.0)))
+	var tsz := tex.get_size()
+	if tsz.x <= 1.0 or tsz.y <= 1.0:
+		return false
+	var scale_cov := maxf(inner.size.x / tsz.x, inner.size.y / tsz.y)
+	var src_size := inner.size / scale_cov
+	var src_pos := (tsz - src_size) * 0.5
+	draw_texture_rect_region(tex, inner, Rect2(src_pos, src_size), Color(1.0, 1.0, 1.0, 0.96))
+	# Subtle bottom scrim so nameplate & stats stay crisp
+	var scrim_h := minf(inner.size.y * 0.42, 62.0 if compact else 78.0)
+	draw_rect(Rect2(Vector2(inner.position.x, inner.end.y - scrim_h), Vector2(inner.size.x, scrim_h)), Color("#040b18", 0.72), true)
+	return true
 
 
 func _draw_backdrop(rect: Rect2) -> void:

@@ -22,9 +22,13 @@ func _ready() -> void:
 
 
 func set_board(data: Dictionary) -> void:
-	var accent := _dictionary_color(data, "accent", Color("#facc15"))
+	var accent := _dictionary_color(data, "accent", Color("#f5d68a"))
 	tooltip_text = str(data.get("tooltip", "终局复盘板：先看胜者、钱源、地图和关键影响，再打开详细排名或经济总览。"))
-	add_theme_stylebox_override("panel", _card_style(accent, Color("#020617").lerp(accent, 0.08), 1, 8))
+	var outer_style := _card_style(accent, Color("#071222").lerp(accent, 0.06), 2, 12)
+	outer_style.shadow_color = Color(0.0, 0.02, 0.08, 0.68)
+	outer_style.shadow_size = 18
+	outer_style.shadow_offset = Vector2(0.0, 6.0)
+	add_theme_stylebox_override("panel", outer_style)
 	title_label.text = str(data.get("title", "终局速览｜赛后记分板"))
 	title_label.tooltip_text = str(data.get("title_tooltip", "像桌游电子版的赛后板：先扫最终排名，再决定查经济或再开一桌。"))
 	kpi_grid.columns = clampi(int(data.get("kpi_columns", 4)), 1, 4)
@@ -44,21 +48,21 @@ func set_board(data: Dictionary) -> void:
 
 
 func _style_shell() -> void:
-	title_label.add_theme_font_size_override("font_size", 16)
+	title_label.add_theme_font_size_override("font_size", 20)
 	title_label.add_theme_color_override("font_color", Color("#fef3c7"))
-	chip_rail.add_theme_constant_override("h_separation", 5)
-	chip_rail.add_theme_constant_override("v_separation", 3)
-	kpi_grid.add_theme_constant_override("h_separation", 8)
-	kpi_grid.add_theme_constant_override("v_separation", 8)
-	money_title.add_theme_font_size_override("font_size", 13)
-	money_title.add_theme_color_override("font_color", Color("#bbf7d0"))
-	rank_title.add_theme_font_size_override("font_size", 13)
-	rank_title.add_theme_color_override("font_color", Color("#dbeafe"))
-	action_title.add_theme_font_size_override("font_size", 13)
+	chip_rail.add_theme_constant_override("h_separation", 7)
+	chip_rail.add_theme_constant_override("v_separation", 5)
+	kpi_grid.add_theme_constant_override("h_separation", 10)
+	kpi_grid.add_theme_constant_override("v_separation", 10)
+	money_title.add_theme_font_size_override("font_size", 14)
+	money_title.add_theme_color_override("font_color", Color("#86efac"))
+	rank_title.add_theme_font_size_override("font_size", 14)
+	rank_title.add_theme_color_override("font_color", Color("#bae6fd"))
+	action_title.add_theme_font_size_override("font_size", 14)
 	action_title.add_theme_color_override("font_color", Color("#fde68a"))
-	event_title.add_theme_font_size_override("font_size", 12)
-	event_title.add_theme_color_override("font_color", Color("#bfdbfe"))
-	event_panel.add_theme_stylebox_override("panel", _card_style(Color("#38bdf8"), Color("#020617").lerp(Color("#38bdf8"), 0.08), 1, 8))
+	event_title.add_theme_font_size_override("font_size", 13)
+	event_title.add_theme_color_override("font_color", Color("#93c5fd"))
+	event_panel.add_theme_stylebox_override("panel", _card_style(Color("#38bdf8", 0.72), Color("#09182c"), 1, 9))
 
 
 func _render_chips(entries_variant: Variant) -> void:
@@ -94,7 +98,7 @@ func _render_events(entries_variant: Variant) -> void:
 	if lines.is_empty():
 		lines = ["本局没有可复盘的公开事件。"]
 	for line_variant in lines:
-		var label := _label("• %s" % str(line_variant), 9, Color("#cbd5e1"))
+		var label := _label("• %s" % str(line_variant), 11, Color("#e2e8f0"))
 		label.name = "FinalSettlementEventLine"
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		event_line_box.add_child(label)
@@ -104,9 +108,11 @@ func _render_ranks(entries_variant: Variant) -> void:
 	_clear_children(rank_grid)
 	if not (entries_variant is Array):
 		return
+	var rank_idx := 0
 	for entry_variant in entries_variant:
 		if entry_variant is Dictionary:
-			_add_rank_card(entry_variant as Dictionary)
+			_add_rank_card(entry_variant as Dictionary, rank_idx)
+			rank_idx += 1
 
 
 func _render_actions(entries_variant: Variant) -> void:
@@ -128,13 +134,11 @@ func _add_chip(entry: Dictionary) -> void:
 	chip.tooltip_text = str(entry.get("tooltip", ""))
 	chip.add_theme_stylebox_override("panel", _card_style(accent, Color("#020617").lerp(accent, 0.20), 1, 8))
 	chip_rail.add_child(chip)
-	var margin := _margin(7, 2, 7, 2)
+	var margin := _margin(10, 4, 10, 4)
 	chip.add_child(margin)
-	var label := _label(_short_text(text, 18), 9, accent.lightened(0.16))
+	var label := _label(_short_text(text, 24), 11, accent.lightened(0.20))
 	label.name = "FinalSettlementHeaderChipLabel"
 	label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	label.clip_text = true
-	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	label.tooltip_text = chip.tooltip_text
 	margin.add_child(label)
 
@@ -153,15 +157,15 @@ func _add_kpi(entry: Dictionary) -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	margin.add_child(box)
-	var title := _label(str(entry.get("title", "")), 10, accent.lightened(0.16))
+	var title := _label(str(entry.get("title", "")), 12, accent.lightened(0.22))
 	title.name = "FinalSettlementKpiTitle"
 	box.add_child(title)
-	var body := _label(_short_text(str(entry.get("body", "")), 68), 10, Color("#f8fafc"))
+	var body := _label(_short_text(str(entry.get("body", "")), 68), 11, Color("#f8fafc"))
 	body.name = "FinalSettlementKpiBody"
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.tooltip_text = str(entry.get("body", ""))
 	box.add_child(body)
-	var meta := _label(_short_text(str(entry.get("meta", "")), 52), 8, Color("#94a3b8"))
+	var meta := _label(_short_text(str(entry.get("meta", "")), 52), 10, Color("#cbd5e1"))
 	meta.name = "FinalSettlementKpiMeta"
 	meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	meta.tooltip_text = str(entry.get("tooltip", entry.get("meta", "")))
@@ -182,44 +186,50 @@ func _add_money_source(entry: Dictionary) -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	margin.add_child(box)
-	var header := _label(str(entry.get("title", "")), 11, accent.lightened(0.14))
+	var header := _label(str(entry.get("title", "")), 12, accent.lightened(0.22))
 	header.name = "FinalSettlementMoneySourceCardTitle"
 	header.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(header)
-	var start_line := _label(str(entry.get("start_line", "")), 8, Color("#fde68a"))
+	var start_line := _label(str(entry.get("start_line", "")), 10, Color("#fde68a"))
 	start_line.name = "FinalSettlementStartingCashLine"
 	start_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(start_line)
 	for line_variant in _entry_lines(entry, ["settlement_line", "income_line", "status_line"]):
-		var line := _label(str(line_variant), 8, Color("#cbd5e1"))
+		var line := _label(str(line_variant), 10, Color("#e2e8f0"))
 		line.name = "FinalSettlementMoneySourceLine"
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(line)
 
 
-func _add_rank_card(entry: Dictionary) -> void:
-	var accent := _dictionary_color(entry, "accent", Color("#94a3b8"))
+func _add_rank_card(entry: Dictionary, rank_idx: int = 0) -> void:
+	var is_winner := rank_idx == 0
+	var accent := Color("#f5d68a") if is_winner else _dictionary_color(entry, "accent", Color("#64748b"))
 	var card := PanelContainer.new()
 	card.name = "FinalSettlementRankCard"
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size = Vector2(0, 118)
+	card.custom_minimum_size = Vector2(0, 128)
 	card.tooltip_text = str(entry.get("tooltip", "终局排名：现金 + 存活城市清算 + 情报现金。"))
-	card.add_theme_stylebox_override("panel", _card_style(accent, Color("#020617").lerp(accent, 0.10), 1, 8))
+	var st := _card_style(accent, Color("#1a1508").lerp(Color("#091628"), 0.52) if is_winner else Color("#081426").lerp(accent, 0.08), 2 if is_winner else 1, 10)
+	if is_winner:
+		st.shadow_color = Color(0.96, 0.84, 0.45, 0.28)
+		st.shadow_size = 12
+	card.add_theme_stylebox_override("panel", st)
 	rank_grid.add_child(card)
-	var margin := _margin(9, 7, 9, 7)
+	var margin := _margin(11, 9, 11, 9)
 	card.add_child(margin)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 4)
+	box.add_theme_constant_override("separation", 5)
 	margin.add_child(box)
-	var title := _label(str(entry.get("title", "")), 11, accent.lightened(0.16))
+	var title_prefix := "★ " if is_winner else ""
+	var title := _label(title_prefix + str(entry.get("title", "")), 13 if is_winner else 12, Color("#fef08a") if is_winner else accent.lightened(0.20))
 	title.name = "FinalSettlementRankCardTitle"
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(title)
-	var score := _label(str(entry.get("score", "")), 18, Color("#f8fafc"))
+	var score := _label(str(entry.get("score", "")), 22 if is_winner else 19, Color("#fffbeb") if is_winner else Color("#f8fafc"))
 	score.name = "FinalSettlementRankScore"
 	box.add_child(score)
 	for line_variant in _entry_lines(entry, ["stats", "income", "identity"]):
-		var line := _label(str(line_variant), 8, Color("#cbd5e1"))
+		var line := _label(str(line_variant), 10, Color("#e2e8f0") if is_winner else Color("#cbd5e1"))
 		line.name = "FinalSettlementRankPrivacyLine" if str(line_variant).contains("电脑对手") else "FinalSettlementRankLine"
 		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(line)
@@ -231,11 +241,26 @@ func _add_action_card(entry: Dictionary) -> void:
 	button.name = "FinalSettlementAfterActionButton"
 	button.text = str(entry.get("title", "行动"))
 	button.tooltip_text = str(entry.get("body", ""))
-	button.custom_minimum_size = Vector2(0, 58)
-	button.add_theme_font_size_override("font_size", 11)
-	button.add_theme_color_override("font_color", Color("#f8fafc"))
-	button.add_theme_stylebox_override("normal", _card_style(accent, Color("#020617").lerp(accent, 0.11), 1, 8))
-	button.add_theme_stylebox_override("hover", _card_style(accent.lightened(0.18), Color("#020617").lerp(accent, 0.22), 1, 8))
+	var act_id := str(entry.get("id", "")).to_lower()
+	var is_primary := act_id.contains("new") or act_id.contains("again") or act_id.contains("rematch") or str(entry.get("title", "")).contains("再开")
+	var btn_accent := Color("#f5d68a") if is_primary else accent
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.custom_minimum_size = Vector2(0, 52)
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.add_theme_font_size_override("font_size", 14 if is_primary else 13)
+	button.add_theme_color_override("font_color", Color("#fef9c3") if is_primary else Color("#f8fafc"))
+	var norm := _card_style(btn_accent, Color("#3f2c0a") if is_primary else Color("#0a182d").lerp(btn_accent, 0.12), 2 if is_primary else 1, 9)
+	norm.content_margin_left = 16.0
+	norm.content_margin_right = 16.0
+	norm.content_margin_top = 8.0
+	norm.content_margin_bottom = 8.0
+	var hov := _card_style(btn_accent.lightened(0.18), Color("#543b0e") if is_primary else Color("#122642").lerp(btn_accent, 0.22), 2 if is_primary else 1, 9)
+	hov.content_margin_left = 16.0
+	hov.content_margin_right = 16.0
+	hov.content_margin_top = 8.0
+	hov.content_margin_bottom = 8.0
+	button.add_theme_stylebox_override("normal", norm)
+	button.add_theme_stylebox_override("hover", hov)
 	button.pressed.connect(Callable(self, "_on_action_pressed").bind(str(entry.get("id", ""))))
 	action_grid.add_child(button)
 

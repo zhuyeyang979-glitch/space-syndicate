@@ -11,6 +11,7 @@ const Warehouse := preload("res://scripts/v074/warehouse/v074_warehouse_runtime_
 const Tokens := preload("res://scripts/presentation/card_player_face_public_token_manifest_v1.gd")
 const KEY_PREFIX := "current.card."
 const FacilityTypes := preload("res://scripts/v074/facility/v074_facility_type_registry.gd")
+const TabletopArt := preload("res://scripts/ui/v076/v076_tabletop_card_artwork.gd")
 # Labels translate authority enum values, never select or implement a rule.
 const LABELS := {
 	"factory": "工厂", "market": "市场", "warehouse": "仓库",
@@ -108,6 +109,9 @@ static func project(definition_id: String) -> Dictionary:
 static func illustration_path(definition_id: String) -> String:
 	var definition := Definitions.definition(definition_id)
 	if definition.is_empty(): return ""
+	var tabletop_path := TabletopArt.path_for_definition(definition_id, str(definition.card_type))
+	if not tabletop_path.is_empty() and ResourceLoader.exists(tabletop_path, "Texture2D"):
+		return tabletop_path
 	var domain := Definitions.card_domain(str(definition.card_type))
 	if domain == "facility":
 		return "res://assets/presentation/current_codex/%s.png" % FacilityTypes.commercial_art_key(str(definition.card_type))

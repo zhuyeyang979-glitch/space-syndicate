@@ -853,6 +853,7 @@ func _ready() -> void:
 	get_viewport().gui_focus_changed.connect(_on_withdraw_focus_changed)
 	for overlay: Control in [_start_overlay, _region_popup, _settlement_overlay, _questionnaire.get_node("%QuestionnaireRoot")]:
 		overlay.visibility_changed.connect(_sync_hand_keyboard_access)
+	_settlement_overlay.visibility_changed.connect(_refresh_playtest_context)
 	# Keyboard queue navigation stays visible inside its own scroll viewport.
 	var queue_scroll := _queue_rail.get_parent() as ScrollContainer
 	queue_scroll.follow_focus = true
@@ -8111,6 +8112,110 @@ func _polish_modal_dialog_chrome() -> void:
 	if is_instance_valid(_current_action_details):
 		_current_action_details.add_theme_font_size_override("font_size", 11)
 		_current_action_details.add_theme_constant_override("line_spacing", 0)
+	_ensure_tactical_scenario_presets_in_setup()
+
+
+const TACTICAL_SCENARIO_PRESETS := [
+	{"id": "standard_4p", "label": "标准四人星图", "desc": "4人 · 16区 · 均衡地貌", "players": "4", "regions": 16, "complexity": "STANDARD", "profile": "BALANCED", "accent": Color("#f5d68a")},
+	{"id": "oceanic_frontier", "label": "远洋群岛航运", "desc": "4人 · 18区 · 复杂群岛", "players": "4", "regions": 18, "complexity": "COMPLEX", "profile": "ARCHIPELAGO", "accent": Color("#38bdf8")},
+	{"id": "grand_8p_clash", "label": "八方辛迪加混战", "desc": "8人 · 24区 · 复杂大陆", "players": "8", "regions": 24, "complexity": "COMPLEX", "profile": "CONTINENTAL", "accent": Color("#fb923c")},
+]
+var _active_scenario_preset_id := "standard_4p"
+var _scenario_preset_buttons: Dictionary = {}
+
+
+func _ensure_tactical_scenario_presets_in_setup() -> void:
+	var start_btn := find_child("StartConfiguredButton", true, false) as Button
+	if not is_instance_valid(start_btn):
+		return
+	var host_rows := start_btn.get_parent()
+	if is_instance_valid(host_rows) and host_rows is HBoxContainer:
+		host_rows = host_rows.get_parent()
+	if not is_instance_valid(host_rows) or host_rows.get_node_or_null("TacticalScenarioPresetBox") != null:
+		return
+	var box := VBoxContainer.new()
+	box.name = "TacticalScenarioPresetBox"
+	box.add_theme_constant_override("separation", 5)
+	var title := Label.new()
+	title.name = "ScenarioPresetHeader"
+	title.text = tr("快捷星图剧本（一键配置参数）")
+	title.add_theme_font_size_override("font_size", 11)
+	title.add_theme_color_override("font_color", Color("#f5d68a"))
+	box.add_child(title)
+	var row := HBoxContainer.new()
+	row.name = "ScenarioPresetRow"
+	row.add_theme_constant_override("separation", 8)
+	box.add_child(row)
+	_scenario_preset_buttons.clear()
+	for spec_v in TACTICAL_SCENARIO_PRESETS:
+		var spec := spec_v as Dictionary
+		var pid := str(spec["id"])
+		var btn := Button.new()
+		btn.name = "ScenarioPreset_%s" % pid
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.custom_minimum_size = Vector2(0.0, 44.0)
+		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		btn.text = "%s\n%s" % [tr(str(spec["label"])), tr(str(spec["desc"]))]
+		btn.add_theme_font_size_override("font_size", 11)
+		btn.pressed.connect(_apply_tactical_scenario_preset.bind(pid))
+		row.add_child(btn)
+		_scenario_preset_buttons[pid] = btn
+	host_rows.add_child(box)
+	host_rows.move_child(box, maxi(0, host_rows.get_child_count() - 2))
+	_refresh_scenario_preset_styles()
+
+
+func _select_option_by_meta(opt: OptionButton, target_meta: String) -> void:
+	if not is_instance_valid(opt):
+		return
+	for idx in range(opt.item_count):
+		if str(opt.get_item_metadata(idx)) == target_meta:
+			opt.select(idx)
+			return
+
+
+func _apply_tactical_scenario_preset(preset_id: String) -> void:
+	for spec_v in TACTICAL_SCENARIO_PRESETS:
+		var spec := spec_v as Dictionary
+		if str(spec["id"]) != preset_id:
+			continue
+		_active_scenario_preset_id = preset_id
+		_select_option_by_meta(_player_count_option, str(spec["players"]))
+		if is_instance_valid(_region_count_input):
+			_region_count_input.value = float(spec["regions"])
+		_select_option_by_meta(_complexity_option, str(spec["complexity"]))
+		_select_option_by_meta(_profile_option, str(spec["profile"]))
+		_emit_tabletop_audio("card.select", "scenario_preset_" + preset_id)
+		_refresh_scenario_preset_styles()
+		_request_map_preview()
+		return
+
+
+func _refresh_scenario_preset_styles() -> void:
+	for spec_v in TACTICAL_SCENARIO_PRESETS:
+		var spec := spec_v as Dictionary
+		var pid := str(spec["id"])
+		var btn := _scenario_preset_buttons.get(pid) as Button
+		if not is_instance_valid(btn):
+			continue
+		btn.text = "%s\n%s" % [tr(str(spec["label"])), tr(str(spec["desc"]))]
+		var active := pid == _active_scenario_preset_id
+		var acc: Color = spec["accent"] as Color
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color("#162840", 0.96) if active else Color("#0b1627", 0.92)
+		st.border_color = acc if active else Color("#334a66", 0.82)
+		st.set_border_width_all(2 if active else 1)
+		st.set_corner_radius_all(8)
+		st.content_margin_left = 8.0
+		st.content_margin_right = 8.0
+		st.content_margin_top = 4.0
+		st.content_margin_bottom = 4.0
+		var hov := st.duplicate() as StyleBoxFlat
+		hov.bg_color = st.bg_color.lightened(0.12)
+		btn.add_theme_stylebox_override("normal", st)
+		btn.add_theme_stylebox_override("hover", hov)
+		btn.add_theme_stylebox_override("pressed", st)
+		btn.add_theme_color_override("font_color", Color("#fef9c3") if active else Color("#cbd5e1"))
 
 
 func _refresh_assets() -> void:
@@ -16402,6 +16507,10 @@ func _sync_batch_lock_cta_and_stepper() -> void:
 	if is_instance_valid(_planet_first_layout) and _planet_first_layout.has_method("queued_actions_rail"):
 		var rail := _planet_first_layout.call("queued_actions_rail") as V076QueuedActionsSideRail
 		if is_instance_valid(rail):
+			if is_instance_valid(_coach_marks) and _coach_marks.get("_anchors") is Dictionary:
+				var ca := _coach_marks.get("_anchors") as Dictionary
+				if ca.get("queue_rail") != rail:
+					ca["queue_rail"] = rail
 			var ql_cb := Callable(self, "_on_batch_lock_cta_pressed")
 			if rail.has_signal("lock_batch_requested") and not rail.is_connected("lock_batch_requested", ql_cb):
 				rail.connect("lock_batch_requested", ql_cb)

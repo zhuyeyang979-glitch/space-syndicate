@@ -13,14 +13,14 @@ const SAFE_MARGIN := 12.0
 const HEADER_SAFE_TOP := 64.0
 const CALLOUT_GAP := 10.0
 const MARKS := [
-	{"id": "normal_hand_limit", "anchor": "dock", "text": "选择免费的起始工厂或市场，再选可建造的区域。确认后加入队列，再锁定等待结算。普通手牌上限为 5。"},
+	{"id": "normal_hand_limit", "anchor": "dock", "text": "把免费起始工厂或市场拖到星球高亮地区，可连续排多张牌，排完点右侧「锁定并结算」。普通手牌上限为 5。"},
 	{"id": "separate_inventories", "anchor": "dock", "text": "商品与特殊行动牌不占普通手牌上限。"},
 	{"id": "six_color_zero", "anchor": "assets", "text": "六种颜色的资产都从 0 开始，每种最多 6 点。"},
 	{"id": "starter_free", "anchor": "hand", "text": "起始设施牌不消耗资产，可以用来建造工厂或市场。"},
 	{"id": "paid_l1", "anchor": "track", "text": "打出普通一级牌需要 1 点对应颜色的资产。"},
 	{"id": "unified_track", "anchor": "track", "text": "公共供给轨上可以同时出现普通牌与商品牌。"},
-	{"id": "prebound_target", "anchor": "planet", "text": "点击星球上的区域选择目标，也可用下方的区域列表通过键盘选择。"},
-	{"id": "lock_freezes", "anchor": "lock", "text": "锁定后，目标与预留资产不会再变化。"},
+	{"id": "prebound_target", "anchor": "planet", "text": "直接拖牌到星球高亮地区松手排入队列；按住右键拖动可旋转星球，滚轮可切全屏。"},
+	{"id": "lock_freezes", "anchor": "lock", "text": "本轮想打的牌全部排完后，点一次「锁定并结算」同步执行；锁定后目标与预留资产冻结。"},
 	{"id": "local_order", "anchor": "queue", "text": "你可以调整自己行动的先后顺序。"},
 	{"id": "hidden_round_robin", "anchor": "phase", "text": "结算按固定的隐藏轮转顺序进行。"},
 	{"id": "facility_contention", "anchor": "history", "text": "若多项行动争用同一设施槽，较晚结算的行动可能失效。"},
@@ -418,10 +418,11 @@ func _position_callout(_reason := "geometry") -> void:
 	if is_instance_valid(track) and is_instance_valid(board):
 		var board_rect := board.get_global_rect()
 		if track.get_global_rect().end.x <= board_rect.position.x + 2.0:
-			var corner := board_rect.position + Vector2(CALLOUT_GAP, CALLOUT_GAP)
-			candidates.push_front({"direction":"board_edge", "rect":Rect2(corner, callout_size)})
-			corner.x = board_rect.end.x - CALLOUT_GAP - callout_size.x
-			candidates.push_front({"direction":"board_edge", "rect":Rect2(corner, callout_size)})
+			var right_corner := Vector2(board_rect.end.x - CALLOUT_GAP - callout_size.x, board_rect.position.y + CALLOUT_GAP)
+			candidates.push_front({"direction":"board_edge", "rect":Rect2(right_corner, callout_size)})
+			# Prefer open starry upper-left planet margin so right-flank Action Queue & Lock CTA stay unobstructed!
+			var left_corner := board_rect.position + Vector2(CALLOUT_GAP, CALLOUT_GAP)
+			candidates.push_front({"direction":"board_edge_left", "rect":Rect2(left_corner, callout_size)})
 	var best_rect := _clamp_to_safe(candidates[0].get("rect", Rect2()), safe_rect)
 	var best_direction := str(candidates[0].get("direction", "top"))
 	var best_score := INF
@@ -539,7 +540,7 @@ func _placement_score(candidate: Rect2, anchor_rect: Rect2) -> float:
 	var score := _intersection_area(candidate, anchor_rect) * 1000.0
 	var map_center := _map_center_rect()
 	if map_center.has_area():
-		score += _intersection_area(candidate, map_center) * 80.0
+		score += _intersection_area(candidate, map_center) * 1600.0
 	var target_panel := _anchors.get("target_panel") as Control
 	if target_panel != null and is_instance_valid(target_panel):
 		score += _intersection_area(
@@ -549,10 +550,10 @@ func _placement_score(candidate: Rect2, anchor_rect: Rect2) -> float:
 	var marker := _anchors.get("marker") as Control
 	if marker != null and is_instance_valid(marker) and marker.visible:
 		score += _intersection_area(candidate, marker.get_global_rect()) * 120.0
-	for key in ["track", "hand", "lock", "roster"]:
+	for key in ["track", "hand", "lock", "roster", "queue_rail"]:
 		var control := _anchors.get(key) as Control
-		if control != null and is_instance_valid(control) and control != _anchors.get(str((MARKS[_index] as Dictionary).get("anchor", ""))):
-			var weight := 320.0 if key == "roster" else (1200.0 if key == "target_panel" else 4.0)
+		if control != null and is_instance_valid(control) and control.visible and control != _anchors.get(str((MARKS[_index] as Dictionary).get("anchor", ""))):
+			var weight := 1400.0 if key == "queue_rail" else (320.0 if key == "roster" else (1200.0 if key == "target_panel" else 4.0))
 			score += _intersection_area(candidate, control.get_global_rect()) * weight
 	return score
 

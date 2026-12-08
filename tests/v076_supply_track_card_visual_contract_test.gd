@@ -19,11 +19,11 @@ func _run() -> void:
 	var screen: Control = app.get_node("%V075GameScreen") as Control
 	menu.call("_apply_language", "en")
 
-	# 1. Verify all 3 facility domains resolve to commercial 3D portraits (not legacy wall textures)
+	# 1. Verify all 3 facility domains resolve to full-color commercial tabletop illustrations (not legacy wall textures)
 	for pair in [
-		[V075CardDefinitionRegistry.standard_definition_id("factory", "life", 1), "model.facility.factory.base.png"],
-		[V075CardDefinitionRegistry.standard_definition_id("market", "energy", 1), "model.facility.market.base.png"],
-		[V075CardDefinitionRegistry.standard_definition_id("warehouse", "industry", 1), "model.facility.warehouse.base.png"],
+		[V075CardDefinitionRegistry.standard_definition_id("factory", "life", 1), "card_facility_factory.png"],
+		[V075CardDefinitionRegistry.standard_definition_id("market", "energy", 1), "card_facility_market.png"],
+		[V075CardDefinitionRegistry.standard_definition_id("warehouse", "industry", 1), "card_facility_warehouse.png"],
 	]:
 		var tex: Texture2D = screen.call("_card_art", {
 			"card_kind": "normal_card",

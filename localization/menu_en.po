@@ -6862,3 +6862,33 @@ msgstr "DEPLOYED"
 
 msgid "已选定目标地区，请确认行动模式或点「确认」。"
 msgstr "Target selected — choose action mode or click Confirm."
+
+msgid "把免费起始工厂或市场拖到星球高亮地区，可连续排多张牌，排完点右侧「锁定并结算」。普通手牌上限为 5。"
+msgstr "Drag a free starter factory or market onto a glowing planet region. Queue 1 or more cards this turn, then click Lock & Resolve on the right. Normal hand limit is 5."
+
+msgid "直接拖牌到星球高亮地区松手排入队列；按住右键拖动可旋转星球，滚轮可切全屏。"
+msgstr "Drag cards directly onto a glowing planet region to queue; hold RMB to rotate the globe, or scroll to zoom into Fullscreen."
+
+msgid "本轮想打的牌全部排完后，点一次「锁定并结算」同步执行；锁定后目标与预留资产冻结。"
+msgstr "Once you finish queuing cards for this batch, click Lock & Resolve once to resolve together; targets and reserved assets lock in."
+
+msgid "快捷星图剧本（一键配置参数）"
+msgstr "Quick-Start Scenarios (1-Click Match Setup)"
+
+msgid "标准四人星图"
+msgstr "Standard 4P Globe"
+
+msgid "4人 · 16区 · 均衡地貌"
+msgstr "4P · 16 Regions · Balanced"
+
+msgid "远洋群岛航运"
+msgstr "Oceanic Frontier"
+
+msgid "4人 · 18区 · 复杂群岛"
+msgstr "4P · 18 Regions · Archipelago"
+
+msgid "八方辛迪加混战"
+msgstr "8P Grand Syndicate"
+
+msgid "8人 · 24区 · 复杂大陆"
+msgstr "8P · 24 Regions · Continental"
