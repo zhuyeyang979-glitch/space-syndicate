@@ -16,12 +16,25 @@ const MONSTER_ART_PATHS := {
 	"blue_edge_knight": "res://assets/art/cards/tabletop/card_monster_blue_edge_knight.png",
 	"prism_blade_colossus": "res://assets/art/cards/tabletop/card_monster_prism_blade_colossus.png",
 	"mirror_hunter": "res://assets/art/cards/tabletop/card_monster_mirror_hunter.png",
+	"flame_ring_proto_star": "res://assets/art/cards/tabletop/card_monster_flame_ring_proto_star.svg",
+	"oasis_repairer": "res://assets/art/cards/tabletop/card_monster_oasis_repairer.svg",
 }
 
 const MILITARY_ART_PATHS := {
 	"planetary_defense_force": "res://assets/art/cards/tabletop/card_military_planetary_defense.png",
 	"air_superiority_fighter": "res://assets/art/cards/tabletop/card_military_air_superiority.png",
 	"submarine_fleet": "res://assets/art/cards/tabletop/card_military_submarine_fleet.png",
+}
+
+const INTERACTION_ART_PATHS := {
+	"phase_veto": "res://assets/art/cards/tabletop/card_interaction_phase_veto.png",
+	"shadow_warehouse_traction": "res://assets/art/cards/tabletop/card_interaction_shadow_warehouse_traction.svg",
+	"starlink_dismantle": "res://assets/art/cards/tabletop/card_interaction_starlink_dismantle.svg",
+}
+
+const SUPPLY_DEMAND_ART_PATHS := {
+	"near_land_supply": "res://assets/art/cards/v06/style_lock/supply_demand/near_land_supply_v01.png",
+	"remote_sea_order": "res://assets/art/cards/v06/style_lock/supply_demand/remote_sea_order_v02.png",
 }
 
 static var _texture_cache: Dictionary = {}
@@ -38,6 +51,14 @@ static func path_for_definition(definition_id: String, card_type: String = "") -
 		var mil := str(mil_key)
 		if def_id.contains(mil) or ctype.contains(mil):
 			return str(MILITARY_ART_PATHS[mil])
+	for int_key in INTERACTION_ART_PATHS.keys():
+		var ik := str(int_key)
+		if def_id.contains(ik) or ctype.contains(ik):
+			return str(INTERACTION_ART_PATHS[ik])
+	for sd_key in SUPPLY_DEMAND_ART_PATHS.keys():
+		var sk := str(sd_key)
+		if def_id.contains(sk) or ctype.contains(sk):
+			return str(SUPPLY_DEMAND_ART_PATHS[sk])
 	if def_id.contains(".factory.") or ctype == "factory" or ctype.contains("工厂"):
 		return str(FACILITY_ART_PATHS["factory"])
 	if def_id.contains(".market.") or ctype == "market" or ctype.contains("市场"):

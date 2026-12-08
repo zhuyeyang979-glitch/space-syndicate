@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="50%" r="72%">
+      <stop offset="0%" stop-color="#192842"/>
+      <stop offset="52%" stop-color="#0b1528"/>
+      <stop offset="100%" stop-color="#030712"/>
+    </radialGradient>
+    <radialGradient id="burst" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="28%" stop-color="#fde047"/>
+      <stop offset="62%" stop-color="#f97316" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#ef4444" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- Starfield -->
+  <g fill="#e2e8f0" opacity="0.65">
+    <circle cx="48" cy="64" r="1.5"/><circle cx="152" cy="48" r="1.2"/><circle cx="394" cy="56" r="1.8"/>
+    <circle cx="458" cy="138" r="1.4"/><circle cx="64" cy="364" r="1.4"/><circle cx="436" cy="382" r="1.6"/>
+  </g>
+  <!-- Planet curve below -->
+  <ellipse cx="256" cy="528" rx="348" ry="122" fill="#081326" stroke="#38bdf8" stroke-opacity="0.4" stroke-width="2.5"/>
+  <!-- Severed golden orbital trade laser relay line -->
+  <line x1="36" y1="312" x2="218" y2="258" stroke="#f59e0b" stroke-width="10" opacity="0.35"/>
+  <line x1="36" y1="312" x2="218" y2="258" stroke="#fef08a" stroke-width="3.6"/>
+  <line x1="296" y1="234" x2="476" y2="180" stroke="#f59e0b" stroke-width="10" opacity="0.35"/>
+  <line x1="296" y1="234" x2="476" y2="180" stroke="#fef08a" stroke-width="3.6"/>
+  <!-- Fracturing orbital relay nodes on left and right -->
+  <g transform="translate(96 294) rotate(-16)">
+    <rect x="-24" y="-14" width="48" height="28" rx="5" fill="#1e293b" stroke="#f5d68a" stroke-width="2.4"/>
+    <line x1="-44" y1="-26" x2="-24" y2="-10" stroke="#38bdf8" stroke-width="4"/>
+    <line x1="24" y1="10" x2="44" y2="26" stroke="#38bdf8" stroke-width="4"/>
+  </g>
+  <g transform="translate(416 198) rotate(-16)">
+    <rect x="-24" y="-14" width="48" height="28" rx="5" fill="#1e293b" stroke="#f5d68a" stroke-width="2.4"/>
+    <line x1="-44" y1="-26" x2="-24" y2="-10" stroke="#38bdf8" stroke-width="4"/>
+    <line x1="24" y1="10" x2="44" y2="26" stroke="#38bdf8" stroke-width="4"/>
+  </g>
+  <!-- Center shear burst where trade link snaps -->
+  <circle cx="256" cy="246" r="106" fill="url(#burst)"/>
+  <!-- Precision plasma-cutter slash -->
+  <line x1="168" y1="126" x2="344" y2="366" stroke="#38bdf8" stroke-width="14" opacity="0.35" stroke-linecap="round"/>
+  <line x1="168" y1="126" x2="344" y2="366" stroke="#e0f2fe" stroke-width="4.5" stroke-linecap="round"/>
+  <!-- Jagged lightning arcs across broken gap -->
+  <polyline points="214,258 236,226 254,262 276,224 298,236" fill="none" stroke="#ffffff" stroke-width="3.4"/>
+  <!-- Twin orbital cutter interceptor drones -->
+  <g transform="translate(182 146) rotate(52)">
+    <polygon points="36,0 -22,-22 -8,0 -22,22" fill="#1e293b" stroke="#38bdf8" stroke-width="2.6"/>
+    <circle cx="6" cy="0" r="5" fill="#f87171"/>
+  </g>
+  <g transform="translate(332 346) rotate(-128)">
+    <polygon points="36,0 -22,-22 -8,0 -22,22" fill="#1e293b" stroke="#38bdf8" stroke-width="2.6"/>
+    <circle cx="6" cy="0" r="5" fill="#f87171"/>
+  </g>
+  <!-- Shattered gold relay debris sparks -->
+  <g fill="#fef08a">
+    <polygon points="232,190 242,182 238,198"/><polygon points="286,296 298,292 290,308"/>
+    <circle cx="210" cy="296" r="4"/><circle cx="308" cy="196" r="4.5"/><circle cx="272" cy="176" r="3"/>
+  </g>
+</svg>

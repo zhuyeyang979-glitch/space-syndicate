@@ -1095,6 +1095,8 @@ func apply_presentation_settings(snapshot: Dictionary) -> Dictionary:
 	if is_instance_valid(_planet_board) and _planet_board.has_method("set_cargo_transit_reduced_motion"):
 		_planet_board.call("set_cargo_transit_reduced_motion", reduced_motion)
 		consumers["public_resolution"] = true
+	if is_instance_valid(_planet_board) and _planet_board.has_method("set_combat_impact_reduced_motion"):
+		_planet_board.call("set_combat_impact_reduced_motion", reduced_motion)
 	if (
 		is_instance_valid(_commercial_audio_presentation_host)
 		and _commercial_audio_presentation_host.has_method(
@@ -2887,6 +2889,8 @@ func apply_receipt(receipt: Dictionary) -> void:
 				_planet_first_layout.call("open_player_table")
 		call_deferred("_sync_batch_lock_cta_and_stepper")
 		_seen_cargo_transit_ids.clear()
+		if is_instance_valid(_planet_board) and _planet_board.has_method("reset_combat_impacts"):
+			_planet_board.call("reset_combat_impacts")
 		_reset_combat_state()
 		_pending_deck_acquisition_contexts = {}
 		_pending_deck_discard_receipts = {}
@@ -16108,6 +16112,10 @@ func _connect_planet_board_tabletop_signals() -> void:
 		var drop_cb := Callable(self, "_on_planet_card_dropped_on_region")
 		if not _planet_board.is_connected("planet_card_dropped_on_region", drop_cb):
 			_planet_board.connect("planet_card_dropped_on_region", drop_cb)
+	if _planet_board.has_signal("fullscreen_hand_card_drag_started"):
+		var fs_drag_cb := Callable(self, "_start_planet_direct_card_drag")
+		if not _planet_board.is_connected("fullscreen_hand_card_drag_started", fs_drag_cb):
+			_planet_board.connect("fullscreen_hand_card_drag_started", fs_drag_cb)
 	if _planet_board.has_signal("fullscreen_lock_requested"):
 		var fl_cb := Callable(self, "_on_batch_lock_cta_pressed")
 		if not _planet_board.is_connected("fullscreen_lock_requested", fl_cb):
@@ -16333,13 +16341,20 @@ func _own_queued_action_count() -> int:
 	return own_arr.size()
 
 
+func _emit_tabletop_audio(event_id: String, source_tag: String) -> void:
+	if is_instance_valid(_commercial_audio_presentation_host) and _commercial_audio_presentation_host.has_method("emit_presentation_event"):
+		_commercial_audio_presentation_host.call("emit_presentation_event", event_id, {"source": source_tag})
+
+
 func _on_batch_lock_cta_pressed() -> void:
 	var phase := str(_v075_snapshot.get("phase", _snapshot.get("phase", "idle")))
 	if phase == "maintenance":
 		if is_instance_valid(_finish_button) and not _finish_button.disabled:
+			_emit_tabletop_audio("ui.confirm", "batch_maintenance_cta")
 			_emit_intent("maintenance.finish")
 	elif phase == "submission":
 		if is_instance_valid(_lock_button) and not _lock_button.disabled:
+			_emit_tabletop_audio("card.lock", "batch_lock_cta")
 			_emit_intent("submission.lock")
 
 
@@ -16426,6 +16441,7 @@ func _start_planet_direct_card_drag(payload: Dictionary) -> void:
 		region_names[i] = rname
 		if legal_region_ids.has(rid):
 			legal_indices.append(i)
+	_emit_tabletop_audio("card.drag_start", "planet_direct_drag")
 	_planet_board.call("begin_card_drag", payload, legal_indices, region_names, card_title, accent)
 
 
@@ -16434,6 +16450,7 @@ func _on_planet_card_dropped_on_region(card_payload: Dictionary, district_index:
 		return
 	var active_ids := _active_region_ids()
 	if district_index < 0 or district_index >= active_ids.size():
+		_emit_tabletop_audio("ui.cancel", "planet_drop_outside")
 		_show_toast(tr("请将卡牌拖到星球上的高亮地区再松开。"), false)
 		return
 	var region_id := str(active_ids[district_index])
@@ -16441,26 +16458,45 @@ func _on_planet_card_dropped_on_region(card_payload: Dictionary, district_index:
 	if _selected_card_id.is_empty():
 		return
 	var legal := _legal_option_for_selected(region_id)
+	var mil_match := false
 	if legal.is_empty():
+		for mil_opt in _military_options_for_card(_selected_card_id):
+			if str(mil_opt.get("target_region_id", "")) == region_id:
+				mil_match = true
+				break
+	if legal.is_empty() and not mil_match:
 		var rname := _public_map_region_name(region_id)
 		if rname.is_empty():
 			rname = tr("区域 %02d") % (district_index + 1)
 		var err_msg := tr("这张牌不能放在%s，请拖到高亮地区。") % rname
+		_emit_tabletop_audio("ui.cancel", "planet_drop_illegal")
 		_show_toast(err_msg, false)
 		if is_instance_valid(_planet_board) and _planet_board.has_method("show_fullscreen_feedback") and bool(_planet_board.call("is_fullscreen_open")):
 			_planet_board.call("show_fullscreen_feedback", err_msg, false)
 		return
 	# Bind the region cleanly via existing authoritative route
 	_handle_region_selection(region_id, "planet_map")
-	# If unambiguous single action (e.g. direct facility build) and Confirm is now ready, auto-queue smoothly on drop!
-	var domain := _v075_card_domain(_selected_card_definition_id)
-	if domain == "facility" and not _region_popup.visible and is_instance_valid(_current_action_confirm_button) and not _current_action_confirm_button.disabled and not _pending_confirm_binding.is_empty():
+	# If unambiguous single action across ANY domain (facility, single-target military/monster/interaction/supply) and Confirm is ready, auto-queue on drop!
+	var can_auto_queue := (
+		not _region_popup.visible
+		and is_instance_valid(_current_action_confirm_button)
+		and not _current_action_confirm_button.disabled
+		and (not _pending_confirm_binding.is_empty() or _current_action_mode in ["military", "card_play"])
+	)
+	if can_auto_queue:
 		_confirm_current_action()
+		_emit_tabletop_audio("card.drop", "planet_drop_queued")
 		var ok_msg := tr("已排入本轮队列！可继续拖牌出牌，排完点「锁定并结算」。")
 		_show_toast(ok_msg, true)
 		if is_instance_valid(_planet_board) and _planet_board.has_method("show_fullscreen_feedback") and bool(_planet_board.call("is_fullscreen_open")):
 			_planet_board.call("show_fullscreen_feedback", ok_msg, true)
 		_sync_batch_lock_cta_and_stepper()
+	else:
+		_emit_tabletop_audio("card.select", "planet_drop_staged")
+		var stage_msg := tr("已选定目标地区，请确认行动模式或点「确认」。")
+		_show_toast(stage_msg, true)
+		if is_instance_valid(_planet_board) and _planet_board.has_method("show_fullscreen_feedback") and bool(_planet_board.call("is_fullscreen_open")):
+			_planet_board.call("show_fullscreen_feedback", stage_msg, true)
 
 
 func _combat_map_view() -> Control:
@@ -16748,11 +16784,27 @@ func _append_combat_cue_layers(
 				effect["source_receipt_ids"] = hits.keys()
 				effect["damage_amount"] = amount
 				effects.append(effect)
+				if is_instance_valid(_planet_board) and _planet_board.has_method("play_combat_impact_event"):
+					_planet_board.call("play_combat_impact_event", {
+						"receipt_id": "%s:%s" % [str(cue.get("source_receipt_id", payload.get("movement_id", ""))), region],
+						"region_id": region,
+						"event_kind": event_kind,
+						"damage_amount": amount,
+						"accent": accent,
+					})
 			# This receipt covers the entire movement. Its destination is not a damage allocation.
 			return
 		var dealt := V075CombatPresentationConsumer.observed_damage(payload)
 		if dealt > 0 and centers.has(target_region_id):
 			effects.append(_trample_map_impact(target_region_id, centers[target_region_id], dealt, accent))
+			if is_instance_valid(_planet_board) and _planet_board.has_method("play_combat_impact_event"):
+				_planet_board.call("play_combat_impact_event", {
+					"receipt_id": str(cue.get("source_receipt_id", payload.get("presentation_receipt_id", ""))),
+					"region_id": target_region_id,
+					"event_kind": event_kind,
+					"damage_amount": dealt,
+					"accent": accent,
+				})
 	elif event_kind in [
 		"monster_deployed",
 		"monster_refreshed",
@@ -16800,6 +16852,15 @@ func _append_combat_cue_layers(
 				"color": accent,
 				"region_id": target_region_id,
 			})
+			if is_instance_valid(_planet_board) and _planet_board.has_method("play_combat_impact_event"):
+				_planet_board.call("play_combat_impact_event", {
+					"receipt_id": str(cue.get("source_receipt_id", payload.get("presentation_receipt_id", ""))),
+					"region_id": target_region_id,
+					"event_kind": event_kind,
+					"military_unit_kind": str(payload.get("military_unit_kind", payload.get("unit_kind", ""))),
+					"damage_amount": V075CombatPresentationConsumer.observed_damage(payload),
+					"accent": accent,
+				})
 	var summary := _combat_map_cue_summary(event_kind, payload)
 	if summary.is_empty():
 		return

@@ -42,6 +42,8 @@ const GoodsCatalog := preload("res://resources/cards/runtime/card_runtime_catalo
 const GoodsArt := preload("res://resources/presentation/alpha01_card_illustration_catalog.tres")
 const CargoTransitOverlayScript := preload("res://scripts/ui/map/planet_cargo_transit_overlay.gd")
 const DragDropOverlayScript := preload("res://scripts/ui/map/planet_drag_drop_overlay.gd")
+const CombatImpactOverlayScript := preload("res://scripts/ui/map/planet_combat_impact_overlay.gd")
+const FullscreenDragSlotScript := preload("res://scripts/ui/map/fullscreen_hand_drag_slot.gd")
 const PlayerIdentityVisuals := preload("res://scripts/ui/v076/v076_player_identity_visuals.gd")
 const FullscreenCardFaceScene := preload("res://scenes/ui/CardFace.tscn")
 const GOODS_VOLUME_LABELS := {
@@ -76,6 +78,7 @@ var _fullscreen_open_count := 0
 var _fullscreen_close_count := 0
 var _cargo_overlays: Array[Control] = []
 var _drag_overlays: Array[SpaceSyndicatePlanetDragDropOverlay] = []
+var _combat_impact_overlays: Array[Control] = []
 var _fs_lock_button: Button = null
 var _public_owner_visuals: Dictionary = {}
 var _rmb_dragging_view: Control = null
@@ -122,11 +125,13 @@ func _ready() -> void:
 	_configure_pointer_passthrough_layers()
 	_connect_map_signals(embedded_map_view)
 	_ensure_cargo_overlay(embedded_map_view as SpaceSyndicatePlanetMapView)
+	_ensure_combat_impact_overlay(embedded_map_view as SpaceSyndicatePlanetMapView)
 	_ensure_drag_drop_overlay(embedded_map_view as SpaceSyndicatePlanetMapView)
 	if fullscreen_map_view != null:
 		bind_fullscreen_map_target(fullscreen_map_view as SpaceSyndicatePlanetMapView)
 		_connect_map_signals(fullscreen_map_view)
 		_ensure_cargo_overlay(fullscreen_map_view as SpaceSyndicatePlanetMapView)
+		_ensure_combat_impact_overlay(fullscreen_map_view as SpaceSyndicatePlanetMapView)
 		_ensure_drag_drop_overlay(fullscreen_map_view as SpaceSyndicatePlanetMapView)
 		if not fullscreen_map_view.gui_input.is_connected(_on_fullscreen_map_gui_input):
 			fullscreen_map_view.gui_input.connect(_on_fullscreen_map_gui_input)
@@ -767,6 +772,53 @@ func is_fullscreen_open() -> bool:
 	return fullscreen_overlay != null and fullscreen_overlay.visible
 
 
+func _ensure_combat_impact_overlay(view: SpaceSyndicatePlanetMapView) -> void:
+	if not is_instance_valid(view):
+		return
+	var existing := view.get_node_or_null("PlanetCombatImpactOverlay") as Control
+	if is_instance_valid(existing):
+		return
+	var overlay := CombatImpactOverlayScript.new() as Control
+	overlay.call("bind_map_view", view)
+	view.add_child(overlay)
+	_combat_impact_overlays.append(overlay)
+
+
+func play_combat_impact_event(event: Dictionary) -> int:
+	var played := 0
+	for overlay in _combat_impact_overlays:
+		if is_instance_valid(overlay) and bool(overlay.call("play_real_combat_impact", event)):
+			played += 1
+	return played
+
+
+func set_combat_impact_reduced_motion(enabled: bool) -> void:
+	for overlay in _combat_impact_overlays:
+		if is_instance_valid(overlay):
+			overlay.call("set_reduced_motion", enabled)
+
+
+func reset_combat_impacts() -> void:
+	for overlay in _combat_impact_overlays:
+		if is_instance_valid(overlay):
+			overlay.call("reset_for_new_run")
+
+
+func combat_impact_debug_snapshot() -> Dictionary:
+	var active := 0
+	var played := 0
+	for overlay in _combat_impact_overlays:
+		if is_instance_valid(overlay):
+			var snap := overlay.call("debug_snapshot") as Dictionary
+			active = maxi(active, int(snap.get("active_count", 0)))
+			played = maxi(played, int(snap.get("played_count", 0)))
+	return {
+		"overlay_count": _combat_impact_overlays.size(),
+		"active_count": active,
+		"played_count": played,
+	}
+
+
 func _ensure_drag_drop_overlay(view: SpaceSyndicatePlanetMapView) -> void:
 	if not is_instance_valid(view):
 		return
@@ -1142,7 +1194,18 @@ func sync_fullscreen_operations(state: Dictionary) -> void:
 		face.mouse_default_cursor_shape = Control.CURSOR_FORBIDDEN if is_disabled else Control.CURSOR_POINTING_HAND
 		if face.has_method("set_image_first_mode"):
 			face.call("set_image_first_mode", true)
-		_fs_hand_rail.add_child(face)
+		var drag_slot := FullscreenDragSlotScript.new() as MarginContainer
+		drag_slot.name = "FullscreenDragSlot_%s" % instance_id.replace(".", "_")
+		drag_slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		drag_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var slot_title := tr(str(face_data.get("name", "")))
+		var slot_accent: Color = face_data.get("accent", Color("#f5cd61")) as Color
+		drag_slot.call("configure_drag", card_payload, slot_title, slot_accent, is_disabled)
+		drag_slot.connect("drag_started", func(drag_payload: Dictionary) -> void:
+			fullscreen_hand_card_drag_started.emit(drag_payload)
+		)
+		drag_slot.add_child(face)
+		_fs_hand_rail.add_child(drag_slot)
 		face.set_card_data(face_data)
 		face.tooltip_text = str(face_data.get("tooltip", face.tooltip_text))
 		face.set_interaction_state({

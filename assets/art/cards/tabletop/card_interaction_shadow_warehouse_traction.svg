@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="72%">
+      <stop offset="0%" stop-color="#1e1640"/>
+      <stop offset="52%" stop-color="#0b132b"/>
+      <stop offset="100%" stop-color="#030712"/>
+    </radialGradient>
+    <linearGradient id="beam" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#c084fc" stop-opacity="0.92"/>
+      <stop offset="45%" stop-color="#38bdf8" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#818cf8" stop-opacity="0.06"/>
+    </linearGradient>
+    <linearGradient id="hull" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#334155"/>
+      <stop offset="55%" stop-color="#172036"/>
+      <stop offset="100%" stop-color="#090d1a"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- Starfield -->
+  <g fill="#cbd5e1" opacity="0.7">
+    <circle cx="58" cy="54" r="1.5"/><circle cx="136" cy="78" r="1.2"/><circle cx="436" cy="48" r="1.8"/>
+    <circle cx="468" cy="144" r="1.4"/><circle cx="72" cy="212" r="1.3"/><circle cx="432" cy="256" r="1.5"/>
+  </g>
+  <!-- Orbital horizon -->
+  <ellipse cx="256" cy="524" rx="340" ry="118" fill="#081326" stroke="#6366f1" stroke-opacity="0.45" stroke-width="2.5"/>
+  <!-- Violet-cyan tractor cone -->
+  <polygon points="212,172 300,172 418,454 94,454" fill="url(#beam)"/>
+  <line x1="212" y1="172" x2="104" y2="454" stroke="#a855f7" stroke-width="2.5" opacity="0.78"/>
+  <line x1="300" y1="172" x2="408" y2="454" stroke="#38bdf8" stroke-width="2.5" opacity="0.78"/>
+  <!-- Tractor pulse rings -->
+  <ellipse cx="256" cy="238" rx="68" ry="15" fill="none" stroke="#e9d5ff" stroke-width="2.4" opacity="0.88"/>
+  <ellipse cx="256" cy="306" rx="96" ry="20" fill="none" stroke="#7dd3fc" stroke-width="2.2" opacity="0.76"/>
+  <ellipse cx="256" cy="378" rx="126" ry="24" fill="none" stroke="#a855f7" stroke-width="2.0" opacity="0.64"/>
+  <!-- Stealth orbital tug ship -->
+  <g transform="translate(256 122)">
+    <polygon points="-156,-12 -64,-44 64,-44 156,-12 118,34 46,48 -46,48 -118,34" fill="url(#hull)" stroke="#c084fc" stroke-width="2.6"/>
+    <polygon points="-86,-22 0,-56 86,-22 52,18 -52,18" fill="#1e293b" stroke="#f5d68a" stroke-width="2"/>
+    <!-- Glowing emitter lens -->
+    <ellipse cx="0" cy="48" rx="46" ry="12" fill="#e9d5ff"/>
+    <ellipse cx="0" cy="48" rx="28" ry="7" fill="#ffffff"/>
+    <!-- Twin stealth nav lights -->
+    <circle cx="-118" cy="4" r="5" fill="#38bdf8"/>
+    <circle cx="118" cy="4" r="5" fill="#c084fc"/>
+  </g>
+  <!-- Levitating illuminated cargo pods pulled upward -->
+  <g transform="translate(256 322) rotate(-7)">
+    <rect x="-42" y="-26" width="84" height="52" rx="8" fill="#14233b" stroke="#f5d68a" stroke-width="3"/>
+    <rect x="-26" y="-12" width="52" height="24" rx="4" fill="#38bdf8" opacity="0.78"/>
+    <line x1="-42" y1="0" x2="42" y2="0" stroke="#fef3c7" stroke-width="2"/>
+  </g>
+  <g transform="translate(182 396) rotate(9)">
+    <rect x="-28" y="-18" width="56" height="36" rx="6" fill="#111d33" stroke="#c084fc" stroke-width="2.4"/>
+    <rect x="-14" y="-8" width="28" height="16" rx="3" fill="#a855f7" opacity="0.75"/>
+  </g>
+  <g transform="translate(332 388) rotate(-11)">
+    <rect x="-28" y="-18" width="56" height="36" rx="6" fill="#111d33" stroke="#7dd3fc" stroke-width="2.4"/>
+    <rect x="-14" y="-8" width="28" height="16" rx="3" fill="#38bdf8" opacity="0.75"/>
+  </g>
+</svg>

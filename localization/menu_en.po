@@ -6847,3 +6847,18 @@ msgstr "① Planned✓ → ② Resolving → ③ Maintain"
 
 msgid "①排牌✓ → ②结算✓ → ③维护"
 msgstr "① Done✓ → ② Done✓ → ③ Maintain"
+
+msgid "拖动放牌"
+msgstr "Drag to play"
+
+msgid "践踏 -%d"
+msgstr "TRAMPLE -%d"
+
+msgid "践踏"
+msgstr "TRAMPLE"
+
+msgid "部署"
+msgstr "DEPLOYED"
+
+msgid "已选定目标地区，请确认行动模式或点「确认」。"
+msgstr "Target selected — choose action mode or click Confirm."

@@ -45,6 +45,8 @@ const FAMILY_COLORS := {
 	"blue_edge_knight": "technology",
 	"prism_blade_colossus": "commerce",
 	"mirror_hunter": "shipping",
+	"flame_ring_proto_star": "energy",
+	"oasis_repairer": "life",
 }
 const FAMILY_ACCENTS := {
 	"spore_tide_emperor": Color("#52d69a"),
@@ -53,6 +55,8 @@ const FAMILY_ACCENTS := {
 	"blue_edge_knight": Color("#68b8ff"),
 	"prism_blade_colossus": Color("#d993ef"),
 	"mirror_hunter": Color("#67d8d5"),
+	"flame_ring_proto_star": Color("#fb923c"),
+	"oasis_repairer": Color("#34d399"),
 }
 const FAMILY_ATTACK_ARCHETYPES := {
 	"spore_tide_emperor": "spore_miasma_surge",
@@ -61,6 +65,8 @@ const FAMILY_ATTACK_ARCHETYPES := {
 	"blue_edge_knight": "blade_dash_cross",
 	"prism_blade_colossus": "prism_rift_cleave",
 	"mirror_hunter": "mirror_phase_refract",
+	"flame_ring_proto_star": "solar_corona_flare",
+	"oasis_repairer": "oasis_nanite_bloom",
 }
 const EFFECT_LABELS := {
 	"combat.effect.single_facility_damage": "光束突击",
@@ -195,6 +201,8 @@ func _build_choreography_library() -> void:
 	lib.add_animation(&"blade_dash_cross", _make_blade_dash_cross_animation())
 	lib.add_animation(&"prism_rift_cleave", _make_prism_rift_cleave_animation())
 	lib.add_animation(&"mirror_phase_refract", _make_mirror_phase_refract_animation())
+	lib.add_animation(&"solar_corona_flare", _make_solar_corona_flare_animation())
+	lib.add_animation(&"oasis_nanite_bloom", _make_oasis_nanite_bloom_animation())
 	# 3 bespoke military strike choreographies + generic fallback, support, aftermath, and reduced-motion clips
 	lib.add_animation(&"orbital_railgun_salvo", _make_orbital_railgun_salvo_animation())
 	lib.add_animation(&"fighter_strafe_run", _make_fighter_strafe_run_animation())
@@ -740,6 +748,65 @@ func _make_artillery_salvo_animation() -> Animation:
 	_add_track(a, "anim_telegraph", [[0.00, 0.0, 0.45], [0.18, 1.0, 1.0], [0.55, 1.0, 0.35], [0.62, 0.0, 1.0], [1.00, 0.0, 1.0]])
 	_add_track(a, "anim_action_arc", [[0.00, 0.0, 1.0], [0.26, 0.0, 1.40], [0.56, 1.0, 0.45], [0.75, 0.0, 1.0], [1.00, 0.0, 1.0]])
 	_add_track(a, "anim_impact_wave", [[0.00, 0.0, 1.0], [0.55, 0.0, 0.25], [0.58, 1.0, 0.45], [0.79, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	return a
+
+
+func _make_solar_corona_flare_animation() -> Animation:
+	# Flame Ring Proto-Star: rising solar ring levitation -> blinding corona discharge -> plasma shock recoil!
+	var a := Animation.new()
+	a.length = 1.0
+	a.step = 0.01
+	_add_track(a, "anim_src_offset", [
+		[0.00, Vector2.ZERO, 0.50], [0.24, Vector2(-6.0, -14.0), 0.50],
+		[0.48, Vector2(12.0, -10.0), 0.40], [0.84, Vector2.ZERO, 1.0], [1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_src_scale", [
+		[0.00, Vector2.ONE, 0.50], [0.24, Vector2(1.12, 1.12), 0.45],
+		[0.50, Vector2(1.18, 0.94), 0.40], [0.84, Vector2.ONE, 1.0], [1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_src_rot", [[0.00, 0.0, 0.50], [0.26, -0.09, 0.45], [0.52, 0.06, 0.40], [0.84, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_tgt_offset", [
+		[0.00, Vector2.ZERO, 1.0], [0.50, Vector2.ZERO, 0.20],
+		[0.58, Vector2(16.0, -6.0), 0.35], [0.70, Vector2(-4.0, 2.0), 0.45],
+		[0.86, Vector2.ZERO, 1.0], [1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_tgt_scale", [
+		[0.00, Vector2.ONE, 1.0], [0.50, Vector2.ONE, 0.25],
+		[0.58, Vector2(0.86, 1.16), 0.40], [0.86, Vector2.ONE, 1.0], [1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_tgt_rot", [[0.00, 0.0, 1.0], [0.50, 0.0, 0.25], [0.58, 0.16, 0.40], [0.86, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_telegraph", [[0.00, 0.0, 0.45], [0.20, 1.0, 1.0], [0.36, 0.95, 0.35], [0.44, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_action_arc", [[0.00, 0.0, 1.0], [0.28, 0.0, 1.60], [0.56, 1.0, 0.40], [0.78, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_impact_wave", [[0.00, 0.0, 1.0], [0.50, 0.0, 0.20], [0.56, 1.0, 0.40], [0.84, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	return a
+
+
+func _make_oasis_nanite_bloom_animation() -> Animation:
+	# Oasis Repairer: crystalline hover glide -> emerald-gold twin helix nanite surge!
+	var a := Animation.new()
+	a.length = 1.0
+	a.step = 0.01
+	_add_track(a, "anim_src_offset", [
+		[0.00, Vector2.ZERO, 0.50], [0.24, Vector2(4.0, -10.0), 0.50],
+		[0.52, Vector2(14.0, -6.0), 0.45], [0.86, Vector2.ZERO, 1.0], [1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_src_scale", [
+		[0.00, Vector2.ONE, 0.50], [0.26, Vector2(1.08, 1.08), 0.50],
+		[0.86, Vector2.ONE, 1.0], [1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_src_rot", [[0.00, 0.0, 0.50], [0.26, -0.05, 0.50], [0.54, 0.05, 0.50], [0.86, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_tgt_offset", [
+		[0.00, Vector2.ZERO, 1.0], [0.52, Vector2.ZERO, 0.25],
+		[0.60, Vector2(10.0, -4.0), 0.40], [0.86, Vector2.ZERO, 1.0], [1.00, Vector2.ZERO, 1.0],
+	])
+	_add_track(a, "anim_tgt_scale", [
+		[0.00, Vector2.ONE, 1.0], [0.52, Vector2.ONE, 0.25],
+		[0.60, Vector2(0.92, 1.09), 0.45], [0.86, Vector2.ONE, 1.0], [1.00, Vector2.ONE, 1.0],
+	])
+	_add_track(a, "anim_tgt_rot", [[0.00, 0.0, 1.0], [0.52, 0.0, 0.25], [0.60, 0.09, 0.45], [0.86, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_telegraph", [[0.00, 0.0, 0.45], [0.20, 1.0, 1.0], [0.36, 0.90, 0.40], [0.44, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_action_arc", [[0.00, 0.0, 1.0], [0.26, 0.0, 1.50], [0.58, 1.0, 0.40], [0.80, 0.0, 1.0], [1.00, 0.0, 1.0]])
+	_add_track(a, "anim_impact_wave", [[0.00, 0.0, 1.0], [0.52, 0.0, 0.25], [0.58, 1.0, 0.40], [0.84, 0.0, 1.0], [1.00, 0.0, 1.0]])
 	return a
 
 
@@ -1739,6 +1806,10 @@ func _v076_cpu_body_draw_effects() -> void:
 				_draw_prism_rift_cleave(source, target, action_t)
 			"mirror_phase_refract":
 				_draw_mirror_phase_refract(source, target, action_t)
+			"solar_corona_flare":
+				_draw_solar_corona_flare(source, target, action_t)
+			"oasis_nanite_bloom":
+				_draw_oasis_nanite_bloom(source, target, action_t)
 			"orbital_railgun_salvo":
 				_draw_orbital_railgun_salvo(source, target, action_t)
 			"fighter_strafe_run":
@@ -1847,6 +1918,13 @@ func _draw_family_telegraph(source: Vector2, source_base: Vector2, target: Vecto
 			_draw_dashed_line(source, relays[0], Color("#67d8d5", strength * 0.55), 1.4, 7)
 			_draw_dashed_line(relays[0], relays[1], Color("#67d8d5", strength * 0.55), 1.4, 7)
 			_draw_dashed_line(relays[1], target, Color("#67d8d5", strength * 0.65), 1.6, 7)
+		"solar_corona_flare":
+			_effects.draw_arc(source, 24.0 + strength * 12.0, 0.0, TAU, 32, Color("#fb923c", strength * 0.88), 2.4, true)
+			_effects.draw_arc(source, 16.0 + (1.0 - strength) * 14.0, 0.0, TAU, 28, Color("#fef08a", strength * 0.90), 1.8, true)
+			_draw_dashed_line(source, target, Color("#fb923c", strength * 0.78), 2.0, 10)
+		"oasis_nanite_bloom":
+			_effects.draw_arc(source, 20.0 + strength * 10.0, 0.0, TAU, 24, Color("#34d399", strength * 0.85), 2.2, true)
+			_draw_dashed_line(source, target, Color("#6ee7b7", strength * 0.75), 1.8, 9)
 		"orbital_railgun_salvo":
 			var rail_col := Color("#7dd3fc", strength * 0.85)
 			_draw_dashed_line(source + Vector2(8, -7), target + Vector2(0, -5), rail_col, 1.8, 10)
@@ -2039,6 +2117,36 @@ func _draw_melee_strike_wake(from_pt: Vector2, to_pt: Vector2, progress: float) 
 	if progress > 0.35:
 		var slash_r := 18.0 + progress * 18.0
 		_effects.draw_arc(to_pt, slash_r, -PI * 0.72, PI * 0.42, 20, core, 3.0, true)
+
+
+func _draw_solar_corona_flare(from_pt: Vector2, to_pt: Vector2, progress: float) -> void:
+	var tip := from_pt.lerp(to_pt, minf(1.0, progress * 1.40))
+	_effects.draw_arc(from_pt, 28.0 + progress * 10.0, 0.0, TAU, 32, Color("#f97316", progress * 0.78), 4.5, true)
+	_effects.draw_line(from_pt, tip, Color("#ea580c", progress * 0.56), 14.0, true)
+	_effects.draw_line(from_pt, tip, Color("#fbbf24", progress * 0.86), 6.2, true)
+	_effects.draw_line(from_pt, tip, Color("#fffbeb", progress * 0.96), 2.4, true)
+	for r_i in range(3):
+		var rt := clampf(progress * 1.15 - float(r_i) * 0.22, 0.05, 0.96)
+		var c := from_pt.lerp(tip, rt)
+		_effects.draw_arc(c, 12.0 + float(r_i) * 5.0, 0.0, TAU, 24, Color("#fde047", (1.0 - rt * 0.45) * 0.85), 2.2, true)
+
+
+func _draw_oasis_nanite_bloom(from_pt: Vector2, to_pt: Vector2, progress: float) -> void:
+	var tip_t := clampf(progress * 1.32, 0.0, 1.0)
+	for strand in range(2):
+		var pts := PackedVector2Array()
+		var phase := float(strand) * PI
+		for s in range(17):
+			var u := float(s) / 16.0 * tip_t
+			var base := from_pt.lerp(to_pt, u)
+			var off_y := sin(u * PI * 3.0 + phase) * 14.0 * (1.0 - u * 0.35)
+			pts.append(base + Vector2(0.0, off_y))
+		if pts.size() >= 2:
+			var col := Color("#34d399", progress * 0.78) if strand == 0 else Color("#f5d68a", progress * 0.78)
+			_effects.draw_polyline(pts, col, 4.2, true)
+			_effects.draw_polyline(pts, Color("#ecfdf5", progress * 0.92), 1.6, true)
+	var tip := from_pt.lerp(to_pt, tip_t)
+	_effects.draw_arc(tip, 14.0 + progress * 8.0, 0.0, TAU, 24, Color("#6ee7b7", progress * 0.88), 2.4, true)
 
 
 func _draw_orbital_railgun_salvo(from_pt: Vector2, to_pt: Vector2, progress: float) -> void:
