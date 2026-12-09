@@ -9167,6 +9167,8 @@ func _render_general_hand(facts: Dictionary) -> void:
 		var card := visible_cards[index]
 		if card.get_parent() == _hand_rail:
 			_hand_rail.move_child(card, index)
+		if card.has_method("set_hotkey_badge"):
+			card.call("set_hotkey_badge", index + 1)
 	_fit_hand_cards_to_single_row()
 
 

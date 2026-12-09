@@ -1134,6 +1134,8 @@ static func _standard_rules_snapshot(content_width: float) -> Dictionary:
 		"modules": [
 			{"title": "出一张设施牌", "body": "选一张设施手牌，在地图上选定合法目标，再确认行动。", "meta": "准备好后点击「锁定提交」。", "accent": Color("#4ade80")},
 			{"title": "调整补牌颜色", "body": "在公开决策中选两种不同颜色，提议上调、下调下个周期的补牌比重。", "meta": "截止前可以改选，揭示时以最后一次有效选择为准。", "accent": Color("#c4b5fd")},
+			{"title": "星球拖拽与快捷键", "body": "悬停手牌预览高亮地区，直接拖牌到星球放置；按住右键拖动旋转星球。", "meta": "快捷键：1–5 选牌 · F 切全屏 · Esc 返回或取消选择。", "accent": Color("#38bdf8")},
+			{"title": "多牌规划与队列撤销", "body": "本轮可连续排多张牌，悬停右侧队列可定位星球目标，点「✕」随时撤回手牌。", "meta": "全部排完后点一次「锁定并结算」同步执行。", "accent": Color("#f5d68a")},
 		],
 		"footer": "行动结算后进入维护，准备好后点击「完成维护」。",
 	}

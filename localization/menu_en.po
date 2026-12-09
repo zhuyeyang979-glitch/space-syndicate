@@ -6913,3 +6913,24 @@ msgstr "★ Completed"
 
 msgid "▶ 可开始"
 msgstr "▶ Ready"
+
+msgid "进入全屏星球操作台（快捷键 F · 滚轮缩放 · Esc 退出）"
+msgstr "Open Fullscreen Planet Board (Hotkey F · Scroll to zoom · Esc to exit)"
+
+msgid "星球拖拽与快捷键"
+msgstr "Globe Drag & Hotkeys"
+
+msgid "悬停手牌预览高亮地区，直接拖牌到星球放置；按住右键拖动旋转星球。"
+msgstr "Hover cards to preview legal regions, drag directly onto the planet, and hold RMB to rotate."
+
+msgid "快捷键：1–5 选牌 · F 切全屏 · Esc 返回或取消选择。"
+msgstr "Hotkeys: 1–5 select hand card · F toggle Fullscreen · Esc exit or deselect."
+
+msgid "多牌规划与队列撤销"
+msgstr "Multi-Card Queue & Undo"
+
+msgid "本轮可连续排多张牌，悬停右侧队列可定位星球目标，点「✕」随时撤回手牌。"
+msgstr "Queue multiple cards per batch, hover Action Queue rows to ping their globe target, or click [✕] to undo."
+
+msgid "全部排完后点一次「锁定并结算」同步执行。"
+msgstr "Click Lock & Resolve once when ready to execute your entire batch together."

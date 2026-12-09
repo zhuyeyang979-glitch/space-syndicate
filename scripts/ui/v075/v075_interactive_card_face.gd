@@ -42,6 +42,9 @@ var _active_selection_start_rect := Rect2()
 var _hand_keyboard_blocked := false
 var _hand_focus_outline: Panel
 var _hover_inspector_panel: PanelContainer
+var _hotkey_badge_panel: PanelContainer
+var _hotkey_badge_label: Label
+var _hotkey_slot_num := 0
 
 
 func _ready() -> void:
@@ -198,6 +201,47 @@ func hand_hover_tooltip(authored_text: String) -> String:
 
 func _get_tooltip(_at_position: Vector2) -> String:
 	return hand_hover_tooltip(tooltip_text)
+
+
+func set_hotkey_badge(slot_num: int) -> void:
+	_hotkey_slot_num = slot_num
+	if not is_node_ready() or not is_instance_valid(_face):
+		return
+	if slot_num <= 0 or slot_num > 5 or is_owned_goods_face():
+		if is_instance_valid(_hotkey_badge_panel):
+			_hotkey_badge_panel.visible = false
+		return
+	if not is_instance_valid(_hotkey_badge_panel):
+		_hotkey_badge_panel = PanelContainer.new()
+		_hotkey_badge_panel.name = "HandHotkeyBadge"
+		_hotkey_badge_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_hotkey_badge_panel.z_index = 8
+		_hotkey_badge_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		_hotkey_badge_panel.offset_left = -19.0
+		_hotkey_badge_panel.offset_right = -3.0
+		_hotkey_badge_panel.offset_top = 3.0
+		_hotkey_badge_panel.offset_bottom = 18.0
+		var st := StyleBoxFlat.new()
+		st.bg_color = Color("#061120", 0.88)
+		st.border_color = Color("#c9a255", 0.78)
+		st.set_border_width_all(1)
+		st.set_corner_radius_all(3)
+		st.content_margin_left = 2.0
+		st.content_margin_right = 2.0
+		st.content_margin_top = 0.0
+		st.content_margin_bottom = 0.0
+		_hotkey_badge_panel.add_theme_stylebox_override("panel", st)
+		_hotkey_badge_label = Label.new()
+		_hotkey_badge_label.name = "HandHotkeyBadgeLabel"
+		_hotkey_badge_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_hotkey_badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_hotkey_badge_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_hotkey_badge_label.add_theme_font_size_override("font_size", 9)
+		_hotkey_badge_label.add_theme_color_override("font_color", Color("#f5d68a"))
+		_hotkey_badge_panel.add_child(_hotkey_badge_label)
+		_face.add_child(_hotkey_badge_panel)
+	_hotkey_badge_label.text = str(slot_num)
+	_hotkey_badge_panel.visible = true
 
 
 func card_face() -> SpaceSyndicateCardFace:

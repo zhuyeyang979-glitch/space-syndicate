@@ -140,6 +140,7 @@ func _ready() -> void:
 		reset_overview_button.pressed.connect(reset_to_planet_overview)
 	if fullscreen_button != null:
 		fullscreen_button.pressed.connect(open_fullscreen_map)
+		fullscreen_button.tooltip_text = tr("进入全屏星球操作台（快捷键 F · 滚轮缩放 · Esc 退出）")
 	if fullscreen_close_button != null:
 		fullscreen_close_button.pressed.connect(close_fullscreen_map)
 	_ensure_fullscreen_ops_dock()
@@ -153,6 +154,8 @@ func _notification(what: int) -> void:
 		right_rail_signature = ""
 		for button in _goods_buttons:
 			_refresh_goods_labels(button)
+		if fullscreen_button != null:
+			fullscreen_button.tooltip_text = tr("进入全屏星球操作台（快捷键 F · 滚轮缩放 · Esc 退出）")
 		_refresh_fullscreen_ops_copy()
 	if what == NOTIFICATION_RESIZED or what == NOTIFICATION_SORT_CHILDREN:
 		call_deferred("_fit_square_stage")
