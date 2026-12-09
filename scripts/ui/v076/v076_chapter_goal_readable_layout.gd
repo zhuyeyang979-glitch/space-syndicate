@@ -7,9 +7,9 @@ signal layout_applied(snapshot: Dictionary)
 const SCHEMA := "V076ChapterGoalReadableLayoutV1"
 const HEADER_PATH := "RootMargin/Shell/Header/HeaderMargin/HeaderRows/HeaderPrimaryRow"
 const PLANET_PATH := "RootMargin/Shell/TableArea/PlanetBoard"
-const CHIP_HEIGHT := 38.0
-const COMPACT_WIDTH := 560.0
-const DETAIL_WIDTH := 400.0
+const CHIP_HEIGHT := 36.0
+const COMPACT_WIDTH := 700.0
+const DETAIL_WIDTH := 408.0
 const DETAIL_HEIGHT := 264.0
 
 var _screen: Control
@@ -135,9 +135,10 @@ func _set_compact_enabled(enabled: bool) -> void:
 		_goal.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 		_goal.max_lines_visible = -1
 		_goal.clip_text = false
-		_goal.add_theme_font_size_override("font_size", 16)
-		_abort.custom_minimum_size = Vector2(100.0, CHIP_HEIGHT)
-		_abort.add_theme_font_size_override("font_size", 14)
+		_goal.add_theme_font_size_override("font_size", 15)
+		_goal.add_theme_color_override("font_color", Color("#e2edf8"))
+		_abort.custom_minimum_size = Vector2(96.0, CHIP_HEIGHT)
+		_abort.add_theme_font_size_override("font_size", 13)
 		_abort.size_flags_horizontal = Control.SIZE_SHRINK_END
 		_hud.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 		_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -185,8 +186,8 @@ func _apply_layout() -> void:
 	var viewport := _screen.get_viewport_rect()
 	var primary := _primary.get_global_rect()
 	var brand := _brand.get_global_rect()
-	var left := maxf(primary.position.x + 220.0, brand.position.x + _brand.get_minimum_size().x + 12.0)
-	var right := minf(viewport.end.x - 12.0, _phase.get_global_rect().position.x - 8.0)
+	var left := maxf(primary.position.x + 184.0, brand.position.x + _brand.get_minimum_size().x + 14.0)
+	var right := minf(viewport.end.x - 12.0, _phase.get_global_rect().position.x - 10.0)
 	var width := minf(COMPACT_WIDTH, maxf(1.0, right - left))
 	var chip_rect := Rect2(Vector2(left, primary.position.y), Vector2(width, CHIP_HEIGHT))
 	_hud.custom_minimum_size = Vector2.ZERO
@@ -199,13 +200,16 @@ func _apply_layout() -> void:
 	_toggle.tooltip_text = "查看本章完整目标；再次点击可收起"
 	_toggle.set_pressed_no_signal(_expanded)
 	var planet := _planet.get_global_rect()
+	# Keep the expanded detail card clear of the Planet Map caption and strictly left
+	# of the centered Goods flow / Overview / Fullscreen toolbar on compact 1280x720 screens.
+	var detail_top_gap: float = 46.0 if planet.size.y >= 240.0 else 32.0
+	var avail_h: float = maxf(120.0, planet.size.y - detail_top_gap - 8.0)
+	var toolbar_left: float = planet.position.x + planet.size.x * 0.5 - 160.0
+	var max_left_of_toolbar: float = maxf(240.0, toolbar_left - (planet.position.x + 12.0) - 10.0)
 	var detail_size := Vector2(
-		minf(DETAIL_WIDTH, maxf(1.0, planet.size.x - 24.0)),
-		minf(DETAIL_HEIGHT, maxf(1.0, planet.size.y - 24.0))
+		minf(DETAIL_WIDTH, minf(max_left_of_toolbar, maxf(1.0, planet.size.x - 24.0))),
+		minf(DETAIL_HEIGHT, avail_h)
 	)
-	# Keep the detail within the planet's existing bounds. A short planet band
-	# needs a smaller top gap so the full native scroll page remains usable.
-	var detail_top_gap: float = minf(48.0, maxf(12.0, planet.size.y - detail_size.y - 12.0))
 	var detail_position := planet.position + Vector2(12.0, detail_top_gap)
 	detail_position.x = clampf(detail_position.x, viewport.position.x + 8.0, maxf(viewport.position.x + 8.0, viewport.end.x - detail_size.x - 8.0))
 	detail_position.y = clampf(detail_position.y, viewport.position.y + 8.0, maxf(viewport.position.y + 8.0, viewport.end.y - detail_size.y - 8.0))
@@ -227,8 +231,11 @@ func _compact_caption() -> String:
 	# limits and progress sentences remain unchanged in the scrollable panel.
 	var lines := _goal.text.split("\n", false)
 	var title := str(lines[0]).strip_edges() if not lines.is_empty() else tr("当前章节")
+	if title.contains("｜") or title.begins_with("Warehouse Practice"):
+		title = tr("错峰仓储 · 策略练习")
+	var chevron := " ▴" if _expanded else " ▾"
 	if not _compact_progress.is_empty():
-		return tr("%s · 查看目标") % title + "\n" + _compact_progress
+		return "%s · %s%s" % [title, _compact_progress, chevron]
 	var progress: Array[String] = []
 	for raw: String in lines:
 		var line := raw.strip_edges()
@@ -242,10 +249,9 @@ func _compact_caption() -> String:
 			short_line = short_line.replace("购牌：已确认 ", "购牌 ").replace(" 张普通设施卡。", "").replace(" 张怪兽卡。", "")
 			short_line = short_line.replace("购入：", "购入 ").replace(" 张 I 阶军队；抽回：", " · 抽回 ").replace(" 张。", "")
 			progress.append(short_line)
-	var caption := tr("%s · 查看目标") % title
-	if progress.is_empty():
-		return caption
-	return caption + "\n" + "  ".join(progress)
+	if not progress.is_empty():
+		return "%s · %s%s" % [title, " · ".join(progress), chevron]
+	return (tr("%s · 查看目标") % title) + chevron
 
 
 func _build_surface() -> void:
@@ -259,27 +265,33 @@ func _build_surface() -> void:
 	_toggle.text = "当前章节 · 查看目标"
 	_toggle.toggle_mode = true
 	_toggle.clip_text = true
+	_toggle.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_toggle.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_toggle.add_theme_font_size_override("font_size", 14)
+	_toggle.add_theme_font_size_override("font_size", 13)
+	_toggle.add_theme_color_override("font_color", Color("#eef4fc"))
+	_toggle.add_theme_color_override("font_hover_color", Color("#fff6dd"))
+	_toggle.add_theme_color_override("font_pressed_color", Color("#f5d68a"))
 	_toggle.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	var chip_style := StyleBoxFlat.new()
-	chip_style.bg_color = Color("#081322")
-	chip_style.border_color = Color("#38bdf8", 0.45)
+	chip_style.bg_color = Color("#0b1626")
+	chip_style.border_color = Color("#c4a258", 0.72)
 	chip_style.set_border_width_all(1)
+	chip_style.border_width_left = 3
 	chip_style.content_margin_left = 10.0
 	chip_style.content_margin_right = 10.0
-	chip_style.content_margin_top = 4.0
-	chip_style.content_margin_bottom = 4.0
+	chip_style.content_margin_top = 3.0
+	chip_style.content_margin_bottom = 3.0
 	chip_style.set_corner_radius_all(6)
 	var chip_hover := chip_style.duplicate() as StyleBoxFlat
-	chip_hover.bg_color = Color("#0f2238")
-	chip_hover.border_color = Color("#38bdf8", 0.80)
+	chip_hover.bg_color = Color("#13263e")
+	chip_hover.border_color = Color("#e6c470", 0.94)
 	var chip_pressed := chip_style.duplicate() as StyleBoxFlat
-	chip_pressed.bg_color = Color("#122a45")
-	chip_pressed.border_color = Color("#7dd3fc", 0.92)
+	chip_pressed.bg_color = Color("#142b47")
+	chip_pressed.border_color = Color("#5fd3f3", 0.96)
 	_toggle.add_theme_stylebox_override("normal", chip_style)
 	_toggle.add_theme_stylebox_override("hover", chip_hover)
 	_toggle.add_theme_stylebox_override("pressed", chip_pressed)
+	_toggle.add_theme_stylebox_override("focus", chip_hover)
 	_toggle.custom_minimum_size.y = CHIP_HEIGHT
 	_toggle.pressed.connect(_on_toggle_pressed)
 	_toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -290,35 +302,60 @@ func _build_surface() -> void:
 	_detail.mouse_filter = Control.MOUSE_FILTER_STOP
 	_detail.clip_contents = true
 	var detail_style := StyleBoxFlat.new()
-	detail_style.bg_color = Color("#071220")
-	detail_style.border_color = Color("#38bdf8", 0.62)
+	detail_style.bg_color = Color("#081322")
+	detail_style.border_color = Color("#c4a258", 0.85)
 	detail_style.set_border_width_all(1)
+	detail_style.border_width_top = 2
 	detail_style.set_content_margin_all(12.0)
 	detail_style.set_corner_radius_all(8)
-	detail_style.shadow_size = 12
-	detail_style.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+	detail_style.shadow_size = 14
+	detail_style.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
 	_detail.add_theme_stylebox_override("panel", detail_style)
 	add_child(_detail)
 	_detail.set_as_top_level(true)
 	_detail_column = VBoxContainer.new()
 	_detail_column.name = "ChapterGoalDetailRows"
-	_detail_column.add_theme_constant_override("separation", 6)
+	_detail_column.add_theme_constant_override("separation", 7)
 	_detail.add_child(_detail_column)
 	var header := HBoxContainer.new()
 	header.name = "ChapterGoalDetailHeader"
 	_detail_column.add_child(header)
 	var title := Label.new()
 	title.text = "章节目标"
-	title.add_theme_font_size_override("font_size", 16)
+	title.add_theme_font_size_override("font_size", 15)
+	title.add_theme_color_override("font_color", Color("#f3d58d"))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 	_close = Button.new()
 	_close.name = "ChapterGoalCloseButton"
 	_close.text = "收起"
-	_close.custom_minimum_size = Vector2(64.0, 28.0)
-	_close.add_theme_font_size_override("font_size", 16)
+	_close.custom_minimum_size = Vector2(68.0, 28.0)
+	_close.add_theme_font_size_override("font_size", 13)
+	_close.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var close_sb := StyleBoxFlat.new()
+	close_sb.bg_color = Color("#0f1f34")
+	close_sb.border_color = Color("#4c647d")
+	close_sb.set_border_width_all(1)
+	close_sb.set_corner_radius_all(5)
+	close_sb.content_margin_left = 10.0
+	close_sb.content_margin_right = 10.0
+	close_sb.content_margin_top = 3.0
+	close_sb.content_margin_bottom = 3.0
+	var close_hover := close_sb.duplicate() as StyleBoxFlat
+	close_hover.bg_color = Color("#18304d")
+	close_hover.border_color = Color("#c4a258")
+	_close.add_theme_stylebox_override("normal", close_sb)
+	_close.add_theme_stylebox_override("hover", close_hover)
+	_close.add_theme_stylebox_override("pressed", close_sb)
+	_close.add_theme_stylebox_override("focus", close_hover)
 	_close.pressed.connect(_on_close_pressed)
 	header.add_child(_close)
+	var divider := HSeparator.new()
+	var div_line := StyleBoxLine.new()
+	div_line.color = Color("#c4a258", 0.28)
+	div_line.thickness = 1
+	divider.add_theme_stylebox_override("separator", div_line)
+	_detail_column.add_child(divider)
 	_scroll = ScrollContainer.new()
 	_scroll.name = "ChapterGoalScroll"
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

@@ -16,29 +16,37 @@ signal action_requested(action_id: String)
 @onready var action_title: Label = %FinalSettlementAfterActionTitle
 @onready var action_grid: GridContainer = %FinalSettlementAfterActionGrid
 
+var _last_board_data: Dictionary = {}
+
 
 func _ready() -> void:
 	_style_shell()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready() and not _last_board_data.is_empty():
+		set_board(_last_board_data)
+
+
 func set_board(data: Dictionary) -> void:
+	_last_board_data = data.duplicate(true)
 	var accent := _dictionary_color(data, "accent", Color("#f5d68a"))
-	tooltip_text = str(data.get("tooltip", "终局复盘板：先看胜者、钱源、地图和关键影响，再打开详细排名或经济总览。"))
+	tooltip_text = str(data.get("tooltip", tr("终局复盘板：先看胜者、钱源、地图和关键影响，再打开详细排名或经济总览。")))
 	var outer_style := _card_style(accent, Color("#071222").lerp(accent, 0.06), 2, 12)
 	outer_style.shadow_color = Color(0.0, 0.02, 0.08, 0.68)
 	outer_style.shadow_size = 18
 	outer_style.shadow_offset = Vector2(0.0, 6.0)
 	add_theme_stylebox_override("panel", outer_style)
-	title_label.text = str(data.get("title", "终局速览｜赛后记分板"))
-	title_label.tooltip_text = str(data.get("title_tooltip", "像桌游电子版的赛后板：先扫最终排名，再决定查经济或再开一桌。"))
+	title_label.text = str(data.get("title", tr("终局速览｜赛后记分板")))
+	title_label.tooltip_text = str(data.get("title_tooltip", tr("像桌游电子版的赛后板：先扫最终排名，再决定查经济或再开一桌。")))
 	kpi_grid.columns = clampi(int(data.get("kpi_columns", 4)), 1, 4)
 	money_grid.columns = clampi(int(data.get("money_columns", 4)), 1, 4)
 	rank_grid.columns = clampi(int(data.get("rank_columns", 4)), 1, 4)
 	action_grid.columns = clampi(int(data.get("action_columns", 3)), 1, 3)
-	money_title.text = str(data.get("money_title", "胜因拆解｜资金来源"))
-	event_title.text = str(data.get("event_title", "公开事件｜牌轨与地图"))
-	rank_title.text = str(data.get("rank_title", "排名轨｜前K区商品产值 → 控区 → 现金并列判定"))
-	action_title.text = str(data.get("action_title", "赛后入口｜查原因或再开一桌"))
+	money_title.text = str(data.get("money_title", tr("胜因拆解｜资金来源")))
+	event_title.text = str(data.get("event_title", tr("公开事件｜牌轨与地图")))
+	rank_title.text = str(data.get("rank_title", tr("排名轨｜前K区商品产值 → 控区 → 现金并列判定")))
+	action_title.text = str(data.get("action_title", tr("赛后入口｜查原因或再开一桌")))
 	_render_chips(data.get("chips", []))
 	_render_kpis(data.get("kpis", []))
 	_render_money_sources(data.get("money_sources", []))
@@ -48,12 +56,15 @@ func set_board(data: Dictionary) -> void:
 
 
 func _style_shell() -> void:
-	title_label.add_theme_font_size_override("font_size", 20)
+	var stack := get_node_or_null("FinalSettlementMargin/FinalSettlementStack") as VBoxContainer
+	if is_instance_valid(stack):
+		stack.add_theme_constant_override("separation", 7)
+	title_label.add_theme_font_size_override("font_size", 19)
 	title_label.add_theme_color_override("font_color", Color("#fef3c7"))
 	chip_rail.add_theme_constant_override("h_separation", 7)
-	chip_rail.add_theme_constant_override("v_separation", 5)
+	chip_rail.add_theme_constant_override("v_separation", 4)
 	kpi_grid.add_theme_constant_override("h_separation", 10)
-	kpi_grid.add_theme_constant_override("v_separation", 10)
+	kpi_grid.add_theme_constant_override("v_separation", 8)
 	money_title.add_theme_font_size_override("font_size", 14)
 	money_title.add_theme_color_override("font_color", Color("#86efac"))
 	rank_title.add_theme_font_size_override("font_size", 14)
@@ -96,7 +107,7 @@ func _render_events(entries_variant: Variant) -> void:
 	_clear_children(event_line_box)
 	var lines := entries_variant as Array if entries_variant is Array else []
 	if lines.is_empty():
-		lines = ["本局没有可复盘的公开事件。"]
+		lines = [tr("本局没有可复盘的公开事件。")]
 	for line_variant in lines:
 		var label := _label("• %s" % str(line_variant), 11, Color("#e2e8f0"))
 		label.name = "FinalSettlementEventLine"
@@ -147,7 +158,7 @@ func _add_kpi(entry: Dictionary) -> void:
 	var accent := _dictionary_color(entry, "accent", Color("#facc15"))
 	var card := PanelContainer.new()
 	card.name = "FinalSettlementKpiCard"
-	card.custom_minimum_size = Vector2(0, 118)
+	card.custom_minimum_size = Vector2(0, 86)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.tooltip_text = str(entry.get("tooltip", entry.get("meta", "")))
 	card.add_theme_stylebox_override("panel", _card_style(accent, Color("#020617").lerp(accent, 0.10), 1, 8))
@@ -177,7 +188,7 @@ func _add_money_source(entry: Dictionary) -> void:
 	var card := PanelContainer.new()
 	card.name = "FinalSettlementMoneySourceCard"
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size = Vector2(0, 132)
+	card.custom_minimum_size = Vector2(0, 96)
 	card.tooltip_text = str(entry.get("tooltip", "资金来源只使用公开/终局结算数据：基础资金、公开角色加成、现金、存活城市、情报结算和累计收支。"))
 	card.add_theme_stylebox_override("panel", _card_style(accent, Color("#020617").lerp(accent, 0.09), 1, 8))
 	money_grid.add_child(card)
@@ -207,7 +218,7 @@ func _add_rank_card(entry: Dictionary, rank_idx: int = 0) -> void:
 	var card := PanelContainer.new()
 	card.name = "FinalSettlementRankCard"
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size = Vector2(0, 128)
+	card.custom_minimum_size = Vector2(0, 102)
 	card.tooltip_text = str(entry.get("tooltip", "终局排名：现金 + 存活城市清算 + 情报现金。"))
 	var st := _card_style(accent, Color("#1a1508").lerp(Color("#091628"), 0.52) if is_winner else Color("#081426").lerp(accent, 0.08), 2 if is_winner else 1, 10)
 	if is_winner:
@@ -245,7 +256,7 @@ func _add_action_card(entry: Dictionary) -> void:
 	var is_primary := act_id.contains("new") or act_id.contains("again") or act_id.contains("rematch") or str(entry.get("title", "")).contains("再开")
 	var btn_accent := Color("#f5d68a") if is_primary else accent
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.custom_minimum_size = Vector2(0, 52)
+	button.custom_minimum_size = Vector2(0, 44)
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.add_theme_font_size_override("font_size", 14 if is_primary else 13)
 	button.add_theme_color_override("font_color", Color("#fef9c3") if is_primary else Color("#f8fafc"))

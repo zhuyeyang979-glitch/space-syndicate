@@ -344,6 +344,7 @@ func _show_result(message: String, status: String) -> void:
 		(_result_buttons["continue"] as Button).text = "继续练习" if (status == "exit_confirmation" or _active_id in [Catalog.THIRD_CHAPTER_ID, Catalog.FOURTH_CHAPTER_ID, Catalog.FIFTH_CHAPTER_ID]) else "继续本局"
 	_result_text.text = message
 	_result_message_scroll.scroll_vertical = 0
+	_apply_result_visual_state(status)
 	_ensure_result_window()
 	_result_window.title = tr("章节反馈")
 	_backdrop.show()
@@ -546,15 +547,16 @@ func _build_ui() -> void:
 	goal_row.add_child(_goal_text)
 	_abort = Button.new()
 	_abort.text = "结束练习"
-	_abort.custom_minimum_size = Vector2(100, 44)
-	_style_chapter_button(_abort, Color("#64748b"), 6)
+	_abort.custom_minimum_size = Vector2(96, 36)
+	_abort.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_chapter_button(_abort, Color("#94a3b8"), 6)
 	_abort.pressed.connect(_ask_exit)
 	goal_row.add_child(_abort)
 	_hud.hide()
 	var backdrop := ColorRect.new()
 	_backdrop = backdrop
 	backdrop.name = "ChapterResultBackdrop"
-	backdrop.color = Color(0.015, 0.025, 0.05, 0.96)
+	backdrop.color = Color(0.015, 0.025, 0.05, 0.90)
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	_layer.add_child(backdrop)
@@ -563,19 +565,10 @@ func _build_ui() -> void:
 	_result.name = "ChapterResult"
 	_result.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_result.custom_minimum_size = Vector2(640, 420)
-	var result_style := StyleBoxFlat.new()
-	result_style.bg_color = Color("#071220")
-	result_style.border_color = Color("#4fd1c5")
-	result_style.set_border_width_all(1)
-	result_style.set_corner_radius_all(10)
-	result_style.content_margin_left = 22.0
-	result_style.content_margin_right = 22.0
-	result_style.content_margin_top = 18.0
-	result_style.content_margin_bottom = 20.0
-	_result.add_theme_stylebox_override("panel", result_style)
+	_result.add_theme_stylebox_override("panel", _build_result_panel_style(Color("#c4a258")))
 	backdrop.add_child(_result)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 18)
+	column.add_theme_constant_override("separation", 12)
 	_result.add_child(column)
 	_result_message_scroll = ScrollContainer.new()
 	_result_message_scroll.name = "ResultMessageScroll"
@@ -587,13 +580,17 @@ func _build_ui() -> void:
 	_result_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_result_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_result_text.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	_result_text.add_theme_font_size_override("font_size", 20)
+	_result_text.add_theme_font_size_override("font_size", 16)
+	_result_text.add_theme_constant_override("line_spacing", 5)
+	_result_text.add_theme_color_override("font_color", Color("#edf4fc"))
 	_result_message_scroll.add_child(_result_text)
 	for action in ["retry", "chapters", "continue"]:
 		var button := Button.new()
 		button.text = {"retry": "重新挑战（返回章节选择）", "chapters": "返回章节选择", "continue": "继续本局"}[action]
-		button.custom_minimum_size.y = 44
-		_style_chapter_button(button, Color("#38bdf8") if action == "continue" else Color("#475569"), 8)
+		button.custom_minimum_size.y = 42
+		button.add_theme_font_size_override("font_size", 15)
+		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		_style_chapter_button(button, Color("#38bdf8") if action == "continue" else Color("#526880"), 8, action == "continue")
 		column.add_child(button)
 		_result_buttons[action] = button
 		button.pressed.connect(_continue if action == "continue" else _fresh_chapters)
@@ -924,18 +921,64 @@ func _chapter_lock_reason(chapter: Dictionary) -> String:
 	return tr("请先完成：%s。") % tr("、").join(titles)
 
 
-func _style_chapter_button(button: Button, accent: Color, radius: int) -> void:
+func _build_result_panel_style(accent: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#081322")
+	style.border_color = accent
+	style.set_border_width_all(1)
+	style.border_width_top = 3
+	style.set_corner_radius_all(10)
+	style.content_margin_left = 24.0
+	style.content_margin_right = 24.0
+	style.content_margin_top = 20.0
+	style.content_margin_bottom = 20.0
+	style.shadow_size = 16
+	style.shadow_color = Color(0.0, 0.0, 0.0, 0.50)
+	return style
+
+
+func _apply_result_visual_state(status: String) -> void:
+	if not is_instance_valid(_result):
+		return
+	var panel_accent := Color("#c4a258")
+	var primary_action := "continue"
+	var primary_accent := Color("#38bdf8")
+	if status == "completed":
+		panel_accent = Color("#52d69a")
+		primary_action = "chapters"
+		primary_accent = Color("#52d69a")
+	elif status == "exit_confirmation":
+		panel_accent = Color("#e6b85c")
+		primary_action = "continue"
+		primary_accent = Color("#38bdf8")
+	elif status == "failed":
+		panel_accent = Color("#f07178")
+		primary_action = "retry"
+		primary_accent = Color("#e6b85c")
+	_result.add_theme_stylebox_override("panel", _build_result_panel_style(panel_accent))
+	for action: String in ["retry", "chapters", "continue"]:
+		var btn := _result_buttons.get(action) as Button
+		if not is_instance_valid(btn):
+			continue
+		var is_primary: bool = (action == primary_action)
+		var btn_accent: Color = primary_accent if is_primary else (Color("#38bdf8") if action == "continue" else Color("#526880"))
+		_style_chapter_button(btn, btn_accent, 8, is_primary)
+
+
+func _style_chapter_button(button: Button, accent: Color, radius: int, is_primary: bool = false) -> void:
 	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color("#0d1829")
+	normal.bg_color = accent.darkened(0.70) if is_primary else Color("#0d1829")
 	normal.border_color = accent
 	normal.set_border_width_all(1)
+	if is_primary:
+		normal.border_width_left = 3
 	normal.set_corner_radius_all(radius)
 	normal.content_margin_left = 14.0
 	normal.content_margin_right = 14.0
 	normal.content_margin_top = 6.0
 	normal.content_margin_bottom = 6.0
 	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color = Color("#152740")
+	hover.bg_color = accent.darkened(0.56) if is_primary else Color("#152740")
 	hover.border_color = accent.lightened(0.25)
 	var pressed := normal.duplicate() as StyleBoxFlat
 	pressed.bg_color = Color("#091220")
@@ -943,3 +986,5 @@ func _style_chapter_button(button: Button, accent: Color, radius: int) -> void:
 	button.add_theme_stylebox_override("hover", hover)
 	button.add_theme_stylebox_override("pressed", pressed)
 	button.add_theme_stylebox_override("focus", hover)
+	button.add_theme_color_override("font_color", Color("#f8fafc") if is_primary else Color("#dbe7f3"))
+	button.add_theme_color_override("font_hover_color", Color("#ffffff"))

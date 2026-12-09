@@ -6934,3 +6934,27 @@ msgstr "Queue multiple cards per batch, hover Action Queue rows to ping their gl
 
 msgid "全部排完后点一次「锁定并结算」同步执行。"
 msgstr "Click Lock & Resolve once when ready to execute your entire batch together."
+
+msgid "终局速览｜赛后记分板"
+msgstr "Final Settlement · Post-Match Scoreboard"
+
+msgid "终局复盘板：先看胜者、钱源、地图和关键影响，再打开详细排名或经济总览。"
+msgstr "Post-match scoreboard: review winner, cash sources, key events, and rankings."
+
+msgid "像桌游电子版的赛后板：先扫最终排名，再决定查经济或再开一桌。"
+msgstr "Tabletop post-match board: scan final rankings, inspect economics, or start a new table."
+
+msgid "胜因拆解｜资金来源"
+msgstr "Victory Breakdown · Cash Sources"
+
+msgid "公开事件｜牌轨与地图"
+msgstr "Public Events · Supply & Globe"
+
+msgid "排名轨｜前K区商品产值 → 控区 → 现金并列判定"
+msgstr "Rankings · Top-K Commodity GDP → Regions → Cash Tiebreak"
+
+msgid "赛后入口｜查原因或再开一桌"
+msgstr "Post-Match Actions"
+
+msgid "本局没有可复盘的公开事件。"
+msgstr "No public events recorded for this match."
