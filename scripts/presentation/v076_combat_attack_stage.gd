@@ -9,7 +9,14 @@ class_name V076CombatAttackStage
 ## retains receipt/queue ownership.
 
 signal embedded_wheel(event: InputEventMouseButton, origin: Window)
+signal impact_sound_requested(event_id: String, archetype: String)
 
+const BESPOKE_IMPACT_ARCHETYPES := [
+	"trample_slam", "spore_miasma_surge", "aerial_dive_beam", "armored_shield_ram",
+	"blade_dash_cross", "prism_rift_cleave", "mirror_phase_refract",
+	"solar_corona_flare", "oasis_nanite_bloom",
+	"orbital_railgun_salvo", "fighter_strafe_run", "torpedo_spread_breach",
+]
 const ART_ZOOM_STEP := 0.20
 const ART_ZOOM_MIN := 0.60
 const ART_ZOOM_MAX := 2.00
@@ -146,6 +153,8 @@ var _phase_samples: Array[Dictionary] = []
 var _hp_transition: Dictionary = {}
 var _public_monsters_by_id: Dictionary = {}
 var _cached_backdrop_style: StyleBoxFlat
+var _audio_host_ref: WeakRef = null
+var _last_impact_audio_event_id := ""
 
 
 func _ready() -> void:
@@ -1242,6 +1251,8 @@ func presentation_snapshot() -> Dictionary:
 		"visual_motion_mode": "combatant_cast_beam_hit_state",
 		"choreography_archetype": _choreography_archetype,
 		"animation_player_clip": _active_clip_name,
+		"bespoke_impact_shockwave": _choreography_archetype in BESPOKE_IMPACT_ARCHETYPES,
+		"impact_audio_event_id": _last_impact_audio_event_id,
 		"source_monster_family": _family_id(_source_facts),
 		"duration_ms": _duration_ms,
 		"presentation_only": true,
@@ -1595,6 +1606,7 @@ func _show_impact() -> void:
 	_set_impact(1.0)
 	_set_flash(0.22 if _reduced_motion else 0.56)
 	_trigger_impact_particles()
+	_emit_impact_audio_cue()
 	var impact_caption := "命中"
 	if _is_fizzle:
 		impact_caption = "目标失效"
@@ -2291,6 +2303,70 @@ func _draw_impact_shockwave(hit_point: Vector2, strength: float) -> void:
 				hex.append(hit_point + Vector2(cos(ang), sin(ang)) * r)
 			_effects.draw_polyline(hex, col, 2.6, true)
 			_effects.draw_circle(hit_point, 4.0 + strength * 5.0, hot)
+		"spore_miasma_surge":
+			# Expanding bioluminescent emerald spore cloud + 6 organic pods.
+			var r := 14.0 + spread * 30.0
+			_effects.draw_arc(hit_point, r, 0.0, TAU, 28, Color("#52d69a", strength * 0.85), 3.0, true)
+			_effects.draw_arc(hit_point, r * 0.62, 0.0, TAU, 22, Color("#a7f3d0", strength * 0.72), 1.8, true)
+			for i in range(6):
+				var ang := float(i) * TAU / 6.0 + spread * 0.65
+				var pod := hit_point + Vector2(cos(ang), sin(ang)) * (r * 0.88)
+				_effects.draw_circle(pod, 3.2 + strength * 3.0, Color("#6ee7b7", strength * 0.90))
+		"solar_corona_flare":
+			# Blazing dual-ring solar corona flare + 8 golden-orange sun-spikes.
+			var r := 16.0 + spread * 32.0
+			_effects.draw_arc(hit_point, r, 0.0, TAU, 32, Color("#fb923c", strength * 0.90), 3.6, true)
+			_effects.draw_arc(hit_point, r * 0.68, 0.0, TAU, 28, Color("#fde047", strength * 0.92), 2.2, true)
+			for i in range(8):
+				var ang := float(i) * TAU / 8.0 + 0.18
+				var dir := Vector2(cos(ang), sin(ang))
+				var outer_len := r + (14.0 if i % 2 == 0 else 7.0)
+				_effects.draw_line(hit_point + dir * (r * 0.45), hit_point + dir * outer_len, hot, 2.4 if i % 2 == 0 else 1.6, true)
+			_effects.draw_circle(hit_point, 5.5 + strength * 5.0, Color("#fffbeb", strength * 0.92))
+		"oasis_nanite_bloom":
+			# Emerald-gold 6-petal crystalline nanite mandala bloom.
+			var r := 15.0 + spread * 26.0
+			_effects.draw_arc(hit_point, r, 0.0, TAU, 28, Color("#34d399", strength * 0.84), 2.4, true)
+			_effects.draw_arc(hit_point, r * 0.58, 0.0, TAU, 24, Color("#f5d68a", strength * 0.82), 2.0, true)
+			for i in range(6):
+				var ang := float(i) * TAU / 6.0
+				var dir := Vector2(cos(ang), sin(ang))
+				var p := hit_point + dir * (r * 0.78)
+				var perp := Vector2(-dir.y, dir.x) * 4.5
+				var petal := PackedVector2Array([hit_point + dir * (r * 0.35), p + perp, hit_point + dir * (r + 7.0), p - perp, hit_point + dir * (r * 0.35)])
+				_effects.draw_polyline(petal, Color("#a7f3d0", strength * 0.88), 1.8, true)
+		"orbital_railgun_salvo":
+			# Hypersonic cyan-white railgun directional exit cone + Mach shock-diamond rings.
+			var r := 14.0 + spread * 30.0
+			_effects.draw_line(hit_point + Vector2(-12.0, 0.0), hit_point + Vector2(r + 18.0, -14.0), Color("#38bdf8", strength * 0.84), 2.8, true)
+			_effects.draw_line(hit_point + Vector2(-12.0, 0.0), hit_point + Vector2(r + 18.0, 14.0), Color("#38bdf8", strength * 0.84), 2.8, true)
+			_effects.draw_line(hit_point + Vector2(-10.0, 0.0), hit_point + Vector2(r + 22.0, 0.0), Color("#f0f9ff", strength * 0.96), 3.6, true)
+			for k in range(3):
+				var rx := hit_point.x - 4.0 + float(k) * (9.0 + spread * 7.0)
+				var rh := 11.0 + float(k) * 5.0
+				_effects.draw_line(Vector2(rx, hit_point.y - rh), Vector2(rx, hit_point.y + rh), Color("#bae6fd", strength * (0.90 - float(k) * 0.22)), 2.2, true)
+		"fighter_strafe_run":
+			# Staggered twin-burst amber autocannon blasts + directional crosshairs.
+			var offsets: Array[Vector2] = [Vector2(-10.0, -9.0), Vector2(10.0, 7.0)]
+			for idx_b in range(offsets.size()):
+				var center := hit_point + offsets[idx_b]
+				var r := 10.0 + spread * (20.0 + float(idx_b) * 5.0)
+				_effects.draw_arc(center, r, 0.0, TAU, 22, Color("#fbbf24", strength * 0.88), 2.6, true)
+				_effects.draw_line(center + Vector2(-r - 5.0, 0.0), center + Vector2(r + 5.0, 0.0), hot, 2.0, true)
+				_effects.draw_line(center + Vector2(0.0, -r - 5.0), center + Vector2(0.0, r + 5.0), hot, 2.0, true)
+		"torpedo_spread_breach":
+			# Upward aqua-white hydro-geyser breach column + concentric water ripple ellipses.
+			var geyser_h := 22.0 + spread * 36.0
+			_effects.draw_line(hit_point + Vector2(0.0, 8.0), hit_point + Vector2(0.0, -geyser_h), Color("#2dd4bf", strength * 0.72), 11.0, true)
+			_effects.draw_line(hit_point + Vector2(0.0, 6.0), hit_point + Vector2(0.0, -geyser_h * 0.92), Color("#f0fdfa", strength * 0.94), 3.4, true)
+			for ring_i in range(2):
+				var rx := 16.0 + spread * 34.0 + float(ring_i) * 10.0
+				var ry := 5.0 + spread * 10.0 + float(ring_i) * 3.0
+				var ell := PackedVector2Array()
+				for i in range(25):
+					var a := TAU * float(i) / 24.0
+					ell.append(hit_point + Vector2(cos(a) * rx, 6.0 + sin(a) * ry))
+				_effects.draw_polyline(ell, Color("#5eead4", strength * (0.85 - float(ring_i) * 0.28)), 2.2, true)
 		_:
 			var radius := 14.0 + spread * 28.0
 			_effects.draw_arc(hit_point, radius, 0.0, TAU, 32, col, 3.0, true)
@@ -2301,6 +2377,43 @@ func _draw_impact_shockwave(hit_point: Vector2, strength: float) -> void:
 					hit_point + direction * (radius + 11.0),
 					hot, 2.0, true
 				)
+
+
+func _resolve_impact_audio_event_id() -> String:
+	if _is_fizzle or _is_non_attack:
+		return ""
+	if _is_support:
+		return "asset.refresh"
+	if _no_damage:
+		return ""
+	if _choreography_archetype in [
+		"orbital_railgun_salvo", "fighter_strafe_run", "torpedo_spread_breach", "artillery_salvo"
+	]:
+		return "military.action"
+	return "monster.attack"
+
+
+func _emit_impact_audio_cue() -> void:
+	var event_id := _resolve_impact_audio_event_id()
+	_last_impact_audio_event_id = event_id
+	if event_id.is_empty():
+		return
+	impact_sound_requested.emit(event_id, _choreography_archetype)
+	if not is_inside_tree():
+		return
+	var host: Node = _audio_host_ref.get_ref() as Node if _audio_host_ref != null else null
+	if not is_instance_valid(host):
+		var tree := get_tree()
+		if tree != null and tree.root != null:
+			host = tree.root.find_child("CommercialAudioPresentationHost", true, false)
+			if is_instance_valid(host):
+				_audio_host_ref = weakref(host)
+	if is_instance_valid(host) and host.has_method("emit_presentation_event"):
+		host.call("emit_presentation_event", event_id, {
+			"source": "combat_attack_stage",
+			"archetype": _choreography_archetype,
+			"receipt_id": _receipt_id,
+		})
 
 
 func _notification(what: int) -> void:
