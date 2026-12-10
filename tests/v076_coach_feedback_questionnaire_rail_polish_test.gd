@@ -32,6 +32,33 @@ func _drain(flow: Node) -> void:
 		await process_frame
 
 
+func _check_late_queue_placement(screen: Control, callout: Control) -> void:
+	_expect(is_instance_valid(callout) and callout.is_visible_in_tree(), "First-game guide is visible for the late queue placement check")
+	if not is_instance_valid(callout) or not callout.is_visible_in_tree():
+		return
+	var coach := screen.get_node("V073PlaytestCoachMarks")
+	var anchors: Dictionary = coach.get("_anchors")
+	var previous: Variant = anchors.get("queue_rail")
+	# Reproduce the layout order from a cold resume without changing match state.
+	var late_rail := Control.new()
+	late_rail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(late_rail)
+	late_rail.size = callout.size
+	late_rail.position = callout.global_position
+	anchors["queue_rail"] = late_rail
+	for _frame in range(5):
+		await process_frame
+	_expect(not callout.get_global_rect().intersects(late_rail.get_global_rect()), "Late queue appearance clears the guide from its controls")
+	var track := anchors.get("track") as Control
+	_expect(is_instance_valid(track) and track.is_visible_in_tree() and not callout.get_global_rect().intersects(track.get_global_rect()), "Guide leaves the visible supply track available while clearing the action queue")
+	var settled := int(coach.call("debug_snapshot").position_recompute_count)
+	for _frame in range(8):
+		await process_frame
+	_expect(int(coach.call("debug_snapshot").position_recompute_count) == settled, "Stationary queue does not continually reposition the guide")
+	anchors["queue_rail"] = previous
+	late_rail.queue_free()
+
+
 func _run() -> void:
 	var table: Node = MainScene.instantiate()
 	root.add_child(table)
@@ -61,6 +88,7 @@ func _run() -> void:
 	# 1. Coach Marks card and buttons use styled StyleBoxFlat
 	var coach_callout := screen.find_child("CoachCallout", true, false) as PanelContainer
 	_expect(coach_callout != null and coach_callout.get_theme_stylebox("panel") is StyleBoxFlat, "CoachCallout styled with StyleBoxFlat")
+	await _check_late_queue_placement(screen, coach_callout)
 	for cname: String in ["CoachSkipAll", "CoachClose", "CoachNext"]:
 		var cb := screen.find_child(cname, true, false) as Button
 		_expect(cb != null and cb.get_theme_stylebox("normal") is StyleBoxFlat, "Coach button styled: " + cname)

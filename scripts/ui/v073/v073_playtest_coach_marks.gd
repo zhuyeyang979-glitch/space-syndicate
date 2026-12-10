@@ -50,6 +50,8 @@ var _target_occlusion_count := 0
 var _primary_input_block_count := 0
 var _map_center_occlusion_count := 0
 var _placement_signature := ""
+var _last_queue_rect := Rect2()
+var _last_track_rect := Rect2()
 var _last_viewport_size := Vector2.ZERO
 var _last_callout_position := Vector2.ZERO
 var _position_recompute_count := 0
@@ -245,6 +247,17 @@ func _process(_delta: float) -> void:
 	)
 	if not safe_rect.encloses(current_rect):
 		_position_callout("safe_zone")
+		return
+	# The planning queue can appear or finish sizing after a saved guide opens.
+	var rail := _anchors.get("queue_rail") as Control
+	var rail_rect := rail.get_global_rect() if is_instance_valid(rail) and rail.is_visible_in_tree() else Rect2()
+	var track := _anchors.get("track") as Control
+	var track_rect := track.get_global_rect() if is_instance_valid(track) and track.is_visible_in_tree() else Rect2()
+	if rail_rect != _last_queue_rect or track_rect != _last_track_rect:
+		_last_queue_rect = rail_rect
+		_last_track_rect = track_rect
+		if (rail_rect.has_area() and current_rect.intersects(rail_rect)) or (track_rect.has_area() and current_rect.intersects(track_rect)):
+			_position_callout("rail_layout")
 
 
 func _input(event: InputEvent) -> void:
@@ -556,7 +569,7 @@ func _placement_score(candidate: Rect2, anchor_rect: Rect2) -> float:
 	for key in ["track", "hand", "lock", "roster", "queue_rail"]:
 		var control := _anchors.get(key) as Control
 		if control != null and is_instance_valid(control) and control.visible and control != _anchors.get(str((MARKS[_index] as Dictionary).get("anchor", ""))):
-			var weight := 1400.0 if key == "queue_rail" else (320.0 if key == "roster" else (1200.0 if key == "target_panel" else 4.0))
+			var weight := 1400.0 if key in ["track", "queue_rail"] else (320.0 if key == "roster" else 4.0)
 			score += _intersection_area(candidate, control.get_global_rect()) * weight
 	return score
 
