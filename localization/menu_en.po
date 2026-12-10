@@ -7132,3 +7132,15 @@ msgstr "4 players · Fixed map and deal"
 msgctxt "start_scenario"
 msgid "为同产业的工厂和市场各安装一张相同商品。工厂生产，市场收货，交付成交后获得收入。"
 msgstr "Install a copy of the same good in a matching factory and market. The factory supplies the market. You earn cash when the goods arrive."
+
+msgctxt "supply_match"
+msgid "你的起手牌有同产业的工厂和市场。"
+msgstr "Your opening hand has a matching factory and market."
+
+msgctxt "supply_match"
+msgid "你的起手牌有同产业的工厂。"
+msgstr "Your opening hand has a matching factory."
+
+msgctxt "supply_match"
+msgid "你的起手牌有同产业的市场。"
+msgstr "Your opening hand has a matching market."

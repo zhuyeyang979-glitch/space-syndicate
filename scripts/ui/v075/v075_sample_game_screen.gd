@@ -8779,6 +8779,9 @@ func _planet_first_supply_detail_data(locator: Dictionary) -> Dictionary:
 			var quote := _standard_goods_quote_text(str(catalog.name), str(item.get("commodity_id", item.get("card_definition_id", ""))))
 			if not quote.is_empty():
 				use += "\n" + quote
+			var match_text := _opening_goods_match_text(_opening_starter_builds().get(item.get("primary_color", ""), {}))
+			if not match_text.is_empty():
+				use += "\n" + match_text
 			effect = tr("同产业工厂生产该商品，市场产生需求。交货成交后卖方才收款。", &"standard_install") + "\n" + effect
 		return {"name": tr(str(catalog.name), &"deck_zones"), "type": tr("商品牌", &"owned_goods"), "rank": "I",
 			"route": color, "cost": tr("免费领取", &"supply_inspection"), "use_case": use,
@@ -9353,19 +9356,32 @@ func _sync_empty_goods_link(needed: bool) -> void:
 func _focus_goods_in_supply() -> void:
 	if not _table_keyboard_shortcuts_allowed() or _v076_screen_steps_blocks_input():
 		return
+	var builds := _opening_starter_builds()
+	var best: V074TrackCardButton
+	var best_roles := {}
 	for child in _track_rail.get_children():
 		var offer := child as V074TrackCardButton
 		if not is_instance_valid(offer) or offer.is_queued_for_deletion() or not offer.is_visible_in_tree() or offer.focus_mode != Control.FOCUS_ALL:
 			continue
 		var visible_offer := offer.payload()
-		if visible_offer.get("card_kind") != "commodity_card" or visible_offer.get("claimable") != true:
+		if visible_offer.get("card_kind") != "commodity_card" or visible_offer.get("claimable") != true or visible_offer.get("card_face_mode", "face") != "face" \
+				or visible_offer.get("anonymous") == true or not str(visible_offer.get("anonymous_action_id", "")).is_empty():
 			continue
-		offer.grab_focus()
-		var scroll := _track_rail.get_parent() as ScrollContainer
-		if is_instance_valid(scroll):
-			scroll.ensure_control_visible(offer)
+		var roles: Dictionary = builds.get(visible_offer.get("primary_color", ""), {})
+		if best == null or roles.size() > best_roles.size():
+			best = offer
+			best_roles = roles
+			if best_roles.size() == 2 or builds.is_empty():
+				break
+	if best == null:
+		_show_toast(tr("当前补给轨没有可领取的商品。", &"owned_goods"), false)
 		return
-	_show_toast(tr("当前补给轨没有可领取的商品。", &"owned_goods"), false)
+	best.grab_focus()
+	var scroll := $RootMargin/Shell/TrackPanel/TrackMargin/TrackRows/TrackScroll as ScrollContainer
+	if scroll.is_ancestor_of(best):
+		scroll.ensure_control_visible(best)
+	if not best_roles.is_empty():
+		_action_status.text = _opening_goods_match_text(best_roles)
 
 
 func _render_commodity_inventory(facts: Dictionary) -> void:
@@ -11051,28 +11067,45 @@ func _sync_commodity_install_rows(card_id: String) -> void:
 		_sync_commodity_install_row(index, mode, options, previous)
 
 
-func _matching_goods_starter(mode: String) -> String:
-	if _chapter_table or not _standard_goods_placement_visible() or _current_action_mode != "commodity_info":
-		return ""
-	var goods_id := str(_selected_commodity_item.get("instance_id", ""))
-	var role := "factory" if mode == "production" else "market"
-	# The standard projection provides legal installs, but no per-card reason codes.
-	# Offer this first-build shortcut only before the player queues their opening action.
-	if _v075_snapshot.get("phase") != "submission" or _v075_snapshot.get("submission_locked") == true \
-			or int(_v075_snapshot.get("batch_number", 0)) != 1 or _own_queued_action_count() != 0 \
-			or goods_id.is_empty() or _selected_commodity_item.get("locked") == true:
-		return ""
-	var color := str(_selected_commodity_item.get("primary_color", ""))
-	var facts: Dictionary = _v075_snapshot.get("personal_dbg", {}).get("facts", {})
-	for card: Dictionary in facts.get("hand", []):
+func _opening_starter_builds() -> Dictionary:
+	if _chapter_table or not _standard_goods_placement_visible() or _v075_snapshot.get("phase") != "submission" or _v075_snapshot.get("submission_locked") == true \
+			or int(_v075_snapshot.get("batch_number", 0)) != 1 or _own_queued_action_count() != 0:
+		return {}
+	var buildable := {}
+	for option: Dictionary in _v075_snapshot.get("legal_actions", []):
+		if option.get("facility_action_mode") == "BUILD_NEW":
+			buildable[option.get("card_instance_id")] = true
+	var by_industry := {}
+	var personal: Dictionary = _v075_snapshot.get("personal_dbg", {})
+	for card: Dictionary in personal.get("facts", {}).get("hand", []):
 		var id := str(card.get("instance_id", ""))
-		if id.is_empty() or _pending_public_card_instance_ids.has(id) or card.get("primary_color") != color or card.get("card_type") != role \
+		var role := str(card.get("card_type", ""))
+		var industry := str(card.get("primary_color", ""))
+		if id.is_empty() or not buildable.has(id) or _pending_public_card_instance_ids.has(id) or role not in ["factory", "market"] or industry.is_empty() \
 				or card.get("primary_asset_cost") != 0 or not str(card.get("definition_id", "")).begins_with("starter.facility."):
 			continue
-		for option: Dictionary in _v075_snapshot.get("legal_actions", []):
-			if option.get("card_instance_id") == id and option.get("facility_action_mode") == "BUILD_NEW":
-				return id
+		if not by_industry.has(industry):
+			by_industry[industry] = {}
+		if not by_industry[industry].has(role):
+			by_industry[industry][role] = id
+	return by_industry
+
+
+func _opening_goods_match_text(roles: Dictionary) -> String:
+	if roles.has("factory") and roles.has("market"):
+		return tr("你的起手牌有同产业的工厂和市场。", &"supply_match")
+	if roles.has("factory"):
+		return tr("你的起手牌有同产业的工厂。", &"supply_match")
+	if roles.has("market"):
+		return tr("你的起手牌有同产业的市场。", &"supply_match")
 	return ""
+
+
+func _matching_goods_starter(mode: String) -> String:
+	if _current_action_mode != "commodity_info" or str(_selected_commodity_item.get("instance_id", "")).is_empty() or _selected_commodity_item.get("locked") == true:
+		return ""
+	var roles: Dictionary = _opening_starter_builds().get(_selected_commodity_item.get("primary_color", ""), {})
+	return str(roles.get("factory" if mode == "production" else "market", ""))
 
 
 func _browse_goods_starter(button: Button, mode: String) -> void:

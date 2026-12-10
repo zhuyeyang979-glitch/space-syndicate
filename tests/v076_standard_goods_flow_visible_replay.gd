@@ -104,7 +104,47 @@ func _start_four_seat_trade(composition: Node) -> Dictionary:
 		await process_frame
 	composition.disconnect("receipt_ready", on_receipt)
 	_expect(starts.size() == 1, "the ordinary Start button submits this opening exactly once")
+	if starts.size() == 1:
+		await _check_opening_goods_browser(screen, composition)
 	return starts[0] if starts.size() == 1 else {}
+
+
+func _check_opening_goods_browser(screen: Control, flow: Node) -> void:
+	var before: Dictionary = flow.call("local_snapshot")
+	var zh := OS.get_cmdline_user_args().has("--goods-filter-zh")
+	var both := "你的起手牌有同产业的工厂和市场。" if zh else "Your opening hand has a matching factory and market."
+	var partial := "你的起手牌有同产业的市场。" if zh else "Your opening hand has a matching market."
+	var explanations := {}
+	for row: Dictionary in before.unified_track.viewer_private_facts.own_segment_items:
+		if row.get("claimable") == true and row.get("card_kind") == "commodity_card":
+			var detail: Dictionary = screen.call("_planet_first_supply_detail_data", {"instance_id":row.instance_id})
+			explanations[row.card_definition_id] = str(detail.get("use_case", ""))
+	_expect(str(explanations.get("commodity.ring_crystal_battery.rank_1", "")).contains(partial), "the visible battery describes only the market in this deal")
+	_expect(str(explanations.get("commodity.dream_fragrance.rank_1", "")).contains(both), "the visible fragrance describes both starter roles in this deal")
+	var tab := screen.get_node("%CommodityHandTabButton") as Button
+	tab.pressed.emit()
+	await process_frame
+	var link := screen.find_child("BrowseSupplyGoods", true, false) as Button
+	_expect(is_instance_valid(link) and link.is_visible_in_tree(), "the empty inventory offers supply browsing")
+	if is_instance_valid(link):
+		link.grab_focus()
+		link.pressed.emit()
+		for frame in 3:
+			await process_frame
+		var focus := root.gui_get_focus_owner() as V074TrackCardButton
+		_expect(focus != null and focus.payload().get("card_definition_id") == "commodity.dream_fragrance.rank_1", "the inventory finds the first good matching both roles ahead of a one-role offer")
+		if focus != null:
+			var viewport := focus.find_parent("TrackScroll") as ScrollContainer
+			var viewport_bounds := viewport.get_global_rect() if viewport != null else Rect2()
+			_expect(viewport_bounds.encloses(focus.get_global_rect()), "the chosen card scrolls fully into view: %s inside %s" % [focus.get_global_rect(), viewport_bounds])
+		var status := screen.get("_action_status") as Label
+		_expect(status.text == both, "the table explains why it focused this card")
+		var after: Dictionary = flow.call("local_snapshot")
+		for field in ["unified_track","personal_dbg","v076_own_track_purchase_quotes","legal_actions"]:
+			_expect(after[field] == before[field], "browsing preserves " + field)
+		await _capture("first-trade-supply-match")
+	(screen.get_node("%GeneralHandTabButton") as Button).pressed.emit()
+	await process_frame
 
 
 func _check_install_order(flow: Node) -> void:
@@ -212,14 +252,18 @@ func _check_install_order(flow: Node) -> void:
 		var original: Dictionary = (screen.get("_pending_confirm_binding") as Dictionary).duplicate(true)
 		(screen.get("_current_action_cancel_button") as Button).pressed.emit()
 		screen.call("_handle_region_selection", "region.000", "planet_map")
-		_expect(choices.get_child_count() == 0, "a region without an owned compatible facility offers no installation")
+		var reports_only := choices.get_node_or_null("DistrictDeliveries") as MenuButton
+		_expect(reports_only != null and choices.get_children() == [reports_only], "a region without an owned compatible facility only offers public delivery reports")
 		screen.call("_select_region_install", original)
 		_expect((screen.get("_pending_confirm_binding") as Dictionary).is_empty(), "a previous region cannot select an install in this inspector")
 		screen.call("_handle_region_selection", str(original.target_region_id), "planet_map")
-		if choices.get_child_count() != 1:
-			_expect(false, "one authorized local goods choice in " + str(target[1]))
+		var install_choices := choices.get_children()
+		var reports := choices.get_node_or_null("DistrictDeliveries") as MenuButton
+		install_choices.erase(reports)
+		if reports == null or install_choices.size() != 1 or not install_choices[0].has_meta("region_goods_option"):
+			_expect(false, "one authorized local goods choice beside public reports in " + str(target[1]))
 			return
-		var local := choices.get_child(0) as Button
+		var local := install_choices[0] as Button
 		var caption_pattern := ("在工厂生产 %s" if chinese else "Produce %s here") if target[0] == "production" else ("为市场配置 %s" if chinese else "Set up demand for %s")
 		_expect(local.is_visible_in_tree() and local.text == caption_pattern % product, "district directly identifies the eligible goods and purpose: " + local.text)
 		await process_frame
