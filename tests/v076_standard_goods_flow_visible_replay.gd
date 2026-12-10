@@ -90,6 +90,7 @@ func _check_install_order(flow: Node) -> void:
 	var public_seats := {}
 	for seat: Dictionary in snap.roster:
 		public_seats[seat.player_id] = seat
+	await _check_public_map_owners(screen, flow, public_seats, actor, chinese)
 	var owners_seen := {}
 	for index in 16:
 		var region_id := "region.%03d" % index
@@ -199,6 +200,51 @@ func _check_install_order(flow: Node) -> void:
 		_expect(status.tr(status.text) == expected_feedback, "withdrawal explains which inventory retained the goods in the selected language")
 		var withdrawn: Dictionary = flow.call("local_snapshot")
 		_expect(withdrawn.queued_actions.is_empty() and withdrawn.personal_dbg.facts.commodity_inventory == inventory, "withdrawal leaves the same asset available for a different destination")
+
+
+func _check_public_map_owners(screen: Node, flow: Node, seats: Dictionary, actor: String, chinese: bool) -> void:
+	var board := screen.get("_planet_board") as SpaceSyndicatePlanetBoard
+	for fullscreen in [false, true]:
+		if fullscreen:
+			board.open_fullscreen_map()
+		for frame in 4:
+			await process_frame
+		var view := board.fullscreen_map_view if fullscreen else board.get_embedded_map_view()
+		var kinds_seen := {}
+		for marker: Node in view.get("_sceneized_city_marker_nodes"):
+			var state: Dictionary = marker.call("debug_snapshot")
+			var dto: Dictionary = flow.call("region_popup", str(state.get("region_id", "")))
+			for facility: Dictionary in dto.get("public_facilities", []):
+				if facility.slot_id != state.get("slot_id") or facility.facility_id != state.get("facility_id"):
+					continue
+				var owner_id := str(facility.owner_public_id)
+				var seat: Dictionary = seats.get(owner_id, {})
+				if seat.is_empty():
+					continue
+				var local_owner := owner_id == actor
+				var name_text := ("你" if chinese else "You") if local_owner else str(seat.display_name)
+				var identity := "P%d %s" % [int(seat.public_order_index) + 1, name_text]
+				_expect(state.owner_visual_mode == "public_owned" and state.owner_public_id == owner_id and str(state.tooltip_text).contains(identity), "rendered globe badge and hover identify " + identity + " in fullscreen=" + str(fullscreen))
+				if kinds_seen.is_empty() and not fullscreen:
+					var fixture := preload("res://scenes/ui/map/PlanetCityMarker.tscn").instantiate() as SpaceSyndicatePlanetCityMarker
+					view.add_child(fixture)
+					fixture.hide()
+					var configuration := {"slot_id": state.slot_id, "facility_id": state.facility_id, "region_id": state.region_id, "facility_type": state.shape_kind, "marker_id": state.slot_id, "owner_public_id": owner_id}
+					for flag in ["anonymous", "owner_hidden"]:
+						var redacted := configuration.duplicate()
+						redacted[flag] = true
+						fixture.configure(redacted)
+						fixture.refresh_public_owner_visuals()
+						var hidden := fixture.debug_snapshot()
+						_expect(hidden.owner_anonymous and str(hidden.owner_public_id).is_empty() and not str(hidden.tooltip_text).contains(identity), "fixture: an explicit redaction survives a roster update: " + flag)
+					configuration.erase("owner_public_id")
+					configuration.facility_id = "unmatched.fixture"
+					fixture.configure(configuration)
+					_expect(fixture.debug_snapshot().owner_anonymous, "fixture: a previous facility in the same slot cannot borrow its replacement's identity")
+					fixture.queue_free()
+				kinds_seen[local_owner] = true
+		_expect(kinds_seen.size() == 2, "both local and opposing completed buildings reached the map in fullscreen=" + str(fullscreen))
+	board.close_fullscreen_map()
 
 
 func _inspect_live_sale(public_row: Dictionary) -> void:

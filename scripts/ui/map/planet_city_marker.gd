@@ -36,6 +36,9 @@ var _damage_points := 0
 var _last_tag_text := "C"
 var _last_level := 1
 var _last_products_raw: Array = []
+var _configured_public_owner := ""
+var _configured_owner_withheld := false
+var _public_marker_index := -1
 var _owner_public_id := ""
 var _owner_anonymous := true
 var _owner_visual: Dictionary = {}
@@ -97,32 +100,48 @@ func _localized_product_token(raw_token: String) -> String:
 	return tr(raw_token)
 
 
-func _resolve_public_owner_from_map(data: Dictionary) -> void:
-	var owner_id := str(data.get("owner_public_id", "")).strip_edges()
-	var anon_flag := bool(data.get("anonymous", false))
-	var hidden_flag := bool(data.get("owner_hidden", false))
-	var roster_map: Dictionary = {}
-	var map_view := _parent_map_view()
-	if map_view != null:
-		var map_roster_v: Variant = map_view.get_meta("v076_public_owner_visuals", {})
-		if map_roster_v is Dictionary:
-			roster_map = map_roster_v as Dictionary
-		if owner_id.is_empty() and not anon_flag and not hidden_flag:
-			var markers_v: Variant = map_view.get("city_markers")
-			if markers_v is Array:
-				for m_v in markers_v as Array:
-					if not (m_v is Dictionary):
-						continue
-					var m := m_v as Dictionary
-					var candidate_id := str(m.get("marker_id", m.get("facility_id", m.get("slot_id", ""))))
-					if not candidate_id.is_empty() and candidate_id == _marker_id:
-						owner_id = str(m.get("owner_public_id", "")).strip_edges()
-						anon_flag = bool(m.get("anonymous", false))
-						hidden_flag = bool(m.get("owner_hidden", false))
-						break
-	var resolved := PlayerIdentityVisuals.resolve_public_owner(owner_id, roster_map, anon_flag, hidden_flag)
-	_owner_visual = resolved
-	_owner_anonymous = bool(resolved.get("is_anonymous", true))
+func _matches_public_marker(row: Variant) -> bool:
+	if not row is Dictionary or row.get("region_id", "") != _region_id:
+		return false
+	if not _slot_id.is_empty() and row.get("slot_id", "") != _slot_id:
+		return false
+	if not _facility_id.is_empty() and row.get("facility_id", "") != _facility_id:
+		return false
+	if not _slot_id.is_empty() or not _facility_id.is_empty():
+		return true
+	return not _marker_id.is_empty() and row.get("marker_id", "") == _marker_id
+
+
+func _current_public_marker(rows: Array) -> Dictionary:
+	if _public_marker_index >= 0 and _public_marker_index < rows.size() and _matches_public_marker(rows[_public_marker_index]):
+		return rows[_public_marker_index]
+	for index in rows.size():
+		if _matches_public_marker(rows[index]):
+			_public_marker_index = index
+			return rows[index]
+	_public_marker_index = -1
+	return {}
+
+
+func _resolve_public_owner_from_map() -> void:
+	var owner_id := _configured_public_owner
+	var withheld := _configured_owner_withheld
+	var roster: Dictionary = {}
+	var view := _parent_map_view()
+	if view != null:
+		var public_seats: Variant = view.get_meta("v076_public_owner_visuals", {})
+		if public_seats is Dictionary:
+			roster = public_seats
+		var rows: Variant = view.get("city_markers")
+		var row := _current_public_marker(rows) if rows is Array else {}
+		if not row.is_empty():
+			var published_id := str(row.get("owner_public_id", "")).strip_edges()
+			withheld = withheld or row.get("anonymous") == true or row.get("owner_hidden") == true
+			if not owner_id.is_empty() and owner_id != published_id:
+				withheld = true
+			owner_id = published_id
+	_owner_visual = PlayerIdentityVisuals.resolve_public_owner(owner_id, roster, withheld)
+	_owner_anonymous = bool(_owner_visual.get("is_anonymous", true))
 	_owner_public_id = "" if _owner_anonymous else owner_id
 
 
@@ -136,7 +155,7 @@ func _parent_map_view() -> Control:
 
 
 func refresh_public_owner_visuals() -> void:
-	_resolve_public_owner_from_map({})
+	_resolve_public_owner_from_map()
 	_apply_localized_tooltip()
 	queue_redraw()
 
@@ -151,9 +170,9 @@ func _apply_localized_tooltip() -> void:
 	var prod_text := " / ".join(localized_products)
 	var owner_line := ""
 	if not _owner_anonymous:
-		var alias := str(_owner_visual.get("display_alias", "")).strip_edges()
-		if not alias.is_empty():
-			owner_line = "\n" + (tr("归属：%s", &"table_region") % alias)
+		var alias := tr("你") if _owner_visual.is_local_player else str(_owner_visual.display_alias).strip_edges()
+		var caption := "%s %s" % [_owner_visual.code, alias] if V074VirtualizedTargetRail.safe_public_name(alias) else str(_owner_visual.code)
+		owner_line = "\n" + (tr("归属：%s", &"table_region") % caption)
 	else:
 		owner_line = "\n" + tr("归属：匿名", &"table_region")
 	tooltip_text = "%s · %s · L%d %s\n%s%s" % [type_label, _last_tag_text, _last_level, damage_label, prod_text, owner_line]
@@ -288,7 +307,9 @@ func configure(data: Dictionary) -> void:
 		detail_rows.visible = not _compact
 	if level_label != null:
 		level_label.text = "L%d" % level
-	_resolve_public_owner_from_map(data)
+	_configured_public_owner = str(data.get("owner_public_id", "")).strip_edges()
+	_configured_owner_withheld = data.get("anonymous") == true or data.get("owner_hidden") == true
+	_resolve_public_owner_from_map()
 	_apply_localized_tooltip()
 	_refresh_style(Color(str(data.get("accent", "#38bdf8"))), bool(data.get("active", true)))
 	_visual_signature = next_signature
