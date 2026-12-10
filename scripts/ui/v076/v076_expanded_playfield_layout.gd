@@ -823,6 +823,8 @@ func _build_surface() -> void:
 		_queued_actions_rail = QueuedActionsSideRailScript.new() as V076QueuedActionsSideRail
 		_queued_actions_rail.visible = false
 		_queued_actions_rail.z_index = 45
+		# Wrapped queue text settles after its first width assignment on restore.
+		_queued_actions_rail.minimum_size_changed.connect(request_layout)
 		_queued_actions_rail.collapse_toggled.connect(func(_c: bool) -> void: request_layout())
 		add_child(_queued_actions_rail)
 	var spacer := Control.new()

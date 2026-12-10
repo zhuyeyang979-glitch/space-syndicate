@@ -10,6 +10,26 @@ func _init() -> void:
 	call_deferred("_run")
 
 
+func _check_queue_bounds(screen: Control, stage: String) -> void:
+	var rail := screen.find_child("QueuedActionsSideRail", true, false) as Control
+	_expect(is_instance_valid(rail) and rail.is_visible_in_tree(), stage + ": action queue is visible")
+	if not is_instance_valid(rail) or not rail.is_visible_in_tree():
+		return
+	var hand := screen.get_node("RootMargin/Shell/DockPanel") as Control
+	var target := screen.get_node("RootMargin/Shell/TargetPanel") as Control
+	var planet := screen.get_node("RootMargin/Shell/TableArea/PlanetBoard") as Control
+	var toggle := rail.find_child("RailToggleButton", true, false) as Button
+	for _mode in range(2):
+		var rail_rect := rail.get_global_rect()
+		var mode := "collapsed" if bool(rail.call("is_collapsed")) else "expanded"
+		print("STANDARD_QUEUE_BOUNDS|", stage, "|", mode, "|rail=", rail_rect, "|planet=", planet.get_global_rect(), "|targets=", target.get_global_rect(), "|hand=", hand.get_global_rect(), "|rail_min=", rail.get_combined_minimum_size())
+		_expect(not rail_rect.intersects(hand.get_global_rect()), stage + " " + mode + ": action queue leaves the hand and confirmation buttons clear")
+		_expect(not target.is_visible_in_tree() or not rail_rect.intersects(target.get_global_rect()), stage + " " + mode + ": action queue leaves the keyboard target list clear")
+		toggle.pressed.emit()
+		for _frame in range(5):
+			await process_frame
+
+
 func _tap_key(code: Key, shift := false) -> void:
 	for down: bool in [true, false]:
 		var key := InputEventKey.new()
@@ -29,8 +49,9 @@ func _expect(cond: bool, label: String) -> void:
 
 
 func _run() -> void:
-	root.size = Vector2i(1280, 800)
-	root.content_scale_size = Vector2i(1280, 800)
+	var viewport_size := Vector2i(1600, 960) if "--wide-table" in OS.get_cmdline_user_args() else Vector2i(1280, 800)
+	root.size = viewport_size
+	root.content_scale_size = viewport_size
 
 	var main := MAIN.instantiate()
 	root.add_child(main)
@@ -104,6 +125,7 @@ func _run() -> void:
 			for _i in range(4):
 				await process_frame
 
+	await _check_queue_bounds(screen, "before_save")
 	menu.call("open_pause_menu")
 	for _i in range(5):
 		await process_frame
@@ -168,6 +190,7 @@ func _run() -> void:
 	_expect(not restore_result.is_empty() and bool((restore_result[0] as Dictionary).get("accepted", false)), "Standard cold restore succeeds: %s" % str(restore_result))
 	_expect(not bool(menu.call("is_menu_visible")), "Restored match closes menu back to live table")
 	_expect(str(flow.call("runtime_phase")) == "submission", "Restored match resumes in submission phase: '%s'" % str(flow.call("runtime_phase")))
+	await _check_queue_bounds(main.get_node("%V075GameScreen") as Control, "after_restore")
 
 	main.queue_free()
 	for _i in range(4):
