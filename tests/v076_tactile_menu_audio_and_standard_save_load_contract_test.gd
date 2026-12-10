@@ -36,6 +36,52 @@ func _check_queue_bounds(screen: Control, stage: String) -> void:
 			await process_frame
 
 
+func _check_empty_goods_navigation(screen: Control, flow: Node) -> void:
+	var tab := screen.get_node("%CommodityHandTabButton") as Button
+	tab.grab_focus()
+	await _tap_key(KEY_ENTER)
+	var link := screen.find_child("BrowseSupplyGoods", true, false) as Button
+	_expect(is_instance_valid(link) and link.is_visible_in_tree(), "Empty goods page exposes a visible route to the supply")
+	if not is_instance_valid(link):
+		return
+	_expect(link.text == "Find goods in the supply", "The inventory's supply action is readable in English")
+	_expect(link.size.y <= tab.size.y + 16.0, "The navigation action uses button height instead of imitating an inventory card")
+	var preview := screen.get("_commodity_hand_preview_panel") as Control
+	_expect(not preview.is_visible_in_tree(), "The expanded inventory does not duplicate its empty contents in a second lane")
+	await _tap_key(KEY_TAB)
+	_expect(link.has_focus(), "One Tab from the open inventory reaches its supply action")
+	if not link.has_focus():
+		return
+	var before: Dictionary = flow.call("local_snapshot")
+	var receipts: Array[String] = []
+	flow.connect("receipt_ready", func(r: Dictionary) -> void: receipts.append(str(r.get("intent_kind", ""))))
+	# Presentation-only negative case: only the invisible offers are removed from navigation.
+	var hidden_offers: Array[Control] = []
+	for child in (screen.get("_track_rail") as Control).get_children():
+		if child is V074TrackCardButton and child.visible and child.payload().get("card_kind") == "commodity_card":
+			hidden_offers.append(child)
+			child.hide()
+	await _tap_key(KEY_ENTER)
+	_expect(link.has_focus() and receipts.is_empty(), "When no good is visible, browsing keeps focus without acquiring anything")
+	for hidden_offer in hidden_offers:
+		hidden_offer.show()
+	await _tap_key(KEY_ENTER)
+	var offer := root.gui_get_focus_owner() as V074TrackCardButton
+	_expect(is_instance_valid(offer) and offer.payload().get("card_kind") == "commodity_card" and offer.payload().get("claimable") == true, "The first activation focuses a real public claimable good")
+	var after: Dictionary = flow.call("local_snapshot")
+	_expect(receipts.is_empty() and before.get("personal_dbg") == after.get("personal_dbg"), "Finding goods leaves cash, inventory and actions alone")
+	if not is_instance_valid(offer):
+		return
+	var product := str(offer.payload().get("card_definition_id", ""))
+	await _tap_key(KEY_ENTER)
+	for _frame in range(12):
+		await process_frame
+	var acquired: Dictionary = flow.call("local_snapshot")
+	var items: Array = acquired.get("personal_dbg", {}).get("facts", {}).get("commodity_inventory", [])
+	_expect(not product.is_empty() and items.size() == 1 and items[0].get("card_definition_id") == product, "Confirming the focused offer adds that exact good to the empty inventory")
+	_expect(not is_instance_valid(screen.find_child("BrowseSupplyGoods", true, false)), "The first owned good replaces the empty inventory action")
+
+
 func _tap_key(code: Key, shift := false) -> void:
 	for down: bool in [true, false]:
 		var key := InputEventKey.new()
@@ -197,6 +243,7 @@ func _run() -> void:
 	_expect(not bool(menu.call("is_menu_visible")), "Restored match closes menu back to live table")
 	_expect(str(flow.call("runtime_phase")) == "submission", "Restored match resumes in submission phase: '%s'" % str(flow.call("runtime_phase")))
 	await _check_queue_bounds(main.get_node("%V075GameScreen") as Control, "after_restore")
+	await _check_empty_goods_navigation(main.get_node("%V075GameScreen") as Control, flow)
 
 	main.queue_free()
 	for _i in range(4):

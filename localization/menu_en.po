@@ -3092,6 +3092,14 @@ msgstr "Goods inventory %d/5 (expanded)"
 msgid "从统一卡牌轨领取商品。商品使用独立库存格。"
 msgstr "Claim goods from the shared supply. They use separate inventory slots."
 
+msgctxt "owned_goods"
+msgid "到补给轨查看商品"
+msgstr "Find goods in the supply"
+
+msgctxt "owned_goods"
+msgid "当前补给轨没有可领取的商品。"
+msgstr "There are no goods to claim in the supply right now."
+
 msgid "供给意向"
 msgstr "Supply preference"
 

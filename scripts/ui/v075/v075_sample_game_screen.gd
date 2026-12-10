@@ -610,6 +610,8 @@ var _keyboard_withdraw_return: Dictionary = {}
 var _table_loading_visible := false
 var _pending_public_card_instance_ids: Dictionary = {}
 var _commodity_hand_visible_count := 0
+var _empty_goods_link: Button
+var _goods_tab_next_before_link := NodePath()
 var _commodity_hand_preview_content_revision := 0
 var _commodity_hand_projection_latency_msec := 0
 var _card_zone_multi_projection_count := 0
@@ -8643,6 +8645,7 @@ func _refresh_hand() -> void:
 		dock_title.text = inventory_title % commodity_count
 	else:
 		dock_title.text = tr("你的手牌 · %d", &"player_table") % hand_count
+	_sync_empty_goods_link(_active_hand_category == "commodity" and commodity_count == 0)
 	if _active_hand_category == "commodity":
 		_render_commodity_inventory(facts)
 	else:
@@ -8739,8 +8742,10 @@ func _render_commodity_hand_preview(facts: Dictionary) -> void:
 func _show_goods_preview(viewport_size: Vector2) -> bool:
 	if viewport_size.x < 1180.0 or viewport_size.y < 820.0:
 		return false
-	if not _planet_first_candidate_enabled() or _chapter_table or _commodity_candidate_enabled() or _active_hand_category == "commodity":
+	if not _planet_first_candidate_enabled() or _chapter_table or _commodity_candidate_enabled():
 		return true
+	if _active_hand_category == "commodity":
+		return false
 	var facts: Dictionary = (_v075_snapshot.get("personal_dbg", {}) as Dictionary).get("facts", {})
 	return not (facts.get("commodity_inventory", []) as Array).is_empty()
 
@@ -9054,6 +9059,46 @@ func _set_hand_category(category: String) -> void:
 	call_deferred("_fit_hand_cards_to_single_row")
 
 
+func _sync_empty_goods_link(needed: bool) -> void:
+	if not needed:
+		if is_instance_valid(_empty_goods_link):
+			_commodity_hand_tab_button.focus_next = _goods_tab_next_before_link
+			_hand_rail.remove_child(_empty_goods_link)
+			_empty_goods_link.queue_free()
+			_empty_goods_link = null
+		return
+	if not is_instance_valid(_empty_goods_link):
+		_empty_goods_link = Button.new()
+		_empty_goods_link.name = "BrowseSupplyGoods"
+		_empty_goods_link.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_empty_goods_link.custom_minimum_size.y = 36
+		_empty_goods_link.pressed.connect(_focus_goods_in_supply)
+		_hand_rail.add_child(_empty_goods_link)
+		_goods_tab_next_before_link = _commodity_hand_tab_button.focus_next
+		_commodity_hand_tab_button.focus_next = _commodity_hand_tab_button.get_path_to(_empty_goods_link)
+		_empty_goods_link.focus_previous = _empty_goods_link.get_path_to(_commodity_hand_tab_button)
+	_empty_goods_link.text = tr("到补给轨查看商品", &"owned_goods")
+	_empty_goods_link.tooltip_text = tr("从统一卡牌轨领取商品。商品使用独立库存格。")
+
+
+func _focus_goods_in_supply() -> void:
+	if not _table_keyboard_shortcuts_allowed() or _v076_screen_steps_blocks_input():
+		return
+	for child in _track_rail.get_children():
+		var offer := child as V074TrackCardButton
+		if not is_instance_valid(offer) or offer.is_queued_for_deletion() or not offer.is_visible_in_tree() or offer.focus_mode != Control.FOCUS_ALL:
+			continue
+		var visible_offer := offer.payload()
+		if visible_offer.get("card_kind") != "commodity_card" or visible_offer.get("claimable") != true:
+			continue
+		offer.grab_focus()
+		var scroll := _track_rail.get_parent() as ScrollContainer
+		if is_instance_valid(scroll):
+			scroll.ensure_control_visible(offer)
+		return
+	_show_toast(tr("当前补给轨没有可领取的商品。", &"owned_goods"), false)
+
+
 func _render_commodity_inventory(facts: Dictionary) -> void:
 	_sync_commodity_card_rail(_hand_rail, facts.get("commodity_inventory", []) as Array)
 	_fit_hand_cards_to_single_row()
@@ -9096,7 +9141,7 @@ func _sync_commodity_card_rail(rail: Control, inventory: Array, preview := false
 		used[identity] = true
 		cards.append(card)
 	for child in rail.get_children():
-		if child == _commodity_hand_empty_hint or child in cards:
+		if child == _commodity_hand_empty_hint or child == _empty_goods_link or child in cards:
 			continue
 		rail.remove_child(child)
 		child.queue_free()
@@ -9524,7 +9569,7 @@ func _fit_hand_cards_to_single_row() -> void:
 	_hand_rail.alignment = BoxContainer.ALIGNMENT_CENTER
 	_hand_rail.custom_minimum_size = Vector2(0.0, rail_height)
 	for child in _hand_rail.get_children():
-		if child is Control:
+		if child is Control and child != _empty_goods_link:
 			(child as Control).custom_minimum_size = Vector2(
 				card_width,
 				card_height
