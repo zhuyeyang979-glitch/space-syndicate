@@ -4450,6 +4450,18 @@ msgctxt "standard_install"
 msgid "%d.%02d（%d 分）"
 msgstr "%d.%02d (%dc)"
 
+msgctxt "fullscreen_wallet"
+msgid "现金 %s"
+msgstr "Cash %s"
+
+msgctxt "fullscreen_wallet"
+msgid "资产"
+msgstr "Assets"
+
+msgctxt "fullscreen_wallet"
+msgid "可用资产"
+msgstr "Available assets"
+
 msgctxt "table_region"
 msgid "右键拖动旋转 · 滚轮缩放"
 msgstr "Right-drag to rotate · Scroll to zoom"

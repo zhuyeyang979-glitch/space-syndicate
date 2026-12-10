@@ -307,6 +307,40 @@ func _inspect_live_sale(public_row: Dictionary) -> void:
 	for frame in 4:
 		await process_frame
 	_check_icon_only_sale_marker(large, button_art, filter_name)
+	var flow := table.get_node("%V075RuntimeComposition")
+	var owner := flow.get_node("V075RuntimeOwner")
+	var actual: Dictionary = owner.call("player_snapshot", str(owner.call("local_player_id")))
+	var quote: Dictionary = actual.v076_own_track_purchase_quotes
+	var balance := "%d.%02d" % [quote.credits_remaining, quote.remainder_cents]
+	var account := board.find_child("FullscreenAccountMenu", true, false) as MenuButton
+	_expect(quote.remainder_cents > 0 and account != null and account.is_visible_in_tree() and account.text.contains(balance), "fullscreen shows the seller's real cash including delivery cents: " + balance)
+	if account != null:
+		account.show_popup()
+		var wallet := account.get_popup()
+		_expect(wallet.visible and wallet.item_count == 7, "the fullscreen assets menu exposes six available industries")
+		var ids := ["life", "energy", "industry", "technology", "commerce", "shipping"]
+		var chinese := OS.get_cmdline_user_args().has("--goods-filter-zh")
+		var names := ["生命", "能源", "工业", "科技", "商业", "航运"] if chinese else ["Life", "Energy", "Industry", "Technology", "Commerce", "Shipping"]
+		for index in ids.size():
+			var quantity: int = actual.six_color_assets.own_available_assets[ids[index]]
+			_expect(wallet.item_count > index + 1 and wallet.get_item_text(index + 1) == "%s   %d" % [names[index], quantity] and wallet.get_item_icon(index + 1) != null, "the current player's named and illustrated amount agrees for " + str(ids[index]))
+		await _capture("goods-flow-seller-balance")
+		wallet.hide()
+		var other: Dictionary = actual.duplicate()
+		other.viewer_id = "someone_else"
+		_expect((table.get_node("%V075GameScreen").call("_fullscreen_account", other) as Dictionary).is_empty(), "a different viewer's projection cannot fill the wallet")
+		var screen := table.get_node("%V075GameScreen")
+		other = actual.duplicate()
+		other.six_color_assets = (actual.six_color_assets as Dictionary).duplicate()
+		other.six_color_assets.viewer_id = "someone_else"
+		var partial: Dictionary = screen.call("_fullscreen_account", other)
+		_expect(not partial.has("industries") and str(partial.get("cash", "")).contains(balance), "a stale asset source cannot disclose another player's quantities")
+		other = actual.duplicate()
+		other.v076_own_track_purchase_quotes = quote.duplicate()
+		other.v076_own_track_purchase_quotes.viewer_id = "someone_else"
+		_expect(not (screen.call("_fullscreen_account", other) as Dictionary).has("cash"), "a stale credit quote cannot disclose another balance")
+		var after: Dictionary = owner.call("player_snapshot", str(owner.call("local_player_id")))
+		_expect(after.v076_own_track_purchase_quotes == quote and after.queued_actions == actual.queued_actions and after.standard_goods_own_sales == actual.standard_goods_own_sales, "opening and closing the wallet cannot spend or settle a second time")
 	await _capture("goods-flow-expanded")
 	var fullscreen_menu := board.get_node("%FullscreenGoodsFlowMenu") as MenuButton
 	fullscreen_menu.show_popup()

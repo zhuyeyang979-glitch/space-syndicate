@@ -16838,6 +16838,32 @@ func _on_combat_flank_occupancy_changed(active: bool) -> void:
 		_planet_first_layout.call("request_layout")
 
 
+func _fullscreen_account(snapshot: Dictionary) -> Dictionary:
+	if _viewer_player_id.is_empty() or snapshot.get("viewer_id") != _viewer_player_id:
+		return {}
+	var account := {}
+	var quote: Dictionary = snapshot.get("v076_own_track_purchase_quotes", {})
+	if quote.get("viewer_id") == _viewer_player_id and quote.get("schema_version") == "v076.own_track_purchase_quotes.v1":
+		var credits: Variant = quote.get("credits_remaining")
+		var remainder: Variant = quote.get("remainder_cents", 0)
+		if credits is int and credits >= 0 and remainder is int and remainder >= 0 and remainder < 100:
+			var amount := "%d.%02d" % [credits, remainder] if remainder > 0 else str(credits)
+			account["cash"] = tr("现金 %s", &"fullscreen_wallet") % amount
+			account["cash_hint"] = tr("可用信用点 %d，商品售出余分 %d 分（满 100 分进 1 信用点）。", &"standard_install") % [credits, remainder]
+	var projection: Dictionary = snapshot.get("six_color_assets", {})
+	if projection.get("viewer_id") != _viewer_player_id:
+		return account
+	var available: Dictionary = projection.get("own_available_assets", {})
+	var rows: Array[Dictionary] = []
+	for industry: String in COLORS:
+		var quantity: Variant = available.get(industry)
+		if not quantity is int or quantity < 0:
+			return account
+		rows.append({"text": "%s   %d" % [V074VirtualizedTargetRail.industry_name(industry), quantity], "icon": _texture(ICON_PATHS[industry])})
+	account["industries"] = rows
+	return account
+
+
 func _sync_fullscreen_planet_operations() -> void:
 	if not is_instance_valid(_planet_board) or not _planet_board.has_method("sync_fullscreen_operations"):
 		return
@@ -16856,15 +16882,7 @@ func _sync_fullscreen_planet_operations() -> void:
 			"payload": payload,
 			"face_data": _general_card_face_data(payload),
 		})
-	var quotes := _v075_snapshot.get("v076_own_track_purchase_quotes", {}) as Dictionary
-	var cash_val: Variant = quotes.get("credits_remaining", null)
-	var cash_text := (tr("现金 ¥%d") % int(cash_val)) if cash_val is int else ""
-	var own_assets := (_v075_snapshot.get("six_color_assets", {}) as Dictionary).get("own_available_assets", {}) as Dictionary
-	var res_parts := PackedStringArray()
-	if not cash_text.is_empty():
-		res_parts.append(cash_text)
-	for cid in COLORS:
-		res_parts.append("%s%d" % [tr(str(COLOR_LABELS.get(cid, cid))).left(1), int(own_assets.get(cid, 0))])
+	var account := _fullscreen_account(_v075_snapshot)
 	var own_queued := _own_queued_action_count()
 	var phase_now := str(_v075_snapshot.get("phase", _snapshot.get("phase", "idle")))
 	var sub_locked := bool(_v075_snapshot.get("submission_locked", _snapshot.get("submission_locked", false)))
@@ -16873,8 +16891,7 @@ func _sync_fullscreen_planet_operations() -> void:
 	_last_fullscreen_turn_state = _fullscreen_turn_state()
 	_planet_board.call("sync_fullscreen_operations", {
 		"timer_text": _fullscreen_clock_caption,
-		"cash_text": cash_text,
-		"resources_text": " · ".join(res_parts),
+		"account": account,
 		"local_seat_index": _local_avatar_seat_index,
 		"hand_cards": hand_entries,
 		"selected_card_id": _selected_card_id,

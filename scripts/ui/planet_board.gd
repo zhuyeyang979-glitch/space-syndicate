@@ -90,6 +90,7 @@ var _rmb_drag_motion_count := 0
 var _rmb_handlers_by_view: Dictionary = {}
 var _fs_status_bar: PanelContainer = null
 var _fs_timer_label: Label = null
+var _fs_account_menu: MenuButton
 var _fs_meta_label: Label = null
 var _fs_feedback_panel: PanelContainer = null
 var _fs_feedback_label: Label = null
@@ -924,15 +925,22 @@ func _ensure_fullscreen_ops_dock() -> void:
 	_fs_timer_label = Label.new()
 	_fs_timer_label.name = "FullscreenTimerLabel"
 	_fs_timer_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_fs_timer_label.add_theme_font_size_override("font_size", 14)
+	_fs_timer_label.add_theme_font_size_override("font_size", 16)
 	_fs_timer_label.add_theme_color_override("font_color", Color("#f8d77a"))
-	_fs_timer_label.text = "30s"
+	_fs_timer_label.text = ""
 	top_row.add_child(_fs_timer_label)
+	_fs_account_menu = MenuButton.new()
+	_fs_account_menu.name = "FullscreenAccountMenu"
+	_fs_account_menu.focus_mode = Control.FOCUS_ALL
+	_fs_account_menu.mouse_filter = Control.MOUSE_FILTER_STOP
+	_fs_account_menu.flat = false
+	_fs_account_menu.visible = false
+	top_row.add_child(_fs_account_menu)
 	_fs_meta_label = Label.new()
 	_fs_meta_label.name = "FullscreenMetaLabel"
 	_fs_meta_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fs_meta_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_fs_meta_label.add_theme_font_size_override("font_size", 12)
+	_fs_meta_label.add_theme_font_size_override("font_size", 14)
 	_fs_meta_label.add_theme_color_override("font_color", Color("#cbd5e1"))
 	_fs_meta_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_fs_meta_label.text = tr("右键拖动旋转 · 滚轮缩放", &"table_region")
@@ -1145,6 +1153,32 @@ func show_fullscreen_feedback(message: String, positive: bool = false) -> void:
 		)
 
 
+func _sync_fullscreen_account(account: Dictionary) -> void:
+	var rows: Array = account.get("industries", [])
+	var cash := str(account.get("cash", ""))
+	var popup := _fs_account_menu.get_popup()
+	_fs_account_menu.visible = not cash.is_empty() or not rows.is_empty()
+	_fs_account_menu.disabled = rows.is_empty()
+	var label := tr("资产", &"fullscreen_wallet")
+	_fs_account_menu.text = label if cash.is_empty() else "%s · %s" % [label, cash]
+	_fs_account_menu.tooltip_text = str(account.get("cash_hint", ""))
+	if rows.is_empty():
+		popup.hide()
+		popup.clear()
+		return
+	if popup.item_count != rows.size() + 1:
+		popup.clear()
+		popup.add_separator()
+		for row: Dictionary in rows:
+			popup.add_icon_item(row.icon, row.text)
+			popup.set_item_icon_max_width(popup.item_count - 1, 22)
+	popup.set_item_text(0, tr("可用资产", &"fullscreen_wallet"))
+	for index in rows.size():
+		var row: Dictionary = rows[index]
+		if popup.get_item_text(index + 1) != row.text:
+			popup.set_item_text(index + 1, row.text)
+
+
 func set_fullscreen_clock(caption: String) -> void:
 	if not _fs_last_ops_state.is_empty():
 		_fs_last_ops_state["timer_text"] = caption
@@ -1159,10 +1193,8 @@ func sync_fullscreen_operations(state: Dictionary) -> void:
 		return
 	_fs_submission_locked = bool(state.get("submission_pending", false))
 	set_fullscreen_clock(str(state.get("timer_text", "")))
-	if is_instance_valid(_fs_meta_label):
-		var res_text := str(state.get("resources_text", state.get("cash_text", "")))
-		var hint_part := tr("右键拖动旋转 · 滚轮缩放", &"table_region")
-		_fs_meta_label.text = ("%s  |  %s" % [res_text, hint_part]) if not res_text.is_empty() else hint_part
+	_sync_fullscreen_account(state.get("account", {}))
+	_fs_meta_label.text = tr("右键拖动旋转 · 滚轮缩放", &"table_region")
 	if is_instance_valid(_fs_avatar_frame):
 		var seat_idx := int(state.get("local_seat_index", 0))
 		var vis := PlayerIdentityVisuals.seat_visual(seat_idx)
