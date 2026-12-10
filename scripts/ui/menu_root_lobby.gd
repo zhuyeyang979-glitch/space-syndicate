@@ -24,6 +24,8 @@ const ThemeTokens := preload("res://scripts/ui/v076/v076_tabletop_theme_tokens.g
 
 var _buttons_by_id: Dictionary = {}
 var primary_button: Button
+var _restore_readout: Label
+var _restore_bar: ProgressBar
 
 
 func _ready() -> void:
@@ -33,6 +35,8 @@ func _ready() -> void:
 func set_lobby(data: Dictionary) -> void:
 	_buttons_by_id = {}
 	primary_button = null
+	_restore_readout = null
+	_restore_bar = null
 	var accent := _dictionary_color(data, "accent", ThemeTokens.BRASS_GOLD)
 	tooltip_text = str(data.get("tooltip", ""))
 	add_theme_stylebox_override("panel", _transparent_style())
@@ -91,6 +95,42 @@ func _configure_commercial_lobby_layout() -> void:
 	if utility_rail != null:
 		utility_rail.add_theme_constant_override("h_separation", 7)
 		utility_rail.add_theme_constant_override("v_separation", 6 if compact_h else 8)
+
+
+func show_restore_progress(state: Dictionary) -> void:
+	if state.is_empty() or not is_instance_valid(primary_button) or primary_button != get_load_run_button():
+		return
+	if not is_instance_valid(_restore_readout):
+		var box := primary_button.get_parent()
+		var previous := box.get_node_or_null("MainMenuCommandDetail") as Label
+		if is_instance_valid(previous):
+			previous.hide()
+		_restore_readout = Label.new()
+		_restore_readout.name = "SavedMatchProgressText"
+		_restore_readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_restore_readout.add_theme_font_size_override("font_size", 16)
+		_restore_readout.add_theme_color_override("font_color", ThemeTokens.INK_IVORY)
+		box.add_child(_restore_readout)
+		_restore_bar = ProgressBar.new()
+		_restore_bar.name = "SavedMatchProgress"
+		_restore_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_restore_bar.show_percentage = false
+		_restore_bar.custom_minimum_size.y = 7.0
+		for style_name: String in ["background", "fill"]:
+			var style := StyleBoxFlat.new()
+			style.bg_color = Color("#344156") if style_name == "background" else ThemeTokens.BRASS_GOLD
+			style.set_corner_radius_all(3)
+			_restore_bar.add_theme_stylebox_override(style_name, style)
+		box.add_child(_restore_bar)
+	var is_replaying: bool = state.stage == "replaying"
+	_restore_bar.visible = is_replaying
+	if is_replaying:
+		_restore_bar.value = state.percent
+		_restore_readout.text = tr("正在重现对局 · %d%%", &"save_recovery") % state.percent
+	elif state.stage == "finishing":
+		_restore_readout.text = tr("正在核对存档…", &"save_recovery")
+	else:
+		_restore_readout.text = tr("正在准备牌桌…", &"save_recovery")
 
 
 func get_load_run_button() -> Button:

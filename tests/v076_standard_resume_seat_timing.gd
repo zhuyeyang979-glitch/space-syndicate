@@ -148,10 +148,22 @@ func _time_rendered_restore(seats: int) -> void:
 		_press_button(load_button)
 		var lock_button := screen.get_node("%LockButton") as Button
 		var sampled_frames := 0
+		var visible_percentages: Array[int] = []
+		var progress_agrees := true
+		var readout := load_button.get_parent().get_node_or_null("SavedMatchProgressText") as Label
+		var bar := load_button.get_parent().get_node_or_null("SavedMatchProgress") as ProgressBar
 		while Time.get_ticks_usec() - start_us < 180_000_000 and sampled_frames < 3600:
 			await RenderingServer.frame_post_draw
 			sampled_frames += 1
 			if not observed.has("restored"):
+				if is_instance_valid(bar) and bar.is_visible_in_tree():
+					var percent := int(bar.value)
+					var latest := floori(100.0 * int(kernel.call("current_tick")) / SAMPLE_TICK)
+					progress_agrees = progress_agrees and percent <= latest and percent < 100 and (visible_percentages.is_empty() or percent >= visible_percentages.back())
+					progress_agrees = progress_agrees and is_instance_valid(readout) and readout.is_visible_in_tree() and root.get_visible_rect().encloses(readout.get_global_rect())
+					progress_agrees = progress_agrees and readout.text == tr("正在重现对局 · %d%%", &"save_recovery") % percent
+					if not visible_percentages.has(percent):
+						visible_percentages.append(percent)
 				continue
 			if not observed.restored:
 				break
@@ -162,6 +174,9 @@ func _time_rendered_restore(seats: int) -> void:
 				observed["pressed_us"] = Time.get_ticks_usec()
 				_press_button(lock_button)
 				break
+		sample["visible_replay_percentages"] = visible_percentages
+		_expect(visible_percentages.size() >= 2 and progress_agrees, "real drawn cover frames show monotone replay progress within the restored simulation tick")
+		_expect((comp.call("standard_restore_progress") as Dictionary).is_empty(), "finished matches no longer expose a loading indicator")
 		_expect(observed.get("restored") == true, "player lobby load finished successfully")
 		_expect(observed.get("tick") == SAMPLE_TICK and observed.get("round") == 2 and observed.get("seats") == seats, "restored intended round-two seat checkpoint")
 		_expect(int(sample.get("first_input_draw_delta", 0)) > 0, "lock tested at a rendered frame with unobstructed hit target")

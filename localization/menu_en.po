@@ -7025,6 +7025,18 @@ msgid "赛后入口｜查原因或再开一桌"
 msgstr "Post-Match Actions"
 
 msgctxt "save_recovery"
+msgid "正在重现对局 · %d%%"
+msgstr "Replaying match · %d%%"
+
+msgctxt "save_recovery"
+msgid "正在核对存档…"
+msgstr "Checking saved match…"
+
+msgctxt "save_recovery"
+msgid "正在准备牌桌…"
+msgstr "Preparing table…"
+
+msgctxt "save_recovery"
 msgid "重试读取存档"
 msgstr "Retry saved game"
 

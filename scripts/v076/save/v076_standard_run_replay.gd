@@ -9,6 +9,9 @@ var actions: Array = []
 var start_cursor := 0
 var restore_trade_id := ""
 var restoring := false
+# Only the current local replay target is exposed to the loading screen.
+# It is never serialized and contains no actions, receipts or match state.
+var restore_target_tick := -1
 var unavailable := ""
 var _replayed_outcome: Dictionary = {}
 # Private, opt-in timings from the last successful restore; excluded from the save and receipts.
@@ -144,6 +147,8 @@ func restore(flow: Node, record: Dictionary) -> Dictionary:
 		# Signals are blocked during private reconstruction, so intermediate local
 		# snapshots are never observed; publish one fresh complete snapshot at end.
 		owner.set("_projection_emit_coalesced", true)
+	if reason.is_empty():
+		restore_target_tick = record.tick
 	var index := 0
 	var frame_started := Time.get_ticks_msec()
 	while reason.is_empty():
@@ -200,6 +205,7 @@ func restore(flow: Node, record: Dictionary) -> Dictionary:
 		actions = record.actions.duplicate(true)
 		unavailable = ""
 	flow.set_block_signals(false)
+	restore_target_tick = -1
 	restoring = false
 	if not reason.is_empty():
 		# No transient match was exposed. The menu discards this private reconstruction.

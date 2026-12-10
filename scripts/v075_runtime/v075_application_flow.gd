@@ -181,6 +181,18 @@ func supports_standard_archive() -> bool:
 func standard_slot_exists() -> bool:
 	return FileAccess.file_exists(StandardArchive.SLOT)
 
+func standard_restore_progress() -> Dictionary:
+	if not _standard_restore_queued:
+		return {}
+	var target: int = _standard_journal.restore_target_tick
+	if target < 0:
+		return {"stage": "preparing"}
+	var tick: int = _v076_kernel.call("current_tick")
+	if tick >= target:
+		return {"stage": "finishing"}
+	return {"stage": "replaying", "percent": clampi(floori(100.0 * tick / target), 0, 99)}
+
+
 func _restore_standard_slot() -> void:
 	var saved := StandardArchive.load_run()
 	if saved.accepted:

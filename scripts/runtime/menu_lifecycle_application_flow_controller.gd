@@ -86,6 +86,7 @@ var _menu_input_response_max_ms := 0.0
 
 
 func _ready() -> void:
+	set_process(false)
 	set_process_input(false)
 	if Engine.is_editor_hint():
 		return
@@ -1002,6 +1003,7 @@ func _tint_standard_save_button(button: Button, bg: Color, border: Color, text_c
 
 
 func _on_standard_restore_finished(result: Dictionary) -> void:
+	set_process(false)
 	if result.get("accepted") == true:
 		_standard_load_failure = ""
 		close_to_table()
@@ -1012,6 +1014,13 @@ func _on_standard_restore_finished(result: Dictionary) -> void:
 		get_tree().call_deferred("reload_current_scene")
 		return
 	open_root_menu("load_run")
+
+
+func _process(_delta: float) -> void:
+	if is_instance_valid(_root_lobby) and _root_lobby.is_visible_in_tree():
+		var flow := _standard_save_flow()
+		if is_instance_valid(flow):
+			_root_lobby.show_restore_progress(flow.call("standard_restore_progress"))
 
 
 func _standard_load_failure_detail() -> String:
@@ -1033,9 +1042,9 @@ func _load_run_from_menu() -> void:
 		if result.get("accepted") == true and is_instance_valid(_load_run_button):
 			_load_run_button.disabled = true
 			_load_run_button.text = tr("正在恢复本局…")
-			var old_detail := _load_run_button.get_node_or_null("../MainMenuCommandDetail") as Label
-			if is_instance_valid(old_detail):
-				old_detail.hide()
+			set_process(true)
+			if is_instance_valid(_root_lobby):
+				_root_lobby.show_restore_progress(flow.call("standard_restore_progress"))
 			_menu_overlay().set_run_save_summary(tr("正在恢复本局…"))
 		elif result.get("accepted") != true:
 			_on_standard_restore_finished(result)
