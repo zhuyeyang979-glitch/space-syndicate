@@ -1222,6 +1222,13 @@ func show_fullscreen_feedback(message: String, positive: bool = false) -> void:
 		)
 
 
+func dismiss_trade_menus() -> void:
+	if is_instance_valid(_fs_account_menu):
+		_fs_account_menu.get_popup().hide()
+	for button in _goods_buttons:
+		button.get_popup().hide()
+
+
 func _sync_fullscreen_account(account: Dictionary) -> void:
 	var rows: Array = account.get("industries", [])
 	var cash := str(account.get("cash", ""))
@@ -1235,12 +1242,22 @@ func _sync_fullscreen_account(account: Dictionary) -> void:
 		popup.hide()
 		popup.clear()
 		return
-	if popup.item_count != rows.size() + 1:
+	var sale: Dictionary = account.get("latest_sale", {})
+	var sale_header := rows.size() + 1
+	if popup.item_count != sale_header + (3 if not sale.is_empty() else 0):
 		popup.clear()
 		popup.add_separator()
 		for row: Dictionary in rows:
 			popup.add_icon_item(row.icon, row.text)
 			popup.set_item_icon_max_width(popup.item_count - 1, 22)
+		if not sale.is_empty():
+			popup.add_separator()
+			popup.add_item("")
+			popup.add_item("")
+	if not sale.is_empty():
+		popup.set_item_text(sale_header, sale.amount)
+		popup.set_item_text(sale_header + 1, sale.goods)
+		popup.set_item_text(sale_header + 2, sale.route)
 	popup.set_item_text(0, tr("可用资产", &"fullscreen_wallet"))
 	for index in rows.size():
 		var row: Dictionary = rows[index]

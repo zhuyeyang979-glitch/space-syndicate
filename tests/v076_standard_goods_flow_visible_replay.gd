@@ -111,6 +111,7 @@ func _start_four_seat_trade(composition: Node) -> Dictionary:
 
 func _check_opening_goods_browser(screen: Control, flow: Node) -> void:
 	var before: Dictionary = flow.call("local_snapshot")
+	_expect((screen.call("_latest_own_sale", before) as Dictionary).is_empty(), "a fresh game has no sale to claim in the wallet")
 	var zh := OS.get_cmdline_user_args().has("--goods-filter-zh")
 	var both := "你的起手牌有同产业的工厂和市场。" if zh else "Your opening hand has a matching factory and market."
 	var partial := "你的起手牌有同产业的市场。" if zh else "Your opening hand has a matching market."
@@ -570,19 +571,34 @@ func _inspect_live_sale(public_row: Dictionary) -> void:
 	if account != null:
 		account.show_popup()
 		var wallet := account.get_popup()
-		_expect(wallet.visible and wallet.item_count == 7, "the fullscreen assets menu exposes six available industries")
+		_expect(wallet.visible and wallet.item_count == 10, "the fullscreen wallet shows six industries and a separate settled sale")
 		var ids := ["life", "energy", "industry", "technology", "commerce", "shipping"]
 		var chinese := OS.get_cmdline_user_args().has("--goods-filter-zh")
 		var names := ["生命", "能源", "工业", "科技", "商业", "航运"] if chinese else ["Life", "Energy", "Industry", "Technology", "Commerce", "Shipping"]
 		for index in ids.size():
 			var quantity: int = actual.six_color_assets.own_available_assets[ids[index]]
 			_expect(wallet.item_count > index + 1 and wallet.get_item_text(index + 1) == "%s   %d" % [names[index], quantity] and wallet.get_item_icon(index + 1) != null, "the current player's named and illustrated amount agrees for " + str(ids[index]))
+		var sale: Dictionary = actual.standard_goods_own_sales.back()
+		var price: int = sale.unit_price_cents
+		var gross: int = sale.gross_cents
+		var amount := ("我的最近成交 · +$%d.%02d" if chinese else "Your latest sale · +$%d.%02d") % [gross / 100, gross % 100]
+		var item := ("梦境香氛 · %d 件 × $%d.%02d" if chinese else "Dream Fragrance · %d × $%d.%02d") % [sale.units, price / 100, price % 100]
+		var route := "区域 08 → 区域 11" if chinese else "Region 08 → Region 11"
+		_expect(wallet.item_count == 10 and wallet.is_item_separator(7) and wallet.get_item_text(7) == amount and wallet.get_item_text(8) == item and wallet.get_item_text(9) == route, "the seller sees the actual income, settled price, units and published district names: " + str([amount, item, route]))
+		var pill := table.get_node("%V075GameScreen").find_child("PlayerCashHudPill", true, false) as Control
+		_expect(is_instance_valid(pill) and pill.tooltip_text.ends_with("\n%s\n%s\n%s" % [amount, item, route]), "the ordinary cash balance and fullscreen wallet show the same sale")
 		await _capture("goods-flow-seller-balance")
 		wallet.hide()
 		var other: Dictionary = actual.duplicate()
 		other.viewer_id = "someone_else"
 		_expect((table.get_node("%V075GameScreen").call("_fullscreen_account", other) as Dictionary).is_empty(), "a different viewer's projection cannot fill the wallet")
 		var screen := table.get_node("%V075GameScreen")
+		var unrelated := actual.duplicate(true)
+		unrelated.match_id = "other.match"
+		_expect((screen.call("_latest_own_sale", unrelated) as Dictionary).is_empty(), "a sale from another match cannot appear in this wallet")
+		var repriced := actual.duplicate(true)
+		repriced.standard_trade_public.public_market_snapshot.quotes_by_product[sale.product_id].price_cents = price + 15
+		_expect((screen.call("_latest_own_sale", repriced) as Dictionary).get("goods") == item, "subsequent quotes cannot rewrite a settled unit price")
 		other = actual.duplicate()
 		other.six_color_assets = (actual.six_color_assets as Dictionary).duplicate()
 		other.six_color_assets.viewer_id = "someone_else"
@@ -591,7 +607,8 @@ func _inspect_live_sale(public_row: Dictionary) -> void:
 		other = actual.duplicate()
 		other.v076_own_track_purchase_quotes = quote.duplicate()
 		other.v076_own_track_purchase_quotes.viewer_id = "someone_else"
-		_expect(not (screen.call("_fullscreen_account", other) as Dictionary).has("cash"), "a stale credit quote cannot disclose another balance")
+		var foreign_quote: Dictionary = screen.call("_fullscreen_account", other)
+		_expect(not foreign_quote.has("cash") and not foreign_quote.has("latest_sale"), "a stale credit source cannot disclose another balance or sale")
 		var after: Dictionary = owner.call("player_snapshot", str(owner.call("local_player_id")))
 		_expect(after.v076_own_track_purchase_quotes == quote and after.queued_actions == actual.queued_actions and after.standard_goods_own_sales == actual.standard_goods_own_sales, "opening and closing the wallet cannot spend or settle a second time")
 	_check_fullscreen_header(board, expanded_menu)

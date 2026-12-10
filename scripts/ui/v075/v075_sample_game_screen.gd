@@ -5268,6 +5268,7 @@ func _present_pending_final_settlement(generation: int) -> void:
 	_update_final_settlement_phase_label()
 	if is_instance_valid(_standard_market_prices):
 		_standard_market_prices.get_popup().hide()
+	(_planet_board as SpaceSyndicatePlanetBoard).dismiss_trade_menus()
 	super.present_final_settlement(settlement)
 	_show_local_commodity_result(settlement)
 	_show_standard_result_actions(str(settlement.get("settlement_id", "")))
@@ -8472,6 +8473,9 @@ func _refresh_asset_rail_cash_pill(snapshot: Dictionary) -> void:
 		if rem > 0
 		else tr("现金余额：¥%d（用于从左侧共享供给轨购买普通牌）") % credits
 	)
+	var sale := _latest_own_sale(snapshot)
+	if not sale.is_empty():
+		pill.tooltip_text += "\n%s\n%s\n%s" % [sale.amount, sale.goods, sale.route]
 
 
 func _refresh_track() -> void:
@@ -17192,6 +17196,36 @@ func _on_combat_flank_occupancy_changed(active: bool) -> void:
 		_planet_first_layout.call("request_layout")
 
 
+func _latest_own_sale(snapshot: Dictionary) -> Dictionary:
+	if _chapter_table or _viewer_player_id.is_empty() or snapshot.get("viewer_id") != _viewer_player_id \
+			or str(snapshot.get("match_id", "")).is_empty() or snapshot.get("match_id") != _v075_snapshot.get("match_id"):
+		return {}
+	var quotes: Dictionary = snapshot.get("v076_own_track_purchase_quotes", {})
+	var sales: Array = snapshot.get("standard_goods_own_sales", [])
+	if quotes.get("viewer_id") != _viewer_player_id or quotes.get("schema_version") != "v076.own_track_purchase_quotes.v1" or sales.is_empty() or not sales.back() is Dictionary:
+		return {}
+	var sale: Dictionary = sales.back()
+	var product := str(sale.get("product_id", ""))
+	var catalog: Dictionary = snapshot.get("standard_trade_public", {}).get("public_market_snapshot", {}).get("quotes_by_product", {}).get(product, {})
+	if product.is_empty() or str(sale.get("receipt_id", "")).is_empty() or catalog.get("product_id") != product or catalog.get("commodity_id") != sale.get("commodity_id"):
+		return {}
+	var units: Variant = sale.get("units")
+	var price: Variant = sale.get("unit_price_cents")
+	var gross: Variant = sale.get("gross_cents")
+	if not units is int or units <= 0 or not price is int or price <= 0 or not gross is int or gross != units * price:
+		return {}
+	var districts: Dictionary = snapshot.get("map_player_projection", {}).get("region_popup_by_id", {})
+	var from_number := _public_region_number(str(districts.get(sale.get("from_region_id"), {}).get("display_name", "")))
+	var to_number := _public_region_number(str(districts.get(sale.get("to_region_id"), {}).get("display_name", "")))
+	if from_number.is_empty() or to_number.is_empty():
+		return {}
+	return {
+		"amount": tr("我的最近成交 · +$%d.%02d", &"fullscreen_wallet") % [int(gross) / 100, int(gross) % 100],
+		"goods": tr("%s · %d 件 × $%d.%02d", &"fullscreen_wallet") % [tr(product, &"deck_zones"), units, int(price) / 100, int(price) % 100],
+		"route": "%s → %s" % [tr("区域 %02d") % from_number.to_int(), tr("区域 %02d") % to_number.to_int()],
+	}
+
+
 func _fullscreen_account(snapshot: Dictionary) -> Dictionary:
 	if _viewer_player_id.is_empty() or snapshot.get("viewer_id") != _viewer_player_id:
 		return {}
@@ -17203,6 +17237,7 @@ func _fullscreen_account(snapshot: Dictionary) -> Dictionary:
 		if credits is int and credits >= 0 and remainder is int and remainder >= 0 and remainder < 100:
 			var amount := "%d.%02d" % [credits, remainder] if remainder > 0 else str(credits)
 			account["cash"] = tr("现金 %s", &"fullscreen_wallet") % amount
+			account["latest_sale"] = _latest_own_sale(snapshot)
 			account["cash_hint"] = tr("可用信用点 %d，商品售出余分 %d 分（满 100 分进 1 信用点）。", &"standard_install") % [credits, remainder]
 	var projection: Dictionary = snapshot.get("six_color_assets", {})
 	if projection.get("viewer_id") != _viewer_player_id:

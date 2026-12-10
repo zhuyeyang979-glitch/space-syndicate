@@ -7144,3 +7144,11 @@ msgstr "Your opening hand has a matching factory."
 msgctxt "supply_match"
 msgid "你的起手牌有同产业的市场。"
 msgstr "Your opening hand has a matching market."
+
+msgctxt "fullscreen_wallet"
+msgid "我的最近成交 · +$%d.%02d"
+msgstr "Your latest sale · +$%d.%02d"
+
+msgctxt "fullscreen_wallet"
+msgid "%s · %d 件 × $%d.%02d"
+msgstr "%s · %d × $%d.%02d"

@@ -553,7 +553,9 @@ func _saved_postgame() -> void:
 	await _click_visible_button(resume)
 	_expect(resume.disabled and resume.tooltip_text.is_empty() and resume_card.tooltip_text.is_empty(), "the disabled resume command and its card retire their old tip during restore")
 	var queue_button: Button
-	if OS.get_cmdline_user_args().has("--leave-prices-open"):
+	if OS.get_cmdline_user_args().has("--leave-wallet-open"):
+		await _hold_fullscreen_wallet_until_result(screen, flow, feedback, resume)
+	elif OS.get_cmdline_user_args().has("--leave-prices-open"):
 		await _hold_inventory_prices_until_result(screen, flow, feedback, resume)
 	else:
 		queue_button = await _hold_batch_until_result(screen, flow, feedback, resume)
@@ -625,6 +627,28 @@ func _hold_batch_until_result(screen: Control, flow: Node, feedback: Button, res
 	print("POSTGAME_HOVER|", JSON.stringify({"queue_found": is_instance_valid(queue_button), "expanded": expanded_queue, "hovered_before_result": hovered_queue}))
 	_expect(hovered_queue, "the stationary pointer started over the live batch command")
 	return queue_button
+
+
+func _hold_fullscreen_wallet_until_result(screen: Control, flow: Node, feedback: Button, resume: Button) -> void:
+	var board := screen.get("_planet_board") as SpaceSyndicatePlanetBoard
+	var expand := board.find_child("FullscreenButton", true, false) as Button
+	var deadline := Time.get_ticks_msec() + 150000
+	while (is_instance_valid(resume) and resume.is_visible_in_tree() or not expand.is_visible_in_tree() or flow.call("runtime_phase") != "submission") and Time.get_ticks_msec() < deadline:
+		await process_frame
+	await _click_visible_button(expand)
+	var wallet := board.find_child("FullscreenAccountMenu", true, false) as MenuButton
+	if wallet == null or not wallet.is_visible_in_tree():
+		_expect(false, "the restored match offers its fullscreen wallet")
+		return
+	await _click_visible_button(wallet)
+	var popup := wallet.get_popup()
+	_expect(popup.visible, "the wallet is open before the end of the match")
+	var saw_credited_sale := false
+	while not feedback.is_visible_in_tree() and Time.get_ticks_msec() < deadline:
+		await process_frame
+		if popup.visible and popup.item_count == 10 and popup.get_item_text(9).contains("08") and popup.get_item_text(9).contains("11"):
+			saw_credited_sale = true
+	_expect(saw_credited_sale and feedback.is_visible_in_tree() and not popup.visible, "the actual credited route was visible and the final results closed the wallet")
 
 
 func _hold_inventory_prices_until_result(screen: Control, flow: Node, feedback: Button, resume: Button) -> void:
