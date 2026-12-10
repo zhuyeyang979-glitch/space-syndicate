@@ -11460,13 +11460,9 @@ func _refresh_history() -> void:
 		[]
 	) as Array:
 		if ai_receipt_variant is Dictionary:
-			_append_unique_action_feed_entry(
-				entries,
-				seen_receipts,
-				_ai_public_action_feed_entry(
-					ai_receipt_variant as Dictionary
-				)
-			)
+			var public_entry := _ai_public_action_feed_entry(ai_receipt_variant as Dictionary)
+			if not public_entry.is_empty():
+				_append_unique_action_feed_entry(entries, seen_receipts, public_entry)
 	for row_variant in _v075_snapshot.get("public_history", []) as Array:
 		if row_variant is Dictionary:
 			_append_unique_action_feed_entry(
@@ -12380,41 +12376,23 @@ func _append_combat_public_feedback(cue: Dictionary) -> void:
 
 
 func _ai_public_action_feed_entry(receipt: Dictionary) -> Dictionary:
-	var status := str(receipt.get("status", "PASS"))
-	var public_card := bool(receipt.get("public_card", false))
-	var private_direct_action := bool(receipt.get(
-		"direct_action_public_effect",
-		false
-	))
-	var action_label := "跳过"
-	var subject_label := "当前没有合法牌"
-	var target_label := "继续等待下位玩家"
-	var result_label := "明确 PASS"
-	if public_card:
-		action_label = "出牌"
-		subject_label = "一张匿名牌"
-		target_label = str(receipt.get(
-			"target_public",
-			"按公开结算顺序"
-		))
-		result_label = "已进入公开排列"
-	elif private_direct_action:
-		action_label = "直接行动"
-		subject_label = "一项匿名效果"
-		target_label = "目标按公开规则显示"
-		result_label = "已提交私密行动"
+	# These are planning receipts. Private requests and passes have no public card;
+	# any later committed effect arrives through public_history.
+	if receipt.get("public_card") != true or receipt.get("status", "QUEUED") != "QUEUED" \
+			or receipt.get("card_face_mode", "back") != "back":
+		return {}
 	var receipt_identity: Variant = receipt.get("receipt_id")
 	if not receipt.has("receipt_id"):
 		receipt_identity = JSON.stringify(receipt).sha256_text()
 	return {
 		"public_receipt_identity": "ai:%s" % str(receipt_identity),
-		"actor_label": str(receipt.get("actor_label", "AI玩家")),
-		"action_label": action_label,
-		"subject_label": subject_label,
-		"target_label": target_label,
-		"cost_label": "成本按规则结算" if status != "PASS" else "无消耗",
-		"status_label": status,
-		"result_label": result_label,
+		"actor_label": "匿名玩家",
+		"action_label": "出牌",
+		"subject_label": "一张匿名牌",
+		"target_label": "按公开结算顺序",
+		"cost_label": "成本按规则结算",
+		"status_label": "QUEUED",
+		"result_label": "已进入公开排列",
 	}
 
 

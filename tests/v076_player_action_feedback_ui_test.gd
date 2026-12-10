@@ -314,7 +314,14 @@ func _test_crowded_purchase_feed() -> void:
 	for index in range(6):
 		public_rows.append({"receipt_id": "public.%d" % index, "outcome_id": "facility_action_resolved",
 			"public_card_name": "公开设施%d" % index})
-		ai_rows.append({"receipt_id": "ai.%d" % index, "actor_label": "AI%d" % index, "public_card": true})
+		ai_rows.append({"receipt_id": "ai.%d" % index, "actor_label": "AI玩家 %d" % (index + 1), "public_card": true, "card_face_mode": "back", "status": "QUEUED", "source_anchor": "ai_seat_%02d" % (index + 1)})
+	var private_requests := [
+		{"receipt_id": "skipped", "actor_label": "AI玩家 7", "public_card": false, "status": "PASS"},
+		{"receipt_id": "private", "actor_label": "AI玩家 8", "public_card": false, "card_face_mode": "none", "status": "QUEUED", "direct_action_public_effect": true},
+	]
+	for request: Dictionary in private_requests:
+		ai_rows.append(request)
+		_expect((screen.call("_ai_public_action_feed_entry", request) as Dictionary).is_empty(), "a private request or pass creates no public history row")
 	snapshot["public_history"] = public_rows
 	snapshot["v076_public_action_arrangement"] = {"ai_public_action_receipts": ai_rows}
 	var chinese := TranslationServer.get_locale().get_slice("_", 0) == "zh"
@@ -331,6 +338,8 @@ func _test_crowded_purchase_feed() -> void:
 		screen.call("apply_receipt", receipt)
 		var text := feed.get_parsed_text()
 		var rows := text.split("\n", false)
+		var anonymous_play := "匿名玩家 · 出牌 · 一张匿名牌" if chinese else "Anonymous player · Play card · Face-down card"
+		_expect(text.contains(anonymous_play) and not text.contains("AI") and not text.contains("ai_seat"), "face-down submissions stay visible without identifying the submitting seat")
 		print("V076_FEEDBACK_FEED|edge=%s|locale=%s|rows=%d|first=%s|purchase_count=%d" % [changed.keys()[0], TranslationServer.get_locale(), rows.size(), rows[0] if not rows.is_empty() else "", text.count(purchase)])
 		_expect(rows.size() == 10 and rows[0] == resolved_purchase and text.count(purchase) == 1,
 			"the current purchase appears once at the top of a full public feed before changing " + str(changed.keys()[0]))
