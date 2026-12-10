@@ -99,13 +99,26 @@ func _check_image_first_hover() -> void:
 	card.position = Vector2(36, 400)
 	root.add_child(card)
 	var payload := {"instance_id": "hand.preview", "authority_zone": "general_hand", "projection_role": "private_hand_card"}
-	card.configure(payload, {"name": "Factory", "presentation": "dock_mini", "tooltip": "Factory detail"}, true)
+	var data := {"name": "Factory", "cost": "3 industry", "use_case": "Build industry", "target": "Region", "full_effect": "Full-only consequence", "secret_payload": "Private inventory", "presentation": "dock_mini", "tooltip": "Factory detail"}
+	card.configure(payload, data, true)
 	var face := card.get_node("CardFace") as SpaceSyndicateCardFace
 	face.set_image_first_mode(true)
 	face.mouse_entered.emit()
 	var panel := card.get("_hover_inspector_panel") as Control
 	_check(is_instance_valid(panel) and panel.is_visible_in_tree(), "image-first hover opens the card preview")
 	_check(card.get_tooltip(Vector2.ZERO).is_empty() and face.get_tooltip(Vector2.ZERO).is_empty(), "the hit surface and its parent defer to the visible preview")
+	var preview := Detail.hand_preview_text(data)
+	_check(preview.contains("3 industry") and preview.contains("Build industry") and preview.contains("Region"), "Hand preview preserves the real cost, immediate purpose and target")
+	_check(not preview.contains("Full-only") and not preview.contains("Private inventory") and Detail.authorized_text(data).contains("Full-only consequence"), "Long effects remain available in the full detail and private fields stay out")
+	var labels := panel.find_children("*", "Label", true, false)
+	var expected_hint := TranslationServer.translate("右键或 Shift+F10 查看卡牌详情", &"player_table")
+	if TranslationServer.get_locale().begins_with("en"):
+		_check(expected_hint == "Right-click or press Shift+F10 for card details", "English card help resolves in the player table translation catalog")
+	_check(labels.size() == 2 and labels[0].text == preview and labels[1].text == expected_hint, "Rendered hand preview pairs its concise content with the full-detail shortcut")
+	var blocked := Detail.hand_preview_text(data.merged({"disabled_reason": "Waiting for turn"}, true))
+	_check(blocked.contains("Waiting for turn") and not blocked.contains("Build industry"), "A blocked card prioritizes its actual disabled reason")
+	var back := data.merged({"type": TranslationServer.translate("牌背")}, true)
+	_check(Detail.hand_preview_text(back) == Detail.authorized_text(back) and not Detail.hand_preview_text(back).contains("Factory"), "Localized face-down cards never disclose the injected card name or cost")
 	face.mouse_exited.emit()
 	_check(face.get_tooltip(Vector2.ZERO) == "Factory detail" and card.tooltip_text == "Factory detail", "authored tooltip stays available without the preview")
 	card.queue_free()

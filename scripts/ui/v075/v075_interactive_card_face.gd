@@ -371,7 +371,8 @@ func _show_image_first_hover_inspector() -> void:
 	style.content_margin_top = 8.0
 	style.content_margin_bottom = 8.0
 	panel.add_theme_stylebox_override("panel", style)
-	var detail_text := ReadableCardDetail.authorized_text(_presentation_data)
+	var hand_preview := _hand_keyboard_inspectable()
+	var detail_text := ReadableCardDetail.hand_preview_text(_presentation_data) if hand_preview else ReadableCardDetail.authorized_text(_presentation_data)
 	var body_width := 284.0
 	var body := Label.new()
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -381,12 +382,29 @@ func _show_image_first_hover_inspector() -> void:
 	body.add_theme_font_size_override("font_size", 12)
 	body.add_theme_color_override("font_color", Color("#f1f5f9"))
 	body.text = detail_text
+	if hand_preview:
+		body.max_lines_visible = 5
+		body.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var scroll := ScrollContainer.new()
 	scroll.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if hand_preview else ScrollContainer.SCROLL_MODE_AUTO
 	scroll.add_child(body)
-	panel.add_child(scroll)
+	var hint_height := 0.0
+	if hand_preview:
+		var column := VBoxContainer.new()
+		column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_child(scroll)
+		var hint := Label.new()
+		hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hint.text = tr("右键或 Shift+F10 查看卡牌详情", &"player_table")
+		hint.add_theme_font_size_override("font_size", 12)
+		hint.add_theme_color_override("font_color", Color("#b4d7de"))
+		column.add_child(hint)
+		panel.add_child(column)
+		hint_height = hint.get_combined_minimum_size().y + column.get_theme_constant("separation")
+	else:
+		panel.add_child(scroll)
 	host.add_child(panel)
 	var font := body.get_theme_font(&"font")
 	var measured_h := 96.0
@@ -396,11 +414,11 @@ func _show_image_first_hover_inspector() -> void:
 		para.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_GRAPHEME_BOUND
 		para.add_string(detail_text, font, 12)
 		measured_h = ceilf(para.get_size().y) + 8.0
-	var scroll_h := clampf(measured_h, 64.0, 214.0)
+	var scroll_h := clampf(measured_h, 26.0, 94.0) if hand_preview else clampf(measured_h, 64.0, 214.0)
 	scroll.custom_minimum_size = Vector2(body_width + 8.0, scroll_h)
 	var card_rect := get_global_rect()
 	var vp_size := get_viewport_rect().size
-	var p_size := Vector2(body_width + 30.0, scroll_h + 18.0)
+	var p_size := Vector2(body_width + 30.0, scroll_h + hint_height + 18.0)
 	panel.custom_minimum_size = p_size
 	panel.size = p_size
 	var px := clampf(card_rect.get_center().x - p_size.x * 0.5, 10.0, maxf(10.0, vp_size.x - p_size.x - 10.0))

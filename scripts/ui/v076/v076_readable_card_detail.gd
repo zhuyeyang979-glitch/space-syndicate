@@ -21,7 +21,7 @@ var _bounds_refresh_scheduled := false
 
 static func _display_text(data: Dictionary, key: String, fallback := "") -> String:
 	var value: Variant = data.get(key, fallback)
-	return value.strip_edges() if value is String else ""
+	return str(value).strip_edges() if value is String or value is StringName else ""
 
 
 static func _translate_display(raw: String) -> String:
@@ -37,9 +37,34 @@ static func _translate_display(raw: String) -> String:
 	return raw
 
 
+static func hand_preview_text(data: Dictionary) -> String:
+	# Use the same hidden-card boundary and labels as the full description.
+	if _is_hidden_face(data):
+		return authorized_text(data)
+	var preview := {"name": _display_text(data, "name"), "cost": _display_text(data, "cost")}
+	var reason := _display_text(data, "disabled_reason")
+	if reason.is_empty():
+		reason = _display_text(data, "block_reason")
+	if not reason.is_empty():
+		preview["disabled_reason"] = reason
+	else:
+		for key in ["use_case", "purpose", "short_effect", "summary"]:
+			var purpose := _display_text(data, key)
+			if not purpose.is_empty():
+				preview["use_case"] = purpose
+				break
+		preview["target"] = _display_text(data, "target")
+		preview["target_type"] = _display_text(data, "target_type")
+	return authorized_text(preview)
+
+
+static func _is_hidden_face(data: Dictionary) -> bool:
+	return _display_text(data, "type") in ["牌背", TranslationServer.translate("牌背")] or _display_text(data, "name") in ["匿名牌", TranslationServer.translate("匿名牌")]
+
+
 static func authorized_text(data: Dictionary) -> String:
 	# A public back stays anonymous even if a malformed DTO contains extra fields.
-	if _display_text(data, "type") == "牌背" or _display_text(data, "name") == "匿名牌":
+	if _is_hidden_face(data):
 		return TranslationServer.translate("匿名牌\n牌面尚未公开。\n名称、费用、效果和目标保持隐藏。")
 	var lines: Array[String] = []
 	var name := _display_text(data, "name")
