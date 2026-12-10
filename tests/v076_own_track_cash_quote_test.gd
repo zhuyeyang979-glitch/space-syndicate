@@ -296,10 +296,53 @@ func _test_formal_purchase() -> void:
 	var before_commodity_cash := cash.call("capture_checkpoint_v1") as Dictionary
 	var claimed := _submit(flow, "track.acquire", {"source_instance_id": str(commodity.get("instance_id", ""))})
 	_expect(bool(claimed.get("accepted", false)) and (cash.call("capture_checkpoint_v1") as Dictionary) == before_commodity_cash, "formal_commodity_acquisition_remains_free_and_preserves_cash_checkpoint")
+	_check_followup_cash_purchase(flow, runtime, cash, viewer_id)
 	var public_after := runtime.call("player_snapshot", viewer_id) as Dictionary
 	_expect(not (public_after.get("canonical_player_projection", {}) as Dictionary).has("v076_own_track_purchase_quotes") and not JSON.stringify((public_after.get("unified_track", {}) as Dictionary).get("public_facts", {})).contains("credits_remaining"), "private_price_and_cash_do_not_enter_canonical_or_public_facts")
 	flow.queue_free()
 	await process_frame
+
+
+func _check_followup_cash_purchase(flow: Node, runtime: Node, cash: RefCounted, viewer_id: String) -> void:
+	var after_one := _probe_current_normal_offer(runtime, viewer_id)
+	if after_one.is_empty():
+		print("ECONOMY_FOLLOWUP|second_offer=unobserved")
+		return
+	var wallet_one := cash.call("capture_checkpoint_v1") as Dictionary
+	var quote_one := cash.call("normal_card_cash_quote_v1") as Dictionary
+	var prior_view := runtime.call("player_snapshot", viewer_id) as Dictionary
+	var second := _submit(flow, "track.acquire", {"source_instance_id": after_one.get("instance_id", "")})
+	var wallet_two := cash.call("capture_checkpoint_v1") as Dictionary
+	var next_view := runtime.call("player_snapshot", viewer_id) as Dictionary
+	var prior_counts := _private_dbg_counts(prior_view)
+	var next_counts := _private_dbg_counts(next_view)
+	var credit_one := int(wallet_one.get("credits", -1))
+	var credit_two := int(wallet_two.get("credits", -1))
+	_expect(bool(second.get("accepted", false)) and credit_one - credit_two == int(quote_one.get("cash_price", -1)), "second_current_ordinary_offer_charges_exact_live_price")
+	_expect(next_counts.discard == prior_counts.discard + 1 and next_counts.hand == prior_counts.hand, "second_paid_card_enters_discard_not_hand")
+	var third_offer := _probe_current_normal_offer(runtime, viewer_id)
+	var third_status := "unobserved_no_live_offer"
+	if not third_offer.is_empty():
+		var quote_two := cash.call("normal_card_cash_quote_v1") as Dictionary
+		third_status = "not_probed_affordable"
+		if not bool(quote_two.get("credits_affordable", true)):
+			var third := _submit(flow, "track.acquire", {"source_instance_id": third_offer.get("instance_id", "")})
+			var after_third := runtime.call("player_snapshot", viewer_id) as Dictionary
+			var rejected_cleanly := not bool(third.get("accepted", true)) and (cash.call("capture_checkpoint_v1") as Dictionary) == wallet_two and _private_dbg_counts(after_third) == next_counts
+			_expect(rejected_cleanly, "live_ordinary_offer_above_balance_rejects_without_debit_or_acquisition")
+			third_status = "rejected_cleanly" if rejected_cleanly else "unexpected"
+	print("ECONOMY_FOLLOWUP|wallet_one=%d|wallet_two=%d|third=%s" % [credit_one, credit_two, third_status])
+
+
+func _probe_current_normal_offer(runtime: Node, viewer_id: String) -> Dictionary:
+	var owner_view := runtime.call("player_snapshot", viewer_id) as Dictionary
+	var track := owner_view.get("unified_track", {}) as Dictionary
+	var private_view := track.get("viewer_private_facts", {}) as Dictionary
+	for item_variant in private_view.get("own_segment_items", []) as Array:
+		var item := item_variant as Dictionary
+		if bool(item.get("claimable", false)) and str(item.get("card_kind", "")) == "normal_card":
+			return item
+	return {}
 
 
 func _private_dbg_counts(snapshot: Dictionary) -> Dictionary:
