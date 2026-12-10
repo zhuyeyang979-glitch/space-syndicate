@@ -108,6 +108,31 @@ func _check_install_order(flow: Node) -> void:
 		var confirm := screen.get("_current_action_confirm_button") as Button
 		_expect(title.is_visible_in_tree() and title.text == product and detail.text.contains(target[1]) and detail.text.to_lower().contains(target[2]), "confirmation identifies the owned good and the actual " + str(target))
 		_expect(not confirm.disabled, "the identified install remains confirmable")
+		var original: Dictionary = (screen.get("_pending_confirm_binding") as Dictionary).duplicate(true)
+		(screen.get("_current_action_cancel_button") as Button).pressed.emit()
+		screen.call("_handle_region_selection", "region.000", "planet_map")
+		_expect(choices.get_child_count() == 0, "a region without an owned compatible facility offers no installation")
+		screen.call("_select_region_install", original)
+		_expect((screen.get("_pending_confirm_binding") as Dictionary).is_empty(), "a previous region cannot select an install in this inspector")
+		screen.call("_handle_region_selection", str(original.target_region_id), "planet_map")
+		if choices.get_child_count() != 1:
+			_expect(false, "one authorized local goods choice in " + str(target[1]))
+			return
+		var local := choices.get_child(0) as Button
+		var caption_pattern := ("在工厂生产 %s" if chinese else "Produce %s here") if target[0] == "production" else ("为市场配置 %s" if chinese else "Set up demand for %s")
+		_expect(local.is_visible_in_tree() and local.text == caption_pattern % product, "district directly identifies the eligible goods and purpose: " + local.text)
+		await process_frame
+		await process_frame
+		var clip := choices.get_parent() as ScrollContainer
+		var hit := local.get_global_rect().intersection(clip.get_global_rect())
+		_expect(hit.size.y >= 28 and hit.size.x >= 100, "installation has a visible clickable area after layout: " + str(hit.size))
+		local.grab_focus()
+		screen.call("_sync_open_region_inspector", true)
+		_expect(is_instance_valid(local) and local.has_focus(), "unchanged district choices retain keyboard focus after a refresh")
+		local.pressed.emit()
+		var before_confirm: Dictionary = flow.call("local_snapshot")
+		_expect(screen.get("_pending_confirm_binding") == original and confirm.has_focus() and title.text == product, "district and inventory preview the identical target and focus confirmation")
+		_expect(before_confirm.queued_actions.is_empty() and before_confirm.personal_dbg.facts.commodity_inventory == inventory, "selecting a district installation queues and spends nothing")
 		confirm.pressed.emit()
 		for frame in 8:
 			await process_frame

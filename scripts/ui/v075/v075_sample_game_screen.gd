@@ -10339,6 +10339,77 @@ func _sync_open_region_inspector(source_bound: bool) -> void:
 				or _shown_standard_trade_price_revision != rev:
 			_region_display_fingerprint = ""
 	super._sync_open_region_inspector(source_bound)
+	if source_bound:
+		_sync_region_install_choices()
+
+
+func _render_region_popup(dto: Dictionary) -> void:
+	super._render_region_popup(dto)
+	_sync_region_install_choices()
+
+
+func _can_select_region_install() -> bool:
+	return not _chapter_table and _standard_goods_placement_visible() and _current_action_mode == "idle" \
+		and _v075_snapshot.get("phase") == "submission" and _v075_snapshot.get("submission_locked") != true \
+		and not _action_submission_pending and _v076_buffered_action_context_by_intent.is_empty() \
+		and _region_popup.is_visible_in_tree() and not _region_display_id.is_empty() and _region_popup_body.text == _region_display_body
+
+
+func _sync_region_install_choices() -> void:
+	if not _region_popup.is_visible_in_tree() or _region_popup_body.text != _region_display_body:
+		return
+	var rows := _region_popup_choices.get_children()
+	if not rows.is_empty() and not rows[0].has_meta("region_goods_option"):
+		return
+	var options: Array[Dictionary] = []
+	if _can_select_region_install():
+		var inventory: Array = _v075_snapshot.get("personal_dbg", {}).get("facts", {}).get("commodity_inventory", [])
+		for card: Dictionary in inventory:
+			for option in _commodity_install_options(str(card.get("instance_id", ""))):
+				if option.target_region_id == _region_display_id:
+					options.append(option)
+	var unchanged := rows.size() == options.size()
+	for index in options.size():
+		if not unchanged or rows[index].get_meta("region_goods_option") != options[index]:
+			unchanged = false
+			break
+	if not unchanged:
+		var focused := get_viewport().gui_get_focus_owner()
+		if is_instance_valid(focused) and _region_popup_choices.is_ancestor_of(focused):
+			%RegionPopupClose.grab_focus()
+		_clear_children(_region_popup_choices)
+	for index in options.size():
+		var option := options[index]
+		var button: Button
+		if unchanged:
+			button = rows[index] as Button
+		else:
+			button = Button.new()
+			button.custom_minimum_size.y = 36
+			button.set_meta("region_goods_option", option)
+			button.pressed.connect(_select_region_install.bind(option))
+			_region_popup_choices.add_child(button)
+		var caption := tr("在工厂生产 %s", &"standard_install") if option.commodity_mode == "production" else tr("为市场配置 %s", &"standard_install")
+		button.text = caption % _owned_standard_install_label(option)
+	if not unchanged:
+		_fit_region_popup_choices_scroll()
+
+
+func _select_region_install(binding: Dictionary) -> void:
+	if not _can_select_region_install() or _v076_screen_steps_blocks_input() or binding.get("target_region_id") != _region_display_id:
+		return
+	var current := _current_commodity_install_option(binding)
+	if current.is_empty():
+		_sync_region_install_choices()
+		return
+	_selected_track_item = {}
+	_selected_commodity_item = _commodity_card_by_id(str(current.card_instance_id))
+	_current_action_started_msec = Time.get_ticks_msec()
+	_collapse_public_arrangement_for_target_selection()
+	_preview_commodity_install(current, "region_popup")
+	_refresh_hand()
+	if _current_action_confirm_button.is_visible_in_tree() and not _current_action_confirm_button.disabled:
+		_current_action_confirm_button.grab_focus()
 
 
 func _set_public_region_copy(dto: Dictionary) -> void:
@@ -10764,9 +10835,13 @@ func _choose_commodity_from_menu(target_menu: OptionButton) -> void:
 		_show_toast("商品或设施条件已变化，请重新选择", false)
 		_render_commodity_action_popup()
 		return
+	_preview_commodity_install(current, "commodity_target_popup")
+
+
+func _preview_commodity_install(current: Dictionary, source: String) -> void:
 	_pending_confirm_binding = current
 	_current_action_mode = "commodity_install"
-	_current_action_source_surface = "commodity_target_popup"
+	_current_action_source_surface = source
 	_region_popup.visible = false
 	_update_current_action_panel()
 

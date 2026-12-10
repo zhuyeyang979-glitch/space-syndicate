@@ -4451,6 +4451,14 @@ msgid "%d.%02d（%d 分）"
 msgstr "%d.%02d (%dc)"
 
 msgctxt "standard_install"
+msgid "在工厂生产 %s"
+msgstr "Produce %s here"
+
+msgctxt "standard_install"
+msgid "为市场配置 %s"
+msgstr "Set up demand for %s"
+
+msgctxt "standard_install"
 msgid "公开价 %s"
 msgstr "Quote %s"
 
