@@ -5266,6 +5266,8 @@ func _present_pending_final_settlement(generation: int) -> void:
 	_pending_final_settlement_progress_signature = ""
 	_pending_final_settlement_present_count += 1
 	_update_final_settlement_phase_label()
+	if is_instance_valid(_standard_market_prices):
+		_standard_market_prices.get_popup().hide()
 	super.present_final_settlement(settlement)
 	_show_local_commodity_result(settlement)
 	_show_standard_result_actions(str(settlement.get("settlement_id", "")))
@@ -9216,7 +9218,8 @@ func _set_hand_category(category: String) -> void:
 
 
 func _sync_inventory_market_prices() -> void:
-	var show_prices := _active_hand_category == "commodity" and not _chapter_table and not _commodity_candidate_enabled() and not _standard_public_market().is_empty()
+	var market := _standard_public_market() if _active_hand_category == "commodity" and not _chapter_table and not _commodity_candidate_enabled() else {}
+	var show_prices := not market.is_empty() and not _settlement_overlay.is_visible_in_tree()
 	if not show_prices:
 		if is_instance_valid(_standard_market_prices):
 			_standard_market_prices.get_popup().hide()
@@ -9242,6 +9245,9 @@ func _sync_inventory_market_prices() -> void:
 	_standard_market_prices.text = tr("市场单价 ▾", &"standard_market")
 	_standard_market_prices.tooltip_text = tr("比较每件商品的现价。交货时按当时的市价成交。", &"standard_market")
 	_standard_market_prices.show()
+	var popup := _standard_market_prices.get_popup()
+	if popup.visible and popup.get_meta("quote_revision", -1) != market.get("price_revision"):
+		_populate_inventory_market_prices()
 
 
 func _populate_inventory_market_prices() -> void:
@@ -9251,6 +9257,7 @@ func _populate_inventory_market_prices() -> void:
 	popup.clear()
 	popup.add_separator(tr("每件现价 · 选商品查看公开交付", &"standard_market"))
 	var market := _standard_public_market()
+	popup.set_meta("quote_revision", market.get("price_revision", -1))
 	var quotes: Dictionary = market.get("quotes_by_product", {})
 	var products := quotes.keys()
 	products.sort()
@@ -9279,8 +9286,13 @@ func _populate_inventory_market_prices() -> void:
 
 func _follow_priced_goods(index: int) -> void:
 	var popup := _standard_market_prices.get_popup()
-	if index > 0 and index < popup.item_count and not _standard_public_market().is_empty():
-		(_planet_board as SpaceSyndicatePlanetBoard).show_delivered_product.call_deferred(str(popup.get_item_metadata(index)))
+	if index > 0 and index < popup.item_count:
+		_follow_priced_goods_on_table.call_deferred(str(popup.get_item_metadata(index)))
+
+
+func _follow_priced_goods_on_table(card_id: String) -> void:
+	if _standard_market_prices.is_visible_in_tree() and not _settlement_overlay.is_visible_in_tree() and not _standard_public_market().is_empty():
+		(_planet_board as SpaceSyndicatePlanetBoard).show_delivered_product(card_id)
 
 
 func _sync_empty_goods_link(needed: bool) -> void:
@@ -10532,8 +10544,6 @@ func _refresh_live_standard_trade_surface() -> void:
 		_v075_snapshot = next_snap
 		if previous_market.get("price_revision") != next_market.get("price_revision") or previous_market.get("available") != next_market.get("available"):
 			_sync_inventory_market_prices()
-			if is_instance_valid(_standard_market_prices) and _standard_market_prices.get_popup().visible:
-				_populate_inventory_market_prices()
 			_refresh_open_supply_inspection()
 			if _current_action_mode == "commodity_info" and _region_popup.is_visible_in_tree():
 				_refresh_commodity_action_copy()

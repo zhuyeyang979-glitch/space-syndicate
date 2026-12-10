@@ -552,27 +552,11 @@ func _saved_postgame() -> void:
 	_expect(not resume.tooltip_text.is_empty(), "resume offers its ordinary hint before loading")
 	await _click_visible_button(resume)
 	_expect(resume.disabled and resume.tooltip_text.is_empty() and resume_card.tooltip_text.is_empty(), "the disabled resume command and its card retire their old tip during restore")
-	var hovered_queue := false
-	var expanded_queue := false
 	var queue_button: Button
-	var deadline := Time.get_ticks_msec() + 150000
-	while not feedback.is_visible_in_tree() and Time.get_ticks_msec() < deadline:
-		await process_frame
-		if not hovered_queue and (not is_instance_valid(resume) or not resume.is_visible_in_tree()) and flow.call("runtime_phase") == "submission":
-			queue_button = screen.find_child("QueueLockBatchButton", true, false) as Button
-			if is_instance_valid(queue_button) and not queue_button.is_visible_in_tree() and not expanded_queue:
-				var toggle := screen.find_child("RailToggleButton", true, false) as Button
-				if is_instance_valid(toggle) and toggle.is_visible_in_tree():
-					expanded_queue = true
-					await _click_visible_button(toggle)
-			if is_instance_valid(queue_button) and queue_button.is_visible_in_tree():
-				var motion := InputEventMouseMotion.new()
-				motion.position = queue_button.get_global_rect().get_center()
-				motion.global_position = motion.position
-				root.push_input(motion, true)
-				hovered_queue = root.gui_get_hovered_control() == queue_button
-	print("POSTGAME_HOVER|", JSON.stringify({"queue_found": is_instance_valid(queue_button), "expanded": expanded_queue, "hovered_before_result": hovered_queue}))
-	_expect(hovered_queue, "the stationary pointer started over the live batch command")
+	if OS.get_cmdline_user_args().has("--leave-prices-open"):
+		await _hold_inventory_prices_until_result(screen, flow, feedback, resume)
+	else:
+		queue_button = await _hold_batch_until_result(screen, flow, feedback, resume)
 	var again := screen.find_child("PlayAgain", true, false) as Button
 	var title := screen.find_child("ReturnToMenu", true, false) as Button
 	_expect(flow.call("runtime_phase") == "settled" and receipt_ids.size() == 1, "the resumed standard match naturally presented one authoritative ending")
@@ -582,7 +566,8 @@ func _saved_postgame() -> void:
 	for frame in 8:
 		await process_frame
 	var panel := screen.get_node("%SettlementOverlay/Center/Panel") as Control
-	_expect(hovered_queue and root.gui_get_hovered_control() != queue_button, "opening the result releases the previous table hover without a new player input")
+	if is_instance_valid(queue_button):
+		_expect(root.gui_get_hovered_control() != queue_button, "opening the result releases the previous table hover without a new player input")
 	_expect(root.get_visible_rect().encloses(panel.get_global_rect()) and not again.get_global_rect().intersects(title.get_global_rect()) and not again.get_global_rect().intersects(feedback.get_global_rect()), "three independent choices fit the compact result")
 	_expect(again.has_focus() and not questionnaire.is_visible_in_tree(), "the default keyboard action is play again without entering feedback")
 	await _inspect_postgame_markets(screen, flow, again.get_parent())
@@ -615,6 +600,81 @@ func _saved_postgame() -> void:
 	_expect(next.call("runtime_phase") == "submission" and snapshot.get("match_started") == true and snapshot.get("final_settlement", {}).is_empty(), "the new table accepts first-round play")
 	_expect(FileAccess.get_sha256(slot) == original and receipt_ids.size() == 1, "play again keeps the original slot and prior result intact")
 	print("STANDARD_POSTGAME|", JSON.stringify({"receipt": receipt_ids, "via_title": via_title, "next_phase": next.call("runtime_phase")}))
+
+
+func _hold_batch_until_result(screen: Control, flow: Node, feedback: Button, resume: Button) -> Button:
+	var hovered_queue := false
+	var expanded_queue := false
+	var queue_button: Button
+	var deadline := Time.get_ticks_msec() + 150000
+	while not feedback.is_visible_in_tree() and Time.get_ticks_msec() < deadline:
+		await process_frame
+		if not hovered_queue and (not is_instance_valid(resume) or not resume.is_visible_in_tree()) and flow.call("runtime_phase") == "submission":
+			queue_button = screen.find_child("QueueLockBatchButton", true, false) as Button
+			if is_instance_valid(queue_button) and not queue_button.is_visible_in_tree() and not expanded_queue:
+				var toggle := screen.find_child("RailToggleButton", true, false) as Button
+				if is_instance_valid(toggle) and toggle.is_visible_in_tree():
+					expanded_queue = true
+					await _click_visible_button(toggle)
+			if is_instance_valid(queue_button) and queue_button.is_visible_in_tree():
+				var motion := InputEventMouseMotion.new()
+				motion.position = queue_button.get_global_rect().get_center()
+				motion.global_position = motion.position
+				root.push_input(motion, true)
+				hovered_queue = root.gui_get_hovered_control() == queue_button
+	print("POSTGAME_HOVER|", JSON.stringify({"queue_found": is_instance_valid(queue_button), "expanded": expanded_queue, "hovered_before_result": hovered_queue}))
+	_expect(hovered_queue, "the stationary pointer started over the live batch command")
+	return queue_button
+
+
+func _hold_inventory_prices_until_result(screen: Control, flow: Node, feedback: Button, resume: Button) -> void:
+	var deadline := Time.get_ticks_msec() + 150000
+	var inventory := screen.get_node("%CommodityHandTabButton") as Button
+	while (is_instance_valid(resume) and resume.is_visible_in_tree() or not inventory.is_visible_in_tree() or flow.call("runtime_phase") != "submission") and Time.get_ticks_msec() < deadline:
+		await process_frame
+	await _click_visible_button(inventory)
+	var prices := screen.find_child("InventoryMarketPrices", true, false) as MenuButton
+	if prices == null:
+		_expect(false, "the restored inventory must expose its live price list")
+		return
+	prices.grab_focus()
+	var accept := InputEventKey.new()
+	accept.keycode = KEY_SPACE
+	accept.pressed = true
+	root.push_input(accept, true)
+	accept = accept.duplicate()
+	accept.pressed = false
+	root.push_input(accept, true)
+	await process_frame
+	var popup := prices.get_popup()
+	var selected := -1
+	for item in range(1, popup.item_count):
+		if popup.get_item_metadata(item) == "commodity.dream_fragrance.rank_1":
+			selected = item
+	if not popup.visible or selected < 0:
+		_expect(false, "the price of the traded good is open before settlement: visible=%s count=%d selected=%d" % [popup.visible, popup.item_count, selected])
+		return
+	popup.set_focused_item(selected)
+	var market: Dictionary = screen.get("_v075_snapshot").standard_trade_public.public_market_snapshot
+	var initial_revision: int = market.price_revision
+	var starting_cents: int = market.quotes_by_product["梦境香氛"].price_cents
+	var revised_cents := -1
+	while not feedback.is_visible_in_tree() and Time.get_ticks_msec() < deadline:
+		await process_frame
+		if popup.visible and revised_cents < 0:
+			market = screen.get("_v075_snapshot").standard_trade_public.public_market_snapshot
+			var cents: int = market.quotes_by_product["梦境香氛"].price_cents
+			if market.price_revision > initial_revision and cents != starting_cents and popup.get_item_text(selected).ends_with("$%d.%02d" % [cents / 100, cents % 100]):
+				_expect(popup.get_focused_item() == selected and popup.get_item_metadata(selected) == "commodity.dream_fragrance.rank_1", "repricing keeps the player's selected product")
+				revised_cents = cents
+	_expect(revised_cents > 0, "the still-open list showed a real published price change before the ending")
+	_expect(feedback.is_visible_in_tree() and not popup.visible, "the result dismisses the open inventory price list")
+	var filter := screen.get_node("%PlanetBoard").get_node("%GoodsFlowMenu") as MenuButton
+	popup.index_pressed.emit(selected)
+	for frame in 3:
+		await process_frame
+	_expect(filter.get_popup().is_item_checked(0) and not filter.has_focus(), "a late price selection cannot change the map behind the result")
+	print("POSTGAME_PRICES|", JSON.stringify({"start_cents": starting_cents, "revised_cents": revised_cents, "popup_closed": not popup.visible}))
 
 
 func _inspect_postgame_markets(screen: Control, flow: Node, actions: Control) -> void:
