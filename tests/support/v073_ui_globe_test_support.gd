@@ -637,8 +637,6 @@ static func _map_context(tree: SceneTree) -> Dictionary:
 	tree.root.add_child(host)
 	var map := packed.instantiate() as Control
 	host.add_child(map)
-	map.position = Vector2.ZERO
-	map.size = Vector2(720, 720)
 	map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for _frame in range(2):
 		await tree.process_frame
