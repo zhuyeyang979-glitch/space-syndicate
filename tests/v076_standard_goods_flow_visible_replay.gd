@@ -341,7 +341,22 @@ func _inspect_live_sale(public_row: Dictionary) -> void:
 		_expect(not (screen.call("_fullscreen_account", other) as Dictionary).has("cash"), "a stale credit quote cannot disclose another balance")
 		var after: Dictionary = owner.call("player_snapshot", str(owner.call("local_player_id")))
 		_expect(after.v076_own_track_purchase_quotes == quote and after.queued_actions == actual.queued_actions and after.standard_goods_own_sales == actual.standard_goods_own_sales, "opening and closing the wallet cannot spend or settle a second time")
+	_check_fullscreen_header(board, expanded_menu)
 	await _capture("goods-flow-expanded")
+	if OS.get_cmdline_user_args().has("--filter-indicator-1280"):
+		var prior_size := root.size
+		var prior_content_size := root.content_scale_size
+		root.size = Vector2i(960, 640)
+		root.content_scale_size = root.size
+		for frame in 5:
+			await process_frame
+		_expect(root.get_visible_rect().size.x <= 961, "compact header is measured at the requested width")
+		_check_fullscreen_header(board, expanded_menu)
+		await _capture("goods-flow-compact-expanded")
+		root.size = prior_size
+		root.content_scale_size = prior_content_size
+		for frame in 5:
+			await process_frame
 	var fullscreen_menu := board.get_node("%FullscreenGoodsFlowMenu") as MenuButton
 	fullscreen_menu.show_popup()
 	var expanded_popup := fullscreen_menu.get_popup()
@@ -357,6 +372,21 @@ func _inspect_live_sale(public_row: Dictionary) -> void:
 		"hidden flow keeps the filter entry without a stale single-good icon")
 	_expect(small.trade_route_markers.is_empty() and large.trade_route_markers.is_empty(), "hiding removes the actual flow from both maps")
 	print("GOODS_MAP_PUBLIC_ROW|", JSON.stringify({"id":public_row.flow_event_id,"product":public_row.commodity_id,"from":public_row.from_region_id,"to":public_row.to_region_id,"band":public_row.delivered_units_band}))
+
+func _check_fullscreen_header(board: SpaceSyndicatePlanetBoard, filter_button: MenuButton) -> void:
+	var status := board.find_child("FullscreenTopStatusBar", true, false) as Control
+	var hint := board.find_child("FullscreenMetaLabel", true, false) as Label
+	var close := board.get_node("%FullscreenCloseButton") as Button
+	var bounds := root.get_visible_rect()
+	var menu_rect := filter_button.get_global_rect()
+	var guide := (board.fullscreen_map_view as SpaceSyndicatePlanetMapView).scale_hint.get_global_rect()
+	var feedback := board.find_child("FullscreenFeedbackBanner", true, false) as Control
+	_expect(bounds.encloses(guide) and not guide.intersects(status.get_global_rect()) and not guide.intersects(feedback.get_global_rect()), "the selected card's target prompt stays clear of the clock and transient feedback at " + str(bounds.size))
+	_expect(bounds.encloses(status.get_global_rect()) and bounds.encloses(menu_rect) and bounds.encloses(close.get_global_rect()), "all fullscreen header controls fit inside " + str(bounds.size))
+	_expect(not status.get_global_rect().intersects(menu_rect) and not menu_rect.intersects(close.get_global_rect()), "the complete public goods heading has its own clickable space at " + str(bounds.size))
+	_expect(status.size.x <= status.get_combined_minimum_size().x + 1 and not hint.get_global_rect().intersects(menu_rect), "only the rotation hint occupies spare width; the wallet and route stay distinct")
+	_expect(menu_rect.size.x >= filter_button.get_combined_minimum_size().x and filter_button.text.contains("08 → 11"), "the real route caption remains readable at " + str(bounds.size))
+
 
 func _check_icon_only_sale_marker(view: SpaceSyndicatePlanetMapView, art: Texture2D, product_name: String) -> void:
 	for marker: SpaceSyndicatePlanetRouteMarker in view.get("_sceneized_route_marker_nodes"):

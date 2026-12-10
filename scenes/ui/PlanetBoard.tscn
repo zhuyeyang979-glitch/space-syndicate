@@ -235,16 +235,14 @@ clip_contents = true
 
 [node name="FullscreenGoodsControls" type="HBoxContainer" parent="PlanetFullscreenLayer/PlanetFullscreenOverlay"]
 layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
+anchors_preset = 10
 anchor_right = 1.0
-offset_left = -460.0
+offset_left = 32.0
 offset_top = 34.0
 offset_right = -86.0
 offset_bottom = 72.0
-grow_horizontal = 0
 mouse_filter = 2
-alignment = 2
+theme_override_constants/separation = 12
 
 [node name="FullscreenGoodsFlowMenu" type="MenuButton" parent="PlanetFullscreenLayer/PlanetFullscreenOverlay/FullscreenGoodsControls"]
 unique_name_in_owner = true

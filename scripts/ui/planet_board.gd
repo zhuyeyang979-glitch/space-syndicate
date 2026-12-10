@@ -902,22 +902,20 @@ func drag_drop_debug_snapshot() -> Dictionary:
 func _ensure_fullscreen_ops_dock() -> void:
 	if fullscreen_overlay == null or is_instance_valid(_fs_ops_dock):
 		return
-	# 1. Top-center compact HUD strip (Timer + Phase/Cash + hint), clear of top-left scale hint & top-right controls
+	# Reserve space for the actual filter caption, including a selected delivery.
 	_fs_status_bar = PanelContainer.new()
 	_fs_status_bar.name = "FullscreenTopStatusBar"
 	_fs_status_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_fs_status_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_fs_status_bar.offset_left = -360.0
-	_fs_status_bar.offset_top = 26.0
-	_fs_status_bar.offset_right = 360.0
-	_fs_status_bar.offset_bottom = 62.0
+	_fs_status_bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var bar_style := _panel_style(Color("#c9a255", 0.68), Color("#081326", 0.94), 1, 8)
 	bar_style.content_margin_left = 10.0
 	bar_style.content_margin_right = 10.0
 	bar_style.content_margin_top = 5.0
 	bar_style.content_margin_bottom = 5.0
 	_fs_status_bar.add_theme_stylebox_override("panel", bar_style)
-	fullscreen_overlay.add_child(_fs_status_bar)
+	var header := %FullscreenGoodsFlowMenu.get_parent() as HBoxContainer
+	header.add_child(_fs_status_bar)
+	header.move_child(_fs_status_bar, 0)
 	var top_row := HBoxContainer.new()
 	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_row.add_theme_constant_override("separation", 12)
@@ -944,7 +942,8 @@ func _ensure_fullscreen_ops_dock() -> void:
 	_fs_meta_label.add_theme_color_override("font_color", Color("#cbd5e1"))
 	_fs_meta_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_fs_meta_label.text = tr("右键拖动旋转 · 滚轮缩放", &"table_region")
-	top_row.add_child(_fs_meta_label)
+	header.add_child(_fs_meta_label)
+	header.move_child(_fs_meta_label, 1)
 
 	# Inline feedback toast inside fullscreen (for illegal-target clicks & confirmations)
 	_fs_feedback_panel = PanelContainer.new()
@@ -971,6 +970,11 @@ func _ensure_fullscreen_ops_dock() -> void:
 	_fs_feedback_label.add_theme_font_size_override("font_size", 13)
 	_fs_feedback_label.add_theme_color_override("font_color", Color("#fef3c7"))
 	_fs_feedback_panel.add_child(_fs_feedback_label)
+
+	# The map's active target prompt needs a clear row below the toolbar and toast.
+	var full_map := fullscreen_map_view as SpaceSyndicatePlanetMapView
+	if full_map != null and is_instance_valid(full_map.scale_hint):
+		full_map.scale_hint.position.y = _fs_feedback_panel.offset_bottom
 
 	# 2. Bottom floating Operations Dock: Avatar + Image-First Hand + Inline Confirm/Cancel
 	_fs_ops_dock = PanelContainer.new()
