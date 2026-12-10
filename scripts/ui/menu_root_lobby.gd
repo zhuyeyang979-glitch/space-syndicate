@@ -194,8 +194,9 @@ func _add_hero_command_card(entry: Dictionary) -> void:
 		meta.text = detail_text
 		meta.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		meta.add_theme_font_size_override("font_size", 12)
-		meta.add_theme_color_override("font_color", ThemeTokens.INK_SECONDARY)
+		var recovery: bool = entry.get("recovery", false)
+		meta.add_theme_font_size_override("font_size", 16 if recovery else 12)
+		meta.add_theme_color_override("font_color", ThemeTokens.INK_IVORY if recovery else ThemeTokens.INK_SECONDARY)
 		box.add_child(meta)
 
 

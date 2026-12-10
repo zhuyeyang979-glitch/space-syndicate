@@ -23,6 +23,12 @@ func _run() -> void:
 		printerr("A fresh isolated std-witness-qa- profile is required.")
 		quit(1)
 		return
+	if OS.get_cmdline_user_args().has("--witness-zh"):
+		var config := ConfigFile.new()
+		config.set_value("presentation", "language", "zh-Hans")
+		if not _check(config.save("user://presentation_language.cfg") == OK, "persist the requested Chinese locale in this empty QA profile"):
+			_finish()
+			return
 	var namespaces := [Chapter.SAVE_DIRECTORY.path_join("chapter-progress-00000000-qa.save"), NativeRun.SAVE_PATH, NativeSection.SAVE_PATH]
 	var sentinels := {}
 	for entry: String in namespaces:
@@ -91,7 +97,21 @@ func _run() -> void:
 	var flow := current_scene.get_node("V075RuntimeComposition")
 	_check(flow.call("runtime_phase") == "idle" and not flow.call("local_snapshot").get("match_started", false), "replacement composition is idle")
 	var retry := lobby.call("get_action_button", "load_run") as Button
-	_check(_usable(retry) and retry.text == tr("读取失败 · 重试") and retry.tooltip_text == tr("读取失败，原存档已保留"), "reloaded lobby visibly offers retry and explains preservation")
+	var message := tr("未能还原保存时的局面。原存档已保留，可以另开新局。", &"save_recovery")
+	var detail := lobby.find_child("MainMenuCommandDetail", true, false) as Label
+	_check(_usable(retry) and retry == lobby.get("primary_button") and retry.text == tr("重试读取存档", &"save_recovery") and retry.has_focus(), "retry is the playable primary action with keyboard focus")
+	_check(detail != null and detail.is_visible_in_tree() and detail.text == message and retry.tooltip_text == message
+		and detail.get_theme_font_size("font_size") >= 16, "the lobby explains the failed reconstruction and retained save without hovering")
+	var new_action := lobby.call("get_action_button", "new_run") as Button
+	if is_instance_valid(detail) and is_instance_valid(new_action):
+		_check(root.get_visible_rect().encloses(detail.get_global_rect()) and not detail.get_global_rect().intersects(new_action.get_global_rect()), "the recovery explanation fits above a separate new-game action")
+	var current_id := current_scene.get_instance_id()
+	retry.pressed.emit()
+	lobby = await _wait_lobby(current_id)
+	if not _check(lobby != null and FileAccess.get_file_as_bytes(Archive.SLOT) == bad_bytes, "retry returns to a playable lobby and retains the same bytes"):
+		_finish()
+		return
+	flow = current_scene.get_node("V075RuntimeComposition")
 	_check(FileAccess.get_file_as_bytes(Archive.SLOT) == bad_bytes, "failed reload preserves the original affected slot bytes")
 	var new_game := lobby.call("get_action_button", "new_run") as Button
 	if _check(_usable(new_game), "new standard game available after failure"):

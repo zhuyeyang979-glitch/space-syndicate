@@ -7024,6 +7024,26 @@ msgstr "Rankings · Top-K Commodity GDP → Regions → Cash Tiebreak"
 msgid "赛后入口｜查原因或再开一桌"
 msgstr "Post-Match Actions"
 
+msgctxt "save_recovery"
+msgid "重试读取存档"
+msgstr "Retry saved game"
+
+msgctxt "save_recovery"
+msgid "此存档使用其他格式。原文件已保留，可以另开新局。"
+msgstr "This save uses a different format. Your file was kept. You can also start a new game."
+
+msgctxt "save_recovery"
+msgid "未能还原保存时的局面。原存档已保留，可以另开新局。"
+msgstr "The saved match could not be reconstructed. Your file was kept. You can also start a new game."
+
+msgctxt "save_recovery"
+msgid "无法打开这个存档。你可以重试或另开新局。"
+msgstr "The save could not be opened. You can retry or start a new game."
+
+msgctxt "save_recovery"
+msgid "未能读取完整的对局数据。原存档已保留，可以另开新局。"
+msgstr "The saved match data could not be read. Your file was kept. You can also start a new game."
+
 msgctxt "goods_flow"
 msgid "%d 笔交付"
 msgstr "%d deliveries"

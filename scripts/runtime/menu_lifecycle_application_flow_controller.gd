@@ -57,6 +57,7 @@ var _page_prepare_count := 0
 var _close_count := 0
 var _load_request_count := 0
 var _load_run_button: Button
+var _standard_load_failure := ""
 var _root_lobby: SpaceSyndicateMenuRootLobby
 var _setup_lobby_action := "new_run"
 var _quit_confirmation: Control
@@ -88,6 +89,9 @@ func _ready() -> void:
 	set_process_input(false)
 	if Engine.is_editor_hint():
 		return
+	if get_tree().root.has_meta("standard_load_failed"):
+		_standard_load_failure = str(get_tree().root.get_meta("standard_load_failed"))
+		get_tree().root.remove_meta("standard_load_failed")
 	_restore_language_preference()
 	_bind_export_safe_menu_signals()
 	var save_flow := _standard_save_flow()
@@ -999,21 +1003,27 @@ func _tint_standard_save_button(button: Button, bg: Color, border: Color, text_c
 
 func _on_standard_restore_finished(result: Dictionary) -> void:
 	if result.get("accepted") == true:
+		_standard_load_failure = ""
 		close_to_table()
 		return
-	var overlay := _menu_overlay()
+	_standard_load_failure = str(result.get("reason_code", "unknown"))
 	if result.get("discard_staged_match") == true and get_tree().current_scene == get_parent():
-		get_tree().root.set_meta("standard_load_failed", true)
+		get_tree().root.set_meta("standard_load_failed", _standard_load_failure)
 		get_tree().call_deferred("reload_current_scene")
-	elif overlay != null:
-		overlay.set_run_save_summary(tr("读取失败，原存档已保留"))
-	if is_instance_valid(_load_run_button):
-		_show_standard_load_failure()
+		return
+	open_root_menu("load_run")
 
-func _show_standard_load_failure() -> void:
-	_load_run_button.disabled = false
-	_load_run_button.text = tr("读取失败 · 重试")
-	_load_run_button.tooltip_text = tr("读取失败，原存档已保留")
+
+func _standard_load_failure_detail() -> String:
+	if _standard_load_failure.is_empty():
+		return ""
+	if _standard_load_failure == "standard_save_version_incompatible":
+		return tr("此存档使用其他格式。原文件已保留，可以另开新局。", &"save_recovery")
+	if _standard_load_failure.begins_with("standard_restore_"):
+		return tr("未能还原保存时的局面。原存档已保留，可以另开新局。", &"save_recovery")
+	if _standard_load_failure == "standard_save_unavailable":
+		return tr("无法打开这个存档。你可以重试或另开新局。", &"save_recovery")
+	return tr("未能读取完整的对局数据。原存档已保留，可以另开新局。", &"save_recovery")
 
 func _load_run_from_menu() -> void:
 	var flow := _standard_save_flow()
@@ -1023,7 +1033,12 @@ func _load_run_from_menu() -> void:
 		if result.get("accepted") == true and is_instance_valid(_load_run_button):
 			_load_run_button.disabled = true
 			_load_run_button.text = tr("正在恢复本局…")
+			var old_detail := _load_run_button.get_node_or_null("../MainMenuCommandDetail") as Label
+			if is_instance_valid(old_detail):
+				old_detail.hide()
 			_menu_overlay().set_run_save_summary(tr("正在恢复本局…"))
+		elif result.get("accepted") != true:
+			_on_standard_restore_finished(result)
 		return
 	var coordinator := _coordinator()
 	if coordinator == null:
@@ -1060,12 +1075,7 @@ func _refresh_run_save_state() -> void:
 		if is_instance_valid(_load_run_button):
 			_load_run_button.visible = has_slot
 			_load_run_button.disabled = not has_slot
-		if get_tree().root.has_meta("standard_load_failed") and is_instance_valid(_load_run_button):
-			get_tree().root.remove_meta("standard_load_failed")
-			_show_standard_load_failure()
-			overlay.set_run_save_summary(tr("读取失败，原存档已保留"))
-		else:
-			overlay.set_run_save_summary("")
+		overlay.set_run_save_summary(_standard_load_failure_detail() if has_slot else "")
 		return
 	if coordinator == null:
 		if _load_run_button != null:
@@ -1413,7 +1423,11 @@ func _session_finished() -> bool:
 
 func _root_lobby_snapshot() -> Dictionary:
 	var can_continue := _has_active_table() and not _session_finished()
-	var feature_save := not can_continue and not get_tree().root.has_meta("standard_load_failed") and _standard_slot_available(_standard_save_flow())
+	var feature_save := not can_continue and _standard_slot_available(_standard_save_flow())
+	var load_label := "继续已保存的对局" if feature_save else "读取局面"
+	var load_detail := _standard_load_failure_detail() if feature_save else ""
+	if not load_detail.is_empty():
+		load_label = tr("重试读取存档", &"save_recovery")
 	var can_start_new_game := true
 	var flow := _v075_application_flow()
 	var standard := flow != null
@@ -1458,7 +1472,7 @@ func _root_lobby_snapshot() -> Dictionary:
 			{"id": "new_run_commodity_candidate", "label": "标准局·真实商品经济（候选）", "tooltip": commodity_tooltip if can_start_new_game else "请先完成当前对局", "accent": Color("#38bdf8"), "disabled": not can_start_new_game},
 			{"id": "rules", "label": "游戏规则", "accent": Color("#93c5fd")},
 			{"id": "settings", "label": "设置", "accent": Color("#a78bfa")},
-			{"id": "load_run", "label": "继续已保存的对局" if feature_save else "读取局面", "accent": Color("#94a3b8"), "featured": feature_save},
+			{"id": "load_run", "label": load_label, "detail": load_detail, "recovery": not load_detail.is_empty(), "tooltip": load_detail if not load_detail.is_empty() else load_label, "accent": Color("#94a3b8"), "featured": feature_save},
 			{"id": "credits", "label": "Credits", "accent": Color("#35d0c5")},
 			{"id": "quit", "label": "退出游戏", "accent": Color("#fb7185")},
 		],
