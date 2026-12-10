@@ -1533,6 +1533,9 @@ msgstr "Build a rank I factory or repair one of your damaged factories. In the b
 msgid "用本牌建造 I 级工厂，或修复自己的同类受损设施。建成后，可将自己的同色商品牌装入工厂，生产该商品。安装商品另占一次行动。实际售出才计入 GDP。\n本张起始牌的资产费用为零，合成后的标准牌按新等级付费。目标失效时，操作和目标不会自动更换，本牌仍进入弃牌堆。"
 msgstr "Build a rank I factory or repair one of your damaged factories. After construction, load one of your matching commodity cards into the factory to produce it. Loading goods takes a separate action. Only actual sales count toward GDP.\nThis starter card costs no assets. A merged standard card uses its new rank’s cost. If the target becomes invalid, the action and target stay fixed, and the card still goes to your discard pile."
 
+msgid "用本牌建造 I 级工厂，或修复自己的同类受损设施。建成后，可将自己的同色商品牌装入工厂，生产该商品。安装商品另占一次行动。成交时卖方收款，成交额计入市场所在地区的商品 GDP。\n本张起始牌的资产费用为零，合成后的标准牌按新等级付费。目标失效时，操作和目标不会自动更换，本牌仍进入弃牌堆。"
+msgstr "Build a rank I factory or repair one of your damaged factories. After construction, load one of your matching commodity cards into the factory to produce it. Loading goods takes a separate action. When goods sell, the seller gets paid and the sale value counts toward commodity GDP in the market's region.\nThis starter card costs no assets. A merged standard card uses its new rank’s cost. If the target becomes invalid, the action and target stay fixed, and the card still goes to your discard pile."
+
 msgid "建造或修复市场"
 msgstr "Build or repair a market"
 
@@ -1544,6 +1547,9 @@ msgstr "Build a rank I market or repair one of your damaged markets. In the basi
 
 msgid "用本牌建造 I 级市场，或修复自己的同类受损设施。建成后，可将自己的同色商品牌装入市场，增加对该商品的需求。安装商品另占一次行动。实际售出才计入 GDP。\n本张起始牌的资产费用为零，合成后的标准牌按新等级付费。目标失效时，操作和目标不会自动更换，本牌仍进入弃牌堆。"
 msgstr "Build a rank I market or repair one of your damaged markets. After construction, load one of your matching commodity cards into the market to increase demand for it. Loading goods takes a separate action. Only actual sales count toward GDP.\nThis starter card costs no assets. A merged standard card uses its new rank’s cost. If the target becomes invalid, the action and target stay fixed, and the card still goes to your discard pile."
+
+msgid "用本牌建造 I 级市场，或修复自己的同类受损设施。建成后，可将自己的同色商品牌装入市场，增加对该商品的需求。安装商品另占一次行动。成交时卖方收款，成交额计入市场所在地区的商品 GDP。\n本张起始牌的资产费用为零，合成后的标准牌按新等级付费。目标失效时，操作和目标不会自动更换，本牌仍进入弃牌堆。"
+msgstr "Build a rank I market or repair one of your damaged markets. After construction, load one of your matching commodity cards into the market to increase demand for it. Loading goods takes a separate action. When goods sell, the seller gets paid and the sale value counts toward commodity GDP in the market's region.\nThis starter card costs no assets. A merged standard card uses its new rank’s cost. If the target becomes invalid, the action and target stay fixed, and the card still goes to your discard pile."
 
 msgid "{color}{amount}"
 msgstr "{amount} {color}"

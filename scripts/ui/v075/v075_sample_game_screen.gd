@@ -9328,7 +9328,9 @@ func _general_card_face_data(card: Dictionary) -> Dictionary:
 	var player: Dictionary
 	var owned_hand: bool = card.get("projection_role") == "private_hand_card" and card.get("authority_zone") == "general_hand"
 	if owned_hand:
-		player = CurrentCardPlayerText.for_owned_hand(registered_definition, _commodity_candidate_enabled())
+		var trade: Dictionary = _v075_snapshot.get("standard_trade_public", {})
+		var standard_trade: bool = not _chapter_table and _standard_goods_placement_visible() and trade.get("available") == true
+		player = CurrentCardPlayerText.for_owned_hand(registered_definition, _commodity_candidate_enabled(), standard_trade)
 	else:
 		player = CurrentCardPlayerText.for_registered_card(registered_definition)
 	if player.is_empty():
@@ -9754,7 +9756,10 @@ func _update_v076_queue_control_minimum(viewport_size: Vector2) -> bool:
 	if not is_equal_approx(queue_scroll.custom_minimum_size.y, minimum):
 		queue_scroll.custom_minimum_size.y = minimum
 		changed = true
-	var details_min_y := 32.0 if (viewport_size.y <= 820.0 and is_instance_valid(_current_action_reason) and _current_action_reason.visible) else 48.0
+	var details_min_y := 48.0
+	if viewport_size.y <= 820.0 and is_instance_valid(_current_action_reason) and _current_action_reason.visible:
+		var two_lines := _current_action_details.get_line_height(0) * 2 + _current_action_details.get_theme_constant("line_spacing")
+		details_min_y = maxf(32.0, float(two_lines))
 	if is_instance_valid(_current_action_details_scroll) and not is_equal_approx(_current_action_details_scroll.custom_minimum_size.y, details_min_y):
 		_current_action_details_scroll.custom_minimum_size.y = details_min_y
 		changed = true

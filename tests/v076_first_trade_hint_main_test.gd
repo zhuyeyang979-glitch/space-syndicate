@@ -7,6 +7,7 @@ const ROLES := [
 	["market", "11", "region.010", "Load to add demand"],
 ]
 const PAIR_HINT := "A neighboring factory and market can trade if both load the same good."
+const CardDetail := preload("res://scripts/ui/v076/v076_readable_card_detail.gd")
 
 var _qa_zh := false
 
@@ -121,6 +122,16 @@ func _trade_hint_role(screen: Control, flow: Node, spec: Array) -> Dictionary:
 			break
 	if selected == null:
 		return {"failure": "starter is not present: " + definition}
+	var public_trade: Dictionary = (flow.call("local_snapshot") as Dictionary).get("standard_trade_public", {})
+	if public_trade.get("available") != true:
+		return {"failure": "the ordinary table did not advertise its standard trade projection"}
+	var presentation: Dictionary = selected.call("presentation_data")
+	var preview := CardDetail.hand_preview_text(presentation)
+	var detail_text := CardDetail.authorized_text(presentation)
+	var purpose := ("装同色商品可生产" if role == "factory" else "装同色商品增需求") if _qa_zh else ("Load matching goods to produce them." if role == "factory" else "Load matching goods to raise demand.")
+	var sale := "成交时卖方收款，成交额计入市场所在地区的商品 GDP。" if _qa_zh else "the seller gets paid and the sale value counts toward commodity GDP in the market's region."
+	if not preview.contains(purpose) or not detail_text.contains(sale):
+		return {"failure": "starter hand does not distinguish its actual trade role: " + preview, "details": detail_text}
 	var card_click: Dictionary = await _entry_click(selected, screen, "trade_hint_select_" + role)
 	if card_click.get("delivered") != true or screen.get("_selected_card_id") != id:
 		return {"failure": "starter click not selected: " + role}
@@ -176,9 +187,17 @@ func _trade_hint_role(screen: Control, flow: Node, spec: Array) -> Dictionary:
 		.intersection(root.get_visible_rect()).has_area()
 	var fully_visible := detail.get_line_count() == 2 and detail.get_global_rect().end.y <= scroll.get_global_rect().end.y + 0.5
 	if not substantive or not visible or not fully_visible or not scroll.tooltip_text.contains(pair):
-		return {"failure": "visible localized detail or tooltip missing: " + detail.text}
+		await RenderingServer.frame_post_draw
+		var screenshot := _evidence_root + "/first-trade-" + role + "-failure.png"
+		var captured := root.get_texture().get_image().save_png(screenshot) == OK
+		return {"failure": "visible localized detail or tooltip missing: " + detail.text,
+			"content_ok": substantive, "visible": visible, "two_lines_fit": fully_visible,
+			"lines": detail.get_line_count(), "label_rect": str(detail.get_global_rect()),
+			"scroll_rect": str(scroll.get_global_rect()), "scroll_offset": scroll.scroll_vertical,
+			"tooltip": scroll.tooltip_text, "pair_found": scroll.tooltip_text.contains(pair),
+			"hand_preview": preview, "captured": captured}
 	var seen := {"ok": true, "details": detail.text, "tooltip": scroll.tooltip_text, "region": region,
-		"tag": "tooltip content checked; hover pixels not tested"}
+		"hand_preview": preview, "hand_full_detail": detail_text, "tag": "tooltip content checked; hover pixels not tested"}
 	await RenderingServer.frame_post_draw
 	if root.get_texture().get_image().save_png(_evidence_root + "/first-trade-" + role + ".png") != OK:
 		return {"failure": "cannot write preview screenshot: " + role}

@@ -91,7 +91,7 @@ static func for_registered_card(definition: Dictionary) -> Dictionary:
 	return {}
 
 
-static func for_owned_hand(definition: Dictionary, commodity_enabled: bool) -> Dictionary:
+static func for_owned_hand(definition: Dictionary, commodity_enabled: bool, standard_trade: bool = false) -> Dictionary:
 	var result := for_registered_card(definition)
 	var kind := str(definition.get("card_type", ""))
 	if result.is_empty() or definition.get("origin_class") != "starter_bootstrap" or kind not in ["factory", "market"]:
@@ -100,18 +100,23 @@ static func for_owned_hand(definition: Dictionary, commodity_enabled: bool) -> D
 	var purpose := "建造或修复%s" % facility
 	var economy := "基础经济按设施所在区域的效率，将己方占有设施的贡献计入对应颜色的 GDP。"
 	var short_effect := purpose
-	if commodity_enabled:
+	var can_load_goods := commodity_enabled or standard_trade
+	if can_load_goods:
 		if kind == "factory":
 			short_effect = "装同色商品可生产"
 			economy = "建成后，可将自己的同色商品牌装入工厂，生产该商品。"
 		else:
 			short_effect = "装同色商品增需求"
 			economy = "建成后，可将自己的同色商品牌装入市场，增加对该商品的需求。"
-		economy += "安装商品另占一次行动。实际售出才计入 GDP。"
-	result["use_case"] = "%s，%s" % [purpose, short_effect] if commodity_enabled else purpose
+		economy += "安装商品另占一次行动。"
+		if standard_trade:
+			economy += "成交时卖方收款，成交额计入市场所在地区的商品 GDP。"
+		else:
+			economy += "实际售出才计入 GDP。"
+	result["use_case"] = "%s，%s" % [purpose, short_effect] if can_load_goods else purpose
 	result["short_effect"] = short_effect
 	# The separate dock caption can omit the facility noun already visible in its title.
-	result["starter_face_effect"] = short_effect if commodity_enabled else "建造或修复"
+	result["starter_face_effect"] = short_effect if can_load_goods else "建造或修复"
 	result["requirement"] = "建造需同色同类型的空槽。修复需自己的同色同类型受损设施。"
 	result["effect"] = "用本牌建造 I 级%s，或修复自己的同类受损设施。%s\n本张起始牌的资产费用为零，合成后的标准牌按新等级付费。目标失效时，操作和目标不会自动更换，本牌仍进入弃牌堆。" % [facility, economy]
 	return result
