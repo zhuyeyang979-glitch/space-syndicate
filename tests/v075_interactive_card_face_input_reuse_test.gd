@@ -86,11 +86,30 @@ func _run() -> void:
 	card.queue_free()
 	empty_card.queue_free()
 	await process_frame
+	await _check_image_first_hover()
 	await _check_blocked_hand_inspection()
 	await _check_owned_goods_inspection()
 	await _check_withdraw_return()
 	print(JSON.stringify({"schema": "V075InteractiveCardFaceInputReuseTestV1", "status": "PASS" if _failures.is_empty() else "FAIL", "natural_gameplay": false, "assertions": _assertions, "failures": _failures}))
 	quit(0 if _failures.is_empty() else 1)
+
+
+func _check_image_first_hover() -> void:
+	var card := CardScene.instantiate() as V075InteractiveCardFace
+	card.position = Vector2(36, 400)
+	root.add_child(card)
+	var payload := {"instance_id": "hand.preview", "authority_zone": "general_hand", "projection_role": "private_hand_card"}
+	card.configure(payload, {"name": "Factory", "presentation": "dock_mini", "tooltip": "Factory detail"}, true)
+	var face := card.get_node("CardFace") as SpaceSyndicateCardFace
+	face.set_image_first_mode(true)
+	face.mouse_entered.emit()
+	var panel := card.get("_hover_inspector_panel") as Control
+	_check(is_instance_valid(panel) and panel.is_visible_in_tree(), "image-first hover opens the card preview")
+	_check(card.get_tooltip(Vector2.ZERO).is_empty() and face.get_tooltip(Vector2.ZERO).is_empty(), "the hit surface and its parent defer to the visible preview")
+	face.mouse_exited.emit()
+	_check(face.get_tooltip(Vector2.ZERO) == "Factory detail" and card.tooltip_text == "Factory detail", "authored tooltip stays available without the preview")
+	card.queue_free()
+	await process_frame
 
 
 func _check_blocked_hand_inspection() -> void:
@@ -108,9 +127,11 @@ func _check_blocked_hand_inspection() -> void:
 	rail.add_child(playable)
 	var payload := {"instance_id": "hand.blocked", "authority_zone": "general_hand", "projection_role": "private_hand_card"}
 	var reason := "队列预算不足。可先撤回占用同色资产的行动，再打出这张手牌。"
-	var data := {"name": "仓储设施", "type": "设施", "disabled": true, "disabled_reason": reason}
+	var data := {"name": "仓储设施", "presentation": "dock_mini", "type": "设施", "disabled": true, "disabled_reason": reason}
 	var available := data.merged({"disabled": false, "disabled_reason": ""}, true)
 	card.configure(payload, data, true)
+	var hit_face := card.get_node("CardFace") as SpaceSyndicateCardFace
+	hit_face.set_image_first_mode(true)
 	playable.configure(payload.merged({"instance_id": "hand.playable"}, true), available, true)
 	var activations: Array[String] = []
 	card.activated.connect(func(item: Dictionary) -> void: activations.append(str(item.instance_id)))
@@ -140,13 +161,16 @@ func _check_blocked_hand_inspection() -> void:
 	var center := card.get_global_rect().get_center()
 	var manual: Dictionary = screen.call("_hand_payload_at_position", center)
 	_check(card.call("_get_drag_data", Vector2.ZERO) == null and manual.is_empty(), "both native and manual drag sources reject the blocked card")
+	hit_face.mouse_entered.emit()
+	_check(is_instance_valid(card.get("_hover_inspector_panel")), "the hovered blocked card has a transient preview before inspection")
 	if card.has_focus():
 		await _tap_key(KEY_F10, true)
 	var panel := Detail.active_for(card)
 	var body := panel.find_child("ReadableCardDetailBody", true, false) as Label if panel != null else null
 	var scroll := panel.find_child("ReadableCardDetailScroll", true, false) as Control if panel != null else null
-	_check(panel != null and panel.is_visible_in_tree() and panel.get("_source_instance_id") == card.get_instance_id() and body != null and body.text.contains(reason) and scroll != null and scroll.has_focus(),
+	_check(panel != null and panel.is_visible_in_tree() and panel.get("_source_instance_id") == card.get_instance_id() and body != null and body.text.contains(TranslationServer.translate(reason)) and scroll != null and scroll.has_focus(),
 		"Shift+F10 opens the real detail for the blocked card with its current restriction")
+	_check(not is_instance_valid(card.get("_hover_inspector_panel")) and hit_face.get_tooltip(Vector2.ZERO).is_empty(), "pinned details replace transient and native tooltips")
 	if panel != null:
 		await _tap_key(KEY_ESCAPE)
 	_check(card.has_focus() and Detail.active_for(card) == null and activations.is_empty(), "Escape closes read-only detail and returns focus to the same blocked card")

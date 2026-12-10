@@ -23,7 +23,7 @@ func set_card_data(data: Dictionary) -> void:
 
 func _get_tooltip(_at_position: Vector2) -> String:
 	var host := get_parent()
-	if readable_profile_enabled() and is_instance_valid(host) and host.has_method("hand_hover_tooltip"):
+	if (readable_profile_enabled() or image_first_mode_enabled()) and is_instance_valid(host) and host.has_method("hand_hover_tooltip"):
 		return str(host.call("hand_hover_tooltip", tooltip_text))
 	return tooltip_text
 

@@ -42,6 +42,7 @@ var _active_selection_start_rect := Rect2()
 var _hand_keyboard_blocked := false
 var _hand_focus_outline: Panel
 var _hover_inspector_panel: PanelContainer
+var _pinned_detail: PanelContainer
 var _hotkey_badge_panel: PanelContainer
 var _hotkey_badge_label: Label
 var _hotkey_slot_num := 0
@@ -194,6 +195,10 @@ func cancel_authorized_selection_presentation(
 
 
 func hand_hover_tooltip(authored_text: String) -> String:
+	if is_instance_valid(_pinned_detail) and _pinned_detail.is_visible_in_tree():
+		return ""
+	if is_instance_valid(_hover_inspector_panel) and _hover_inspector_panel.is_visible_in_tree():
+		return ""
 	if _selected and _hand_keyboard_inspectable() and is_instance_valid(_face) and _face.readable_profile_enabled():
 		return ""
 	return authored_text
@@ -337,6 +342,8 @@ func _update_hand_keyboard_focus_mode() -> void:
 
 
 func _show_image_first_hover_inspector() -> void:
+	if is_instance_valid(_pinned_detail) and _pinned_detail.is_visible_in_tree():
+		return
 	if not is_inside_tree() or not is_instance_valid(_face) or not _face.image_first_mode_enabled():
 		return
 	if _presentation_data.is_empty():
@@ -444,7 +451,7 @@ func _gui_input(event: InputEvent) -> void:
 				var active_panel: PanelContainer = ReadableCardDetail.active_for(self) if is_owned_goods_face() else null
 				if not is_instance_valid(active_panel) or not active_panel.is_visible_in_tree() \
 						or int(active_panel.get("_source_instance_id")) != get_instance_id():
-					ReadableCardDetail.open_for(self, _presentation_data, false, true)
+					open_readable_detail(true)
 			accept_event()
 			return
 		if is_owned_goods_face() and key.is_action(&"ui_accept"):
@@ -656,8 +663,12 @@ func _finish_active_selection_presentation(
 	})
 
 
-func open_readable_detail() -> bool:
-	return is_instance_valid(ReadableCardDetail.open_for(self, _presentation_data))
+func open_readable_detail(from_keyboard := false) -> bool:
+	_pinned_detail = ReadableCardDetail.open_for(self, _presentation_data, false, from_keyboard)
+	if not is_instance_valid(_pinned_detail):
+		return false
+	_hide_image_first_hover_inspector()
+	return true
 
 
 func close_readable_detail() -> void:
