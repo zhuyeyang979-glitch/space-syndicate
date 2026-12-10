@@ -25,6 +25,7 @@ var _vertical_supply_layout: Node
 var _planet_focus_zoom: Node
 
 signal table_view_layout_settled
+signal standard_postgame_requested(action: String)
 signal combat_projection_applied(projection: Dictionary)
 signal combat_receipt_processed(receipt_id: String, result: Dictionary)
 
@@ -5266,6 +5267,7 @@ func _present_pending_final_settlement(generation: int) -> void:
 	_update_final_settlement_phase_label()
 	super.present_final_settlement(settlement)
 	_show_local_commodity_result(settlement)
+	_show_standard_result_actions(str(settlement.get("settlement_id", "")))
 	var queued := _enqueue_final_settlement_presentation(
 		settlement,
 		CARD_TABLE_SETTLEMENT_PROJECTION_CONSUMER
@@ -5277,6 +5279,52 @@ func _present_pending_final_settlement(generation: int) -> void:
 			CARD_TABLE_SETTLEMENT_PROJECTION_CONSUMER
 		)
 	_update_acceptance_state()
+
+
+func _current_standard_result(settlement_id: String) -> bool:
+	if settlement_id.is_empty() or _last_settlement_id != settlement_id or _chapter_table \
+			or not _settlement_overlay.is_visible_in_tree() or not is_instance_valid(_v075_flow) \
+			or _v075_flow.call("runtime_phase") != "settled" or not standard_postgame_requested.has_connections():
+		return false
+	var snapshot: Dictionary = _v075_flow.call("local_snapshot")
+	return snapshot.get("final_settlement", {}).get("settlement_id") == settlement_id
+
+
+func _show_standard_result_actions(settlement_id: String) -> void:
+	var feedback := %SettlementClose as Button
+	var parent := feedback.get_parent()
+	var row := parent.get_node_or_null("StandardResultActions") as HBoxContainer
+	if not _current_standard_result(settlement_id):
+		if is_instance_valid(row):
+			row.hide()
+		return
+	if not is_instance_valid(row):
+		row = HBoxContainer.new()
+		row.name = "StandardResultActions"
+		row.add_theme_constant_override("separation", 10)
+		parent.add_child(row)
+		parent.move_child(row, feedback.get_index())
+		for action: String in ["again", "menu"]:
+			var button := Button.new()
+			button.name = "PlayAgain" if action == "again" else "ReturnToMenu"
+			button.text = tr("再玩一局", &"postgame") if action == "again" else tr("返回主菜单", &"postgame")
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			button.custom_minimum_size.y = 40.0
+			var theme_tokens := preload("res://scripts/ui/v076/v076_tabletop_theme_tokens.gd")
+			theme_tokens.apply_button_skin(button, theme_tokens.BRASS_GOLD if action == "again" else theme_tokens.CHART_CYAN, action == "again", 17)
+			button.pressed.connect(_leave_standard_result.bind(action))
+			row.add_child(button)
+	row.show()
+	(row.get_node("PlayAgain") as Button).grab_focus()
+
+
+func _leave_standard_result(action: String) -> void:
+	if not _current_standard_result(_last_settlement_id):
+		return
+	_settlement_overlay.hide()
+	_emit_playtest_event("ui_backtracked", {"ui_surface": "final_settlement", "destination": action})
+	_refresh_playtest_context()
+	standard_postgame_requested.emit(action)
 
 
 func _show_local_commodity_result(settlement: Dictionary) -> void:

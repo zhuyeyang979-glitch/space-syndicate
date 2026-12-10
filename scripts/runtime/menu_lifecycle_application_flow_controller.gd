@@ -98,6 +98,9 @@ func _ready() -> void:
 	var save_flow := _standard_save_flow()
 	if save_flow != null:
 		save_flow.connect("standard_restore_finished", _on_standard_restore_finished)
+	var screen := _game_screen()
+	if screen != null and screen.has_signal("standard_postgame_requested"):
+		screen.connect("standard_postgame_requested", _on_standard_postgame_requested)
 	call_deferred("_propagate_presentation_settings_to_game_screen")
 	if open_root_on_ready:
 		call_deferred("_open_initial_root_if_current", _initial_root_open_generation)
@@ -814,6 +817,16 @@ func _record_menu_input_response(started_usec: int) -> void:
 			"menu",
 			elapsed_ms
 		)
+
+
+func _on_standard_postgame_requested(action: String) -> void:
+	var flow := _v075_application_flow()
+	if flow == null or flow.call("runtime_phase") != "settled":
+		return
+	if action == "again":
+		_on_root_setup_requested()
+	elif action == "menu":
+		open_root_menu("new_run")
 
 
 func _on_root_setup_requested() -> void:

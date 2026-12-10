@@ -7024,6 +7024,14 @@ msgstr "Rankings · Top-K Commodity GDP → Regions → Cash Tiebreak"
 msgid "赛后入口｜查原因或再开一桌"
 msgstr "Post-Match Actions"
 
+msgctxt "postgame"
+msgid "再玩一局"
+msgstr "Play again"
+
+msgctxt "postgame"
+msgid "返回主菜单"
+msgstr "Main menu"
+
 msgctxt "save_recovery"
 msgid "正在重现对局 · %d%%"
 msgstr "Replaying match · %d%%"

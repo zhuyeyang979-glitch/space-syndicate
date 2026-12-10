@@ -11,6 +11,10 @@ func _init() -> void:
 
 
 func _run() -> void:
+	if OS.get_cmdline_user_args().has("--saved-postgame"):
+		await _saved_postgame()
+		_finish()
+		return
 	root.size = Vector2i(1600, 960)
 	var packed := load(MAIN_SCENE) as PackedScene
 	_expect(packed != null, "commercial main scene loads")
@@ -518,6 +522,75 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	_finish()
+
+
+func _saved_postgame() -> void:
+	var slot := "user://standard_run/current.save"
+	var path := ProjectSettings.globalize_path(slot).replace("\\", "/").to_lower()
+	if not path.begins_with("e:/spacesyndicatedata/profiles/std-postgame-qa-") or not FileAccess.file_exists(slot):
+		_expect(false, "this replay needs an isolated standard match approaching its real ending")
+		return
+	root.size = Vector2i(960, 640)
+	root.content_scale_size = root.size
+	var original := FileAccess.get_sha256(slot)
+	if change_scene_to_file(MAIN_SCENE) != OK:
+		_expect(false, "ordinary main could not load")
+		return
+	await scene_changed
+	for frame in 6:
+		await process_frame
+	var previous_scene := current_scene.get_instance_id()
+	var menu := current_scene.get_node("%CommercialMenuLifecycleApplicationFlowController")
+	var flow := current_scene.get_node("%V075RuntimeComposition")
+	var screen := current_scene.get_node("%V075GameScreen")
+	var feedback := screen.get_node("%SettlementClose") as Button
+	var questionnaire := screen.find_child("QuestionnaireSkip", true, false) as Button
+	var receipt_ids: Array[String] = []
+	flow.connect("final_settlement_presented", func(summary: Dictionary) -> void: receipt_ids.append(str(summary.settlement_id)))
+	await _click_visible_button(menu.get("_load_run_button"))
+	var deadline := Time.get_ticks_msec() + 150000
+	while not feedback.is_visible_in_tree() and Time.get_ticks_msec() < deadline:
+		await process_frame
+	var again := screen.find_child("PlayAgain", true, false) as Button
+	var title := screen.find_child("ReturnToMenu", true, false) as Button
+	_expect(flow.call("runtime_phase") == "settled" and receipt_ids.size() == 1, "the resumed standard match naturally presented one authoritative ending")
+	_expect(is_instance_valid(again) and is_instance_valid(title) and feedback.is_visible_in_tree(), "the actual result offers play again, main menu and optional feedback")
+	if not is_instance_valid(again) or not is_instance_valid(title):
+		return
+	for frame in 8:
+		await process_frame
+	var panel := screen.get_node("%SettlementOverlay/Center/Panel") as Control
+	_expect(root.get_visible_rect().encloses(panel.get_global_rect()) and not again.get_global_rect().intersects(title.get_global_rect()) and not again.get_global_rect().intersects(feedback.get_global_rect()), "three independent choices fit the compact result")
+	_expect(again.has_focus() and not questionnaire.is_visible_in_tree(), "the default keyboard action is play again without entering feedback")
+	var via_title := OS.get_cmdline_user_args().has("--via-title")
+	if via_title:
+		await _click_visible_button(title)
+		var lobby := current_scene.find_child("MainMenuPlanetLobbyPanel", true, false)
+		_expect(lobby != null and lobby.is_visible_in_tree() and not questionnaire.is_visible_in_tree(), "the result returns directly to the commercial cover")
+		if lobby == null:
+			return
+		await _click_visible_button(lobby.call("get_action_button", "new_run"))
+	else:
+		await _click_visible_button(again)
+	for frame in 240:
+		if current_scene != null and current_scene.get_instance_id() != previous_scene:
+			break
+		await process_frame
+	_expect(current_scene != null and current_scene.get_instance_id() != previous_scene, "the supported restart replaces the finished table")
+	if current_scene == null or current_scene.get_instance_id() == previous_scene:
+		return
+	for frame in 6:
+		await process_frame
+	var start := current_scene.find_child("StartConfiguredButton", true, false) as Button
+	if start == null or not start.is_visible_in_tree():
+		_expect(false, "a new standard table can be configured before starting")
+		return
+	await _click_visible_button(start)
+	var next := current_scene.get_node("%V075RuntimeComposition")
+	var snapshot: Dictionary = next.call("local_snapshot")
+	_expect(next.call("runtime_phase") == "submission" and snapshot.get("match_started") == true and snapshot.get("final_settlement", {}).is_empty(), "the new table accepts first-round play")
+	_expect(FileAccess.get_sha256(slot) == original and receipt_ids.size() == 1, "play again keeps the original slot and prior result intact")
+	print("STANDARD_POSTGAME|", JSON.stringify({"receipt": receipt_ids, "via_title": via_title, "next_phase": next.call("runtime_phase")}))
 
 
 func _click_visible_button(button: Button) -> void:
