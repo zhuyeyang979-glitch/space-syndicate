@@ -1427,11 +1427,11 @@ func _root_lobby_snapshot() -> Dictionary:
 		can_start_new_game = str(flow.call("runtime_phase")) in ["idle", "settled", "failed"]
 	return {
 		"accent": Color("#f59e0b"),
-		"tooltip": "星球赌桌大厅：保存、开局、继续和资料库入口。",
+		"tooltip": "" if standard else "星球赌桌大厅：保存、开局、继续和资料库入口。",
 		"title": "SPACE SYNDICATE",
 		"title_tooltip": "主菜单保留开新一桌、继续牌桌、资料库和游戏规则。",
-		"status": "标准局｜设施行动与终局排名" if standard else "星球赌桌｜控区、GDP与公开审计",
-		"status_tooltip": "设施行动达到全桌目标且完成首个大轮后结算。先比设施数，再比六色总资产，最后按公开席位顺序排名。" if standard else "标准终局：全场设施行动达到本局目标后结算；胜者按设施、资产、座位顺序比较。",
+		"status": "席位 3-8｜真人对 AI" if standard else "星球赌桌｜控区、GDP与公开审计",
+		"status_tooltip": "真人玩家对2-7个电脑对手。" if standard else "标准终局：全场设施行动达到本局目标后结算；胜者按设施、资产、座位顺序比较。",
 		"planet_mark": "◎",
 		"planet_title": "星球赌桌大厅",
 		"planet_hint": "选牌｜选目标｜锁定提交" if standard else "建城｜怪兽｜下注｜推理",

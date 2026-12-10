@@ -218,7 +218,7 @@ func _add_utility_button(entry: Dictionary) -> void:
 	button.custom_minimum_size = Vector2(106, 30)
 	button.add_theme_font_size_override("font_size", 12)
 	if str(entry.get("id", "")) == "continue" and button.disabled:
-		button.modulate = Color(1.0, 1.0, 1.0, 0.56)
+		button.hide()
 	utility_rail.add_child(button)
 
 

@@ -52,6 +52,11 @@ func _run() -> void:
 	)
 	var lobby := _screen.find_child("MainMenuPlanetLobbyPanel", true, false)
 	var new_run := lobby.call("get_action_button", "new_run") as Button
+	var inactive := lobby.call("get_action_button", "continue") as Button
+	var status := lobby.get_node("%MainMenuLobbyStatus") as Label
+	_expect(is_instance_valid(inactive) and inactive.disabled and not inactive.is_visible_in_tree(), "Cold cover omits the unavailable live table action")
+	_expect(lobby.tr(status.text) == lobby.tr("席位 3-8｜真人对 AI"), "Standard cover identifies the solo table format")
+	_expect((lobby as Control).tooltip_text.is_empty() and not new_run.tooltip_text.is_empty(), "Cover artwork stays quiet while New Game retains action help")
 	_expect(new_run.has_focus(), "cold lobby gives keyboard focus to its visible New Game button")
 	if not new_run.has_focus():
 		_finish()
