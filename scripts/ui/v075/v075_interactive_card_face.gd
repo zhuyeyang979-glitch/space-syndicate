@@ -195,6 +195,8 @@ func cancel_authorized_selection_presentation(
 
 
 func hand_hover_tooltip(authored_text: String) -> String:
+	if find_parent("PlanetFullscreenOverlay") != null:
+		return ""
 	if is_instance_valid(_pinned_detail) and _pinned_detail.is_visible_in_tree():
 		return ""
 	if is_instance_valid(_hover_inspector_panel) and _hover_inspector_panel.is_visible_in_tree():
@@ -357,6 +359,13 @@ func _show_image_first_hover_inspector() -> void:
 		return
 	var root_ctrl := get_tree().current_scene as Control
 	var host: Node = root_ctrl if is_instance_valid(root_ctrl) else vp
+	var fullscreen := find_parent("PlanetFullscreenOverlay")
+	if fullscreen != null:
+		var reader := ReadableCardDetail.active_for(self)
+		if is_instance_valid(reader) and reader.is_visible_in_tree():
+			return
+		_hide_other_hand_previews()
+		host = fullscreen
 	var panel := PanelContainer.new()
 	panel.name = "V076ImageFirstHoverInspector"
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -430,6 +439,12 @@ func _show_image_first_hover_inspector() -> void:
 		py = minf(vp_size.y - p_size.y - 12.0, card_rect.end.y + 8.0)
 	panel.global_position = Vector2(px, maxf(12.0, py))
 	_hover_inspector_panel = panel
+
+
+func _hide_other_hand_previews() -> void:
+	for sibling in get_parent().get_children():
+		if sibling is V075InteractiveCardFace and sibling != self:
+			sibling._hide_image_first_hover_inspector()
 
 
 func _hide_image_first_hover_inspector() -> void:
@@ -688,6 +703,8 @@ func open_readable_detail(from_keyboard := false) -> bool:
 	_pinned_detail = ReadableCardDetail.open_for(self, _presentation_data, false, from_keyboard)
 	if not is_instance_valid(_pinned_detail):
 		return false
+	if find_parent("PlanetFullscreenOverlay") != null:
+		_hide_other_hand_previews()
 	_hide_image_first_hover_inspector()
 	return true
 

@@ -107,7 +107,9 @@ static func _scope_for(source: Control) -> Control:
 	var cursor: Node = source
 	while cursor != null:
 		# A Container would resize its direct children over the whole dock.
-		if cursor is Control and not (cursor is Container) and cursor.find_child("HandScroll", true, false) is Control:
+		if cursor is Control and not (cursor is Container) and (
+			cursor.name == &"PlanetFullscreenOverlay" or cursor.find_child("HandScroll", true, false) is Control
+		):
 			return cursor as Control
 		cursor = cursor.get_parent()
 	return null
@@ -172,8 +174,10 @@ static func open_for(
 	if not is_instance_valid(scope):
 		return null
 	readable_profile = readable_profile or bool(source.get_meta(&"v076_readable_card_profile", false))
-	var hand := scope.find_child("HandScroll", true, false) as Control
-	if readable_profile and not hand.is_visible_in_tree():
+	var fullscreen := scope.name == &"PlanetFullscreenOverlay"
+	var hand := scope.find_child("FullscreenHandScroll" if fullscreen else "HandScroll", true, false) as Control
+	readable_profile = readable_profile or fullscreen
+	if not is_instance_valid(hand) or (readable_profile and not hand.is_visible_in_tree()):
 		return null
 	var viewport_rect := source.get_viewport().get_visible_rect()
 	var safe_rect := hand.get_global_rect().intersection(viewport_rect).grow(-6.0)

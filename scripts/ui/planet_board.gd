@@ -43,9 +43,8 @@ const GoodsArt := preload("res://resources/presentation/alpha01_card_illustratio
 const CargoTransitOverlayScript := preload("res://scripts/ui/map/planet_cargo_transit_overlay.gd")
 const DragDropOverlayScript := preload("res://scripts/ui/map/planet_drag_drop_overlay.gd")
 const CombatImpactOverlayScript := preload("res://scripts/ui/map/planet_combat_impact_overlay.gd")
-const FullscreenDragSlotScript := preload("res://scripts/ui/map/fullscreen_hand_drag_slot.gd")
 const PlayerIdentityVisuals := preload("res://scripts/ui/v076/v076_player_identity_visuals.gd")
-const FullscreenCardFaceScene := preload("res://scenes/ui/CardFace.tscn")
+const FullscreenCardFaceScene := preload("res://scenes/ui/v075/V075InteractiveCardFace.tscn")
 const GOODS_VOLUME_LABELS := {
 	"trace":"微量", "low":"低货量", "medium":"中货量", "high":"高货量", "bulk":"大宗货量",
 }
@@ -72,6 +71,7 @@ var _map_presentation_target_count := 0
 var _presentation_authorized_viewer_index := -1
 var _presentation_authorization_revision := 0
 var _fullscreen_map_target: SpaceSyndicatePlanetMapView
+var _pending_fullscreen_surface_fingerprint := ""
 var _map_action_hint := ""
 var _reset_overview_count := 0
 var _fullscreen_open_count := 0
@@ -500,6 +500,8 @@ func bind_fullscreen_map_target(target: SpaceSyndicatePlanetMapView) -> void:
 	if _fullscreen_map_target != null and is_instance_valid(_fullscreen_map_target) 			and _fullscreen_map_target != target:
 		_fullscreen_map_target.remove_meta("v076_map_presentation_role")
 		_fullscreen_map_target.remove_meta("v076_map_presentation_board_id")
+	if _fullscreen_map_target != target:
+		_pending_fullscreen_surface_fingerprint = ""
 	_fullscreen_map_target = target
 	if target != null and is_instance_valid(target):
 		target.set_meta("v076_map_presentation_role", "fullscreen")
@@ -509,6 +511,10 @@ func bind_fullscreen_map_target(target: SpaceSyndicatePlanetMapView) -> void:
 
 func _apply_map_snapshot_to_target(target: SpaceSyndicatePlanetMapView, snapshot: MapPresentationSnapshot) -> void:
 	target.begin_sceneized_projection_batch()
+	if target == _fullscreen_map_target:
+		_pending_fullscreen_surface_fingerprint = snapshot.geometry_fingerprint
+		if fullscreen_overlay.is_visible_in_tree():
+			_apply_pending_fullscreen_surface()
 	target.set_presentation_identity(snapshot.presentation_seed, snapshot.geometry_fingerprint)
 	target.set_map(
 		snapshot.districts,
@@ -532,7 +538,21 @@ func _apply_map_snapshot_to_target(target: SpaceSyndicatePlanetMapView, snapshot
 	target.end_sceneized_projection_batch()
 
 
+func _apply_pending_fullscreen_surface() -> void:
+	if _pending_fullscreen_surface_fingerprint.is_empty() or not is_instance_valid(_fullscreen_map_target):
+		return
+	var embedded := get_embedded_map_view() as SpaceSyndicatePlanetMapView
+	if embedded == null or embedded == _fullscreen_map_target:
+		return
+	# Both boards use the public terrain and hit cells from the same validated map.
+	var surface := embedded.v074_authoritative_surface_snapshot()
+	if surface.get("map_fingerprint") == _pending_fullscreen_surface_fingerprint and _fullscreen_map_target.set_v074_authoritative_surface(surface):
+		_pending_fullscreen_surface_fingerprint = ""
+
+
 func bind_presentation_viewer(viewer_index: int, authorization_revision: int) -> void:
+	if _presentation_authorized_viewer_index != viewer_index or _presentation_authorization_revision != authorization_revision:
+		_pending_fullscreen_surface_fingerprint = ""
 	_presentation_authorized_viewer_index = viewer_index
 	_presentation_authorization_revision = authorization_revision
 
@@ -666,6 +686,7 @@ func open_fullscreen_map() -> void:
 		_fullscreen_open_count += 1
 	# Build the latest received public state before any fullscreen input is possible.
 	if _fullscreen_map_target != null:
+		_apply_pending_fullscreen_surface()
 		_fullscreen_map_target.prepare_bounded_fullscreen_open()
 		if not fullscreen_overlay.visible:
 			_carry_map_orientation(get_embedded_map_view() as SpaceSyndicatePlanetMapView, _fullscreen_map_target)
@@ -1235,61 +1256,56 @@ func sync_fullscreen_operations(state: Dictionary) -> void:
 	if next_sig == _fs_hand_signature:
 		return
 	_fs_hand_signature = next_sig
+	var faces := {}
 	for child in _fs_hand_rail.get_children():
-		if child == _fs_hand_hint_label:
+		if child is V075InteractiveCardFace:
+			faces[child.get_meta("fullscreen_card_instance_id")] = child
+	var order := 0
+	for entry_value in cards:
+		if not entry_value is Dictionary:
 			continue
-		_fs_hand_rail.remove_child(child)
-		child.queue_free()
-	_fs_hand_hint_label.visible = cards.is_empty()
-	if cards.is_empty():
-		_fs_hand_hint_label.text = tr("当前无可用手牌")
-		return
-	for entry_v in cards:
-		if not (entry_v is Dictionary):
-			continue
-		var entry := entry_v as Dictionary
-		var card_payload := (entry.get("payload", {}) as Dictionary).duplicate(true)
-		var face_data := (entry.get("face_data", {}) as Dictionary).duplicate(true)
+		var entry := entry_value as Dictionary
+		var card_payload: Dictionary = entry.get("payload", {})
+		var face_data: Dictionary = entry.get("face_data", {})
 		var instance_id := str(card_payload.get("instance_id", ""))
-		var is_sel := not selected_id.is_empty() and instance_id == selected_id
-		var is_disabled := bool(face_data.get("disabled", false))
-		var face := FullscreenCardFaceScene.instantiate() as SpaceSyndicateCardFace
-		if face == null:
+		if instance_id.is_empty():
 			continue
-		face.name = "FullscreenHandCard_%s" % instance_id.replace(".", "_")
-		face.custom_minimum_size = Vector2(72.0, 90.0)
-		face.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		face.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		face.mouse_default_cursor_shape = Control.CURSOR_FORBIDDEN if is_disabled else Control.CURSOR_POINTING_HAND
-		if face.has_method("set_image_first_mode"):
-			face.call("set_image_first_mode", true)
-		var drag_slot := FullscreenDragSlotScript.new() as MarginContainer
-		drag_slot.name = "FullscreenDragSlot_%s" % instance_id.replace(".", "_")
-		drag_slot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		drag_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var slot_title := tr(str(face_data.get("name", "")))
-		var slot_accent: Color = face_data.get("accent", Color("#f5cd61")) as Color
-		drag_slot.call("configure_drag", card_payload, slot_title, slot_accent, is_disabled)
-		drag_slot.connect("drag_started", func(drag_payload: Dictionary) -> void:
-			fullscreen_hand_card_drag_started.emit(drag_payload)
-		)
-		drag_slot.add_child(face)
-		_fs_hand_rail.add_child(drag_slot)
-		face.set_card_data(face_data)
-		face.tooltip_text = str(face_data.get("tooltip", face.tooltip_text))
-		face.set_interaction_state({
-			"selected": is_sel,
-			"disabled": is_disabled,
-			"drop_valid": not is_disabled,
-		})
-		face.set_meta("fullscreen_card_instance_id", instance_id)
-		face.card_clicked.connect(func(_d: Dictionary) -> void:
-			if not is_disabled:
-				fullscreen_hand_card_selected.emit(card_payload.duplicate(true))
-			else:
-				var block_msg := str(face_data.get("disabled_reason", tr("当前无法使用这张牌")))
-				show_fullscreen_feedback(block_msg, false)
-		)
+		var card := faces.get(instance_id) as V075InteractiveCardFace
+		var disabled := bool(face_data.get("disabled", false))
+		if card == null:
+			card = FullscreenCardFaceScene.instantiate() as V075InteractiveCardFace
+			card.name = "FullscreenHandCard_%s" % instance_id.replace(".", "_")
+			card.set_meta("fullscreen_card_instance_id", instance_id)
+			card.custom_minimum_size = Vector2(72, 90)
+			card.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			card.activated.connect(fullscreen_hand_card_selected.emit)
+			card.drag_started.connect(fullscreen_hand_card_drag_started.emit)
+			var face := card.get_node("%CardFace") as SpaceSyndicateCardFace
+			face.custom_minimum_size = Vector2.ZERO
+			face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			face.set_image_first_mode(true)
+			_fs_hand_rail.add_child(card)
+			face.card_clicked.connect(_show_fullscreen_card_block.bind(card))
+		card.configure(card_payload, face_data, not disabled)
+		card.set_selected(not selected_id.is_empty() and selected_id == instance_id)
+		var hit := card.get_node("%CardFace") as Control
+		hit.mouse_default_cursor_shape = Control.CURSOR_FORBIDDEN if disabled else Control.CURSOR_POINTING_HAND
+		_fs_hand_rail.move_child(card, order + 1)
+		order += 1
+		faces.erase(instance_id)
+	for obsolete: Control in faces.values():
+		_fs_hand_rail.remove_child(obsolete)
+		obsolete.queue_free()
+	_fs_hand_hint_label.visible = order == 0
+	if order == 0:
+		_fs_hand_hint_label.text = tr("当前无可用手牌")
+
+
+func _show_fullscreen_card_block(_data: Dictionary, card: V075InteractiveCardFace) -> void:
+	if card.is_play_disabled():
+		var reason := str(card.presentation_data().get("disabled_reason", tr("当前无法使用这张牌")))
+		show_fullscreen_feedback(reason, false)
 
 
 func fullscreen_operations_debug_snapshot() -> Dictionary:

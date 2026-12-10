@@ -144,6 +144,53 @@ func _run() -> void:
 			await process_frame
 	var fs_ov := screen.find_child("PlanetFullscreenOverlay", true, false) as Control
 	_expect(fs_ov != null and fs_ov.is_visible_in_tree(), "Fullscreen Map opened")
+	var planet := screen.get("_planet_board") as SpaceSyndicatePlanetBoard
+	var small_map := planet.get_embedded_map_view() as SpaceSyndicatePlanetMapView
+	var large_map := planet.fullscreen_map_view as SpaceSyndicatePlanetMapView
+	var source_info := small_map.v074_planet_debug_snapshot()
+	var full_info := large_map.v074_planet_debug_snapshot()
+	_expect(source_info.authoritative_surface_connected and source_info.hit_test_cell_count > 0, "the standard table has public sphere hit cells")
+	_expect(full_info.map_fingerprint == source_info.map_fingerprint and full_info.region_count == source_info.region_count and full_info.hit_test_cell_count == source_info.hit_test_cell_count, "the fullscreen hand can target the same public planet surface")
+	var center := large_map.size * 0.5
+	var region := large_map.get_district_at_control_position(center)
+	_expect(region >= 0 and region < large_map.districts.size(), "ordinary fullscreen input hits a published region near the globe center")
+	print("FULLSCREEN_HAND_SURFACE|", JSON.stringify({"source":source_info, "expanded":full_info, "center_region":region}))
+	var rail := fs_ov.find_child("FullscreenHandRail", true, false) as Control
+	var cards := rail.find_children("FullscreenHandCard_*", "Control", false, false)
+	_expect(not cards.is_empty() and cards[0] is V075InteractiveCardFace, "fullscreen hand supports the regular card reader")
+	if not cards.is_empty() and cards[0] is V075InteractiveCardFace:
+		var card := cards[0] as V075InteractiveCardFace
+		for item: V075InteractiveCardFace in cards:
+			var face := item.get_node("%CardFace") as SpaceSyndicateCardFace
+			var ribbon := face.find_child("ImageFirstTitleRibbon", true, false) as Control
+			var fits := ribbon != null and ribbon.is_visible_in_tree() and (rail.get_parent() as Control).get_global_rect().grow(1).encloses(ribbon.get_global_rect())
+			_expect(fits, "the resting fullscreen card name fits inside the hand: " + str(item.name))
+			if not fits:
+				print("FULLSCREEN_HAND_LAYOUT|", [item.get_global_rect(), face.get_global_rect(), ribbon.get_global_rect() if ribbon != null else Rect2(), (rail.get_parent() as Control).get_global_rect()])
+		var snapshot: Dictionary = flow.call("local_snapshot")
+		var board := screen.get("_planet_board") as SpaceSyndicatePlanetBoard
+		var selection := str(board.fullscreen_operations_debug_snapshot().selected_card_id)
+		if cards.size() > 1:
+			(cards[1] as V075InteractiveCardFace).call("_on_mouse_entered")
+		card.grab_focus()
+		await process_frame
+		var preview := card.get("_hover_inspector_panel") as Control
+		_expect(is_instance_valid(preview) and fs_ov.is_ancestor_of(preview) and preview.is_visible_in_tree() and preview.size.x < 340 and preview.size.y < 180, "a short readable preview stays on the fullscreen layer")
+		await _tap_key(KEY_F10, true)
+		var panel := ReadableCardDetail.active_for(card)
+		_expect(is_instance_valid(panel) and fs_ov.is_ancestor_of(panel) and panel.is_visible_in_tree(), "Shift+F10 opens the actual fullscreen card's details")
+		if is_instance_valid(panel):
+			for other: V075InteractiveCardFace in cards:
+				var other_preview := other.get("_hover_inspector_panel") as Control
+				_expect(not is_instance_valid(other_preview) or not other_preview.is_visible_in_tree(), "one fullscreen reader dismisses every earlier hand preview")
+			var body := panel.find_child("ReadableCardDetailBody", true, false) as Label
+			_expect(body.text == ReadableCardDetail.authorized_text(card.presentation_data()), "complete description uses this card's authorized data")
+			_expect(rail.get_parent().get_global_rect().encloses(panel.get_global_rect()), "the scrollable reader fits in the hand area")
+			await _tap_key(KEY_PAGEDOWN)
+			await _tap_key(KEY_ESCAPE)
+			_expect(ReadableCardDetail.active_for(card) == null and card.has_focus() and fs_ov.is_visible_in_tree(), "Esc returns keyboard focus to that card and leaves the planet open")
+		var after: Dictionary = flow.call("local_snapshot")
+		_expect(after.queued_actions == snapshot.queued_actions and after.v076_own_track_purchase_quotes == snapshot.v076_own_track_purchase_quotes and str(board.fullscreen_operations_debug_snapshot().selected_card_id) == selection, "reading the full card cannot queue, select or purchase")
 	await _tap_key(KEY_ESCAPE)
 	_expect((fs_ov == null or not fs_ov.is_visible_in_tree()) and not bool(menu.call("is_menu_visible")), "Esc closes Fullscreen Map first without opening Pause Menu")
 
