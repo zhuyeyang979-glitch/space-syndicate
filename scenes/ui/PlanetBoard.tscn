@@ -188,7 +188,7 @@ horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="PlanetFullscreenLayer" type="CanvasLayer" parent="."]
-layer = 60
+layer = 49
 
 [node name="PlanetFullscreenOverlay" type="Control" parent="PlanetFullscreenLayer"]
 unique_name_in_owner = true

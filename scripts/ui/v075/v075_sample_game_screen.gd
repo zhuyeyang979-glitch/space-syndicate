@@ -10365,8 +10365,11 @@ func _sync_open_region_inspector(source_bound: bool) -> void:
 
 
 func _render_region_popup(dto: Dictionary) -> void:
+	var already_open := _region_popup.is_visible_in_tree()
 	super._render_region_popup(dto)
 	_sync_region_install_choices()
+	if not already_open and _region_popup.is_visible_in_tree() and _planet_board.is_fullscreen_open():
+		%RegionPopupClose.grab_focus()
 
 
 func _can_select_region_install() -> bool:
@@ -15252,6 +15255,8 @@ func _cancel_current_action() -> void:
 
 
 func _on_region_popup_closed_for_action() -> void:
+	if _planet_board.is_fullscreen_open():
+		_planet_board.fullscreen_map_view.grab_focus()
 	_monster_mode_popup_card_id = ""
 	_monster_mode_popup_payload = {}
 	if _current_action_mode != "idle" and not _action_submission_pending:

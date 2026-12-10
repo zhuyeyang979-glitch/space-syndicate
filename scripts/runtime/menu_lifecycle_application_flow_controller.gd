@@ -439,13 +439,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	var screen := _game_screen()
 	if screen != null:
-		var planet_board := screen.get("_planet_board") as Node
-		if is_instance_valid(planet_board):
-			var fs_overlay := planet_board.get("fullscreen_overlay") as Control
-			if is_instance_valid(fs_overlay) and fs_overlay.is_visible_in_tree() and planet_board.has_method("close_fullscreen_map"):
-				get_viewport().set_input_as_handled()
-				planet_board.call("close_fullscreen_map")
-				return
 		var start_overlay := screen.get_node_or_null("%StartOverlay") as Control
 		if is_instance_valid(start_overlay) and start_overlay.is_visible_in_tree():
 			var start_close := screen.get_node_or_null("%StartOverlayClose") as Button
@@ -466,6 +459,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		var questionnaire: Node = screen.get("_questionnaire")
 		if questionnaire != null and questionnaire.has_method("is_presented") and bool(questionnaire.call("is_presented")):
 			return
+		var planet_board := screen.get("_planet_board") as Node
+		if is_instance_valid(planet_board):
+			var fs_overlay := planet_board.get("fullscreen_overlay") as Control
+			if is_instance_valid(fs_overlay) and fs_overlay.is_visible_in_tree() and planet_board.has_method("close_fullscreen_map"):
+				get_viewport().set_input_as_handled()
+				planet_board.call("close_fullscreen_map")
+				return
 		if bool(screen.get("_manual_drag_active")) or get_viewport().gui_is_dragging():
 			return
 	var live_flow := _v075_application_flow()

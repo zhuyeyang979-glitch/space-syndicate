@@ -191,6 +191,15 @@ func _run() -> void:
 			_expect(ReadableCardDetail.active_for(card) == null and card.has_focus() and fs_ov.is_visible_in_tree(), "Esc returns keyboard focus to that card and leaves the planet open")
 		var after: Dictionary = flow.call("local_snapshot")
 		_expect(after.queued_actions == snapshot.queued_actions and after.v076_own_track_purchase_quotes == snapshot.v076_own_track_purchase_quotes and str(board.fullscreen_operations_debug_snapshot().selected_card_id) == selection, "reading the full card cannot queue, select or purchase")
+	large_map.district_selected.emit(region)
+	for frame in 3:
+		await process_frame
+	var region_close := screen.get_node("%RegionPopupClose") as Button
+	var region_panel := rpop.get_node("Center/Panel") as Control
+	_expect(rpop.is_visible_in_tree() and rpop.get_canvas_layer_node().layer > fs_ov.get_canvas_layer_node().layer, "the actual district inspector is above the fullscreen globe")
+	_expect(region_close.has_focus() and root.get_visible_rect().encloses(region_panel.get_global_rect()), "the fullscreen inspector and its focused close button fit in the viewport")
+	await _tap_key(KEY_ESCAPE)
+	_expect(not rpop.is_visible_in_tree() and fs_ov.is_visible_in_tree() and large_map.has_focus() and not menu.call("is_menu_visible"), "Esc closes only the district, then returns to the same fullscreen map")
 	await _tap_key(KEY_ESCAPE)
 	_expect((fs_ov == null or not fs_ov.is_visible_in_tree()) and not bool(menu.call("is_menu_visible")), "Esc closes Fullscreen Map first without opening Pause Menu")
 
