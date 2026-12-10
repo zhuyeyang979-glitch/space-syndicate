@@ -10405,24 +10405,31 @@ func _current_district_deliveries() -> Dictionary:
 	}).to_ui_dictionary()
 	if public_data.get("available") != true:
 		return {}
-	var rows: Array[Dictionary] = []
+	var groups := {}
+	var seen_events := {}
 	var regions := _active_region_ids()
 	for row: Dictionary in public_data.public_flow_snapshot.rows:
-		if row.flow_kind == "market_sale" and row.from_region_id != row.to_region_id \
-				and _region_display_id in [row.from_region_id, row.to_region_id] \
-				and regions.has(row.from_region_id) and regions.has(row.to_region_id):
-			rows.append(row)
-	return {"rows": rows}
+		if row.flow_kind != "market_sale" or row.from_region_id == row.to_region_id \
+				or _region_display_id not in [row.from_region_id, row.to_region_id] \
+				or not regions.has(row.from_region_id) or not regions.has(row.to_region_id) or seen_events.has(row.flow_event_id):
+			continue
+		seen_events[row.flow_event_id] = true
+		var key := [row.commodity_id, row.from_region_id, row.to_region_id, row.delivered_units_band]
+		if not groups.has(key):
+			groups[key] = {"key": key, "commodity_id": row.commodity_id, "from_region_id": row.from_region_id,
+				"to_region_id": row.to_region_id, "delivered_units_band": row.delivered_units_band, "event_ids": []}
+		groups[key].event_ids.append(row.flow_event_id)
+	return {"groups": groups}
 
 
 func _fill_district_deliveries(popup: PopupMenu) -> void:
 	popup.clear()
 	var report := _current_district_deliveries()
 	var board := _planet_board as SpaceSyndicatePlanetBoard
-	for row: Dictionary in report.get("rows", []):
+	for row: Dictionary in (report.get("groups", {}) as Dictionary).values():
 		board.add_district_delivery(popup, row)
 	if popup.item_count == 0:
-		var empty := tr("该区近期无公开的跨区市场交付。", &"goods_flow") if report.has("rows") else tr("暂无公开运单报告。", &"goods_flow")
+		var empty := tr("该区近期无公开的跨区市场交付。", &"goods_flow") if report.has("groups") else tr("暂无公开运单报告。", &"goods_flow")
 		popup.add_item(empty)
 		popup.set_item_disabled(0, true)
 
@@ -10431,7 +10438,7 @@ func _on_district_delivery_chosen(index: int, popup: PopupMenu) -> void:
 	if index < 0 or index >= popup.item_count or popup.is_item_disabled(index):
 		return
 	var chosen: Variant = popup.get_item_metadata(index)
-	if chosen is Dictionary and _current_district_deliveries().get("rows", []).has(chosen):
+	if chosen is Dictionary and _current_district_deliveries().get("groups", {}).has(chosen.key):
 		_region_popup.hide()
 		(_planet_board as SpaceSyndicatePlanetBoard).show_delivered_product(chosen.commodity_id)
 

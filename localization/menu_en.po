@@ -7025,6 +7025,10 @@ msgid "赛后入口｜查原因或再开一桌"
 msgstr "Post-Match Actions"
 
 msgctxt "goods_flow"
+msgid "%d 笔交付"
+msgstr "%d deliveries"
+
+msgctxt "goods_flow"
 msgid "其他商品"
 msgstr "Other goods"
 

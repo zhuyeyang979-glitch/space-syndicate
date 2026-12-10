@@ -36,6 +36,8 @@ func _run() -> void:
 		print("INSTALL_ORDER_UI|status=%s|checks=%d|failures=%s" % ["PASS" if _failures.is_empty() else "FAIL", _checks, str(_failures)])
 	else:
 		await _test_four_seat_seed_900626427_natural_08_to_11_trade(flow, _inspect_live_sale)
+		if _failures.is_empty() and qa_args.has("--repeated-district-deliveries"):
+			await _inspect_repeated_deliveries(flow)
 		print("GOODS_MAP_LIVE_SALE|", JSON.stringify({"checks":_checks,"failures":_failures}))
 	table.queue_free()
 	await process_frame
@@ -247,6 +249,52 @@ func _check_public_map_owners(screen: Node, flow: Node, seats: Dictionary, actor
 	board.close_fullscreen_map()
 
 
+func _inspect_repeated_deliveries(flow: Node) -> void:
+	var owner := flow.get_node("V075RuntimeOwner")
+	var kernel := flow.get_node("V076DeterministicKernel")
+	var trade = owner.get("_v076_commodity_core").trade
+	var actual_ids := {}
+	for tick in 300:
+		if not kernel.call("advance_ticks", 1).get("accepted", false):
+			break
+		actual_ids.clear()
+		for row: Dictionary in trade.public_actual_flow_snapshot().rows:
+			if row.flow_kind == "market_sale" and row.from_region_id == "region.007" and row.to_region_id == "region.010" and row.commodity_id == "梦境香氛" and row.delivered_units_band == "low":
+				actual_ids[row.flow_event_id] = true
+		if actual_ids.size() >= 3:
+			break
+	_expect(actual_ids.size() >= 3, "at least three distinct public settlements occurred on 08 to 11")
+	if actual_ids.size() < 3:
+		return
+	var screen := table.get_node("%V075GameScreen")
+	var board := screen.get_node("%PlanetBoard") as SpaceSyndicatePlanetBoard
+	var small := board.get_embedded_map_view() as SpaceSyndicatePlanetMapView
+	screen.call("_refresh_live_standard_trade_surface")
+	small.district_selected.emit(10)
+	await process_frame
+	var button := screen.find_child("DistrictDeliveries", true, false) as MenuButton
+	_expect(button != null and button.is_visible_in_tree(), "the delivery destination is inspectable")
+	if button == null:
+		return
+	button.show_popup()
+	await process_frame
+	var popup := button.get_popup()
+	var group: Variant = popup.get_item_metadata(0) if popup.item_count > 0 else null
+	_expect(popup.item_count == 1 and group is Dictionary and group.event_ids.size() == actual_ids.size(), "repeated deliveries occupy a single selectable row")
+	if not group is Dictionary:
+		return
+	for id in actual_ids:
+		_expect(group.event_ids.has(id), "group includes independent public event " + id)
+	var count_text := tr("%d 笔交付", &"goods_flow") % actual_ids.size()
+	_expect(popup.get_item_text(0).contains(count_text) and popup.get_item_text(0).contains("08 → 11"), "the visible count describes deliveries and preserves direction")
+	await _capture("goods-flow-repeated-district")
+	popup.hide()
+	popup.index_pressed.emit(0)
+	var filter := board.get_node("%GoodsFlowMenu") as MenuButton
+	_expect(filter.has_focus() and filter.text.contains("08 → 11"), "a grouped delivery remains a keyboard-accessible map choice")
+	print("DISTRICT_MARKET_DELIVERIES|", JSON.stringify({"group_count": popup.item_count, "events": actual_ids.keys(), "label": popup.get_item_text(0)}))
+
+
 func _inspect_market_deliveries(board: SpaceSyndicatePlanetBoard, sale: Dictionary, product_index: int) -> void:
 	var screen := table.get_node("%V075GameScreen")
 	var district := screen.get_node("%RegionPopup") as Control
@@ -256,6 +304,7 @@ func _inspect_market_deliveries(board: SpaceSyndicatePlanetBoard, sale: Dictiona
 	var owner := table.get_node("%V075RuntimeComposition/V075RuntimeOwner")
 	var actor: String = owner.call("local_player_id")
 	var before: Dictionary = owner.call("player_snapshot", actor)
+	var initial_filter := 0 if filter.get_popup().is_item_checked(0) else product_index
 	var name_text := filter.get_popup().get_item_text(product_index)
 	var icon := filter.get_popup().get_item_icon(product_index)
 	for index: int in [0, 7, 10]:
@@ -268,13 +317,13 @@ func _inspect_market_deliveries(board: SpaceSyndicatePlanetBoard, sale: Dictiona
 		button.show_popup()
 		await process_frame
 		var entries := button.get_popup()
-		_expect(entries.visible and entries.item_count == 1 and filter.get_popup().is_item_checked(0) and other.get_popup().is_item_checked(0), "inspecting the district does not enable any map layer")
+		_expect(entries.visible and entries.item_count == 1 and filter.get_popup().is_item_checked(initial_filter) and other.get_popup().is_item_checked(initial_filter), "inspecting the district preserves the player’s current map filter")
 		if index == 0:
-			var empty := "该区近期无公开的跨区市场交付。" if OS.get_cmdline_user_args().has("--goods-filter-zh") else "No recent public market deliveries across this region’s borders."
+			var empty := "该区近期无公开的跨区市场交付。" if TranslationServer.get_locale().begins_with("zh") else "No recent public market deliveries across this region’s borders."
 			_expect(entries.is_item_disabled(0) and entries.get_item_text(0) == empty, "another region has an explicit localized empty report")
 		else:
 			var shown: Variant = entries.get_item_metadata(0)
-			_expect(shown is Dictionary and shown.flow_event_id == sale.flow_event_id and shown.delivered_units_band == sale.delivered_units_band
+			_expect(shown is Dictionary and shown.event_ids == [sale.flow_event_id] and shown.delivered_units_band == sale.delivered_units_band
 				and entries.get_item_text(0).contains("08 → 11") and entries.get_item_text(0).contains(name_text) and entries.get_item_icon(0) == icon,
 				"both endpoints show the same authorized event, direction, amount band and product")
 			if index == 10:

@@ -321,6 +321,9 @@ func add_district_delivery(popup: PopupMenu, row: Dictionary) -> void:
 		product_name, _goods_region_name(row.from_region_id, true),
 		_goods_region_name(row.to_region_id, true), tr(GOODS_VOLUME_LABELS[row.delivered_units_band], &"goods_flow"),
 	]
+	var count: int = row.event_ids.size()
+	if count > 1:
+		label += " · " + tr("%d 笔交付", &"goods_flow") % count
 	if not named:
 		popup.add_item(label)
 		popup.set_item_disabled(popup.item_count - 1, true)
