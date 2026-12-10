@@ -302,6 +302,7 @@ func set_hand_keyboard_blocked(blocked: bool) -> void:
 		return
 	_hand_keyboard_blocked = blocked
 	if blocked and is_owned_goods_face():
+		_hide_image_first_hover_inspector()
 		ReadableCardDetail.close_owned_by(self)
 	_update_hand_keyboard_focus_mode()
 
@@ -342,6 +343,8 @@ func _update_hand_keyboard_focus_mode() -> void:
 
 
 func _show_image_first_hover_inspector() -> void:
+	if _hand_keyboard_blocked and is_owned_goods_face():
+		return
 	if is_instance_valid(_pinned_detail) and _pinned_detail.is_visible_in_tree():
 		return
 	if not is_inside_tree() or not is_instance_valid(_face) or not _face.image_first_mode_enabled():

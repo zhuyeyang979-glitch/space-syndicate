@@ -10562,13 +10562,60 @@ func _sync_commodity_install_rows(card_id: String) -> void:
 		_sync_commodity_install_row(index, mode, options, previous)
 
 
+func _matching_goods_starter(mode: String) -> String:
+	if _chapter_table or not _standard_goods_placement_visible() or _current_action_mode != "commodity_info":
+		return ""
+	var goods_id := str(_selected_commodity_item.get("instance_id", ""))
+	var role := "factory" if mode == "production" else "market"
+	# The standard projection provides legal installs, but no per-card reason codes.
+	# Offer this first-build shortcut only before the player queues their opening action.
+	if _v075_snapshot.get("phase") != "submission" or _v075_snapshot.get("submission_locked") == true \
+			or int(_v075_snapshot.get("batch_number", 0)) != 1 or _own_queued_action_count() != 0 \
+			or goods_id.is_empty() or _selected_commodity_item.get("locked") == true:
+		return ""
+	var color := str(_selected_commodity_item.get("primary_color", ""))
+	var facts: Dictionary = _v075_snapshot.get("personal_dbg", {}).get("facts", {})
+	for card: Dictionary in facts.get("hand", []):
+		var id := str(card.get("instance_id", ""))
+		if id.is_empty() or _pending_public_card_instance_ids.has(id) or card.get("primary_color") != color or card.get("card_type") != role \
+				or card.get("primary_asset_cost") != 0 or not str(card.get("definition_id", "")).begins_with("starter.facility."):
+			continue
+		for option: Dictionary in _v075_snapshot.get("legal_actions", []):
+			if option.get("card_instance_id") == id and option.get("facility_action_mode") == "BUILD_NEW":
+				return id
+	return ""
+
+
+func _browse_goods_starter(button: Button, mode: String) -> void:
+	var id := _matching_goods_starter(mode)
+	if id.is_empty() or id != button.get_meta("starter_card_id", "") or _action_submission_pending or _v076_screen_steps_blocks_input() \
+			or not _commodity_install_options(str(_selected_commodity_item.get("instance_id", "")), mode).is_empty():
+		return
+	_set_hand_category("general")
+	var card := _hand_card_control_by_id(id)
+	if is_instance_valid(card) and card.is_visible_in_tree() and card.focus_mode == Control.FOCUS_ALL:
+		card.grab_focus()
+		var scroll := _hand_rail.get_parent() as ScrollContainer
+		if is_instance_valid(scroll):
+			scroll.ensure_control_visible(card)
+		if card.has_focus():
+			_action_status.text = tr("已在手牌中找到。按回车或点击这张牌。", &"standard_install")
+
+
 func _sync_commodity_install_row(index: int, mode: String, options: Array[Dictionary], previous: Control) -> void:
 	var mode_label := tr("生产", &"standard_install") if mode == "production" else tr("需求", &"standard_install")
 	var same_mode: bool = previous != null and previous.get_meta("commodity_install_mode", "") == mode
 	var old_menu := previous.get_child(0) as OptionButton if same_mode and previous is HBoxContainer else null
 	var old_choose := previous.get_child(1) as Button if old_menu != null else null
 	var unavailable_text := tr("%s：%s") % [mode_label, _commodity_unavailable_text(mode)] if options.is_empty() else ""
-	if same_mode and previous is Label and options.is_empty() and (previous as Label).text == unavailable_text:
+	var starter_id := _matching_goods_starter(mode) if options.is_empty() else ""
+	var browse_text := tr("生产：到手牌查看同产业工厂", &"standard_install") if mode == "production" else tr("需求：到手牌查看同产业市场", &"standard_install")
+	if same_mode and previous is Button and not starter_id.is_empty():
+		previous.set_meta("starter_card_id", starter_id)
+		(previous as Button).text = browse_text
+		previous.tooltip_text = unavailable_text
+		return
+	if same_mode and previous is Label and starter_id.is_empty() and options.is_empty() and (previous as Label).text == unavailable_text:
 		return
 	if old_menu != null and _commodity_install_menu_matches(old_menu, options):
 		return
@@ -10576,8 +10623,17 @@ func _sync_commodity_install_row(index: int, mode: String, options: Array[Dictio
 	var row: Control
 	var focus_target: Control
 	var focused := get_viewport().gui_get_focus_owner()
-	var restore_focus := old_menu != null and (focused == old_menu or focused == old_choose or old_menu.get_popup().visible)
-	if options.is_empty():
+	var restore_focus := (previous is Button and previous == focused) or (old_menu != null and (focused == old_menu or focused == old_choose or old_menu.get_popup().visible))
+	if not starter_id.is_empty():
+		var browse := Button.new()
+		browse.text = browse_text
+		browse.tooltip_text = unavailable_text
+		browse.set_meta("starter_card_id", starter_id)
+		browse.pressed.connect(_browse_goods_starter.bind(browse, mode))
+		row = browse
+		if restore_focus:
+			focus_target = browse
+	elif options.is_empty():
 		var unavailable := Label.new()
 		unavailable.text = unavailable_text
 		unavailable.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

@@ -4344,6 +4344,18 @@ msgid "需要己方同色工厂作为生产目标"
 msgstr "Requires your factory of the same industry"
 
 msgctxt "standard_install"
+msgid "生产：到手牌查看同产业工厂"
+msgstr "Production: Find a matching factory in your hand"
+
+msgctxt "standard_install"
+msgid "需求：到手牌查看同产业市场"
+msgstr "Demand: Find a matching market in your hand"
+
+msgctxt "standard_install"
+msgid "已在手牌中找到。按回车或点击这张牌。"
+msgstr "Card found in your hand. Press Enter or click it to choose."
+
+msgctxt "standard_install"
 msgid "需要己方同色市场作为需求目标"
 msgstr "Requires your market of the same industry"
 

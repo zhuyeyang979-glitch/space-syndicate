@@ -80,6 +80,50 @@ func _check_empty_goods_navigation(screen: Control, flow: Node) -> void:
 	var items: Array = acquired.get("personal_dbg", {}).get("facts", {}).get("commodity_inventory", [])
 	_expect(not product.is_empty() and items.size() == 1 and items[0].get("card_definition_id") == product, "Confirming the focused offer adds that exact good to the empty inventory")
 	_expect(not is_instance_valid(screen.find_child("BrowseSupplyGoods", true, false)), "The first owned good replaces the empty inventory action")
+	if OS.get_cmdline_user_args().has("--opening-goods-424") and items.size() == 1:
+		await _check_goods_to_starter(screen, flow, items[0], receipts)
+
+
+func _check_goods_to_starter(screen: Control, flow: Node, goods: Dictionary, receipts: Array[String]) -> void:
+	var card := (screen.get("_hand_rail") as Control).get_child(0) as Control
+	var before: Dictionary = flow.call("local_snapshot")
+	var count := receipts.size()
+	var center := card.get_global_rect().get_center()
+	var move := InputEventMouseMotion.new()
+	move.position = center
+	move.global_position = center
+	root.push_input(move, true)
+	await process_frame
+	var hover_before := card.get("_hover_inspector_panel") as Control
+	_expect(is_instance_valid(hover_before) and hover_before.is_visible_in_tree(), "The owned good really showed a pointer preview before opening")
+	for down: bool in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.position = center
+		click.global_position = center
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+		click.pressed = down
+		root.push_input(click, true)
+		await process_frame
+	var popup := screen.get("_region_popup") as Control
+	_expect(popup.is_visible_in_tree(), "Clicking the owned good opens its installation choices")
+	var rows := screen.get("_region_popup_choices") as Control
+	var browse := rows.get_child(0) as Button if rows.get_child_count() > 0 else null
+	_expect(is_instance_valid(browse) and browse.is_visible_in_tree(), "A matching buildable starter factory is reachable from the production row")
+	if not is_instance_valid(browse):
+		return
+	_expect(goods.get("primary_color") == "industry" and browse.text.contains("factory"), "The seeded good and offered facility have the expected industry and role")
+	_expect(rows.get_child(1) is Label, "No market shortcut is offered without an industry market in hand")
+	_expect(not is_instance_valid(hover_before) or not hover_before.is_visible_in_tree(), "Opening install choices clears the duplicate hover description")
+	browse.grab_focus()
+	await _tap_key(KEY_ENTER)
+	var focused := root.gui_get_focus_owner() as V075InteractiveCardFace
+	var payload := focused.payload() if is_instance_valid(focused) else {}
+	_expect(not popup.is_visible_in_tree() and screen.get("_active_hand_category") == "general" and payload.get("definition_id") == "starter.facility.factory.industry.rank_1", "Following the shortcut focuses the player's actual Industry Factory")
+	var footer := screen.get("_action_status") as Label
+	_expect(footer.is_visible_in_tree() and footer.text == "Card found in your hand. Press Enter or click it to choose.", "Browsing gives a next step rather than showing a cancellation")
+	var after: Dictionary = flow.call("local_snapshot")
+	_expect(str(screen.get("_selected_card_id")).is_empty() and before.get("personal_dbg") == after.get("personal_dbg") and before.get("queued_actions") == after.get("queued_actions") and receipts.size() == count, "Browsing a prerequisite never selects, queues, charges or installs it")
 
 
 func _tap_key(code: Key, shift := false) -> void:
@@ -160,8 +204,9 @@ func _run() -> void:
 
 	# 3. End-to-end Standard Save -> Fresh Main Cold Reload -> Root Lobby Load Game -> Verified Restore
 	flow.set_process(false)
+	var seed := 900626424 if OS.get_cmdline_user_args().has("--opening-goods-424") else 900626427
 	flow.call("submit_intent", flow.call("issue_intent", "new_game.start", {
-		"player_count": 4, "seed": 900626427, "map_seed": 900626427, "region_count": 16,
+		"player_count": 4, "seed": seed, "map_seed": seed, "region_count": 16,
 		"geography_complexity": "STANDARD", "land_ocean_profile": "BALANCED"
 	}))
 	for _i in range(10):
