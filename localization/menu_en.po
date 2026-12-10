@@ -7024,5 +7024,25 @@ msgstr "Rankings · Top-K Commodity GDP → Regions → Cash Tiebreak"
 msgid "赛后入口｜查原因或再开一桌"
 msgstr "Post-Match Actions"
 
+msgctxt "goods_flow"
+msgid "其他商品"
+msgstr "Other goods"
+
+msgctxt "goods_flow"
+msgid "市场运单"
+msgstr "Market deliveries"
+
+msgctxt "goods_flow"
+msgid "选择一笔已公开的交付，在地图上查看该商品。"
+msgstr "Choose a reported delivery to show its product on the map."
+
+msgctxt "goods_flow"
+msgid "该区近期无公开的跨区市场交付。"
+msgstr "No recent public market deliveries across this region’s borders."
+
+msgctxt "goods_flow"
+msgid "暂无公开运单报告。"
+msgstr "Public delivery reports are unavailable."
+
 msgid "本局没有可复盘的公开事件。"
 msgstr "No public events recorded for this match."

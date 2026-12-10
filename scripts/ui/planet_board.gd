@@ -49,6 +49,7 @@ const GOODS_VOLUME_LABELS := {
 	"trace":"微量", "low":"低货量", "medium":"中货量", "high":"高货量", "bulk":"大宗货量",
 }
 var _goods_name_keys: Array[String] = ["隐藏商品流", "全部商品"]
+var _goods_filter_by_product: Dictionary = {}
 var _goods_mode := 0
 var _goods_buttons: Array[MenuButton] = []
 
@@ -183,6 +184,10 @@ func enable_goods_flow_menu() -> void:
 		var card := GoodsCatalog.card_snapshot(card_id)
 		var name_key := str((card.get("player", {}) as Dictionary).get("name", ""))
 		if not name_key.is_empty():
+			var product_id := str(card.get("machine", {}).get("effect_payload", {}).get("product_id", ""))
+			if not product_id.is_empty():
+				_goods_filter_by_product[product_id] = _goods_name_keys.size()
+			_goods_filter_by_product[card_id] = _goods_name_keys.size()
 			product_ids.append(card_id)
 			_goods_name_keys.append(name_key)
 	for button in _goods_buttons:
@@ -306,6 +311,33 @@ func set_cargo_transit_reduced_motion(enabled: bool) -> void:
 			for seg in view.get("_sceneized_route_segment_nodes"):
 				if is_instance_valid(seg) and seg.has_method("set_presentation_motion_policy"):
 					seg.call("set_presentation_motion_policy", enabled)
+
+
+func add_district_delivery(popup: PopupMenu, row: Dictionary) -> void:
+	var index: int = _goods_filter_by_product.get(row.commodity_id, -1)
+	var named := index >= 2 and not _goods_buttons.is_empty()
+	var product_name := tr(_goods_name_keys[index], &"deck_zones") if named else tr("其他商品", &"goods_flow")
+	var label := "%s · %s → %s · %s" % [
+		product_name, _goods_region_name(row.from_region_id, true),
+		_goods_region_name(row.to_region_id, true), tr(GOODS_VOLUME_LABELS[row.delivered_units_band], &"goods_flow"),
+	]
+	if not named:
+		popup.add_item(label)
+		popup.set_item_disabled(popup.item_count - 1, true)
+		return
+	popup.add_icon_item(_goods_buttons[0].get_popup().get_item_icon(index), label)
+	var item := popup.item_count - 1
+	popup.set_item_icon_max_width(item, 20)
+	popup.set_item_metadata(item, row)
+
+
+func show_delivered_product(product_id: String) -> void:
+	var index: int = _goods_filter_by_product.get(product_id, -1)
+	if index < 2 or _goods_buttons.is_empty():
+		return
+	_select_goods_flow(index)
+	var visible_filter := _goods_buttons[1] if is_fullscreen_open() else _goods_buttons[0]
+	visible_filter.grab_focus()
 
 
 func reset_goods_flow_menu() -> void:
@@ -662,7 +694,16 @@ func _carry_map_orientation(source: SpaceSyndicatePlanetMapView, target: SpaceSy
 	target._cancel_focus_rotation()
 	target._mark_interaction_detail_dirty()
 	target.queue_redraw()
-	target.call_deferred("_update_sceneized_projection_nodes")
+	_refresh_carried_camera.call_deferred(target)
+
+
+func _refresh_carried_camera(target: SpaceSyndicatePlanetMapView) -> void:
+	if not is_instance_valid(target) or not target.is_visible_in_tree():
+		return
+	# A filter change can retire the old routes in this same input frame.
+	# Its pending rebuild will project the new nodes with the carried camera.
+	if not target._sceneized_sync_queued:
+		target._update_sceneized_projection_nodes()
 
 
 func _on_fullscreen_map_gui_input(event: InputEvent) -> void:

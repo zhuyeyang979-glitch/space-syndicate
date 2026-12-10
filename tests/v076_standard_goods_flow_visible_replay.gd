@@ -247,6 +247,51 @@ func _check_public_map_owners(screen: Node, flow: Node, seats: Dictionary, actor
 	board.close_fullscreen_map()
 
 
+func _inspect_market_deliveries(board: SpaceSyndicatePlanetBoard, sale: Dictionary, product_index: int) -> void:
+	var screen := table.get_node("%V075GameScreen")
+	var district := screen.get_node("%RegionPopup") as Control
+	var small := board.get_embedded_map_view() as SpaceSyndicatePlanetMapView
+	var filter := board.get_node("%GoodsFlowMenu") as MenuButton
+	var other := board.get_node("%FullscreenGoodsFlowMenu") as MenuButton
+	var owner := table.get_node("%V075RuntimeComposition/V075RuntimeOwner")
+	var actor: String = owner.call("local_player_id")
+	var before: Dictionary = owner.call("player_snapshot", actor)
+	var name_text := filter.get_popup().get_item_text(product_index)
+	var icon := filter.get_popup().get_item_icon(product_index)
+	for index: int in [0, 7, 10]:
+		small.district_selected.emit(index)
+		await process_frame
+		var button := district.find_child("DistrictDeliveries", true, false) as MenuButton
+		_expect(district.is_visible_in_tree() and button != null and button.is_visible_in_tree(), "the inspected district offers market deliveries: %d" % index)
+		if not is_instance_valid(button):
+			return
+		button.show_popup()
+		await process_frame
+		var entries := button.get_popup()
+		_expect(entries.visible and entries.item_count == 1 and filter.get_popup().is_item_checked(0) and other.get_popup().is_item_checked(0), "inspecting the district does not enable any map layer")
+		if index == 0:
+			var empty := "该区近期无公开的跨区市场交付。" if OS.get_cmdline_user_args().has("--goods-filter-zh") else "No recent public market deliveries across this region’s borders."
+			_expect(entries.is_item_disabled(0) and entries.get_item_text(0) == empty, "another region has an explicit localized empty report")
+		else:
+			var shown: Variant = entries.get_item_metadata(0)
+			_expect(shown is Dictionary and shown.flow_event_id == sale.flow_event_id and shown.delivered_units_band == sale.delivered_units_band
+				and entries.get_item_text(0).contains("08 → 11") and entries.get_item_text(0).contains(name_text) and entries.get_item_icon(0) == icon,
+				"both endpoints show the same authorized event, direction, amount band and product")
+			if index == 10:
+				await _capture("goods-flow-region-delivery")
+		entries.hide()
+		if index == 10:
+			entries.index_pressed.emit(0)
+			await process_frame
+			_expect(not district.is_visible_in_tree() and filter.has_focus() and filter.get_popup().is_item_checked(product_index)
+				and other.get_popup().is_item_checked(product_index), "following the real delivery selects the product on both maps and returns keyboard focus")
+		else:
+			(screen.get_node("%RegionPopupClose") as Button).pressed.emit()
+	var after: Dictionary = owner.call("player_snapshot", actor)
+	for field in ["phase", "queued_actions", "standard_goods_own_sales", "v076_own_track_purchase_quotes", "standard_trade_public"]:
+		_expect(before.has(field) and after.get(field) == before[field], "district delivery navigation preserves " + field)
+
+
 func _inspect_live_sale(public_row: Dictionary) -> void:
 	_expect(not public_row.is_empty() and public_row.from_region_id == "region.007" and public_row.to_region_id == "region.010", "one real directed public sale")
 	if public_row.is_empty():
@@ -264,7 +309,7 @@ func _inspect_live_sale(public_row: Dictionary) -> void:
 	_expect(selected >= 2 and menu.is_visible_in_tree(), "standard table shows the per-product control")
 	if selected < 2:
 		return
-	popup.index_pressed.emit(selected)
+	await _inspect_market_deliveries(board, public_row, selected)
 	for frame in 4:
 		await process_frame
 	for view: SpaceSyndicatePlanetMapView in [small, large]:
@@ -371,6 +416,10 @@ func _inspect_live_sale(public_row: Dictionary) -> void:
 	_expect(menu.icon == null and expanded_menu.icon == null and menu.text.ends_with("▾"),
 		"hidden flow keeps the filter entry without a stale single-good icon")
 	_expect(small.trade_route_markers.is_empty() and large.trade_route_markers.is_empty(), "hiding removes the actual flow from both maps")
+	# Let the closing camera and same-frame filter changes reach the renderer.
+	for frame in 3:
+		await process_frame
+	_expect(small._sceneized_route_marker_nodes.is_empty() and small._sceneized_route_segment_nodes.is_empty(), "the returned table retires the old route before its camera is drawn")
 	print("GOODS_MAP_PUBLIC_ROW|", JSON.stringify({"id":public_row.flow_event_id,"product":public_row.commodity_id,"from":public_row.from_region_id,"to":public_row.to_region_id,"band":public_row.delivered_units_band}))
 
 func _check_fullscreen_header(board: SpaceSyndicatePlanetBoard, filter_button: MenuButton) -> void:

@@ -10367,9 +10367,73 @@ func _sync_open_region_inspector(source_bound: bool) -> void:
 func _render_region_popup(dto: Dictionary) -> void:
 	var already_open := _region_popup.is_visible_in_tree()
 	super._render_region_popup(dto)
+	_build_district_deliveries_button()
 	_sync_region_install_choices()
 	if not already_open and _region_popup.is_visible_in_tree() and _planet_board.is_fullscreen_open():
 		%RegionPopupClose.grab_focus()
+
+
+func _build_district_deliveries_button() -> void:
+	if _chapter_table or _v075_snapshot.get("standard_trade_public", {}).get("available") != true:
+		return
+	var button := MenuButton.new()
+	button.name = "DistrictDeliveries"
+	button.text = tr("市场运单", &"goods_flow") + " ▾"
+	button.tooltip_text = tr("选择一笔已公开的交付，在地图上查看该商品。", &"goods_flow")
+	button.focus_mode = Control.FOCUS_ALL
+	_region_popup_choices.add_child(button)
+	var popup := button.get_popup()
+	popup.about_to_popup.connect(_fill_district_deliveries.bind(popup))
+	popup.index_pressed.connect(_on_district_delivery_chosen.bind(popup))
+	button.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventKey and event.is_action("ui_accept") and button.has_focus():
+			button.accept_event()
+			if event.is_pressed() and not event.is_echo():
+				button.show_popup()
+				popup.set_focused_item(0)
+	)
+
+
+func _current_district_deliveries() -> Dictionary:
+	if _chapter_table or not _region_popup.is_visible_in_tree() or _region_display_id.is_empty() or _region_display_body != _region_popup_body.text:
+		return {}
+	var reports: Dictionary = _v075_snapshot.get("standard_trade_public", {})
+	if reports.get("available") != true:
+		return {}
+	var public_data: Dictionary = StandardRoutePublicSnapshot.new().apply_dictionary({
+		"source_bound": true, "public_flow_snapshot": reports.get("public_flow_snapshot", {}),
+	}).to_ui_dictionary()
+	if public_data.get("available") != true:
+		return {}
+	var rows: Array[Dictionary] = []
+	var regions := _active_region_ids()
+	for row: Dictionary in public_data.public_flow_snapshot.rows:
+		if row.flow_kind == "market_sale" and row.from_region_id != row.to_region_id \
+				and _region_display_id in [row.from_region_id, row.to_region_id] \
+				and regions.has(row.from_region_id) and regions.has(row.to_region_id):
+			rows.append(row)
+	return {"rows": rows}
+
+
+func _fill_district_deliveries(popup: PopupMenu) -> void:
+	popup.clear()
+	var report := _current_district_deliveries()
+	var board := _planet_board as SpaceSyndicatePlanetBoard
+	for row: Dictionary in report.get("rows", []):
+		board.add_district_delivery(popup, row)
+	if popup.item_count == 0:
+		var empty := tr("该区近期无公开的跨区市场交付。", &"goods_flow") if report.has("rows") else tr("暂无公开运单报告。", &"goods_flow")
+		popup.add_item(empty)
+		popup.set_item_disabled(0, true)
+
+
+func _on_district_delivery_chosen(index: int, popup: PopupMenu) -> void:
+	if index < 0 or index >= popup.item_count or popup.is_item_disabled(index):
+		return
+	var chosen: Variant = popup.get_item_metadata(index)
+	if chosen is Dictionary and _current_district_deliveries().get("rows", []).has(chosen):
+		_region_popup.hide()
+		(_planet_board as SpaceSyndicatePlanetBoard).show_delivered_product(chosen.commodity_id)
 
 
 func _can_select_region_install() -> bool:
@@ -10383,6 +10447,7 @@ func _sync_region_install_choices() -> void:
 	if not _region_popup.is_visible_in_tree() or _region_popup_body.text != _region_display_body:
 		return
 	var rows := _region_popup_choices.get_children()
+	rows.erase(_region_popup_choices.get_node_or_null("DistrictDeliveries"))
 	if not rows.is_empty() and not rows[0].has_meta("region_goods_option"):
 		return
 	var options: Array[Dictionary] = []
@@ -10401,7 +10466,9 @@ func _sync_region_install_choices() -> void:
 		var focused := get_viewport().gui_get_focus_owner()
 		if is_instance_valid(focused) and _region_popup_choices.is_ancestor_of(focused):
 			%RegionPopupClose.grab_focus()
-		_clear_children(_region_popup_choices)
+		for row in rows:
+			_region_popup_choices.remove_child(row)
+			row.queue_free()
 	for index in options.size():
 		var option := options[index]
 		var button: Button
