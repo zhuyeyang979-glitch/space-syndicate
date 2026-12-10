@@ -51,7 +51,21 @@ func _check_install_order(flow: Node) -> void:
 	}))
 	_expect(started.get("accepted") == true, "start the normal four-seat economy")
 	var actor: String = owner.call("local_player_id")
-	var claim := _claim_track_def(flow, owner.call("player_snapshot", actor), "commodity.dream_fragrance.rank_1")
+	var offer_id := ""
+	var opening: Dictionary = owner.call("player_snapshot", actor)
+	var quotes: Dictionary = opening.standard_trade_public.public_market_snapshot.quotes_by_product
+	var cents: int = quotes["梦境香氛"].price_cents
+	var seen_price := "$%d.%02d" % [cents / 100, cents % 100]
+	for item: Dictionary in opening.unified_track.viewer_private_facts.own_segment_items:
+		if item.get("card_definition_id") == "commodity.dream_fragrance.rank_1" and item.get("claimable") == true:
+			offer_id = str(item.instance_id)
+			break
+	for frame in 4:
+		await process_frame
+	var supply_detail: Dictionary = screen.call("_planet_first_supply_detail_data", {"instance_id": offer_id})
+	_expect(not offer_id.is_empty() and cents > 0 and str(supply_detail.get("use_case", "")).contains(seen_price), "the real unclaimed offer quotes its current public unit price: " + seen_price)
+	_expect(str(screen.call("_standard_goods_quote_text", "梦境香氛", "commodity.storm_pearl.rank_1")).is_empty(), "another commodity cannot borrow a quoted price")
+	var claim := _claim_track_def(flow, opening, "commodity.dream_fragrance.rank_1")
 	_expect(claim.get("accepted") == true, "the selected good was claimed from its real shared slot")
 	for site in [["factory", "region.007"], ["market", "region.010"]]:
 		var build := _queue_hand_build(flow, owner, actor, "starter.facility.%s.commerce.rank_1" % site[0], site[1], site[0], "commerce")
@@ -78,6 +92,11 @@ func _check_install_order(flow: Node) -> void:
 	for target in targets:
 		var id: String = inventory[0].instance_id
 		screen.call("_on_commodity_inventory_activated", {"instance_id": id})
+		var market: Dictionary = (flow.call("local_snapshot") as Dictionary).standard_trade_public.public_market_snapshot
+		var now_cents: int = market.quotes_by_product["梦境香氛"].price_cents
+		var expected_price := "$%d.%02d" % [now_cents / 100, now_cents % 100]
+		var popup_text := screen.get("_region_popup_body") as RichTextLabel
+		_expect(popup_text.get_parsed_text().contains(expected_price), "owned install panel reads the current same-product quote " + expected_price)
 		var choices := screen.get("_region_popup_choices") as Control
 		var row := choices.get_child(0 if target[0] == "production" else 1) as HBoxContainer
 		_expect(row != null, "a real matching facility can be chosen for " + str(target[0]))

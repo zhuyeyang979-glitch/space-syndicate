@@ -4368,6 +4368,14 @@ msgid "安装到市场"
 msgstr "Install in market"
 
 msgctxt "standard_install"
+msgid "当前市价每件 $%s。交货时按当时市价结算。"
+msgstr "Market quote $%s per unit. Sales use the price at delivery."
+
+msgctxt "standard_install"
+msgid "同产业工厂生产该商品，市场产生需求。交货成交后卖方才收款。"
+msgstr "A matching factory supplies this good. A matching market creates demand. The seller gets paid on delivery."
+
+msgctxt "standard_install"
 msgid "免费 · 一个行动 · %s"
 msgstr "Free · 1 action · %s"
 

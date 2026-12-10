@@ -14,6 +14,7 @@ var _cargo_reduced_motion := false
 var _cash_pulse_tween: Tween
 var _shown_region_commodity_gdp_cents: int = -1
 var _shown_standard_trade_price_revision: int = -1
+var _install_quote_revision: int = -1
 var _planet_first_layout: Node
 var _local_avatar_dock_panel: PanelContainer = null
 var _local_avatar_dock_badge: Label = null
@@ -8596,8 +8597,14 @@ func _planet_first_supply_detail_data(locator: Dictionary) -> Dictionary:
 				effect += "\n" + tr("实际产销取决于吞吐、容量和匹配需求。只有售出才计入 GDP。", &"owned_goods")
 			else:
 				effect += "\n" + tr("本商品的基础速率待确认。", &"supply_inspection")
+		var use := tr("领取后放入自己的五格商品库存。", &"supply_inspection")
+		if _standard_goods_placement_visible() and not _chapter_table:
+			var quote := _standard_goods_quote_text(str(catalog.name), str(item.get("commodity_id", item.get("card_definition_id", ""))))
+			if not quote.is_empty():
+				use += "\n" + quote
+			effect = tr("同产业工厂生产该商品，市场产生需求。交货成交后卖方才收款。", &"standard_install") + "\n" + effect
 		return {"name": tr(str(catalog.name), &"deck_zones"), "type": tr("商品牌", &"owned_goods"), "rank": "I",
-			"route": color, "cost": tr("免费领取", &"supply_inspection"), "use_case": tr("领取后放入自己的五格商品库存。", &"supply_inspection"),
+			"route": color, "cost": tr("免费领取", &"supply_inspection"), "use_case": use,
 			"full_effect": effect, "legality_state": state, "disabled_reason": reason}
 	if item.get("card_kind") != "normal_card":
 		return {}
@@ -10151,6 +10158,19 @@ func _standard_trade_quote_price_cents(product_id: String) -> int:
 	return int(row.get("price_cents", 0)) if row.get("price_cents") is int else 0
 
 
+func _standard_goods_quote_text(product: String, commodity: String) -> String:
+	var trade: Dictionary = _v075_snapshot.get("standard_trade_public", {})
+	var market: Dictionary = trade.get("public_market_snapshot", {})
+	if trade.get("available") != true or market.get("available") != true or market.get("visibility_scope") != "public" or market.get("currency_scale") != 100:
+		return ""
+	var row: Dictionary = market.get("quotes_by_product", {}).get(product, {})
+	var cents: Variant = row.get("price_cents")
+	if row.get("product_id") != product or row.get("commodity_id") != commodity or not cents is int or cents <= 0:
+		return ""
+	var price := "%d.%02d" % [int(cents) / 100, int(cents) % 100]
+	return tr("当前市价每件 $%s。交货时按当时市价结算。", &"standard_install") % price
+
+
 func _sync_standard_trade_map_surface(snapshot: Dictionary) -> void:
 	if not is_instance_valid(_planet_board):
 		return
@@ -10292,7 +10312,13 @@ func _refresh_live_standard_trade_surface() -> void:
 				own_quotes["quotes_by_source_id"] = by_src
 				next_snap["v076_own_track_purchase_quotes"] = own_quotes
 				changed_snapshot = true
+		var previous_market: Dictionary = _v075_snapshot.get("standard_trade_public", {}).get("public_market_snapshot", {})
+		var next_market: Dictionary = trade_public.get("public_market_snapshot", {})
 		_v075_snapshot = next_snap
+		if previous_market.get("price_revision") != next_market.get("price_revision") or previous_market.get("available") != next_market.get("available"):
+			_refresh_open_supply_inspection()
+			if _current_action_mode == "commodity_info" and _region_popup.is_visible_in_tree():
+				_refresh_commodity_action_copy()
 		_sync_standard_trade_map_surface(_v075_snapshot)
 		if changed_snapshot:
 			_refresh_track_cash_heading(_v075_snapshot)
@@ -10539,6 +10565,17 @@ func _commodity_target_label(option: Dictionary) -> String:
 
 func _render_commodity_action_popup() -> void:
 	_region_popup.visible = true
+	_refresh_commodity_action_copy()
+	_clear_children(_region_popup_choices)
+	var card_id := str(_selected_commodity_item.get("instance_id", ""))
+	_sync_commodity_install_rows(card_id)
+	_sync_commodity_merge_choices(card_id, _merge_input_blocked(_v076_facility_publication_busy()))
+
+
+func _refresh_commodity_action_copy() -> void:
+	var market: Dictionary = _v075_snapshot.get("standard_trade_public", {}).get("public_market_snapshot", {})
+	_install_quote_revision = int(market.get("price_revision", -1)) if market.get("available") == true else -1
+	var terms: Dictionary = {}
 	_region_popup_title.text = tr("安装商品", &"standard_install") if _goods_installation_enabled() else tr("商品库存", &"owned_goods")
 	_region_popup_body.text = tr(
 		"[indent]%s商品 · L%d\n生产配置到己方同色工厂；需求配置到己方同色市场。\n"
@@ -10554,23 +10591,24 @@ func _render_commodity_action_popup() -> void:
 		_region_popup_body.text = tr("本局商品可保留或免费合成。工厂和市场未启用商品配置。", &"owned_goods")
 		if _standard_goods_placement_visible():
 			_region_popup_body.text = tr("选择你的一座同色工厂或市场。安装占本轮一个行动，免费。", &"standard_install")
-		var terms := GoodsSource.standard_installation_terms(
+		terms = GoodsSource.standard_installation_terms(
 			str(_selected_commodity_item.get("commodity_id", "")), int(_selected_commodity_item.get("level", 0)),
 			str(_selected_commodity_item.get("primary_color", ""))
 		)
 		if not terms.is_empty():
 			_region_popup_body.text += "\n" + tr("安装后的牌面基础速率：%d 单位/分。", &"owned_goods") % int(terms.units_per_minute)
-	_clear_children(_region_popup_choices)
 	var card_id := str(_selected_commodity_item.get("instance_id", ""))
 	if _standard_goods_placement_visible():
-		var face := _inventory_face_from_owned_card(_commodity_card_by_id(card_id), "dock_mini")
+		var owned := _commodity_card_by_id(card_id)
+		var face := _inventory_face_from_owned_card(owned, "dock_mini")
 		if not str(face.rank).is_empty():
 			var heading := "%s %s · %s" % [face.name, face.rank, face.route]
 			var icon := CARD_ILLUSTRATION_CATALOG.texture_for_key(StringName(face.illustration_key))
 			var image := "[img=24x24]%s[/img]  " % icon.resource_path if icon != null else ""
 			_region_popup_body.text = "%s[b]%s[/b]\n%s" % [image, heading, _region_popup_body.text]
-	_sync_commodity_install_rows(card_id)
-	_sync_commodity_merge_choices(card_id, _merge_input_blocked(_v076_facility_publication_busy()))
+			var quote := _standard_goods_quote_text(str(terms.get("product_id", "")), str(owned.commodity_id))
+			if not _chapter_table and not quote.is_empty():
+				_region_popup_body.text += "\n" + quote
 
 
 func _sync_commodity_install_rows(card_id: String) -> void:
@@ -15795,6 +15833,10 @@ func _revalidate_current_action() -> void:
 			else:
 				_selected_commodity_item = card
 				if _current_action_mode == "commodity_info" and _region_popup.visible:
+					var market: Dictionary = _v075_snapshot.get("standard_trade_public", {}).get("public_market_snapshot", {})
+					var revision := int(market.get("price_revision", -1)) if market.get("available") == true else -1
+					if _install_quote_revision != revision:
+						_refresh_commodity_action_copy()
 					_sync_commodity_install_rows(str(card.get("instance_id", "")))
 				elif _current_action_mode == "commodity_install" and _current_commodity_install_option(_pending_confirm_binding).is_empty():
 					_pending_confirm_binding = {}
