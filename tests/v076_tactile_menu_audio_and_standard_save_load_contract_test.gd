@@ -10,6 +10,17 @@ func _init() -> void:
 	call_deferred("_run")
 
 
+func _tap_key(code: Key, shift := false) -> void:
+	for down: bool in [true, false]:
+		var key := InputEventKey.new()
+		key.keycode = code
+		key.physical_keycode = code
+		key.shift_pressed = shift
+		key.pressed = down
+		root.push_input(key, true)
+		await process_frame
+
+
 func _expect(cond: bool, label: String) -> void:
 	_checks += 1
 	if not cond:
@@ -100,7 +111,15 @@ func _run() -> void:
 	_expect(save_btn != null and save_btn.is_visible_in_tree(), "Pause Menu SaveStandardGame button visible")
 	var plays_before_save := int((sfx_svc.call("debug_snapshot") as Dictionary).get("play_count", 0))
 	if save_btn != null:
-		save_btn.pressed.emit()
+		var resume_btn := (menu.call("_menu_overlay") as SpaceSyndicateMenuOverlay).continue_button
+		_expect(resume_btn.has_focus(), "Continue is initially focused")
+		await _tap_key(KEY_TAB)
+		_expect(save_btn.has_focus(), "Tab reaches Save Game from Continue")
+		await _tap_key(KEY_TAB, true)
+		_expect(resume_btn.has_focus(), "Shift+Tab returns from Save Game to Continue")
+		await _tap_key(KEY_TAB)
+		if save_btn.has_focus():
+			await _tap_key(KEY_ENTER)
 		for _i in range(6):
 			await process_frame
 		_expect(save_btn.text == "Game saved", "SaveStandardGame text updates to 'Game saved': '%s'" % save_btn.text)

@@ -296,18 +296,24 @@ func _focus_pause_actions(overlay: SpaceSyndicateMenuOverlay) -> void:
 	outline.border_color = Color("#bddbff")
 	outline.set_border_width_all(2)
 	outline.set_corner_radius_all(8)
-	for button: Button in [overlay.continue_button, overlay.back_button]:
-		var other: Button = overlay.back_button if button == overlay.continue_button else overlay.continue_button
-		var other_path: NodePath = button.get_path_to(other)
-		button.focus_next = other_path
-		button.focus_previous = other_path
-		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
-			button.set_focus_neighbor(side, other_path)
+	var save := overlay.get_preview_host().find_child("SaveStandardGame", true, false) as Button
+	var actions: Array[Button] = []
+	for button: Button in [overlay.continue_button, save, overlay.back_button]:
+		if is_instance_valid(button) and button.is_visible_in_tree() and not button.disabled:
+			actions.append(button)
+	for index in actions.size():
+		var button := actions[index]
+		var previous := button.get_path_to(actions[index - 1])
+		var following := button.get_path_to(actions[(index + 1) % actions.size()])
+		button.focus_previous = previous
+		button.focus_next = following
+		button.set_focus_neighbor(SIDE_LEFT, previous)
+		button.set_focus_neighbor(SIDE_TOP, previous)
+		button.set_focus_neighbor(SIDE_RIGHT, following)
+		button.set_focus_neighbor(SIDE_BOTTOM, following)
 		button.add_theme_stylebox_override(&"focus", outline)
-	if overlay.continue_button.is_visible_in_tree() and not overlay.continue_button.disabled:
-		overlay.continue_button.grab_focus()
-	elif overlay.back_button.is_visible_in_tree() and not overlay.back_button.disabled:
-		overlay.back_button.grab_focus()
+	if not actions.is_empty():
+		actions[0].grab_focus()
 
 
 func _clear_pause_action_focus(overlay: SpaceSyndicateMenuOverlay) -> void:
