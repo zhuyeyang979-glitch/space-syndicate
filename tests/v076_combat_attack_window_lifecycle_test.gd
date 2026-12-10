@@ -156,7 +156,7 @@ func _run_lifecycle(reduced: bool) -> void:
 	var automatic_receipt_count := 0
 	var automatic_scope_green := true
 	# The first pending monster cast retains selection when the same tick
-	# delivers army/facility receipts, so visibility belongs to that receipt.
+	# delivers army/facility receipts; a military attack can also pop out.
 	var protected_monster_receipt_id := ids[0]
 	for receipt_id in ids:
 		var initial_record := _window_record(surface, receipt_id)
@@ -175,13 +175,15 @@ func _run_lifecycle(reduced: bool) -> void:
 		)
 		if bool(initial_record.get("auto_popout_for_visibility", false)):
 			automatic_receipt_count += 1
-			automatic_scope_green = automatic_scope_green and receipt_id == protected_monster_receipt_id
+			var automatic_popup := initial_record.get("popup_window", null) as Window
+			automatic_scope_green = automatic_scope_green and receipt_id in [protected_monster_receipt_id, ids[1]]
+			automatic_scope_green = automatic_scope_green and is_instance_valid(automatic_popup)
 	_expect(initial_auto_count >= 0 and manual_count_before == 0
-		and initial_auto_count <= 1 and automatic_scope_green
+		and initial_auto_count <= 2 and automatic_scope_green
 		and str(started.get("active_combat_window_receipt_id", "")) == protected_monster_receipt_id
 		and automatic_receipt_count == initial_auto_count
 		and int(started.get("combat_window_popped_out_count", -1)) == initial_auto_count,
-		"%s: automatic visibility only pops the selected pending monster receipt (auto=%d, manual=%d, flagged=%d, active=%s)" % [mode, initial_auto_count, manual_count_before, automatic_receipt_count, str(started.get("active_combat_window_receipt_id", ""))])
+		"%s: automatic visibility preserves monster selection and only pops live attacks (auto=%d, manual=%d, flagged=%d, active=%s)" % [mode, initial_auto_count, manual_count_before, automatic_receipt_count, str(started.get("active_combat_window_receipt_id", ""))])
 	var stages: Array[Node] = []
 	for candidate in surface.find_children("AttackStage", "", true, false):
 		stages.append(candidate)
