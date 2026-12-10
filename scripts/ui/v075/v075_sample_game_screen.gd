@@ -5281,22 +5281,26 @@ func _present_pending_final_settlement(generation: int) -> void:
 	_update_acceptance_state()
 
 
-func _current_standard_result(settlement_id: String) -> bool:
+func _current_standard_result(settlement_id: String) -> Dictionary:
 	if settlement_id.is_empty() or _last_settlement_id != settlement_id or _chapter_table \
 			or not _settlement_overlay.is_visible_in_tree() or not is_instance_valid(_v075_flow) \
 			or _v075_flow.call("runtime_phase") != "settled" or not standard_postgame_requested.has_connections():
-		return false
+		return {}
 	var snapshot: Dictionary = _v075_flow.call("local_snapshot")
-	return snapshot.get("final_settlement", {}).get("settlement_id") == settlement_id
+	return snapshot if snapshot.get("final_settlement", {}).get("settlement_id") == settlement_id else {}
 
 
 func _show_standard_result_actions(settlement_id: String) -> void:
 	var feedback := %SettlementClose as Button
 	var parent := feedback.get_parent()
 	var row := parent.get_node_or_null("StandardResultActions") as HBoxContainer
-	if not _current_standard_result(settlement_id):
+	var current := _current_standard_result(settlement_id)
+	if current.is_empty():
 		if is_instance_valid(row):
 			row.hide()
+		var old_market := parent.get_node_or_null("StandardResultMarket") as MenuButton
+		if is_instance_valid(old_market):
+			old_market.hide()
 		return
 	if not is_instance_valid(row):
 		row = HBoxContainer.new()
@@ -5315,11 +5319,80 @@ func _show_standard_result_actions(settlement_id: String) -> void:
 			button.pressed.connect(_leave_standard_result.bind(action))
 			row.add_child(button)
 	row.show()
+	_show_result_market_totals(parent, row, current)
 	(row.get_node("PlayAgain") as Button).grab_focus()
 
 
+func _show_result_market_totals(parent: Node, before: Control, snapshot: Dictionary) -> void:
+	var menu := parent.get_node_or_null("StandardResultMarket") as MenuButton
+	if is_instance_valid(menu):
+		menu.hide()
+	var trade: Dictionary = snapshot.get("standard_trade_public", {})
+	var ledger: Variant = trade.get("region_commodity_gdp_cents")
+	if trade.get("available") != true or not ledger is Dictionary:
+		return
+	var regions := _active_region_ids()
+	if regions.is_empty():
+		return
+	var entries: Array[Dictionary] = []
+	var total := 0
+	for region: Variant in ledger:
+		var cents: Variant = ledger[region]
+		if not region is String or not regions.has(region) or not cents is int or cents < 0:
+			return
+		if cents > 0:
+			var public_name := _public_map_region_name(region)
+			if public_name.is_empty():
+				return
+			entries.append({"id": region, "name": public_name, "cents": cents})
+			total += int(cents)
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return a.cents > b.cents if a.cents != b.cents else a.id < b.id
+	)
+	if not is_instance_valid(menu):
+		menu = MenuButton.new()
+		menu.name = "StandardResultMarket"
+		menu.focus_mode = Control.FOCUS_ALL
+		parent.add_child(menu)
+		parent.move_child(menu, before.get_index())
+		menu.get_popup().index_pressed.connect(_select_result_market.bind(menu))
+		menu.gui_input.connect(func(event: InputEvent) -> void:
+			if event is InputEventKey and event.is_action("ui_accept") and menu.has_focus():
+				menu.accept_event()
+				if event.is_pressed() and not event.is_echo():
+					menu.show_popup()
+					menu.get_popup().set_focused_item(menu.get_meta("selected_region_index", 0))
+		)
+	menu.show()
+	menu.disabled = entries.is_empty()
+	menu.tooltip_text = tr("按成交市场所在地区统计已结算的商品价值。", &"postgame")
+	var popup := menu.get_popup()
+	popup.clear()
+	if entries.is_empty():
+		menu.text = tr("本局没有已结算的市场交易。", &"postgame")
+		return
+	popup.add_radio_check_item(tr("所有地区 · %s", &"postgame") % _format_standard_cents(total))
+	popup.set_item_metadata(0, {"id": "", "cents": total})
+	for entry: Dictionary in entries:
+		var name_text := V074VirtualizedTargetRail.region_name(entry.name)
+		popup.add_radio_check_item("%s · %s" % [name_text, _format_standard_cents(entry.cents)])
+		popup.set_item_metadata(popup.item_count - 1, {"id": entry.id, "cents": entry.cents})
+	_select_result_market(0, menu)
+
+
+func _select_result_market(index: int, menu: MenuButton) -> void:
+	var popup := menu.get_popup()
+	if index < 0 or index >= popup.item_count:
+		return
+	for item in popup.item_count:
+		popup.set_item_checked(item, item == index)
+	menu.set_meta("selected_region_index", index)
+	var value := _format_standard_cents(int(popup.get_item_metadata(index).cents)) if index == 0 else popup.get_item_text(index)
+	menu.text = "%s · %s ▾" % [tr("商品 GDP", &"standard_install"), value]
+
+
 func _leave_standard_result(action: String) -> void:
-	if not _current_standard_result(_last_settlement_id):
+	if _current_standard_result(_last_settlement_id).is_empty():
 		return
 	_settlement_overlay.hide()
 	_emit_playtest_event("ui_backtracked", {"ui_surface": "final_settlement", "destination": action})

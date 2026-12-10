@@ -7025,6 +7025,18 @@ msgid "赛后入口｜查原因或再开一桌"
 msgstr "Post-Match Actions"
 
 msgctxt "postgame"
+msgid "按成交市场所在地区统计已结算的商品价值。"
+msgstr "Settled commodity sales are counted in the region of the receiving market."
+
+msgctxt "postgame"
+msgid "所有地区 · %s"
+msgstr "All regions · %s"
+
+msgctxt "postgame"
+msgid "本局没有已结算的市场交易。"
+msgstr "No market sales settled this game."
+
+msgctxt "postgame"
 msgid "再玩一局"
 msgstr "Play again"
 

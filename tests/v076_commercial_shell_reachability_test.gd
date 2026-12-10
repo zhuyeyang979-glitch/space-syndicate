@@ -562,6 +562,7 @@ func _saved_postgame() -> void:
 	var panel := screen.get_node("%SettlementOverlay/Center/Panel") as Control
 	_expect(root.get_visible_rect().encloses(panel.get_global_rect()) and not again.get_global_rect().intersects(title.get_global_rect()) and not again.get_global_rect().intersects(feedback.get_global_rect()), "three independent choices fit the compact result")
 	_expect(again.has_focus() and not questionnaire.is_visible_in_tree(), "the default keyboard action is play again without entering feedback")
+	await _inspect_postgame_markets(screen, flow, again.get_parent())
 	var via_title := OS.get_cmdline_user_args().has("--via-title")
 	if via_title:
 		await _click_visible_button(title)
@@ -591,6 +592,42 @@ func _saved_postgame() -> void:
 	_expect(next.call("runtime_phase") == "submission" and snapshot.get("match_started") == true and snapshot.get("final_settlement", {}).is_empty(), "the new table accepts first-round play")
 	_expect(FileAccess.get_sha256(slot) == original and receipt_ids.size() == 1, "play again keeps the original slot and prior result intact")
 	print("STANDARD_POSTGAME|", JSON.stringify({"receipt": receipt_ids, "via_title": via_title, "next_phase": next.call("runtime_phase")}))
+
+
+func _inspect_postgame_markets(screen: Control, flow: Node, actions: Control) -> void:
+	var market := screen.find_child("StandardResultMarket", true, false) as MenuButton
+	var before: Dictionary = flow.call("local_snapshot")
+	var ledger: Dictionary = before.standard_trade_public.region_commodity_gdp_cents
+	var total := 0
+	for cents: int in ledger.values():
+		total += cents
+	_expect(is_instance_valid(market) and market.is_visible_in_tree() and not market.disabled and ledger.get("region.010", 0) > 0, "a real settled Region 11 market is available on the scoresheet")
+	if not is_instance_valid(market):
+		return
+	var total_text: String = screen.call("_format_standard_cents", total)
+	_expect(market.text.contains(total_text) and market.text.contains(tr("商品 GDP", &"standard_install")), "the visible GDP total equals all settled destination-region values")
+	await _click_visible_button(market)
+	var popup := market.get_popup()
+	var destination := -1
+	for index in range(1, popup.item_count):
+		var row: Dictionary = popup.get_item_metadata(index)
+		_expect(row.keys().size() == 2 and ledger.get(row.id) == row.cents, "a market row exposes only public region and settled cents")
+		if row.id == "region.010":
+			destination = index
+	_expect(popup.visible and destination > 0 and popup.get_item_text(destination).contains("11"), "the public breakdown names the actual destination")
+	if destination > 0:
+		popup.hide()
+		popup.index_pressed.emit(destination)
+		_expect(market.text.contains(popup.get_item_text(destination)) and popup.is_item_checked(destination), "selecting the destination shows its own GDP")
+	var after: Dictionary = flow.call("local_snapshot")
+	_expect(after.final_settlement == before.final_settlement and after.standard_trade_public == before.standard_trade_public, "using the GDP report cannot change the winner, standings or trade")
+	var parent := actions.get_parent()
+	screen.call("_show_result_market_totals", parent, actions, {"standard_trade_public": {"available": true, "region_commodity_gdp_cents": {}}})
+	_expect(market.is_visible_in_tree() and market.disabled and market.text == tr("本局没有已结算的市场交易。", &"postgame"), "an explicit empty public ledger has no invented GDP")
+	screen.call("_show_result_market_totals", parent, actions, {"standard_trade_public": {"available": true}})
+	_expect(not market.is_visible_in_tree(), "an unavailable ledger cannot be presented as zero")
+	screen.call("_show_result_market_totals", parent, actions, before)
+	print("POSTGAME_PUBLIC_GDP|", JSON.stringify({"total_cents": total, "region_11_cents": ledger.get("region.010"), "rank_rows": before.final_settlement.standings.size()}))
 
 
 func _click_visible_button(button: Button) -> void:
