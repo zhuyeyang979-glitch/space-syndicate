@@ -935,7 +935,7 @@ func _ensure_fullscreen_ops_dock() -> void:
 	_fs_meta_label.add_theme_font_size_override("font_size", 12)
 	_fs_meta_label.add_theme_color_override("font_color", Color("#cbd5e1"))
 	_fs_meta_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_fs_meta_label.text = tr("左键放牌 · 右键拖动旋转 · 滚轮缩放")
+	_fs_meta_label.text = tr("右键拖动旋转 · 滚轮缩放", &"table_region")
 	top_row.add_child(_fs_meta_label)
 
 	# Inline feedback toast inside fullscreen (for illegal-target clicks & confirmations)
@@ -1145,17 +1145,23 @@ func show_fullscreen_feedback(message: String, positive: bool = false) -> void:
 		)
 
 
+func set_fullscreen_clock(caption: String) -> void:
+	if not _fs_last_ops_state.is_empty():
+		_fs_last_ops_state["timer_text"] = caption
+	if is_instance_valid(_fs_timer_label) and _fs_timer_label.text != caption:
+		_fs_timer_label.text = caption
+
+
 func sync_fullscreen_operations(state: Dictionary) -> void:
 	_fs_last_ops_state = state.duplicate(true)
 	_ensure_fullscreen_ops_dock()
 	if not is_instance_valid(_fs_ops_dock):
 		return
 	_fs_submission_locked = bool(state.get("submission_pending", false))
-	if is_instance_valid(_fs_timer_label):
-		_fs_timer_label.text = str(state.get("timer_text", "30s"))
+	set_fullscreen_clock(str(state.get("timer_text", "")))
 	if is_instance_valid(_fs_meta_label):
 		var res_text := str(state.get("resources_text", state.get("cash_text", "")))
-		var hint_part := tr("拖牌或左键放牌 · 右键旋转")
+		var hint_part := tr("右键拖动旋转 · 滚轮缩放", &"table_region")
 		_fs_meta_label.text = ("%s  |  %s" % [res_text, hint_part]) if not res_text.is_empty() else hint_part
 	if is_instance_valid(_fs_avatar_frame):
 		var seat_idx := int(state.get("local_seat_index", 0))

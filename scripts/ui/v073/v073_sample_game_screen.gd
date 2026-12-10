@@ -1,6 +1,16 @@
 extends Control
 class_name V073SampleGameScreen
 
+const PHASE_DISPLAY_NAMES := {
+	"idle": "待命",
+	"submission": "提交窗口",
+	"resolving": "匿名轮转结算",
+	"maintenance": "手牌维护",
+	"terminal_draining": "正在结算剩余行动",
+	"settled": "终局结算",
+	"failed": "运行故障",
+}
+
 signal application_intent_requested(intent: Dictionary)
 signal playtest_presentation_event(event_type: String, payload: Dictionary)
 signal playtest_feedback_submitted(feedback: Dictionary)
@@ -742,16 +752,7 @@ func _emit_intent(
 
 func _refresh_phase() -> void:
 	var phase := str(_snapshot.get("phase", "idle"))
-	var phase_names := {
-		"idle": "待命",
-		"submission": "提交窗口",
-		"resolving": "匿名轮转结算",
-		"maintenance": "手牌维护",
-		"terminal_draining": "正在结算剩余行动",
-		"settled": "终局结算",
-		"failed": "运行故障",
-	}
-	_phase_label.text = str(phase_names.get(phase, phase))
+	_phase_label.text = str(PHASE_DISPLAY_NAMES.get(phase, phase))
 	_timer_progress.max_value = 30.0
 	_timer_progress.value = _submission_remaining
 	_timer_label.text = "%02d s" % int(ceil(_submission_remaining))

@@ -147,6 +147,29 @@ func _run() -> void:
 		table_rect,
 		hand_rect,
 	])
+	if label != null:
+		var board := _screen.get("_planet_board") as SpaceSyndicatePlanetBoard
+		board.open_fullscreen_map()
+		await process_frame
+		var fullscreen_clock := board.find_child("FullscreenTimerLabel", true, false) as Label
+		_expect(fullscreen_clock != null and fullscreen_clock.is_visible_in_tree() and fullscreen_clock.text == label.text, "the full globe shows the same real phase, pause and remaining time as the table")
+		var controls: Dictionary = board.get("_fs_last_ops_state")
+		var fullscreen_hand := board.get("_fs_hand_rail") as Control
+		var children := fullscreen_hand.get_children()
+		for tick in 6:
+			_screen.call("_sync_bottom_countdown", 0.0)
+		_expect(is_same(controls, board.get("_fs_last_ops_state")) and fullscreen_hand.get_children() == children, "six clock updates keep the same hand controls and operations projection")
+		var lock := board.get("_fs_lock_button") as Button
+		var identity: Array = _screen.call("_fullscreen_turn_state")
+		if not lock.disabled:
+			# Simulate just the previous rendered button. The active match stays authoritative.
+			lock.disabled = true
+			_screen.set("_last_fullscreen_turn_state", ["previous public batch", "resolving", true, false])
+			_screen.call("_sync_bottom_countdown", 0.0)
+			_expect(not lock.disabled and _screen.get("_last_fullscreen_turn_state") == identity, "an older displayed lock is replaced as soon as the new turn is published")
+		else:
+			_expect(false, "the planning fixture must have an actionable fullscreen pass button")
+		board.close_fullscreen_map()
 	await _finish()
 
 

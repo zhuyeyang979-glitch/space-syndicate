@@ -4450,6 +4450,10 @@ msgctxt "standard_install"
 msgid "%d.%02d（%d 分）"
 msgstr "%d.%02d (%dc)"
 
+msgctxt "table_region"
+msgid "右键拖动旋转 · 滚轮缩放"
+msgstr "Right-drag to rotate · Scroll to zoom"
+
 msgctxt "target_rail"
 msgid "所有者未公开"
 msgstr "Owner undisclosed"

@@ -379,6 +379,8 @@ const COMBAT_MAP_DEFAULT_COLOR := Color("#74d9c6")
 @onready var _commodity_hand_preview_label: Label = %CommodityHandPreviewLabel
 @onready var _commodity_hand_preview_rail: HBoxContainer = %CommodityHandPreviewRail
 @onready var _commodity_hand_empty_hint: Label = %CommodityHandEmptyHint
+var _fullscreen_clock_caption := ""
+var _last_fullscreen_turn_state: Array = []
 @onready var _bottom_countdown_bar: Control = %BottomCountdownOverlay
 @onready var _header_utility_spacer: Control = (
 	$RootMargin/Shell/Header/HeaderMargin/HeaderRows/HeaderUtilityRow/HeaderUtilitySpacer
@@ -2460,17 +2462,33 @@ func _layout_bottom_countdown() -> void:
 	_bottom_countdown_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+func _fullscreen_turn_state() -> Array:
+	return [_v075_snapshot.get("batch_id"), _v075_snapshot.get("phase"), _v075_snapshot.get("submission_locked"), _action_submission_pending]
+
+
+func _set_fullscreen_clock_caption(caption: String) -> void:
+	if caption == _fullscreen_clock_caption:
+		return
+	_fullscreen_clock_caption = caption
+	if is_instance_valid(_planet_board):
+		_planet_board.call("set_fullscreen_clock", caption)
+
+
 func _sync_bottom_countdown(delta: float = 0.0) -> void:
 	if not is_instance_valid(_bottom_countdown_bar):
 		return
+	if is_instance_valid(_planet_board) and _planet_board.call("is_fullscreen_open") and _last_fullscreen_turn_state != _fullscreen_turn_state():
+		_sync_fullscreen_planet_operations()
 	var phase := str(_snapshot.get("phase", "idle"))
 	if phase != "submission":
+		_set_fullscreen_clock_caption(tr(str(PHASE_DISPLAY_NAMES.get(phase, "待命")), &"phase_clock"))
 		_bottom_countdown_bar.call("set_state", {"visible": false})
 		return
 	var total := float(_snapshot.get("submission_seconds_total", 0.0))
 	if total <= 0.0:
 		# Fail closed if the authority projection is missing.  Presentation must
 		# never manufacture a replacement gameplay window duration.
+		_set_fullscreen_clock_caption(tr("提交窗口", &"phase_clock"))
 		_bottom_countdown_bar.call("set_state", {"visible": false})
 		return
 	var effective_multiplier := maxi(
@@ -2495,18 +2513,18 @@ func _sync_bottom_countdown(delta: float = 0.0) -> void:
 		prefix = "计时暂停"
 	elif _snapshot.get("submission_locked") == true:
 		prefix = "已锁定"
+	var caption := "%s · %02ds" % [tr(prefix, &"phase_clock"), ceili(remaining)]
+	_set_fullscreen_clock_caption(caption)
 	_bottom_countdown_bar.call("set_state", {
 		"visible": true,
 		"remaining": remaining,
 		"total": total,
 		"ratio": remaining / total,
-		"label": "%s · %02ds" % [tr(prefix, &"phase_clock"), int(ceil(remaining))],
+		"label": caption,
 		"label_tooltip": tr("倒计时显示本轮共同提交行动的剩余时间。", &"phase_clock"),
 		"bar_tooltip": tr("进度条越短，剩余提交时间越少。", &"phase_clock"),
 		"accent": Color("#f6d365") if paused else Color("#7ee7c6"),
 	})
-	if is_instance_valid(_planet_board) and _planet_board.has_method("is_fullscreen_open") and bool(_planet_board.call("is_fullscreen_open")):
-		_sync_fullscreen_planet_operations()
 
 
 func bind_application_flow(
@@ -10323,6 +10341,8 @@ func _refresh_live_standard_trade_surface() -> void:
 		_sync_standard_trade_map_surface(_v075_snapshot)
 		if changed_snapshot:
 			_refresh_track_cash_heading(_v075_snapshot)
+			if _planet_board.call("is_fullscreen_open"):
+				_sync_fullscreen_planet_operations()
 		if not _region_display_id.is_empty() and _region_popup.is_visible_in_tree() and _region_popup_body.text == _region_display_body:
 			var market := trade_public.get("public_market_snapshot", {}) as Dictionary
 			var rev := int(market.get("price_revision", -1))
@@ -16850,8 +16870,9 @@ func _sync_fullscreen_planet_operations() -> void:
 	var sub_locked := bool(_v075_snapshot.get("submission_locked", _snapshot.get("submission_locked", false)))
 	var can_lock_now := phase_now == "submission" and not sub_locked
 	var fs_lock_lbl := (tr("锁定结算(%d)") % own_queued) if own_queued > 0 else (tr("✓已锁定") if sub_locked else tr("结束本轮"))
+	_last_fullscreen_turn_state = _fullscreen_turn_state()
 	_planet_board.call("sync_fullscreen_operations", {
-		"timer_text": _timer_label.text if is_instance_valid(_timer_label) else "30s",
+		"timer_text": _fullscreen_clock_caption,
 		"cash_text": cash_text,
 		"resources_text": " · ".join(res_parts),
 		"local_seat_index": _local_avatar_seat_index,
