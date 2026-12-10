@@ -7102,3 +7102,19 @@ msgstr "Public delivery reports are unavailable."
 
 msgid "本局没有可复盘的公开事件。"
 msgstr "No public events recorded for this match."
+
+msgctxt "standard_market"
+msgid "市场单价 ▾"
+msgstr "Market prices ▾"
+
+msgctxt "standard_market"
+msgid "比较每件商品的现价。交货时按当时的市价成交。"
+msgstr "Compare prices per unit. Deliveries sell at the price on arrival."
+
+msgctxt "standard_market"
+msgid "每件现价 · 选商品查看公开交付"
+msgstr "Price per unit · Select to see deliveries"
+
+msgctxt "standard_market"
+msgid "暂无公开报价"
+msgstr "No public prices available"

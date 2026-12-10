@@ -616,6 +616,7 @@ var _keyboard_withdraw_return: Dictionary = {}
 var _table_loading_visible := false
 var _pending_public_card_instance_ids: Dictionary = {}
 var _commodity_hand_visible_count := 0
+var _standard_market_prices: MenuButton
 var _empty_goods_link: Button
 var _goods_tab_next_before_link := NodePath()
 var _commodity_hand_preview_content_revision := 0
@@ -8795,6 +8796,7 @@ func _refresh_hand() -> void:
 		dock_title.text = inventory_title % commodity_count
 	else:
 		dock_title.text = tr("你的手牌 · %d", &"player_table") % hand_count
+	_sync_inventory_market_prices()
 	_sync_empty_goods_link(_active_hand_category == "commodity" and commodity_count == 0)
 	if _active_hand_category == "commodity":
 		_render_commodity_inventory(facts)
@@ -9211,6 +9213,74 @@ func _set_hand_category(category: String) -> void:
 	# Refit once on the next layout edge so an explicitly opened commodity row
 	# cannot briefly inherit a full-width card before the real geometry settles.
 	call_deferred("_fit_hand_cards_to_single_row")
+
+
+func _sync_inventory_market_prices() -> void:
+	var show_prices := _active_hand_category == "commodity" and not _chapter_table and not _commodity_candidate_enabled() and not _standard_public_market().is_empty()
+	if not show_prices:
+		if is_instance_valid(_standard_market_prices):
+			_standard_market_prices.get_popup().hide()
+			_standard_market_prices.hide()
+		return
+	if not is_instance_valid(_standard_market_prices):
+		_standard_market_prices = MenuButton.new()
+		_standard_market_prices.name = "InventoryMarketPrices"
+		_standard_market_prices.focus_mode = Control.FOCUS_ALL
+		var tabs := _commodity_hand_tab_button.get_parent()
+		tabs.add_child(_standard_market_prices)
+		tabs.move_child(_standard_market_prices, 0)
+		_standard_market_prices.about_to_popup.connect(_populate_inventory_market_prices)
+		_standard_market_prices.get_popup().index_pressed.connect(_follow_priced_goods)
+		_standard_market_prices.gui_input.connect(func(event: InputEvent) -> void:
+			if event is InputEventKey and event.is_action("ui_accept") and _standard_market_prices.has_focus():
+				_standard_market_prices.accept_event()
+				if event.is_pressed() and not event.is_echo():
+					_standard_market_prices.show_popup()
+					if _standard_market_prices.get_popup().item_count > 1:
+						_standard_market_prices.get_popup().set_focused_item(1)
+		)
+	_standard_market_prices.text = tr("市场单价 ▾", &"standard_market")
+	_standard_market_prices.tooltip_text = tr("比较每件商品的现价。交货时按当时的市价成交。", &"standard_market")
+	_standard_market_prices.show()
+
+
+func _populate_inventory_market_prices() -> void:
+	var popup := _standard_market_prices.get_popup()
+	var previous := popup.get_focused_item()
+	var focused_id := str(popup.get_item_metadata(previous)) if previous > 0 and previous < popup.item_count else ""
+	popup.clear()
+	popup.add_separator(tr("每件现价 · 选商品查看公开交付", &"standard_market"))
+	var market := _standard_public_market()
+	var quotes: Dictionary = market.get("quotes_by_product", {})
+	var products := quotes.keys()
+	products.sort()
+	for product: Variant in products:
+		var row: Dictionary = quotes[product]
+		var cents: Variant = row.get("price_cents")
+		var card_id := str(row.get("commodity_id", ""))
+		if row.get("product_id") != product or row.get("price_revision") != market.get("price_revision") or not cents is int or cents <= 0:
+			continue
+		var definition := CARD_RUNTIME_CATALOG_V06.card_snapshot(card_id)
+		if definition.get("machine", {}).get("effect_payload", {}).get("product_id") != product:
+			continue
+		var title := str(definition.get("player", {}).get("name", ""))
+		if title.is_empty():
+			continue
+		var amount := "$%d.%02d" % [int(cents) / 100, int(cents) % 100]
+		popup.add_icon_item(CARD_ILLUSTRATION_CATALOG.commodity_icon_for_id(card_id), "%s   %s" % [tr(title, &"deck_zones"), amount])
+		var index := popup.item_count - 1
+		popup.set_item_icon_max_width(index, 20)
+		popup.set_item_metadata(index, card_id)
+		if card_id == focused_id:
+			popup.set_focused_item(index)
+	if popup.item_count == 1:
+		popup.set_item_text(0, tr("暂无公开报价", &"standard_market"))
+
+
+func _follow_priced_goods(index: int) -> void:
+	var popup := _standard_market_prices.get_popup()
+	if index > 0 and index < popup.item_count and not _standard_public_market().is_empty():
+		(_planet_board as SpaceSyndicatePlanetBoard).show_delivered_product.call_deferred(str(popup.get_item_metadata(index)))
 
 
 func _sync_empty_goods_link(needed: bool) -> void:
@@ -10299,12 +10369,16 @@ func _standard_trade_quote_price_cents(product_id: String) -> int:
 	return int(row.get("price_cents", 0)) if row.get("price_cents") is int else 0
 
 
-func _standard_goods_quote_text(product: String, commodity: String) -> String:
+func _standard_public_market() -> Dictionary:
 	var trade: Dictionary = _v075_snapshot.get("standard_trade_public", {})
 	var market: Dictionary = trade.get("public_market_snapshot", {})
 	if trade.get("available") != true or market.get("available") != true or market.get("visibility_scope") != "public" or market.get("currency_scale") != 100:
-		return ""
-	var row: Dictionary = market.get("quotes_by_product", {}).get(product, {})
+		return {}
+	return market
+
+
+func _standard_goods_quote_text(product: String, commodity: String) -> String:
+	var row: Dictionary = _standard_public_market().get("quotes_by_product", {}).get(product, {})
 	var cents: Variant = row.get("price_cents")
 	if row.get("product_id") != product or row.get("commodity_id") != commodity or not cents is int or cents <= 0:
 		return ""
@@ -10457,6 +10531,9 @@ func _refresh_live_standard_trade_surface() -> void:
 		var next_market: Dictionary = trade_public.get("public_market_snapshot", {})
 		_v075_snapshot = next_snap
 		if previous_market.get("price_revision") != next_market.get("price_revision") or previous_market.get("available") != next_market.get("available"):
+			_sync_inventory_market_prices()
+			if is_instance_valid(_standard_market_prices) and _standard_market_prices.get_popup().visible:
+				_populate_inventory_market_prices()
 			_refresh_open_supply_inspection()
 			if _current_action_mode == "commodity_info" and _region_popup.is_visible_in_tree():
 				_refresh_commodity_action_copy()

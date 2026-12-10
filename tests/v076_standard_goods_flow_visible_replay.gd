@@ -341,6 +341,56 @@ func _inspect_market_deliveries(board: SpaceSyndicatePlanetBoard, sale: Dictiona
 		_expect(before.has(field) and after.get(field) == before[field], "district delivery navigation preserves " + field)
 
 
+func _inspect_inventory_market(board: SpaceSyndicatePlanetBoard, product_index: int) -> void:
+	var screen := table.get_node("%V075GameScreen")
+	var flow := table.get_node("%V075RuntimeComposition")
+	var before: Dictionary = flow.call("local_snapshot")
+	var inventory := screen.get_node("%CommodityHandTabButton") as Button
+	var hand := screen.get_node("%GeneralHandTabButton") as Button
+	var price_menu := screen.find_child("InventoryMarketPrices", true, false) as MenuButton
+	_expect(price_menu == null or not price_menu.is_visible_in_tree(), "market prices stay off the ordinary hand")
+	inventory.pressed.emit()
+	for frame in 3:
+		await process_frame
+	price_menu = screen.find_child("InventoryMarketPrices", true, false) as MenuButton
+	_expect(price_menu != null and price_menu.is_visible_in_tree(), "the goods inventory opens a public price comparison")
+	if price_menu == null:
+		return
+	price_menu.show_popup()
+	var list := price_menu.get_popup()
+	var market: Dictionary = before.standard_trade_public.public_market_snapshot
+	var filter := board.get_node("%GoodsFlowMenu") as MenuButton
+	var other := board.get_node("%FullscreenGoodsFlowMenu") as MenuButton
+	var catalog := preload("res://resources/cards/runtime/card_runtime_catalog_v06.tres")
+	var art := preload("res://resources/presentation/alpha01_card_illustration_catalog.tres")
+	var selected := -1
+	var actual := {}
+	for i in range(1, list.item_count):
+		actual[list.get_item_metadata(i)] = i
+	_expect(list.visible and list.is_item_separator(0) and actual.size() == 12 and market.quotes_by_product.size() == 12, "twelve public prices can be compared without selecting a map filter")
+	for row: Dictionary in market.quotes_by_product.values():
+		var index: int = actual.get(row.commodity_id, -1)
+		var title := tr(str(catalog.card_snapshot(row.commodity_id).player.name), &"deck_zones")
+		var price := "$%d.%02d" % [int(row.price_cents) / 100, int(row.price_cents) % 100]
+		_expect(index > 0 and list.get_item_text(index) == "%s   %s" % [title, price] and list.get_item_icon(index) == art.commodity_icon_for_id(row.commodity_id), "this product has its own current price, public name and art: " + str(row.commodity_id))
+		if row.commodity_id == filter.get_popup().get_item_metadata(product_index):
+			selected = index
+	_expect(selected > 0 and filter.get_popup().is_item_checked(0), "reading prices alone leaves the flow layer off")
+	await _capture("inventory-market-prices")
+	list.hide()
+	if selected > 0:
+		list.index_pressed.emit(selected)
+	for frame in 3:
+		await process_frame
+	_expect(filter.has_focus() and filter.get_popup().is_item_checked(product_index) and other.get_popup().is_item_checked(product_index), "choosing the traded good follows its public deliveries on both maps")
+	var after: Dictionary = flow.call("local_snapshot")
+	for field in ["phase", "queued_actions", "standard_goods_own_sales", "v076_own_track_purchase_quotes", "standard_trade_public"]:
+		_expect(before.has(field) and before[field] == after.get(field), "reading prices and following a product preserves " + field)
+	filter.get_popup().index_pressed.emit(0)
+	hand.pressed.emit()
+	_expect(not price_menu.is_visible_in_tree(), "returning to the hand removes the price list")
+
+
 func _inspect_live_sale(public_row: Dictionary) -> void:
 	_expect(not public_row.is_empty() and public_row.from_region_id == "region.007" and public_row.to_region_id == "region.010", "one real directed public sale")
 	if public_row.is_empty():
@@ -358,6 +408,7 @@ func _inspect_live_sale(public_row: Dictionary) -> void:
 	_expect(selected >= 2 and menu.is_visible_in_tree(), "standard table shows the per-product control")
 	if selected < 2:
 		return
+	await _inspect_inventory_market(board, selected)
 	await _inspect_market_deliveries(board, public_row, selected)
 	for frame in 4:
 		await process_frame
