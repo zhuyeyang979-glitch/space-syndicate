@@ -11534,19 +11534,12 @@ func _sync_public_arrangement_source_anchors() -> void:
 		)
 	):
 		return
-	var roster_button := Rect2()
-	if _planet_first_candidate_enabled():
-		roster_button = _planet_first_layout.call("roster_button_rect")
 	var anchors := {}
-	for child_index in range(1, _roster_grid.get_child_count()):
-		var seat := _roster_grid.get_child(child_index) as Control
-		if seat == null:
-			continue
-		# When the seats are folded away, their visible Players button is the
-		# starting point for the same anonymous card backs.
-		var source := seat.get_global_rect() if seat.is_visible_in_tree() else roster_button
-		if source.has_area():
-			anchors["ai_seat_%02d" % child_index] = source
+	if is_instance_valid(_planet_board):
+		var bounds := _planet_board.get_global_rect()
+		if bounds.has_area():
+			var origin := Vector2(bounds.get_center().x - 16.0, bounds.position.y + 4.0)
+			anchors[V075PublicActionArrangement.PUBLIC_QUEUE_ANCHOR] = Rect2(origin, Vector2(32, 44))
 	_central_public_action_arrangement.call(
 		"set_source_anchor_rects",
 		anchors
@@ -11578,8 +11571,8 @@ func _refresh_central_public_action_arrangement() -> void:
 			== "V076PublicActionArrangementProjectionV1"
 		and runtime_projection.get("entries", []) is Array
 	):
-		# RuntimeOwner owns the frozen, privacy-filtered queue. Consume its detached
-		# projection verbatim; rows still pass the same privacy check below.
+		# RuntimeOwner owns queue order and receipts. A concealed card has no
+		# player-facing seat, tooltip attribution or seat-specific flight origin.
 		var projected_entries: Array = (
 			runtime_projection.get("entries", []) as Array
 		)
@@ -11596,6 +11589,16 @@ func _refresh_central_public_action_arrangement() -> void:
 			if row_violation > 0:
 				_central_public_arrangement_private_projection_violation_count += row_violation
 				continue
+			if entry.get("card_face_mode") in ["back", "card_back"]:
+				entry = entry.duplicate()
+				entry["seat_label"] = "匿名"
+				entry["owner_hint"] = "匿名"
+				entry["viewer_owned"] = false
+				entry["tooltip"] = tr("匿名牌")
+				entry.erase("card_instance_id")
+				entry.erase("card_definition_id")
+				if entry.has("source_anchor"):
+					entry["source_anchor"] = V075PublicActionArrangement.PUBLIC_QUEUE_ANCHOR
 			sanitized_entries.append(entry)
 		projected_entries = sanitized_entries
 		var projection_phase := str(runtime_projection.get("phase", "idle"))

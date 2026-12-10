@@ -29,6 +29,7 @@ const CurrentCardPlayerText := preload("res://scripts/ui/v076/v076_current_card_
 const CARD_ILLUSTRATION_CATALOG := preload(
 	"res://resources/presentation/alpha01_card_illustration_catalog.tres"
 )
+const PUBLIC_QUEUE_ANCHOR := "public_queue"
 const CARD_WIDTH := 122.0
 const CARD_HEIGHT := 164.0
 const CARD_OVERLAP := -24.0
@@ -1778,7 +1779,7 @@ func _entry_presentation_identity(entry: Dictionary) -> String:
 
 func _is_ai_public_card_entry(entry: Dictionary) -> bool:
 	return (
-		str(entry.get("source_anchor", "")).begins_with("ai_seat_")
+		(entry.get("source_anchor") == PUBLIC_QUEUE_ANCHOR or str(entry.get("source_anchor", "")).begins_with("ai_seat_"))
 		and str(entry.get("card_face_mode", "back")) == "back"
 		and str(entry.get("projection_role", "")).begins_with("public_")
 	)

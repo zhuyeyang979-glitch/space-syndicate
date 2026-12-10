@@ -129,6 +129,7 @@ func _run() -> void:
 	await _test_acquisition_action_status()
 	await _test_standard_supply_rotation()
 	await _test_crowded_purchase_feed()
+	await _test_concealed_seat_presentation()
 	await _test_standard_end_progress()
 	await _test_opening_resolution_feedback()
 	await _test_market_footer_lifecycle_feedback()
@@ -297,6 +298,50 @@ func _test_acquisition_action_status() -> void:
 		_expect(label.can_auto_translate() and label.text == expected[0] and shown == expected[1 if english else 0], "exact receipt-based acquisition status and locale for " + tag)
 		_expect(receipt == raw_before and screen.get("_v075_snapshot") == view_before and intents.is_empty(), "rendering preserves receipt, wallet and authority for " + tag)
 		print("V076_ACQUISITION_ACTION_STATUS|case=%s|locale=%s|cash=%d|accepted=%s|raw=%s|visible=%s" % [tag, locale, entry.cash, receipt.accepted, label.text, shown])
+	screen.queue_free()
+	await process_frame
+
+
+func _test_concealed_seat_presentation() -> void:
+	var screen := SurfaceScene.instantiate() as Control
+	root.add_child(screen)
+	await process_frame
+	var arrangement := screen.get("_central_public_action_arrangement") as V075PublicActionArrangement
+	var origins := {}
+	arrangement.card_transition_started.connect(func(_id: String, event: Dictionary) -> void:
+		var entry: Dictionary = event.get("entry", {})
+		if entry.get("source_anchor") == V075PublicActionArrangement.PUBLIC_QUEUE_ANCHOR:
+			origins[entry.id] = event.source_rect
+	)
+	var entries: Array[Dictionary] = []
+	for seat in [1, 3]:
+		entries.append({"id": "pending.fixture.%d" % seat, "presentation_correlation_id": "public.fixture.%d" % seat,
+			"lane": "queue", "state": "QUEUED", "projection_role": "public_pending_card", "authority_zone": "pending_public_submission",
+			"seat_label": "AI玩家 %d" % seat, "owner_hint": "匿名", "source_anchor": "ai_seat_%02d" % seat,
+			"tooltip": "AI玩家 %d：公开牌已进入排列。" % seat, "card_face_mode": "back", "viewer_owned": false})
+	entries.append({"id": "owned.fixture", "lane": "queue", "state": "QUEUED", "viewer_owned": true, "seat_label": "你",
+		"source_anchor": "local_hand", "projection_role": "public_pending_card", "card_face_mode": "face", "card_definition_id": "starter.facility.factory.energy.rank_1"})
+	var original := entries.duplicate(true)
+	var snapshot := _purchase_snapshot({})
+	snapshot["v076_public_action_arrangement"] = {"schema": "V076PublicActionArrangementProjectionV1", "phase": "submission", "entries": entries}
+	screen.call("apply_snapshot", snapshot)
+	screen.call("_sync_public_arrangement_source_anchors")
+	for frame in 25:
+		await process_frame
+		if origins.size() == 2:
+			break
+	var shown: Array = arrangement.get("_last_entries")
+	_expect(shown.size() == 3 and original == entries, "two public backs and the owner's face retain their order without changing the authoritative projection")
+	if shown.size() == 3:
+		for entry: Dictionary in shown.slice(0, 2):
+			var face: Dictionary = arrangement.call("_face_data_for_entry", entry)
+			_expect(face.route == screen.tr("匿名") and entry.seat_label == "匿名" and not str(entry.tooltip).contains("AI")
+				and entry.source_anchor == V075PublicActionArrangement.PUBLIC_QUEUE_ANCHOR, "drawer, detail, and flight use the same anonymous projection")
+		_expect(shown[2].card_face_mode == "face" and shown[2].source_anchor == "local_hand" and shown[2].card_definition_id == original[2].card_definition_id,
+			"the owner's authorized card still has its normal identity and hand origin")
+	var first: Rect2 = origins.get("pending.fixture.1", Rect2())
+	var second: Rect2 = origins.get("pending.fixture.3", Rect2())
+	_expect(first.has_area() and first.is_equal_approx(second), "both actual card transitions start from the same neutral table rectangle: " + str(origins))
 	screen.queue_free()
 	await process_frame
 
