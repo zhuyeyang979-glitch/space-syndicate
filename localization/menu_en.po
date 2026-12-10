@@ -157,6 +157,9 @@ msgstr "Settings"
 msgid "读取局面"
 msgstr "Load Game"
 
+msgid "继续已保存的对局"
+msgstr "Resume Saved Game"
+
 msgid "退出游戏"
 msgstr "Quit Game"
 

@@ -151,8 +151,14 @@ func _run() -> void:
 	flow.connect("standard_restore_finished", func(outcome: Dictionary) -> void:
 		restore_result.append(outcome)
 	)
-	if load_btn != null and not load_btn.disabled:
-		load_btn.pressed.emit()
+	var saved_lobby := menu.get("_root_lobby") as SpaceSyndicateMenuRootLobby
+	var hero := saved_lobby.find_child("MainMenuCommandCard", true, false) as Control
+	var new_game := saved_lobby.get_action_button("new_run")
+	_expect(is_instance_valid(load_btn) and load_btn.atr(load_btn.text) == "Resume Saved Game", "The primary saved action has a specific English label")
+	_expect(is_instance_valid(hero) and is_instance_valid(load_btn) and hero.is_ancestor_of(load_btn) and load_btn.has_focus(), "A cold launch with a standard save focuses its primary resume action")
+	_expect(is_instance_valid(new_game) and new_game.is_visible_in_tree() and not new_game.disabled, "New Game stays available beside the saved game")
+	if is_instance_valid(load_btn) and load_btn.has_focus():
+		await _tap_key(KEY_ENTER)
 	for _w in range(60):
 		await process_frame
 		if not restore_result.is_empty():

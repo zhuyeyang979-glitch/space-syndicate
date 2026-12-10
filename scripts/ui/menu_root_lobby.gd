@@ -23,6 +23,7 @@ const ThemeTokens := preload("res://scripts/ui/v076/v076_tabletop_theme_tokens.g
 @onready var utility_rail: HFlowContainer = %MainMenuUtilityRail
 
 var _buttons_by_id: Dictionary = {}
+var primary_button: Button
 
 
 func _ready() -> void:
@@ -31,6 +32,7 @@ func _ready() -> void:
 
 func set_lobby(data: Dictionary) -> void:
 	_buttons_by_id = {}
+	primary_button = null
 	var accent := _dictionary_color(data, "accent", ThemeTokens.BRASS_GOLD)
 	tooltip_text = str(data.get("tooltip", ""))
 	add_theme_stylebox_override("panel", _transparent_style())
@@ -122,16 +124,15 @@ func _render_hierarchy(actions_variant: Variant, utilities_variant: Variant, _ac
 			if item is Dictionary:
 				utilities.append((item as Dictionary).duplicate(true))
 
-	# Choose ONE unmistakable Hero Primary CTA:
-	# 1) If an active game can be resumed ('continue' enabled), Continue takes Hero CTA.
-	# 2) Otherwise, 'new_run' (Play / New Game) takes Hero CTA; Tutorial ('Your First Game') stays
-	#    clearly accessible right beneath as a subordinate secondary option without competing visually.
+	# A live table or saved standard game takes priority over starting another game.
 	var hero_entry: Dictionary = {}
 	var secondary_entries: Array[Dictionary] = []
 	var remaining_utilities: Array[Dictionary] = []
 
 	for util in utilities:
-		if str(util.get("id", "")) == "continue" and not bool(util.get("disabled", true)):
+		var resume_live: bool = util.get("id") == "continue" and not bool(util.get("disabled", true))
+		var resume_saved: bool = util.get("id") == "load_run" and bool(util.get("featured", false))
+		if hero_entry.is_empty() and (resume_live or resume_saved):
 			hero_entry = util
 		else:
 			remaining_utilities.append(util)
@@ -181,6 +182,7 @@ func _add_hero_command_card(entry: Dictionary) -> void:
 	panel.add_child(box)
 
 	var button := _action_button(entry, ThemeTokens.BRASS_GOLD, true)
+	primary_button = button
 	button.custom_minimum_size = Vector2(0, 48 if compact_h else 56)
 	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(button)

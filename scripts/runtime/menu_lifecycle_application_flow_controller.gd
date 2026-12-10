@@ -858,9 +858,8 @@ func _on_idle_setup_cancel_requested() -> void:
 func _focus_root_action(action_id: String) -> void:
 	if not is_instance_valid(_root_lobby):
 		return
-	# Returning from a page keeps its opener. A fresh lobby selects its primary action.
-	for id: String in [action_id, "continue", "new_run"]:
-		var button := _root_lobby.get_action_button(id)
+	# An explicit return target takes precedence over the cover's primary action.
+	for button: Button in [_root_lobby.get_action_button(action_id), _root_lobby.primary_button]:
 		if is_instance_valid(button) and button.is_visible_in_tree() and not button.disabled:
 			button.grab_focus()
 			return
@@ -1046,6 +1045,10 @@ func _load_run_from_menu() -> void:
 	_refresh_run_save_state()
 
 
+func _standard_slot_available(flow: Node) -> bool:
+	return flow != null and flow.call("runtime_phase") == "idle" and bool(flow.call("standard_slot_exists"))
+
+
 func _refresh_run_save_state() -> void:
 	var overlay := _menu_overlay()
 	var coordinator := _coordinator()
@@ -1053,7 +1056,7 @@ func _refresh_run_save_state() -> void:
 		return
 	var flow := _standard_save_flow()
 	if flow != null:
-		var has_slot: bool = bool(flow.call("standard_slot_exists")) and flow.call("runtime_phase") == "idle"
+		var has_slot := _standard_slot_available(flow)
 		if is_instance_valid(_load_run_button):
 			_load_run_button.visible = has_slot
 			_load_run_button.disabled = not has_slot
@@ -1410,6 +1413,7 @@ func _session_finished() -> bool:
 
 func _root_lobby_snapshot() -> Dictionary:
 	var can_continue := _has_active_table() and not _session_finished()
+	var feature_save := not can_continue and not get_tree().root.has_meta("standard_load_failed") and _standard_slot_available(_standard_save_flow())
 	var can_start_new_game := true
 	var flow := _v075_application_flow()
 	var standard := flow != null
@@ -1454,7 +1458,7 @@ func _root_lobby_snapshot() -> Dictionary:
 			{"id": "new_run_commodity_candidate", "label": "标准局·真实商品经济（候选）", "tooltip": commodity_tooltip if can_start_new_game else "请先完成当前对局", "accent": Color("#38bdf8"), "disabled": not can_start_new_game},
 			{"id": "rules", "label": "游戏规则", "accent": Color("#93c5fd")},
 			{"id": "settings", "label": "设置", "accent": Color("#a78bfa")},
-			{"id": "load_run", "label": "读取局面", "accent": Color("#94a3b8")},
+			{"id": "load_run", "label": "继续已保存的对局" if feature_save else "读取局面", "accent": Color("#94a3b8"), "featured": feature_save},
 			{"id": "credits", "label": "Credits", "accent": Color("#35d0c5")},
 			{"id": "quit", "label": "退出游戏", "accent": Color("#fb7185")},
 		],
