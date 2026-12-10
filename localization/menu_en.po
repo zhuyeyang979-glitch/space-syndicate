@@ -7118,3 +7118,17 @@ msgstr "Price per unit · Select to see deliveries"
 msgctxt "standard_market"
 msgid "暂无公开报价"
 msgstr "No public prices available"
+
+msgctxt "start_scenario"
+msgid "选择开局"
+msgstr "Choose an opening"
+
+msgid "第一条贸易线"
+msgstr "First trade route"
+
+msgid "4人 · 固定星图与起手"
+msgstr "4 players · Fixed map and deal"
+
+msgctxt "start_scenario"
+msgid "为同产业的工厂和市场各安装一张相同商品。工厂生产，市场收货，交付成交后获得收入。"
+msgstr "Install a copy of the same good in a matching factory and market. The factory supplies the market. You earn cash when the goods arrive."

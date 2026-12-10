@@ -43,6 +43,70 @@ func _run() -> void:
 	await process_frame
 	quit(0 if _failures.is_empty() else 1)
 
+func _start_four_seat_trade(composition: Node) -> Dictionary:
+	var screen := table.get_node("%V075GameScreen")
+	var shell := table.get_node("%CommercialMenuLifecycleApplicationFlowController")
+	var lobby: Control = shell.get("_root_lobby")
+	var new_game := lobby.call("get_action_button", "new_run") as Button
+	if new_game == null or not new_game.is_visible_in_tree():
+		_expect(false, "the ordinary lobby must offer New Game")
+		return {}
+	new_game.pressed.emit()
+	for frame in 4:
+		await process_frame
+	var trade := screen.find_child("ScenarioPreset_first_trade", true, false) as Button
+	var ocean := screen.find_child("ScenarioPreset_oceanic_frontier", true, false) as Button
+	var start := screen.get_node("%StartConfiguredButton") as Button
+	var seed := screen.get_node("%SeedInput") as LineEdit
+	var economy := screen.get_node("%StandardEconomicModeOption") as OptionButton
+	var hint := screen.find_child("TradeOpeningHint", true, false) as Label
+	if trade == null or not trade.is_visible_in_tree() or not start.is_visible_in_tree():
+		_expect(false, "the trade opening must be visible in normal setup")
+		return {}
+	var prior_seed := seed.text
+	economy.select(1)
+	economy.item_selected.emit(1)
+	trade.pressed.emit()
+	_expect(seed.text == "900626427" and economy.selected == 0 and hint.is_visible_in_tree(), "the optional trade start chooses the real standard economy and fixed seed")
+	ocean.pressed.emit()
+	_expect(seed.text == prior_seed and not hint.is_visible_in_tree(), "switching back restores the previous seed and removes the trade guidance")
+	trade.pressed.emit()
+	seed.text = "123456"
+	seed.text_changed.emit(seed.text)
+	_expect(not hint.is_visible_in_tree(), "editing the deal removes the fixed-opening claim")
+	ocean.pressed.emit()
+	_expect(seed.text == "123456", "a player's edited seed is preserved")
+	trade.pressed.emit()
+	var draft: Dictionary = screen.call("_map_parameters", screen.call("_selected_player_count"))
+	_expect(draft == {"player_count": 4, "seed": 900626427, "map_seed": 900626427, "region_count": 16, "geography_complexity":"STANDARD", "land_ocean_profile":"BALANCED"}, "the player's visible settings reproduce the known four-seat market")
+	var previous_size := root.size
+	var previous_content_size := root.content_scale_size
+	for viewport_size: Vector2i in [Vector2i(960, 640), Vector2i(1280, 800)]:
+		root.size = viewport_size
+		root.content_scale_size = viewport_size
+		for frame in 5:
+			await process_frame
+		var bounds := root.get_visible_rect()
+		var panel := screen.get_node("%StartOverlay/Center/Panel") as Control
+		_expect(bounds.encloses(panel.get_global_rect()), "the entire setup panel including its back button fits " + str(viewport_size))
+		_expect(bounds.encloses(trade.get_global_rect()) and bounds.encloses(start.get_global_rect()) and bounds.encloses(hint.get_global_rect()) and not start.get_global_rect().intersects(hint.get_global_rect()), "the opening, its objective and Start fit " + str(viewport_size))
+		await _capture("first-trade-setup-%d" % viewport_size.x)
+	root.size = previous_size
+	root.content_scale_size = previous_content_size
+	_expect(composition.call("runtime_phase") == "idle", "choosing an opening never starts or advances a match")
+	var starts: Array[Dictionary] = []
+	var on_receipt := func(row: Dictionary) -> void:
+		if row.get("intent_kind") == "new_game.start":
+			starts.append(row)
+	composition.connect("receipt_ready", on_receipt)
+	start.pressed.emit()
+	for frame in 6:
+		await process_frame
+	composition.disconnect("receipt_ready", on_receipt)
+	_expect(starts.size() == 1, "the ordinary Start button submits this opening exactly once")
+	return starts[0] if starts.size() == 1 else {}
+
+
 func _check_install_order(flow: Node) -> void:
 	var owner := flow.get_node("V075RuntimeOwner")
 	var kernel := flow.get_node("V076DeterministicKernel")

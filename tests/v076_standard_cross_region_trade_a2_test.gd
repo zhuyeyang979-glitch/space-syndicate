@@ -353,13 +353,8 @@ func _test_four_seat_seed_900626427_and_exact_once_batch() -> void:
 	composition.queue_free()
 	await process_frame
 
-func _test_four_seat_seed_900626427_natural_08_to_11_trade(composition: Node = null, inspect_sale := Callable()) -> void:
-	var owns_composition := composition == null
-	if owns_composition:
-		composition = (load(COMPOSITION_SCENE) as PackedScene).instantiate()
-		root.add_child(composition)
-		await process_frame
-	var started: Dictionary = composition.call("submit_intent", composition.call("issue_intent", "new_game.start", {
+func _start_four_seat_trade(composition: Node) -> Dictionary:
+	return composition.call("submit_intent", composition.call("issue_intent", "new_game.start", {
 		"player_count": 4,
 		"seed": 900626427,
 		"map_seed": 900626427,
@@ -367,6 +362,15 @@ func _test_four_seat_seed_900626427_natural_08_to_11_trade(composition: Node = n
 		"geography_complexity": "STANDARD",
 		"land_ocean_profile": "BALANCED",
 	}))
+
+
+func _test_four_seat_seed_900626427_natural_08_to_11_trade(composition: Node = null, inspect_sale := Callable()) -> void:
+	var owns_composition := composition == null
+	if owns_composition:
+		composition = (load(COMPOSITION_SCENE) as PackedScene).instantiate()
+		root.add_child(composition)
+		await process_frame
+	var started: Dictionary = await _start_four_seat_trade(composition)
 	_expect(bool(started.get("accepted", false)), "natural 08->11 run starts cleanly")
 	if not bool(started.get("accepted", false)):
 		if owns_composition:

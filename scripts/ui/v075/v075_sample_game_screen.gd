@@ -8265,12 +8265,16 @@ func _polish_modal_dialog_chrome() -> void:
 	_ensure_tactical_scenario_presets_in_setup()
 
 
+const FIRST_TRADE_SEED := 900626427
 const TACTICAL_SCENARIO_PRESETS := [
 	{"id": "standard_4p", "label": "标准四人星图", "desc": "4人 · 16区 · 均衡地貌", "players": "4", "regions": 16, "complexity": "STANDARD", "profile": "BALANCED", "accent": Color("#f5d68a")},
+	{"id": "first_trade", "label": "第一条贸易线", "desc": "4人 · 固定星图与起手", "players": "4", "regions": 16, "complexity": "STANDARD", "profile": "BALANCED", "accent": Color("#73d4b8")},
 	{"id": "oceanic_frontier", "label": "远洋群岛航运", "desc": "4人 · 18区 · 复杂群岛", "players": "4", "regions": 18, "complexity": "COMPLEX", "profile": "ARCHIPELAGO", "accent": Color("#38bdf8")},
 	{"id": "grand_8p_clash", "label": "八方辛迪加混战", "desc": "8人 · 24区 · 复杂大陆", "players": "8", "regions": 24, "complexity": "COMPLEX", "profile": "CONTINENTAL", "accent": Color("#fb923c")},
 ]
 var _active_scenario_preset_id := "standard_4p"
+var _seed_before_trade_preset := ""
+var _trade_preset_hint: Label
 var _scenario_preset_buttons: Dictionary = {}
 
 
@@ -8288,13 +8292,15 @@ func _ensure_tactical_scenario_presets_in_setup() -> void:
 	box.add_theme_constant_override("separation", 5)
 	var title := Label.new()
 	title.name = "ScenarioPresetHeader"
-	title.text = tr("快捷星图剧本（一键配置参数）")
-	title.add_theme_font_size_override("font_size", 11)
+	title.text = tr("选择开局", &"start_scenario")
+	title.add_theme_font_size_override("font_size", 14)
 	title.add_theme_color_override("font_color", Color("#f5d68a"))
 	box.add_child(title)
-	var row := HBoxContainer.new()
+	var row := GridContainer.new()
 	row.name = "ScenarioPresetRow"
-	row.add_theme_constant_override("separation", 8)
+	row.columns = 2
+	row.add_theme_constant_override("h_separation", 8)
+	row.add_theme_constant_override("v_separation", 4)
 	box.add_child(row)
 	_scenario_preset_buttons.clear()
 	for spec_v in TACTICAL_SCENARIO_PRESETS:
@@ -8306,10 +8312,21 @@ func _ensure_tactical_scenario_presets_in_setup() -> void:
 		btn.custom_minimum_size = Vector2(0.0, 44.0)
 		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		btn.text = "%s\n%s" % [tr(str(spec["label"])), tr(str(spec["desc"]))]
-		btn.add_theme_font_size_override("font_size", 11)
+		btn.add_theme_font_size_override("font_size", 14)
 		btn.pressed.connect(_apply_tactical_scenario_preset.bind(pid))
 		row.add_child(btn)
 		_scenario_preset_buttons[pid] = btn
+	_trade_preset_hint = Label.new()
+	_trade_preset_hint.name = "TradeOpeningHint"
+	_trade_preset_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_trade_preset_hint.add_theme_font_size_override("font_size", 14)
+	_trade_preset_hint.hide()
+	box.add_child(_trade_preset_hint)
+	for option: OptionButton in [_player_count_option, _complexity_option, _profile_option, _standard_economic_mode_option]:
+		option.item_selected.connect(_refresh_scenario_preset_styles.unbind(1))
+	_region_count_input.value_changed.connect(_refresh_scenario_preset_styles.unbind(1))
+	_seed_input.text_changed.connect(_refresh_scenario_preset_styles.unbind(1))
+	%RandomSeedButton.pressed.connect(_refresh_scenario_preset_styles, CONNECT_DEFERRED)
 	host_rows.add_child(box)
 	host_rows.move_child(box, maxi(0, host_rows.get_child_count() - 2))
 	_refresh_scenario_preset_styles()
@@ -8329,6 +8346,13 @@ func _apply_tactical_scenario_preset(preset_id: String) -> void:
 		var spec := spec_v as Dictionary
 		if str(spec["id"]) != preset_id:
 			continue
+		if preset_id == "first_trade":
+			if _active_scenario_preset_id != "first_trade" or _seed_input.text != str(FIRST_TRADE_SEED):
+				_seed_before_trade_preset = _seed_input.text
+			_seed_input.text = str(FIRST_TRADE_SEED)
+			set_standard_economic_mode(STANDARD_ECONOMIC_LEGACY)
+		elif _active_scenario_preset_id == "first_trade" and _seed_input.text == str(FIRST_TRADE_SEED):
+			_seed_input.text = _seed_before_trade_preset
 		_active_scenario_preset_id = preset_id
 		_select_option_by_meta(_player_count_option, str(spec["players"]))
 		if is_instance_valid(_region_count_input):
@@ -8344,7 +8368,10 @@ func _apply_tactical_scenario_preset(preset_id: String) -> void:
 func _refresh_scenario_preset_styles() -> void:
 	var hdr := find_child("ScenarioPresetHeader", true, false) as Label
 	if is_instance_valid(hdr):
-		hdr.text = tr("快捷星图剧本（一键配置参数）")
+		hdr.text = tr("选择开局", &"start_scenario")
+	if is_instance_valid(_trade_preset_hint):
+		_trade_preset_hint.text = tr("为同产业的工厂和市场各安装一张相同商品。工厂生产，市场收货，交付成交后获得收入。", &"start_scenario")
+		_trade_preset_hint.hide()
 	for spec_v in TACTICAL_SCENARIO_PRESETS:
 		var spec := spec_v as Dictionary
 		var pid := str(spec["id"])
@@ -8352,7 +8379,13 @@ func _refresh_scenario_preset_styles() -> void:
 		if not is_instance_valid(btn):
 			continue
 		btn.text = "%s\n%s" % [tr(str(spec["label"])), tr(str(spec["desc"]))]
-		var active := pid == _active_scenario_preset_id
+		var active := pid == _active_scenario_preset_id and _player_count_option.selected >= 0 and _complexity_option.selected >= 0 and _profile_option.selected >= 0
+		if active:
+			var draft := _map_parameters(_selected_player_count())
+			active = str(draft.player_count) == str(spec.players) and draft.region_count == spec.regions and draft.geography_complexity == spec.complexity and draft.land_ocean_profile == spec.profile
+			if pid == "first_trade":
+				active = active and _seed_input.text.strip_edges() == str(FIRST_TRADE_SEED) and _standard_economic_setup_mode == STANDARD_ECONOMIC_LEGACY
+				_trade_preset_hint.visible = active
 		var acc: Color = spec["accent"] as Color
 		var st := StyleBoxFlat.new()
 		st.bg_color = Color("#162840", 0.96) if active else Color("#0b1627", 0.92)

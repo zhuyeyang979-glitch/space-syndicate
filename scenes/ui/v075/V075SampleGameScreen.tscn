@@ -501,6 +501,15 @@ layout_mode = 2
 tooltip_text = "放大星球，使用浮窗查看桌面信息。"
 text = "星球视图"
 
+[node name="Title" parent="OverlayLayer/StartOverlay/Center/Panel/Margin/Rows" index="0"]
+visible = false
+
+[node name="Subtitle" parent="OverlayLayer/StartOverlay/Center/Panel/Margin/Rows" index="1"]
+visible = false
+
+[node name="Mode" parent="OverlayLayer/StartOverlay/Center/Panel/Margin/Rows" index="2"]
+theme_override_font_sizes/font_size = 24
+
 [node name="StandardEconomicModeRow" type="HBoxContainer" parent="OverlayLayer/StartOverlay/Center/Panel/Margin/Rows/PlayerButtons/V074SettingsStack" index="2"]
 layout_mode = 2
 theme_override_constants/separation = 10
