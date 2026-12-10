@@ -2354,6 +2354,13 @@ func _on_virtual_region_popup_requested(dto: Dictionary) -> void:
 	_render_region_popup(dto)
 	if _region_popup.is_visible_in_tree():
 		_rail_inspection_region_id = str(dto.get("region_id", ""))
+		var index := _active_region_ids().find(_rail_inspection_region_id)
+		if index >= 0 and _selected_card_id.is_empty():
+			_selected_region_id = _rail_inspection_region_id
+			_refresh_planet_presentation()
+			var view := _planet_board.call("get_embedded_map_view") as SpaceSyndicatePlanetMapView
+			if is_instance_valid(view):
+				view.focus_district(index, true)
 		%RegionPopupClose.grab_focus()
 
 

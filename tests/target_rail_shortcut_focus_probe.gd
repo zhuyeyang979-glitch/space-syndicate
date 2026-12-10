@@ -53,6 +53,25 @@ func _run() -> void:
 	await _h()
 	_check(search.has_focus() and search.text == "h", "plain H types in a focused search field")
 	search.clear()
+	var view := (screen.get("_planet_board") as SpaceSyndicatePlanetBoard).get_embedded_map_view() as SpaceSyndicatePlanetMapView
+	var before_view := view.get_projection_debug_snapshot()
+	var before: Dictionary = flow.call("local_snapshot")
+	for query in ["04", "4", "Region 4", "区域04"]:
+		rail.call("set_search_text", query)
+		var entries: Array = rail.get("_filtered_entries")
+		_check(entries.size() == 1 and entries[0].region_id == "region.003", "visible number selects only district 04 for " + query)
+	_check(view.get_projection_debug_snapshot().focus_target_district == before_view.focus_target_district, "typing a number alone leaves the camera in place")
+	search.text_submitted.emit(search.text)
+	await _frames(2)
+	var after_view := view.get_projection_debug_snapshot()
+	var after: Dictionary = flow.call("local_snapshot")
+	var inspected_close := screen.get_node("%RegionPopupClose") as Button
+	_check(screen.get("_region_display_id") == "region.003" and view.selected_district == 3 and after_view.focus_target_district == 3, "opening the search result selects and focuses the same public globe district")
+	_check(is_equal_approx(float(after_view.target_view_zoom), float(before_view.target_view_zoom)) and inspected_close.has_focus(), "inspection keeps the current zoom and popup keyboard focus")
+	_check(before.queued_actions == after.queued_actions and before.personal_dbg.facts.hand == after.personal_dbg.facts.hand, "inspecting a result spends no card and queues no action")
+	inspected_close.pressed.emit()
+	await _frames(2)
+	rail.call("set_search_text", "")
 
 	rail.call("set_collapsed", true)
 	await _frames(2)

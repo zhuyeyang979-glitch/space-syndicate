@@ -374,10 +374,20 @@ func _apply_filter() -> void:
 	var previous_count := _filtered_entries.size()
 	_filtered_entries = []
 	var query := _search_input.text.strip_edges().to_lower() if is_instance_valid(_search_input) else ""
+	var number := _region_number(query, true)
 	for value in _all_entries:
 		var entry := value as Dictionary
-		if query.is_empty() or str(entry.get("search_text", "")).to_lower().contains(query) or _entry_label(entry).to_lower().contains(query):
-			_filtered_entries.append(entry.duplicate(true))
+		if not number.is_empty():
+			var name_text := str(entry.get("display_name", ""))
+			var entry_number := _region_number(name_text)
+			if entry_number.is_empty():
+				if not safe_public_name(name_text) or not name_text.to_lower().contains(query):
+					continue
+			elif number.to_int() != entry_number.to_int():
+				continue
+		elif not query.is_empty() and not str(entry.get("search_text", "")).to_lower().contains(query) and not _entry_label(entry).to_lower().contains(query):
+			continue
+		_filtered_entries.append(entry.duplicate(true))
 	_focus_index = 0 if not _filtered_entries.is_empty() else -1
 	if is_instance_valid(_scroll):
 		_scroll.scroll_vertical = 0
@@ -437,13 +447,21 @@ func _refresh_rail_copy() -> void:
 	_empty_label.text = tr("没有匹配目标", &"target_rail")
 
 
+static func _region_number(value: String, allow_bare: bool = false) -> String:
+	var clean := value.strip_edges().to_lower()
+	var digits := clean.trim_prefix("region ").trim_prefix("区域").strip_edges()
+	if digits == clean and not allow_bare:
+		return ""
+	if digits.length() > 4 or not digits.is_valid_int() or (not allow_bare and digits.to_int() == 0) or digits[0] in ["+", "-"]:
+		return ""
+	return digits
+
+
 static func region_name(public_name: String) -> String:
 	var value := public_name.strip_edges()
-	for prefix: String in ["Region ", "区域 "]:
-		if value.begins_with(prefix):
-			var suffix := value.trim_prefix(prefix)
-			if suffix.length() <= 4 and suffix.is_valid_int() and suffix.to_int() > 0 and suffix[0] not in ["+", "-"]:
-				return TranslationServer.translate("区域 %s", &"target_rail") % suffix
+	var digits := _region_number(value)
+	if not digits.is_empty():
+		return TranslationServer.translate("区域 %s", &"target_rail") % digits
 	return value if safe_public_name(value) else str(TranslationServer.translate("公开区域", &"target_rail"))
 
 
