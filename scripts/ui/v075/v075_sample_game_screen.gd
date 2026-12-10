@@ -859,6 +859,7 @@ func _ready() -> void:
 	# Keyboard queue navigation stays visible inside its own scroll viewport.
 	var queue_scroll := _queue_rail.get_parent() as ScrollContainer
 	queue_scroll.follow_focus = true
+	_queue_rail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# Region details are a local inspector. Its full-screen layout/dimmer must
 	# not intercept hand tabs or other controls outside the actual panel.
 	# Keep Center/Panel and its target/close controls on their original filters.
@@ -10402,6 +10403,18 @@ func _commodity_card_by_id(card_id: String) -> Dictionary:
 	return {}
 
 
+func _owned_standard_install_label(binding: Dictionary) -> String:
+	if not _standard_goods_placement_visible() or binding.get("actor_id", _viewer_player_id) != _viewer_player_id \
+			or binding.get("viewer_owned", true) != true or binding.get("anonymous") == true \
+			or not str(binding.get("anonymous_action_id", "")).is_empty() or binding.get("card_face_mode", "face") != "face":
+		return ""
+	var owned := _commodity_card_by_id(str(binding.get("card_instance_id", "")))
+	if owned.is_empty() or owned.get("commodity_id") != binding.get("commodity_id", binding.get("card_definition_id", "")):
+		return ""
+	var face := _inventory_face_from_owned_card(owned, "dock_mini")
+	return "%s %s" % [face.name, face.rank] if not str(face.rank).is_empty() else ""
+
+
 func _commodity_install_options(card_id: String, mode: String = "") -> Array[Dictionary]:
 	var options: Array[Dictionary] = []
 	if not _goods_installation_enabled() or _commodity_card_by_id(card_id).is_empty():
@@ -12225,7 +12238,14 @@ func _refresh_facility_queue_row(index: int, row: Node, action: Dictionary) -> v
 	var definition_id := str(action.get("card_definition_id", ""))
 	if str(action.get("action_domain", "")) == "commodity" or definition_id.begins_with("commodity."):
 		var label := row.get_child(QueueRowColumn.LABEL) as Label
-		label.text = tr("%d · 安装商品 → %s", &"standard_install") % [index + 1, _facility_public_target_name(str(action.get("target_region_id", "")))]
+		var region := _facility_public_target_name(str(action.get("target_region_id", "")))
+		var product := _owned_standard_install_label(action)
+		label.text = tr("%d · 安装商品 → %s", &"standard_install") % [index + 1, region]
+		if not product.is_empty():
+			label.text = "%d · %s\n→ %s" % [index + 1, product, region]
+			label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			label.mouse_filter = Control.MOUSE_FILTER_PASS
+			label.tooltip_text = "%s → %s" % [product, region]
 		return
 	if _v075_card_domain(definition_id) != "facility":
 		return
@@ -15314,6 +15334,9 @@ func _update_current_action_panel() -> void:
 		"commodity_install":
 			var current := _current_commodity_install_option(_pending_confirm_binding)
 			_current_action_title.text = tr("安装到工厂", &"standard_install") if current.get("commodity_mode") == "production" else tr("安装到市场", &"standard_install")
+			var product := _owned_standard_install_label(current)
+			if not product.is_empty():
+				_current_action_title.text = product
 			_current_action_details.text = tr("免费 · 一个行动 · %s", &"standard_install") % _commodity_target_label(_pending_confirm_binding)
 			_current_action_reason.text = (
 				"正在加入本轮队列"
@@ -16609,7 +16632,11 @@ func _sync_queued_actions_side_rail(entries: Array, phase: String) -> void:
 		var cid := str(q.get("card_instance_id", ""))
 		var esc := escrow_by_id.get(cid, {}) as Dictionary
 		var def_id := str(q.get("card_definition_id", esc.get("card_definition_id", esc.get("definition_id", ""))))
-		var card_lbl := tr(str(_general_card_face_data(esc).get("name", _card_type_label(def_id)))) if not esc.is_empty() else tr(_card_type_label(def_id))
+		var card_lbl: String
+		if q.get("action_domain") == "commodity" or def_id.begins_with("commodity."):
+			card_lbl = _owned_standard_install_label(q)
+		else:
+			card_lbl = tr(str(_general_card_face_data(esc).get("name", _card_type_label(def_id)))) if not esc.is_empty() else tr(_card_type_label(def_id))
 		if card_lbl.strip_edges().is_empty():
 			card_lbl = tr("你的行动")
 		var rid := str(q.get("target_region_id", ""))

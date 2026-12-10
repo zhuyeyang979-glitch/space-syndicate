@@ -6090,6 +6090,9 @@ msgstr "; starter privilege consumed"
 msgid "已撤回提交，卡牌返回手牌"
 msgstr "Action withdrawn; card returned to hand"
 
+msgid "配置已撤回，商品仍在库存"
+msgstr "Installation withdrawn. The goods are still in your inventory."
+
 msgid "撤回失败，队列状态已变化"
 msgstr "Withdraw failed; queue state changed"
 

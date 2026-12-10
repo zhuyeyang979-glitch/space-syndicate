@@ -31,11 +31,97 @@ func _run() -> void:
 		await process_frame
 	var flow := table.get_node("%V075RuntimeComposition")
 	flow.set_process(false)
-	await _test_four_seat_seed_900626427_natural_08_to_11_trade(flow, _inspect_live_sale)
-	print("GOODS_MAP_LIVE_SALE|", JSON.stringify({"checks":_checks,"failures":_failures}))
+	if qa_args.has("--inspect-install-order"):
+		await _check_install_order(flow)
+		print("INSTALL_ORDER_UI|status=%s|checks=%d|failures=%s" % ["PASS" if _failures.is_empty() else "FAIL", _checks, str(_failures)])
+	else:
+		await _test_four_seat_seed_900626427_natural_08_to_11_trade(flow, _inspect_live_sale)
+		print("GOODS_MAP_LIVE_SALE|", JSON.stringify({"checks":_checks,"failures":_failures}))
 	table.queue_free()
 	await process_frame
 	quit(0 if _failures.is_empty() else 1)
+
+func _check_install_order(flow: Node) -> void:
+	var owner := flow.get_node("V075RuntimeOwner")
+	var kernel := flow.get_node("V076DeterministicKernel")
+	var screen := table.get_node("%V075GameScreen") as Control
+	var started: Dictionary = flow.call("submit_intent", flow.call("issue_intent", "new_game.start", {
+		"player_count": 4, "seed": 900626427, "map_seed": 900626427, "region_count": 16,
+		"geography_complexity": "STANDARD", "land_ocean_profile": "BALANCED",
+	}))
+	_expect(started.get("accepted") == true, "start the normal four-seat economy")
+	var actor: String = owner.call("local_player_id")
+	var claim := _claim_track_def(flow, owner.call("player_snapshot", actor), "commodity.dream_fragrance.rank_1")
+	_expect(claim.get("accepted") == true, "the selected good was claimed from its real shared slot")
+	for site in [["factory", "region.007"], ["market", "region.010"]]:
+		var build := _queue_hand_build(flow, owner, actor, "starter.facility.%s.commerce.rank_1" % site[0], site[1], site[0], "commerce")
+		_expect(build.get("accepted") == true, "build " + str(site[0]))
+	if not _failures.is_empty():
+		return
+	_advance_to_next_submission(flow, owner, kernel, 2)
+	table.get_node("%CommercialMenuLifecycleApplicationFlowController").close_to_table()
+	for frame in 12:
+		await process_frame
+	var coach := screen.find_child("CoachSkipAll", true, false) as Button
+	if coach != null and coach.is_visible_in_tree():
+		coach.pressed.emit()
+	for frame in 4:
+		await process_frame
+	var snap: Dictionary = flow.call("local_snapshot")
+	var inventory: Array = snap.personal_dbg.facts.commodity_inventory
+	_expect(inventory.size() == 1, "the same owned good reaches the next round")
+	if inventory.size() != 1:
+		return
+	var chinese := OS.get_cmdline_user_args().has("--goods-filter-zh")
+	var product := "梦境香氛 I" if chinese else "Dream Fragrance I"
+	var targets := [["production", "区域 08", "工厂"], ["demand", "区域 11", "市场"]] if chinese else [["production", "Region 08", "factory"], ["demand", "Region 11", "market"]]
+	for target in targets:
+		var id: String = inventory[0].instance_id
+		screen.call("_on_commodity_inventory_activated", {"instance_id": id})
+		var choices := screen.get("_region_popup_choices") as Control
+		var row := choices.get_child(0 if target[0] == "production" else 1) as HBoxContainer
+		_expect(row != null, "a real matching facility can be chosen for " + str(target[0]))
+		if row == null:
+			return
+		(row.get_child(1) as Button).pressed.emit()
+		var title := screen.get("_current_action_title") as Label
+		var detail := screen.get("_current_action_details") as Label
+		var confirm := screen.get("_current_action_confirm_button") as Button
+		_expect(title.is_visible_in_tree() and title.text == product and detail.text.contains(target[1]) and detail.text.to_lower().contains(target[2]), "confirmation identifies the owned good and the actual " + str(target))
+		_expect(not confirm.disabled, "the identified install remains confirmable")
+		confirm.pressed.emit()
+		for frame in 8:
+			await process_frame
+		var after: Dictionary = flow.call("local_snapshot")
+		var queue: Array = after.get("queued_actions", [])
+		_expect(queue.size() == 1, "one confirmed installation in the owner's queue")
+		if queue.size() != 1:
+			return
+		var dock := (screen.get("_queue_rail") as Control).get_child(0)
+		var caption := dock.get_child(0) as Label
+		_expect(caption.text.contains(product) and caption.text.contains(target[1]), "private queue shows product and destination: " + caption.text)
+		var visible_caption := caption.get_global_rect().intersection((dock.get_parent().get_parent() as Control).get_global_rect())
+		_expect(caption.is_visible_in_tree() and visible_caption.size.x >= 90 and visible_caption.size.y >= caption.get_line_height(), "product caption occupies readable dock space: " + str(visible_caption.size))
+		var side = screen.get("_planet_first_layout").queued_actions_rail()
+		var found := false
+		for item: Dictionary in side.get("_entries"):
+			if item.get("action_id") == queue[0].action_id and item.get("is_own") == true:
+				found = item.get("label") == product and item.get("detail") == target[1]
+		_expect(found, "side rail shows the same good and region for its owner")
+		var withheld := {"anonymous": true, "actor_id": "another seat", "card_face_mode": "redacted", "card_instance_id": "invalid", "anonymous_action_id": "anonymous:34", "viewer_owned": false}
+		for test_key: String in withheld:
+			var hidden: Dictionary = queue[0].duplicate(true)
+			hidden[test_key] = withheld[test_key]
+			_expect(str(screen.call("_owned_standard_install_label", hidden)).is_empty(), "no product recovered for an unauthorized row: " + str(test_key))
+		(dock.get_child(3) as Button).pressed.emit()
+		for frame in 8:
+			await process_frame
+		var status := screen.get("_action_status") as Label
+		var expected_feedback := "配置已撤回，商品仍在库存" if chinese else "Installation withdrawn. The goods are still in your inventory."
+		_expect(status.tr(status.text) == expected_feedback, "withdrawal explains which inventory retained the goods in the selected language")
+		var withdrawn: Dictionary = flow.call("local_snapshot")
+		_expect(withdrawn.queued_actions.is_empty() and withdrawn.personal_dbg.facts.commodity_inventory == inventory, "withdrawal leaves the same asset available for a different destination")
+
 
 func _inspect_live_sale(public_row: Dictionary) -> void:
 	_expect(not public_row.is_empty() and public_row.from_region_id == "region.007" and public_row.to_region_id == "region.010", "one real directed public sale")
