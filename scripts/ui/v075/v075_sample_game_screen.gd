@@ -8702,10 +8702,7 @@ func _render_commodity_hand_preview(facts: Dictionary) -> void:
 	if is_instance_valid(_commodity_hand_preview_panel):
 		# Compact play reaches the same owner-private inventory through its tab.
 		# The hidden duplicate must not reserve a late descendant minimum.
-		var show_duplicate_preview := (
-			get_viewport_rect().size.x >= 1180.0
-			and get_viewport_rect().size.y >= 820.0
-		)
+		var show_duplicate_preview := _show_goods_preview(get_viewport_rect().size)
 		var compact_preview := get_viewport_rect().size.x < 900.0
 		_commodity_hand_preview_panel.custom_minimum_size.y = (
 			54.0 if inventory.is_empty() else (82.0 if compact_preview else 104.0)
@@ -8739,6 +8736,15 @@ func _render_commodity_hand_preview(facts: Dictionary) -> void:
 		call_deferred("_fit_preview_card_row")
 
 
+func _show_goods_preview(viewport_size: Vector2) -> bool:
+	if viewport_size.x < 1180.0 or viewport_size.y < 820.0:
+		return false
+	if not _planet_first_candidate_enabled() or _chapter_table or _commodity_candidate_enabled() or _active_hand_category == "commodity":
+		return true
+	var facts: Dictionary = (_v075_snapshot.get("personal_dbg", {}) as Dictionary).get("facts", {})
+	return not (facts.get("commodity_inventory", []) as Array).is_empty()
+
+
 func _compact_goods_tab_help(show_preview: bool) -> String:
 	if show_preview:
 		return tr("切换商品库存；旁侧预览只显示你的商品牌", &"deck_zones")
@@ -8757,7 +8763,7 @@ func _refresh_commodity_warehouse_preview_text() -> void:
 		return
 	if is_instance_valid(_commodity_hand_tab_button):
 		var viewport_size := get_viewport_rect().size
-		_commodity_hand_tab_button.tooltip_text = _compact_goods_tab_help(viewport_size.x >= 1180.0 and viewport_size.y >= 820.0)
+		_commodity_hand_tab_button.tooltip_text = _compact_goods_tab_help(_show_goods_preview(viewport_size))
 	# Read this viewer's current inventory each time the tab, language or economy changes.
 	var personal := _v075_snapshot.get("personal_dbg", {}) as Dictionary
 	var facts := personal.get("facts", {}) as Dictionary
@@ -9734,9 +9740,7 @@ func _apply_v076_short_viewport_dock_density(viewport_size: Vector2) -> void:
 	# Restore first on a later tall viewport so a compact pass cannot leave a
 	# stale underestimated desktop minimum.
 	if is_instance_valid(_commodity_hand_preview_panel):
-		var show_duplicate_preview := (
-			viewport_size.x >= 1180.0 and not short_view
-		)
+		var show_duplicate_preview := _show_goods_preview(viewport_size)
 		var desired_margin := 2 if short_view else 5
 		var desired_separation := 1 if short_view else 4
 		var desired_tab_tooltip := _compact_goods_tab_help(show_duplicate_preview)
@@ -13788,7 +13792,7 @@ func _apply_commodity_preview_geometry(viewport_size: Vector2) -> void:
 	# horizontal lane beside the general hand.  On genuinely narrow screens the
 	# existing fixed category tabs remain the compact access path; hiding only
 	# this duplicate preview avoids pushing the hand or queue off-screen.
-	var show_preview := viewport_size.x >= 1180.0 and viewport_size.y >= 820.0
+	var show_preview := _show_goods_preview(viewport_size)
 	_commodity_hand_preview_panel.visible = show_preview
 	_commodity_hand_preview_panel.mouse_filter = (
 		Control.MOUSE_FILTER_PASS if show_preview else Control.MOUSE_FILTER_IGNORE

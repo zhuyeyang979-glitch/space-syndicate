@@ -18,6 +18,12 @@ func _check_queue_bounds(screen: Control, stage: String) -> void:
 	var hand := screen.get_node("RootMargin/Shell/DockPanel") as Control
 	var target := screen.get_node("RootMargin/Shell/TargetPanel") as Control
 	var planet := screen.get_node("RootMargin/Shell/TableArea/PlanetBoard") as Control
+	var supply := screen.get_node("RootMargin/Shell/TrackPanel") as Control
+	var goods_tab := screen.get_node("%CommodityHandTabButton") as Button
+	var preview := screen.get("_commodity_hand_preview_panel") as Control
+	_expect(goods_tab.is_visible_in_tree() and not goods_tab.disabled, stage + ": empty goods inventory remains available through its tab")
+	_expect(not preview.is_visible_in_tree(), stage + ": the empty duplicate inventory takes no space beside the starting hand")
+	_expect(supply.get_global_rect().end.y > hand.get_global_rect().position.y and supply.get_global_rect().end.x <= hand.get_global_rect().position.x, stage + ": the supply retains its left column beside the empty-inventory hand")
 	var toggle := rail.find_child("RailToggleButton", true, false) as Button
 	for _mode in range(2):
 		var rail_rect := rail.get_global_rect()
