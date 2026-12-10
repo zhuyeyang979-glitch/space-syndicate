@@ -8,6 +8,7 @@ const TabletopCardArtwork := preload("res://scripts/ui/v076/v076_tabletop_card_a
 const CASH_HUD_ICON_PATH := "res://assets/third_party/commercial/ui/kenney_board_game_icons/icons/cash.png"
 
 var _shown_standard_goods: Array = []
+var _region_public_roster_visuals: Dictionary = {}
 var _last_standard_trade_flow_signature: String = ""
 var _seen_cargo_transit_ids: Dictionary = {}
 var _cargo_reduced_motion := false
@@ -10412,7 +10413,22 @@ func _select_region_install(binding: Dictionary) -> void:
 		_current_action_confirm_button.grab_focus()
 
 
+func _region_owner_text(facility: Dictionary) -> String:
+	if facility.get("anonymous") == true or facility.get("owner_hidden") == true:
+		return tr("所有者未公开", &"target_rail")
+	if _region_public_roster_visuals.is_empty():
+		return super._region_owner_text(facility)
+	var visual := PlayerIdentityVisuals.resolve_public_owner(str(facility.get("owner_public_id", "")), _region_public_roster_visuals)
+	if facility.get("occupancy") != "occupied" or visual.get("is_anonymous", true):
+		return tr("所有者未公开", &"target_rail")
+	var badge := "[color=%s][b]%s[/b][/color]" % [visual.color_hex, visual.code]
+	var alias := tr("你") if visual.is_local_player else str(visual.display_alias)
+	return "%s %s" % [badge, alias] if V074VirtualizedTargetRail.safe_public_name(alias) else badge
+
+
 func _set_public_region_copy(dto: Dictionary) -> void:
+	var roster: Array = _v075_snapshot.get("roster", [])
+	_region_public_roster_visuals = PlayerIdentityVisuals.build_public_roster_map(roster, Callable(self, "_standard_roster_display_alias"))
 	super._set_public_region_copy(dto)
 	var region_id := str(dto.get("region_id", ""))
 	var gdp_cents := _standard_trade_region_gdp_cents(region_id)

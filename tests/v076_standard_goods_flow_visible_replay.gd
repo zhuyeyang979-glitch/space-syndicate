@@ -87,6 +87,40 @@ func _check_install_order(flow: Node) -> void:
 	if inventory.size() != 1:
 		return
 	var chinese := OS.get_cmdline_user_args().has("--goods-filter-zh")
+	var public_seats := {}
+	for seat: Dictionary in snap.roster:
+		public_seats[seat.player_id] = seat
+	var owners_seen := {}
+	for index in 16:
+		var region_id := "region.%03d" % index
+		var dto: Dictionary = flow.call("region_popup", region_id)
+		if dto.get("public_facilities", []).is_empty():
+			continue
+		screen.call("_show_region_popup", region_id)
+		var body := (screen.get("_region_popup_body") as RichTextLabel).get_parsed_text()
+		for facility: Dictionary in dto.public_facilities:
+			var owner_id := str(facility.owner_public_id)
+			var seat: Dictionary = public_seats.get(owner_id, {})
+			_expect(not seat.is_empty(), "the built facility declares a known public roster identity")
+			if seat.is_empty():
+				continue
+			var local_owner := owner_id == actor
+			var alias := ("你" if chinese else "You") if local_owner else str(seat.display_name)
+			var label := "P%d %s" % [int(seat.public_order_index) + 1, alias]
+			_expect(body.contains(label), "rendered district agrees with the named public building owner: " + label)
+			owners_seen[local_owner] = true
+			var undisclosed := "所有者未公开" if chinese else "Owner undisclosed"
+			for flag in ["owner_hidden", "anonymous"]:
+				var masked := facility.duplicate()
+				masked[flag] = true
+				_expect(screen.call("_region_owner_text", masked) == undisclosed, "hidden or anonymous facility never borrows the matching seat: " + flag)
+			var unknown := facility.duplicate()
+			unknown.owner_public_id = "unknown"
+			_expect(screen.call("_region_owner_text", unknown) == undisclosed, "unknown owner is never assigned a seat")
+		if owners_seen.size() == 2:
+			break
+	_expect(owners_seen.size() == 2, "ordinary four-seat construction shows both local and opposing public facilities")
+	(screen.get_node("%RegionPopupClose") as Button).pressed.emit()
 	var product := "梦境香氛 I" if chinese else "Dream Fragrance I"
 	var targets := [["production", "区域 08", "工厂"], ["demand", "区域 11", "市场"]] if chinese else [["production", "Region 08", "factory"], ["demand", "Region 11", "market"]]
 	for target in targets:

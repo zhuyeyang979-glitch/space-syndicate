@@ -4450,6 +4450,10 @@ msgctxt "standard_install"
 msgid "%d.%02d（%d 分）"
 msgstr "%d.%02d (%dc)"
 
+msgctxt "target_rail"
+msgid "所有者未公开"
+msgstr "Owner undisclosed"
+
 msgctxt "standard_install"
 msgid "在工厂生产 %s"
 msgstr "Produce %s here"
