@@ -265,6 +265,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not key_event.is_pressed() or key_event.is_echo():
 		return
 	if key_event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+		# Focused controls handle their own press and release, including CoachNext.
+		if get_viewport().gui_get_focus_owner() != null:
+			return
 		_advance()
 		get_viewport().set_input_as_handled()
 	elif key_event.keycode == KEY_ESCAPE:

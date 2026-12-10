@@ -253,13 +253,12 @@ func open_root_menu(focus_action_id: String = "") -> bool:
 	_attach_root_lobby()
 	_root_open_count += 1
 	_last_shell_kind = &"root"
-	if not focus_action_id.is_empty():
-		_focus_root_action(focus_action_id)
+	_focus_root_action(focus_action_id)
 	return true
 
 
 func _on_menu_back_requested() -> void:
-	var opener := str(_last_shell_kind) if _last_shell_kind in [&"rules", &"settings"] else ""
+	var opener := str(_last_shell_kind) if _last_shell_kind in [&"rules", &"settings", &"credits", &"compendium"] else ""
 	if _last_shell_kind == &"pause" and _v075_application_flow() != null:
 		opener = "continue"
 	open_root_menu(opener)
@@ -853,9 +852,12 @@ func _on_idle_setup_cancel_requested() -> void:
 func _focus_root_action(action_id: String) -> void:
 	if not is_instance_valid(_root_lobby):
 		return
-	var opener := _root_lobby.get_action_button(action_id)
-	if is_instance_valid(opener) and opener.is_visible_in_tree() and not opener.disabled:
-		opener.grab_focus()
+	# Returning from a page keeps its opener. A fresh lobby selects its primary action.
+	for id: String in [action_id, "continue", "new_run"]:
+		var button := _root_lobby.get_action_button(id)
+		if is_instance_valid(button) and button.is_visible_in_tree() and not button.disabled:
+			button.grab_focus()
+			return
 
 
 func _on_root_rules_requested() -> void:

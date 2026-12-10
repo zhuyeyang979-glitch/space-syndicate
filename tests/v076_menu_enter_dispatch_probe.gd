@@ -52,7 +52,29 @@ func _run() -> void:
 	)
 	var lobby := _screen.find_child("MainMenuPlanetLobbyPanel", true, false)
 	var new_run := lobby.call("get_action_button", "new_run") as Button
-	new_run.grab_focus()
+	_expect(new_run.has_focus(), "cold lobby gives keyboard focus to its visible New Game button")
+	if not new_run.has_focus():
+		_finish()
+		return
+	var credits := lobby.call("get_action_button", "credits") as Button
+	for _step in range(12):
+		if credits.has_focus():
+			break
+		await _tap_key(KEY_TAB)
+	_expect(credits.has_focus(), "Credits is reachable from New Game with Tab")
+	if not credits.has_focus():
+		_finish()
+		return
+	await _enter()
+	await _frames(3)
+	_expect(_main.find_child("CreditsTabs", true, false).is_visible_in_tree(), "Enter opens the visible credits page")
+	await _tap_key(KEY_ESCAPE)
+	await _frames(3)
+	lobby = _screen.find_child("MainMenuPlanetLobbyPanel", true, false)
+	credits = lobby.call("get_action_button", "credits") as Button
+	_expect(credits.has_focus(), "Escape returns keyboard focus to the Credits button that opened the page")
+	_menu.call("open_root_menu")
+	await _frames(3)
 	await _enter()
 	await _frames(3)
 	(_screen.find_child("SeedInput", true, false) as LineEdit).text = "900626427"
@@ -146,15 +168,18 @@ func _record(label: String, extra: Dictionary = {}) -> void:
 	_trace.append(row)
 
 func _enter() -> void:
+	await _tap_key(KEY_ENTER)
+
+func _tap_key(code: Key) -> void:
 	var down := InputEventKey.new()
-	down.keycode = KEY_ENTER
-	down.physical_keycode = KEY_ENTER
+	down.keycode = code
+	down.physical_keycode = code
 	down.pressed = true
 	Input.parse_input_event(down)
 	await process_frame
 	var up := InputEventKey.new()
-	up.keycode = KEY_ENTER
-	up.physical_keycode = KEY_ENTER
+	up.keycode = code
+	up.physical_keycode = code
 	up.pressed = false
 	Input.parse_input_event(up)
 	await process_frame
@@ -168,6 +193,6 @@ func _expect(condition: bool, message: String) -> void:
 		_failures.append(message)
 
 func _finish() -> void:
-	var report := {"schema": "V076MenuEnterDispatchProbeV1", "status": "PASS" if _failures.is_empty() else "FAIL", "failures": _failures, "trace": _trace, "production_changes": 0, "natural_gameplay": false, "human_green": false}
+	var report := {"schema": "V076MenuEnterDispatchProbeV1", "status": "PASS" if _failures.is_empty() else "FAIL", "failures": _failures, "trace": _trace, "natural_gameplay": false, "human_green": false}
 	print("V076_MENU_ENTER_DISPATCH_PROBE|" + JSON.stringify(report))
 	quit(0 if _failures.is_empty() else 1)
