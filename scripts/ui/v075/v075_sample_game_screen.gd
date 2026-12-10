@@ -115,6 +115,7 @@ const DEFAULT_PRESENTATION_SETTINGS := {
 	"tooltip_delay_ms": 420,
 }
 const COMMODITY_INSTALL_MODES := ["production", "demand"]
+const UPKEEP_ACTION_HINT := "维护阶段：可合成卡牌或点击「完成维护」。"
 const BOUND_TARGET_READY_TEXT := "目标已选 · 请在固定行动区确认或取消"
 const BOUND_TARGET_UPDATING_TEXT := "已记录目标，正在同步已结算行动"
 const FACILITY_ACTION_VERBS := {"BUILD_NEW": "建造", "UPGRADE_OWN": "升级", "REPAIR_OWN": "修复"}
@@ -11272,6 +11273,8 @@ func _is_stale_batch_status(text: String) -> bool:
 	if not _opening_status_text.is_empty() and text == _opening_status_text:
 		return true
 	return text in [
+		UPKEEP_ACTION_HINT,
+		tr(UPKEEP_ACTION_HINT),
 		PlayerActionFeedback.text_for_reason("", true, "card.queue"),
 		PlayerActionFeedback.text_for_reason("submission_locked_with_full_asset_reservation", true, "submission.lock"),
 		PlayerActionFeedback.text_for_reason("maintenance_already_finished", true, "maintenance.finish"),
@@ -11396,7 +11399,7 @@ func _refresh_phase() -> void:
 		_merge_button.text = "合成"
 	_gate_v076_publication_controls(publication_pending)
 	if _snapshot.get("phase") == "maintenance" and is_instance_valid(_action_status) and _action_status.text in ["行动已锁定，等待结算。", tr("行动已锁定，等待结算。")]:
-		_action_status.text = "维护阶段：可合成卡牌或点击「完成维护」。"
+		_action_status.text = UPKEEP_ACTION_HINT
 	_refresh_opening_feedback()
 	_sync_batch_lock_cta_and_stepper()
 	if _region_popup.visible:
@@ -15968,14 +15971,11 @@ func _binding_target_label(binding: Dictionary) -> String:
 
 func _track_item_public_name(item: Dictionary) -> String:
 	var kind := str(item.get("card_kind", "normal_card"))
-	var color_id := str(item.get("primary_color", ""))
-	var color_text := tr(_combat_color_label(color_id), &"public_action_feed")
+	# The feed validates and translates authored terms when each row is displayed.
+	var industry := _combat_color_label(str(item.get("primary_color", "")))
 	if kind == "commodity_card":
-		return tr("%s商品", &"public_action_feed") % color_text
-	return "%s · %s" % [
-		tr(_card_type_label(str(item.get("card_definition_id", "")))),
-		color_text,
-	]
+		return "%s商品" % industry
+	return "%s · %s" % [_card_type_label(str(item.get("card_definition_id", ""))), industry]
 
 
 func _purchase_rejection_text(reason_code: String) -> String:

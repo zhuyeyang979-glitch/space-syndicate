@@ -883,6 +883,11 @@ func _test_opening_resolution_feedback() -> void:
 	var maintenance := opening.duplicate(true)
 	maintenance.phase = "maintenance"
 	maintenance.public_history = [built]
+	screen.call("apply_receipt", {"intent_kind": "submission.lock", "accepted": true, "reason_code": "submission_locked_with_full_asset_reservation"})
+	screen.call("apply_snapshot", maintenance)
+	_expect(status.text == "维护阶段：可合成卡牌或点击「完成维护」。", "locking a real action displays the upkeep instruction while upkeep is active")
+	screen.call("apply_snapshot", next)
+	_expect(status.text == success, "a new actionable round replaces the old upkeep instruction with the owner's verified result before a finish receipt arrives")
 	screen.call("apply_snapshot", maintenance)
 	screen.call("apply_receipt", finished)
 	_expect(status.text == waiting, "prior upkeep still waits before a new submission window")

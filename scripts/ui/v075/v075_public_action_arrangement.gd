@@ -1643,7 +1643,7 @@ func _render_card_faces_sync(entries: Array) -> void:
 		if is_new_entry and _is_ai_public_card_entry(entry):
 			_queue_anchor_transition(entry)
 	if latest_face != null:
-		_popout_preview_label.text = tr("最新：%s · Hover 查看效果") % _arrangement_entry_name(_last_entries.back())
+		_popout_preview_label.text = tr("最新：%s · Hover 查看效果") % _arrangement_entry_name(latest_face.get_meta("public_arrangement_entry"))
 	_v076_record_repeat_projection("render_loop", Time.get_ticks_usec() - repeat_render_loop_started_usec)
 	repeat_render_section_started_usec = Time.get_ticks_usec()
 	_trigger_pending_transitions(entries)
