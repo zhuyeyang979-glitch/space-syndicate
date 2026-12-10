@@ -8891,6 +8891,15 @@ func _standard_commodity_owner_feedback(economy: Dictionary, viewer: String) -> 
 
 
 func _owned_commodity_face_data(commodity: Dictionary, presentation_mode: String) -> Dictionary:
+	var owned: Dictionary = {}
+	if commodity.get("authority_zone") == "commodity_hand" and commodity.get("projection_role") == "private_commodity_card" \
+			and not str(_v075_snapshot.get("viewer_id", "")).is_empty() and commodity.get("card_face_mode", "face") == "face" \
+			and not bool(commodity.get("anonymous", false)) and str(commodity.get("anonymous_action_id", "")).is_empty():
+		owned = _commodity_card_by_id(str(commodity.get("instance_id", "")))
+	return _inventory_face_from_owned_card(owned, presentation_mode)
+
+
+func _inventory_face_from_owned_card(owned: Dictionary, presentation_mode: String) -> Dictionary:
 	var inventory := tr("库存", &"owned_goods")
 	var inspect := tr("可查看", &"owned_goods")
 	var generic := tr("商品牌", &"owned_goods")
@@ -8902,11 +8911,6 @@ func _owned_commodity_face_data(commodity: Dictionary, presentation_mode: String
 	var color_id := ""
 	var color := ""
 	var art := ""
-	var owned: Dictionary = {}
-	if commodity.get("authority_zone") == "commodity_hand" and commodity.get("projection_role") == "private_commodity_card" \
-			and not str(_v075_snapshot.get("viewer_id", "")).is_empty() and commodity.get("card_face_mode", "face") == "face" \
-			and not bool(commodity.get("anonymous", false)) and str(commodity.get("anonymous_action_id", "")).is_empty():
-		owned = _commodity_card_by_id(str(commodity.get("instance_id", "")))
 	var family := str(owned.get("family_id", ""))
 	var index := CARD_ILLUSTRATION_CATALOG.active_commodity_family_ids.find(family)
 	var raw_level: Variant = owned.get("level")
@@ -10544,6 +10548,13 @@ func _render_commodity_action_popup() -> void:
 			_region_popup_body.text += "\n" + tr("安装后的牌面基础速率：%d 单位/分。", &"owned_goods") % int(terms.units_per_minute)
 	_clear_children(_region_popup_choices)
 	var card_id := str(_selected_commodity_item.get("instance_id", ""))
+	if _standard_goods_placement_visible():
+		var face := _inventory_face_from_owned_card(_commodity_card_by_id(card_id), "dock_mini")
+		if not str(face.rank).is_empty():
+			var heading := "%s %s · %s" % [face.name, face.rank, face.route]
+			var icon := CARD_ILLUSTRATION_CATALOG.texture_for_key(StringName(face.illustration_key))
+			var image := "[img=24x24]%s[/img]  " % icon.resource_path if icon != null else ""
+			_region_popup_body.text = "%s[b]%s[/b]\n%s" % [image, heading, _region_popup_body.text]
 	_sync_commodity_install_rows(card_id)
 	_sync_commodity_merge_choices(card_id, _merge_input_blocked(_v076_facility_publication_busy()))
 

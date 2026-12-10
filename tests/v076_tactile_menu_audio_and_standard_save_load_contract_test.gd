@@ -107,6 +107,12 @@ func _check_goods_to_starter(screen: Control, flow: Node, goods: Dictionary, rec
 		await process_frame
 	var popup := screen.get("_region_popup") as Control
 	_expect(popup.is_visible_in_tree(), "Clicking the owned good opens its installation choices")
+	var face: Dictionary = card.call("presentation_data")
+	var body := screen.get("_region_popup_body") as RichTextLabel
+	var catalog := preload("res://resources/presentation/alpha01_card_illustration_catalog.tres")
+	var icon: Texture2D = catalog.texture_for_key(StringName(face.illustration_key))
+	_expect(body.get_parsed_text().contains("Titanium Shell Clam I · Industry") and face.name == "Titanium Shell Clam", "Installation names the exact owned product, rank and industry")
+	_expect(icon != null and not icon.resource_path.is_empty() and body.text.contains("[img=24x24]%s[/img]" % icon.resource_path), "The installation uses the same illustrated icon as the owned card")
 	var rows := screen.get("_region_popup_choices") as Control
 	var browse := rows.get_child(0) as Button if rows.get_child_count() > 0 else null
 	_expect(is_instance_valid(browse) and browse.is_visible_in_tree(), "A matching buildable starter factory is reachable from the production row")
