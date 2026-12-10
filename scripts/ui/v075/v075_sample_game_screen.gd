@@ -5321,6 +5321,7 @@ func _show_standard_result_actions(settlement_id: String) -> void:
 	row.show()
 	_show_result_market_totals(parent, row, current)
 	(row.get_node("PlayAgain") as Button).grab_focus()
+	get_viewport().update_mouse_cursor_state.call_deferred()
 
 
 func _show_result_market_totals(parent: Node, before: Control, snapshot: Dictionary) -> void:

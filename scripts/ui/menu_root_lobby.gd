@@ -102,6 +102,11 @@ func show_restore_progress(state: Dictionary) -> void:
 		return
 	if not is_instance_valid(_restore_readout):
 		var box := primary_button.get_parent()
+		primary_button.tooltip_text = ""
+		var command_card := box.get_parent() as PanelContainer
+		if command_card != null:
+			command_card.tooltip_text = ""
+		get_viewport().update_mouse_cursor_state.call_deferred()
 		var previous := box.get_node_or_null("MainMenuCommandDetail") as Label
 		if is_instance_valid(previous):
 			previous.hide()
