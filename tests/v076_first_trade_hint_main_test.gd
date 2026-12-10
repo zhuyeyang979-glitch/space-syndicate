@@ -102,6 +102,55 @@ func _check_first_action() -> void:
 	_entry_complete = true
 	_finish(true)
 
+func _read_starter_with_pointer(source: Control, hand: Node, screen: Control) -> String:
+	var initial_selection: String = screen.get("_selected_card_id")
+	var initial_drags: int = screen.get("_manual_drag_start_count")
+	await _reader_pointer(source.get_global_rect().get_center(), MOUSE_BUTTON_RIGHT)
+	var panel := CardDetail.active_for(source)
+	if not is_instance_valid(panel):
+		return "right-click did not open the starter detail"
+	var scroll := panel.find_child("ReadableCardDetailScroll", true, false) as ScrollContainer
+	var close_button := panel.find_child("ReadableCardDetailCloseButton", true, false) as Button
+	var overlap := Rect2()
+	for child in hand.get_children():
+		if child is Control and child != source and child.is_visible_in_tree() and child.has_method("payload"):
+			overlap = scroll.get_global_rect().intersection(child.get_global_rect()).grow(-4.0)
+			if overlap.has_area():
+				break
+	if not overlap.has_area():
+		return "no second visible card behind the open detail"
+	var position := overlap.get_center()
+	var previous := scroll.scroll_vertical
+	await _reader_pointer(position, MOUSE_BUTTON_WHEEL_DOWN)
+	var hovered := root.gui_get_hovered_control()
+	if scroll.scroll_vertical <= previous or hovered == null or not panel.is_ancestor_of(hovered):
+		return "detail did not receive the wheel over another card: %s; offset %d -> %d" % [str(hovered), previous, scroll.scroll_vertical]
+	await _reader_pointer(position, MOUSE_BUTTON_LEFT)
+	if not is_instance_valid(panel) or not panel.is_visible_in_tree() or screen.get("_selected_card_id") != initial_selection or screen.get("_manual_drag_start_count") != initial_drags:
+		return "reading the detail selected or armed a drag on the underlying hand"
+	var closed := await _entry_click(close_button, screen, "close_starter_card_detail")
+	if not closed.get("delivered") or is_instance_valid(CardDetail.active_for(source)) or screen.get("_selected_card_id") != initial_selection or screen.get("_manual_drag_start_count") != initial_drags:
+		return "the detail Close button did not dismiss it without acting on the hand"
+	return ""
+
+
+func _reader_pointer(position: Vector2, button: MouseButton) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = position
+	motion.global_position = position
+	root.push_input(motion, true)
+	await process_frame
+	for down: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = position
+		event.global_position = position
+		event.button_index = button
+		event.pressed = down
+		event.button_mask = (1 << (button - 1)) if down else 0
+		root.push_input(event, true)
+		await process_frame
+
+
 func _trade_hint_role(screen: Control, flow: Node, spec: Array) -> Dictionary:
 	var role: String = spec[0]
 	var number: String = spec[1]
@@ -132,6 +181,10 @@ func _trade_hint_role(screen: Control, flow: Node, spec: Array) -> Dictionary:
 	var sale := "成交时卖方收款，成交额计入市场所在地区的商品 GDP。" if _qa_zh else "the seller gets paid and the sale value counts toward commodity GDP in the market's region."
 	if not preview.contains(purpose) or not detail_text.contains(sale):
 		return {"failure": "starter hand does not distinguish its actual trade role: " + preview, "details": detail_text}
+	if role == "factory":
+		var pointer_failure := await _read_starter_with_pointer(selected, hand, screen)
+		if not pointer_failure.is_empty():
+			return {"failure": pointer_failure}
 	var card_click: Dictionary = await _entry_click(selected, screen, "trade_hint_select_" + role)
 	if card_click.get("delivered") != true or screen.get("_selected_card_id") != id:
 		return {"failure": "starter click not selected: " + role}

@@ -241,9 +241,11 @@ static func open_for(
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.text = authorized_text(presentation)
 	scroll.add_child(body)
+	# The expanded hand is a top-level GUI root. Give its reader the same
+	# input priority as its visual placement, including the ordinary table.
+	panel.set_as_top_level(true)
 	scope.add_child(panel)
 	if readable_profile:
-		panel.set_as_top_level(true)
 		hand.visibility_changed.connect(panel._on_hand_visibility_changed)
 	scope.resized.connect(panel._queue_bounds_refresh)
 	hand.resized.connect(panel._queue_bounds_refresh)

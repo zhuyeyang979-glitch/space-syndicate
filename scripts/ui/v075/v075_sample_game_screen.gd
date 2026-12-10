@@ -12014,6 +12014,9 @@ func _hand_payload_at_position(position: Vector2) -> Dictionary:
 		var card := child as Control
 		if not card.is_visible_in_tree() or not card.get_global_rect().has_point(position):
 			continue
+		var reader := ReadableCardDetail.active_for(card)
+		if is_instance_valid(reader) and reader.is_visible_in_tree() and reader.get_global_rect().has_point(position):
+			return {}
 		if card is V075InteractiveCardFace and not (card as V075InteractiveCardFace).can_start_card_drag():
 			return {}
 		var payload := card.call("payload") as Dictionary
